@@ -1,0 +1,17 @@
+{
+  "autoMemoryEnabled": false,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/guard/protect_files.py",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

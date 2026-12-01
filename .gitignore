@@ -1,0 +1,5 @@
+target/
+__pycache__/
+docs/phases/**/logs/
+docs/references/ogc-video-transcript.txt
+.claude/settings.local.json

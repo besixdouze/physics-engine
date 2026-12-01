@@ -1,0 +1,28 @@
+# Copy this file, unchanged, to every core crate as clippy.toml.
+# The gate fails if a copy is missing or different.
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "iteration order is not deterministic; use an ordered or index-based structure" },
+  { path = "std::collections::HashSet", reason = "iteration order is not deterministic; use an ordered or index-based structure" },
+  { path = "std::time::Instant", reason = "simulation must not read the clock" },
+  { path = "std::time::SystemTime", reason = "simulation must not read the clock" },
+]
+disallowed-methods = [
+  { path = "f32::sin", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::cos", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::tan", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::sin_cos", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::asin", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::acos", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::atan", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::atan2", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::exp", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::ln", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::powf", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::powi", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::sin", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::cos", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::atan2", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::acos", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::powf", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::powi", reason = "route math through the deterministic math module in phys_math" },
+]

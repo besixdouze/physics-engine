@@ -1,0 +1,77 @@
+{
+  "roadmap": "docs/ROADMAP.md",
+  "locked_test_dir": "acceptance/tests",
+
+  "protected": [
+    "CLAUDE.md",
+    "docs/BRIEF.md",
+    "docs/ROADMAP.md",
+    "docs/spec/ACCEPTANCE.md",
+    "acceptance/**",
+    "rust-toolchain.toml",
+    ".cargo/**",
+    "**/clippy.toml",
+    "**/.clippy.toml",
+    "**/build.rs",
+    ".github/workflows/**",
+    ".gitattributes"
+  ],
+  "always_blocked": [".claude/**", "tools/gate/**", "tools/guard/**"],
+  "warn_only": [".claude/settings.local.json"],
+
+  "commands": [
+    {"name": "format", "from_phase": 2, "required_in_plan": true,
+     "run": ["cargo", "fmt", "--all", "--check"]},
+    {"name": "clippy", "from_phase": 2,
+     "run": ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"]},
+    {"name": "workspace-tests", "from_phase": 2, "parse_tests": true,
+     "run": ["cargo", "test", "--workspace", "--locked", "--no-fail-fast"]},
+    {"name": "acceptance-debug", "from_phase": 3, "parse_tests": true, "acceptance": true,
+     "run": ["cargo", "test", "-p", "phys_acceptance", "--locked", "--no-fail-fast"]},
+    {"name": "acceptance-release", "from_phase": 3, "parse_tests": true, "acceptance": true,
+     "run": ["cargo", "test", "-p", "phys_acceptance", "--release", "--locked", "--no-fail-fast"]}
+  ],
+
+  "phases_requiring_tests": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+
+  "forbidden_crate_patterns": [
+    "^(bevy_)?(rapier|avian|parry)([23]d)?([-_].*)?$",
+    "^n(physics|collide)[23]d([-_].*)?$",
+    "^physx([-_].*)?$",
+    "^joltc?([-_].*)?$",
+    "^box3d([-_].*)?$"
+  ],
+
+  "core_crates": [
+    "crates/phys_math",
+    "crates/phys_collision",
+    "crates/phys_dynamics",
+    "crates/phys_world",
+    "crates/phys_toolkit"
+  ],
+  "core_clippy_template": "tools/gate/core-clippy.toml",
+  "required_in_core_lib": ["#![forbid(unsafe_code)]"],
+
+  "markers": [
+    {"name": "unfinished code", "level": "FAIL", "allowed_in_plan": true,
+     "pattern": "\\b(todo|unimplemented)!\\s*[\\(\\[\\{]",
+     "paths": ["crates", "apps", "integrations", "acceptance"]},
+    {"name": "ignored test", "level": "FAIL",
+     "pattern": "#\\s*\\[\\s*(ignore\\b|cfg_attr\\b.*\\bignore\\b)",
+     "paths": ["crates", "acceptance"]},
+    {"name": "clippy ban switched off", "level": "FAIL",
+     "pattern": "disallowed[_-](types|methods)",
+     "files": [".rs", "Cargo.toml"], "paths": ["crates", "Cargo.toml"]},
+    {"name": "clock or randomness in core", "level": "FAIL",
+     "pattern": "\\b(SystemTime|thread_rng|from_entropy|getrandom)\\b|rand::random|Instant::now",
+     "paths": ["crates/phys_math/src", "crates/phys_collision/src", "crates/phys_dynamics/src",
+               "crates/phys_world/src", "crates/phys_toolkit/src"]},
+    {"name": "behaves differently under test", "level": "WARN",
+     "pattern": "cfg!\\s*\\(\\s*(test|debug_assertions)\\b|option_env!|env::var",
+     "paths": ["crates"]},
+    {"name": "lint allowed locally", "level": "WARN",
+     "pattern": "#!?\\s*\\[\\s*allow\\s*\\(", "paths": ["crates"]},
+    {"name": "unsafe code", "level": "WARN",
+     "pattern": "\\bunsafe\\s*(\\{|fn|impl|extern)", "paths": ["crates"]}
+  ]
+}
