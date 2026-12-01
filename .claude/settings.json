@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/tools/guard/protect_files.py",
+            "command": "python \"$CLAUDE_PROJECT_DIR\"/tools/guard/protect_files.py",
             "onFailure": "block"
           }
         ]
