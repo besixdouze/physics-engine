@@ -1116,8 +1116,9 @@ def kt3_targets(kind, anchors, t):
 def kt3_ke(v, w): return 0.5 * KT3_M * dot(v, v) + 0.5 * KT3_I * dot(w, w)
 
 
-def kt3_run_continuous(kind, anchors, last_tick, nrk=8):
-    """Spring-damper along the error, force clamped in size; RK4 at 60 * nrk Hz. Returns (KE, v) per tick."""
+def kt3_run_continuous(kind, anchors, last_tick, nrk=8, limit="size"):
+    """Spring-damper along the error, force clamped in size; RK4 at 60 * nrk Hz. Returns (KE, v) per tick.
+    limit "none" and "axis" are WRONG grabbers on purpose (no limit; each axis limited on its own): section P."""
     dt = (1.0 / 60) / nrk
 
     def deriv(s, t):
@@ -1127,8 +1128,10 @@ def kt3_run_continuous(kind, anchors, last_tick, nrk=8):
             r = qrot(q, a)
             f = add(mul(sub(add(x, r), tg), -KT3_KS), mul(add(v, cross(w, r)), -KT3_CS))
             n = norm(f)
-            if n > KT3_FMAX:
+            if limit == "size" and n > KT3_FMAX:
                 f = mul(f, KT3_FMAX / n)
+            elif limit == "axis":
+                f = tuple(max(-KT3_FMAX, min(KT3_FMAX, c)) for c in f)
             force, torque = add(force, f), add(torque, cross(r, f))
         qd = qmul((w[0], w[1], w[2], 0.0), q)
         return (v, mul(force, 1 / KT3_M), tuple(0.5 * c for c in qd), mul(torque, 1 / KT3_I))
@@ -1253,11 +1256,68 @@ def section_o():
           "in (a) and (b) the limited force does not point at the target, so it is not a force that conserves energy")
 
 
+# ================================================================= P. the kill tests' pass rules on made-up traces
+# Added in the fix run of 2026-12-02 (review finding R8: KT-2 and KT-3 had no negative check).
+# The rules below are ACCEPTANCE 2 written out. A rule that cannot reject a bad trace proves nothing.
+def kt2_rule(ref, run, speed):
+    """KT-2's pass rule for one run. ref, run: centres [tick 1..600][cube]; speed: [tick][cube]. Returns the rules broken."""
+    flat = [c for tick in run for p in tick for c in p] + [s for tick in speed for s in tick]
+    if any(math.isnan(c) or math.isinf(c) for c in flat):
+        return [4]
+    dist = [max(norm(sub(a, b)) for a, b in zip(r, c)) for r, c in zip(ref, run)]
+    broken = []
+    if max(dist) > 2.0e-3:
+        broken.append(1)
+    if max(dist[500:600]) > max(dist[0:100]) + 0.1e-3:
+        broken.append(2)
+    if max(max(tick) for tick in speed) > 0.05:
+        broken.append(3)
+    return broken
+
+
+def section_p():
+    print("\nP. The kill tests' pass rules, tried on made-up traces (ACCEPTANCE 2, 'Negative check')")
+    print("  [independent] KT-2: a made-up reference (10 cubes at rest, each centre off its place by up to 0.5 mm per axis)")
+    rng = random.Random(1602)
+    n, ticks = 10, 600
+    rest = [(rng.uniform(-5e-4, 5e-4), 0.25 + 0.5 * i + rng.uniform(-5e-4, 5e-4), rng.uniform(-5e-4, 5e-4)) for i in range(n)]
+    ref = [list(rest) for _ in range(ticks)]
+    still = [[0.0] * n for _ in range(ticks)]
+    rounded = [[tuple(rnd(c, 1e-3) for c in p) for p in tick] for tick in ref]
+    pop = [list(tick) for tick in ref]
+    for t in range(49, 59):
+        pop[t][5] = add(pop[t][5], (3.0e-3, 0.0, 0.0))
+    creep = [list(tick) for tick in ref]
+    for t in range(ticks):
+        creep[t][3] = add(creep[t][3], (2.0e-6 * (t + 1), 0.0, 0.0))
+    fast = [list(row) for row in still]
+    fast[200][7] = 0.06
+    nan = [list(tick) for tick in ref]
+    nan[300][2] = (float("nan"), 1.25, 0.0)
+    got = {"every centre rounded to 1 mm, nothing else": kt2_rule(ref, rounded, still),
+           "one cube 3 mm to the side for ten ticks": kt2_rule(ref, pop, still),
+           "one cube drifting 0.002 mm per tick": kt2_rule(ref, creep, still),
+           "one cube at 0.06 m/s for one tick": kt2_rule(ref, rounded, fast),
+           "one NaN": kt2_rule(ref, nan, still)}
+    for name, broken in got.items():
+        print(f"    {name}: {'passes' if not broken else 'rejected by rule ' + ', '.join(str(b) for b in broken)}")
+    check("KT-2's rule accepts rounding alone and rejects a pop, a creep, a fast cube and a NaN, each by its own rule",
+          list(got.values()) == [[], [1], [2], [3], [4]])
+    print("  [independent] KT-3 part B: the scene model of section O with two WRONG grabbers, one grabber at the centre")
+    none = kt3_part_b(kt3_run_continuous("jump", KT3_CARRY[1], 180, limit="none"), 1)
+    axis = kt3_part_b(kt3_run_continuous("jump", KT3_CARRY[1], 180, limit="axis"), 1)
+    good = kt3_part_b(kt3_run_continuous("jump", KT3_CARRY[1], 180), 1)
+    print(f"    largest measured force / 400 N: no limit {none:.1f}; limit per axis {axis:.3f}; limit on the size {good:.4f}")
+    check("part B's rule (at most 1.01) rejects a grab with no limit and a limit per axis, and accepts a limit on the size",
+          none > 1.01 and axis > 1.01 and 0.90 <= good <= 1.01)
+    print("    part C's rule on wrong models is in section O: 42.94 J and 10.24 J (first anchors), 459 J (force not along the error)")
+
+
 def main():
     print("check_spec_math.py: numeric checks for the Phase 1 specifications")
     print(f"Python {sys.version.split()[0]}")
     sections = (section_a, section_b, section_c, section_d, section_e, section_f, section_g, section_h,
-                section_i, section_j, section_k, section_l, section_m, section_n, section_o)
+                section_i, section_j, section_k, section_l, section_m, section_n, section_o, section_p)
     wanted = [a.lower() for a in sys.argv[1:]]          # for example "o" runs section O only
     for section in sections:
         if not wanted or section.__name__[-1] in wanted:
