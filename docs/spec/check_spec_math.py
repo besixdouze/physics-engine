@@ -1088,19 +1088,187 @@ def section_n():
     print("    (three manifolds per body is an assumption for a pile, not a measurement; G14.2 measures the real sizes)")
 
 
+# ================================================================= O. kill test KT-3, parts B and C
+# Added in the fix run of 2026-12-02 (review findings R1 and R2). A model of the SCENE, not of an engine:
+# one rigid cube, gravity, and grabbers that are spring-dampers with a force limit.
+KT3_M, KT3_S, KT3_G = 20.0, 0.5, 9.81
+KT3_I = KT3_M * KT3_S ** 2 / 6
+KT3_FMAX, KT3_W, KT3_Z = 400.0, 2 * math.pi * 5.0, 1.0
+KT3_KS, KT3_CS = KT3_M * KT3_W ** 2, 2 * KT3_M * KT3_Z * KT3_W          # stiffness and damping against the body's mass
+KT3_TOP = ((0.25, 0.25, 0.25), (-0.25, 0.25, -0.25), (0.25, 0.25, -0.25), (-0.25, 0.25, 0.25))
+KT3_CARRY = {1: ((0.0, 0.0, 0.0),), 2: ((0.25, 0.0, 0.25), (-0.25, 0.0, -0.25)), 3: KT3_TOP[:3], 4: KT3_TOP}
+KT3_DIRS = ((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 0.0, 1.0))
+
+
+def kt3_targets(kind, anchors, t):
+    base = [add((0.0, 5.0, 0.0), a) for a in anchors]
+    if kind == "coop":                               # hold 60 ticks, +x at 1 m/s for 120 ticks, stop
+        d = min(max(t - 1.0, 0.0), 2.0)
+        return [add(p, (d, 0.0, 0.0)) for p in base]
+    if kind == "opp":                                # hold 60 ticks, apart at 1 m/s for 60 ticks, stop
+        d = min(max(t - 1.0, 0.0), 1.0)
+        out = [add(p, mul(KT3_DIRS[i], d)) for i, p in enumerate(base)]
+        out[1] = add(out[1], (0.0, 0.0, 0.001))      # 1 mm off, so exact symmetry cannot hide a swing
+        return out
+    return [add(p, (3.0, 1.0, 0.0)) if t >= 1.0 - 1e-9 else p for p in base]    # "jump": part B
+
+
+def kt3_ke(v, w): return 0.5 * KT3_M * dot(v, v) + 0.5 * KT3_I * dot(w, w)
+
+
+def kt3_run_continuous(kind, anchors, last_tick, nrk=8):
+    """Spring-damper along the error, force clamped in size; RK4 at 60 * nrk Hz. Returns (KE, v) per tick."""
+    dt = (1.0 / 60) / nrk
+
+    def deriv(s, t):
+        x, v, q, w = s
+        force, torque = (0.0, -KT3_M * KT3_G, 0.0), (0.0, 0.0, 0.0)
+        for a, tg in zip(anchors, kt3_targets(kind, anchors, t)):
+            r = qrot(q, a)
+            f = add(mul(sub(add(x, r), tg), -KT3_KS), mul(add(v, cross(w, r)), -KT3_CS))
+            n = norm(f)
+            if n > KT3_FMAX:
+                f = mul(f, KT3_FMAX / n)
+            force, torque = add(force, f), add(torque, cross(r, f))
+        qd = qmul((w[0], w[1], w[2], 0.0), q)
+        return (v, mul(force, 1 / KT3_M), tuple(0.5 * c for c in qd), mul(torque, 1 / KT3_I))
+
+    def axpy(s, d, k):
+        return tuple(tuple(s[j][i] + d[j][i] * k for i in range(len(s[j]))) for j in range(4))
+    s, t, out = ((0.0, 5.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0)), 0.0, []
+    for _ in range(last_tick + 1):
+        out.append((kt3_ke(s[1], s[3]), s[1]))
+        for _ in range(nrk):
+            k1 = deriv(s, t)
+            k2 = deriv(axpy(s, k1, dt / 2), t + dt / 2)
+            k3 = deriv(axpy(s, k2, dt / 2), t + dt / 2)
+            k4 = deriv(axpy(s, k3, dt), t + dt)
+            comb = tuple(tuple(k1[j][i] + 2 * k2[j][i] + 2 * k3[j][i] + k4[j][i] for i in range(len(k1[j]))) for j in range(4))
+            s = axpy(s, comb, dt / 6)
+            s = (s[0], s[1], qnorm(s[2]), s[3])
+            t += dt
+    return out
+
+
+def kt3_run_discrete(kind, anchors, last_tick, rule, nsub=4):
+    """60 Hz ticks, nsub substeps. rule 'spring': MATH 11.5 as fixed in the fix run (an implicit spring-damper
+    impulse along the error, once per substep, clamped in size). rule 'matrix': the reading the review found
+    possible in the first text (a soft point row solved with the 3x3 matrix, accumulated, clamped as a vector).
+    rule 'spring-scaled': as 'spring', but an impulse over the limit keeps its direction and is scaled down."""
+    x, v, q, w = (0.0, 5.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0)
+    h = (1.0 / 60) / nsub
+    bias_rate, mass_scale, impulse_scale = soft(5.0, 1.0, h)
+    lam = [(0.0, 0.0, 0.0)] * len(anchors)
+    gam = h * (h * KT3_KS + KT3_CS)
+    out = []
+    for tick in range(last_tick + 1):
+        out.append((kt3_ke(v, w), v))
+        tgs = kt3_targets(kind, anchors, (tick + 1) / 60.0)
+        for _ in range(nsub):
+            v = add(v, (0.0, -KT3_G * h, 0.0))
+            if rule == "matrix":
+                rs = [qrot(q, a) for a in anchors]
+                for i, r in enumerate(rs):                                   # warm start
+                    v, w = add(v, mul(lam[i], 1 / KT3_M)), add(w, mul(cross(r, lam[i]), 1 / KT3_I))
+                for i, r in enumerate(rs):
+                    u = add(add(v, cross(w, r)), mul(sub(add(x, r), tgs[i]), bias_rate))
+                    a_, b_ = 1 / KT3_M + dot(r, r) / KT3_I, 1 / KT3_I        # K = a E - b r r^T
+                    y = mul(add(u, mul(r, b_ / (a_ - b_ * dot(r, r)) * dot(r, u))), 1 / a_)
+                    new = add(lam[i], sub(mul(y, -mass_scale), mul(lam[i], impulse_scale)))
+                    n = norm(new)
+                    if n > KT3_FMAX * h:
+                        new = mul(new, KT3_FMAX * h / n)
+                    d, lam[i] = sub(new, lam[i]), new
+                    v, w = add(v, mul(d, 1 / KT3_M)), add(w, mul(cross(r, d), 1 / KT3_I))
+            else:
+                for a, tg in zip(anchors, tgs):
+                    r = qrot(q, a)
+                    c, va = sub(add(x, r), tg), add(v, cross(w, r))
+                    rhs = mul(add(mul(c, KT3_KS), mul(va, h * KT3_KS + KT3_CS)), -h)
+                    al, be = 1 + gam * (1 / KT3_M + dot(r, r) / KT3_I), gam / KT3_I   # (E + gam K) j = rhs
+                    j = mul(add(rhs, mul(r, be * dot(r, rhs) / (al - be * dot(r, r)))), 1 / al)
+                    if norm(j) > KT3_FMAX * h:
+                        if rule == "spring-scaled":                        # first try of the fix run: keep j's direction
+                            j = mul(j, KT3_FMAX * h / norm(j))
+                        else:                                              # the rule: full force along the error
+                            j = mul(rhs, KT3_FMAX * h / norm(rhs))
+                    v, w = add(v, mul(j, 1 / KT3_M)), add(w, mul(cross(r, j), 1 / KT3_I))
+            x = add(x, mul(v, h))
+            q = qnorm(qmul(qexp(w, h), q))
+    return out
+
+
+def kt3_window(samples, stop_tick):
+    """Part C's rule: largest KE from T+120 to T+720, and the largest speed anywhere."""
+    return max(k for k, _ in samples[stop_tick + 120:stop_tick + 721]), max(norm(v) for _, v in samples)
+
+
+def kt3_part_b(samples, n):
+    f = [KT3_M * norm(sub(mul(sub(samples[i + 1][1], samples[i][1]), 60.0), (0.0, -KT3_G, 0.0))) for i in range(len(samples) - 1)]
+    return max(f) / (n * KT3_FMAX)
+
+
+def section_o():
+    print("\nO. Kill test KT-3 parts B and C: can a correct model of the scene pass? (ACCEPTANCE 2; MATH 11.5)")
+    print("  [independent] the scene as a rigid cube with force-limited spring-damper grabbers, RK4 at 480 Hz")
+    print("  First text (review finding R1): every grabber on a top corner, in mid-air. Cooperating case:")
+    old = {}
+    for n in (1, 2):
+        old[n], _ = kt3_window(kt3_run_continuous("coop", KT3_TOP[:n], 900), 180)
+        print(f"    n={n}: largest kinetic energy from T+120 to T+720 = {old[n]:.2f} J (limit 0.1 J)")
+    check("with top-corner anchors, n=1 and n=2 keep swinging: the first text could not be passed by correct physics",
+          old[1] > 1.0 and old[2] > 1.0, "a point grabber does not damp a swing about itself, or about the line through two of them")
+    print("  Fixed text: n=1 at the centre; n=2 on a line through the centre; n=3 and n=4 on top corners.")
+    worst_c, worst_d, top_speed = 0.0, 0.0, 0.0
+    for kind, stop, ns in (("coop", 180, (1, 2, 3, 4)), ("opp", 120, (2, 4))):
+        for n in ns:
+            kc, sc = kt3_window(kt3_run_continuous(kind, KT3_CARRY[n], stop + 720), stop)
+            kd, sd = kt3_window(kt3_run_discrete(kind, KT3_CARRY[n], stop + 720, "spring"), stop)
+            worst_c, worst_d, top_speed = max(worst_c, kc), max(worst_d, kd), max(top_speed, sc, sd)
+            print(f"    {'cooperating' if kind == 'coop' else 'opposing   '} n={n}: window KE {kc:.2e} J (continuous), {kd:.2e} J (60 Hz x 4, MATH 11.5 rule); "
+                  f"top speed {max(sc, sd):.2f} m/s")
+    check("with the fixed anchors every part C case settles below 0.1 J in the continuous model", worst_c < 0.1, f"largest {worst_c:.2e} J")
+    check("and with the discrete rule of MATH 11.5 at 60 Hz with 4 substeps", worst_d < 0.1, f"largest {worst_d:.2e} J")
+    check("no case comes near the 25 m/s guard", top_speed < 12.5, f"top speed {top_speed:.2f} m/s")
+    print("  Part B (the force limit), fixed anchors, target jump of (3, 1, 0) m at tick 60, measured as m |dv/tick - g|:")
+    lo, hi = 9.0, 0.0
+    for n in (1, 2, 3, 4):
+        rc = kt3_part_b(kt3_run_continuous("jump", KT3_CARRY[n], 180), n)
+        rd = kt3_part_b(kt3_run_discrete("jump", KT3_CARRY[n], 180, "spring"), n)
+        lo, hi = min(lo, rc, rd), max(hi, rc, rd)
+        print(f"    n={n}: largest measured force / (n * 400 N) = {rc:.4f} (continuous), {rd:.4f} (discrete rule)")
+    check("part B: the measured force reaches 90% of n * 400 N (the run is valid) and never passes 101%", lo >= 0.90 and hi <= 1.01,
+          f"smallest {lo:.4f}, largest {hi:.4f}")
+    print("  Review finding R2: what the first text of MATH 11.5 allowed. Two opposing grabbers on top corners, 60 Hz x 4:")
+    km, _ = kt3_window(kt3_run_discrete("opp", KT3_TOP[:2], 840, "matrix"), 120)
+    kx, _ = kt3_window(kt3_run_discrete("opp", KT3_TOP[:2], 840, "spring-scaled"), 120)
+    ks, _ = kt3_window(kt3_run_discrete("opp", KT3_TOP[:2], 840, "spring"), 120)
+    kc, _ = kt3_window(kt3_run_continuous("opp", KT3_TOP[:2], 840), 120)
+    print(f"    (a) soft row solved with the 3x3 matrix, accumulated impulse clamped as a vector: window KE {km:.1f} J")
+    print(f"    (b) implicit spring-damper impulse, scaled down to the limit (my first fix; withdrawn): {kx:.2f} J")
+    print(f"    (c) implicit spring-damper; when over the limit, the full force along the error (the rule): {ks:.4f} J")
+    print(f"    the continuous model of the same scene: {kc:.4f} J")
+    check("(a) pumps energy when two grabbers oppose, (b) feeds a swing, (c) does neither",
+          km > 10.0 and kx > 1.0 and ks < 0.1 and kc < 0.1,
+          "in (a) and (b) the limited force does not point at the target, so it is not a force that conserves energy")
+
+
 def main():
     print("check_spec_math.py: numeric checks for the Phase 1 specifications")
     print(f"Python {sys.version.split()[0]}")
-    for section in (section_a, section_b, section_c, section_d, section_e, section_f, section_g, section_h,
-                    section_i, section_j, section_k, section_l, section_m, section_n):
-        section()
+    sections = (section_a, section_b, section_c, section_d, section_e, section_f, section_g, section_h,
+                section_i, section_j, section_k, section_l, section_m, section_n, section_o)
+    wanted = [a.lower() for a in sys.argv[1:]]          # for example "o" runs section O only
+    for section in sections:
+        if not wanted or section.__name__[-1] in wanted:
+            section()
     print()
     if FAILS:
         print(f"{len(FAILS)} CHECK(S) FAILED:")
         for name in FAILS:
             print("  - " + name)
         sys.exit(1)
-    print("ALL CHECKS PASSED")
+    print("ALL CHECKS PASSED" if not wanted else f"CHECKS OF SECTION(S) {' '.join(wanted).upper()} PASSED")
 
 
 if __name__ == "__main__":
