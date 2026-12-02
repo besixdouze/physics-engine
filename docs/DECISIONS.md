@@ -641,6 +641,16 @@ is about the lab, not the engine.**
   helper; a platform where growing memory between ticks is not allowed and freezing is
   worse than sinking.
 - Under Path B: cannot be promised; it depends on the other engine.
+- Added in the fix run of 2026-12-02 (unreviewed (fix run)). The decision is unchanged;
+  three things around it are now exact:
+  - The manifolds of sleeping pairs are carried over from tick to tick and count toward
+    the manifold capacity (`docs/spec/MATH.md` 12; review finding R5). A world full of
+    sleeping piles needs room for their contacts.
+  - Limits that no `reserve` can raise (64 hull vertices, 2^24 mesh triangles, 2^24 bodies
+    and shapes) return `InvalidArgument`. `docs/spec/ARCHITECTURE.md` 8 said
+    "`InvalidArgument` or `CapacityExceeded`" before (review finding R20).
+  - Tests: AT-04-04 now also covers shapes; AT-07-05 (assets, hull and mesh limits) and
+    AT-12-06 (joints) are new. Neither has a gate item of its own.
 - Approved by user: not yet. **This reverses a Phase 0 suggestion, so it needs your yes.**
 
 ### D-011: Free rotation by a splitting rule, not the implicit gyroscopic step (proposed)
@@ -712,6 +722,18 @@ is about the lab, not the engine.**
 - What would make us change it: phase 14 numbers showing the array copy is too slow for
   the rollback goal; FNV-1a too slow per tick.
 - Under Path B: the formats would be the other engine's.
+- Added in the fix run of 2026-12-02 (unreviewed (fix run)). The decision is unchanged;
+  what the state holds changed in four places (`docs/spec/NETCODE.md` 2 and 3):
+  - The manifolds carried over for sleeping pairs are in the manifold section, so they are
+    saved and hashed (review finding R5).
+  - The changed-body set is no longer state: it is not in either snapshot kind and not in
+    the hash, which now runs over sections 2 to 10 (review finding R7).
+  - The stored friction impulse of a contact point is a world vector, three numbers, not
+    two numbers along tangents (review finding R19; decision D-018, not approved).
+  - "Layout signature" is defined: a hash of the engine version and the determinism
+    version. Capacities are not part of it, so `reserve` does not change it (review
+    finding R21). This is a new definition. No test restores a snapshot across a
+    `reserve` yet.
 - Approved by user: not yet.
 
 ### D-014: Solver comparison: criteria fixed before any prototype (proposed; gate G1.2)
