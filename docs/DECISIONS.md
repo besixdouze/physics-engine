@@ -16,7 +16,7 @@ Newest last. A decision is final only when "Approved" has a date.
 
 ### D-001: Recommendation on the planned position: CHANGE
 - Phase: 0
-- Decision (proposed): **CHANGE.** Reworded in the fix run of 2026-12-01. The recommendation
+- Decision: **CHANGE.** Reworded in the fix run of 2026-12-01. The recommendation
   itself did not change (see "After the fix run" below). In plain words:
   - **As a product that studios would adopt in place of what exists: NOT SHOWN.** The brief's
     requirement "a real reason to try it instead of what already exists" is **not met today**,
@@ -179,11 +179,42 @@ Newest last. A decision is final only when "Approved" has a date.
   - To **GO with a product claim**: this engine wins a pre-registered comparison in the lab, or
     developers' answers show real demand.
   - Recheck when the lab work starts: whether a public network lab for physics exists by then.
-- Approved by user: pending
+- Approved by user: yes, 2026-12-02. Accepted as written ("I accept CHANGE as written"). The
+  text above is as it was accepted; only the label "Decision (proposed)" became "Decision".
+  Recorded with the approval, as the user stated it:
+  - The product verdict stays **NOT SHOWN** until the kill tests have run (BC-32, gate G2.7).
+  - **"From scratch" is a requirement.** Claude Code must not drop it on its own.
+  - **Path A** (this project's own engine) or **Path B** (build on Box3D or Rapier) is decided
+    by the user after the BC-32 results.
+  - The user's priorities are in D-006.
+- Notes at approval. These are Claude Code's reading on 2026-12-02. They are not part of what
+  the user accepted, and the user has not confirmed them:
+  - Until that decision the work follows Path A: "from scratch" is a requirement, and the next
+    two phases specify and scaffold this project's own engine.
+  - The order of events matters. Phase 1 writes the full specification of an own engine before
+    G2.7 runs in Phase 2. If Path B were chosen then, the collision and solver parts of that
+    specification would go unused.
+  - What the kill tests can do is stated under "After the fix run": they can remove candidates
+    2 and 3 of D-002 or leave them alive, and they cannot by themselves turn NOT SHOWN into
+    shown. So "until the kill tests have run" names the next time the verdict is looked at. It
+    does not promise that the verdict changes then. The developer answers are still the only
+    thing in sight that bears on demand.
+  - Three sentences above give "a resume project" as a reason to continue: the bullet "The
+    project can honestly continue...", the STOP option, and the bullet "CHANGE still
+    follows..." under "After the fix run". D-006 removes that goal. The sentences stay as
+    accepted; read them without that part. What then carries CHANGE over STOP is the
+    from-scratch requirement, the wish to be able to explain the engine, and the fact that the
+    product case is untested, not refuted.
+  - The one goal this decision's evidence does bear on, adoption by developers, is now the
+    user's first priority. For that goal the verdict is NOT SHOWN.
+  - Point 5 of "What changes if you accept" says to keep README.md saying "learning and
+    research engine". README.md has never used those words. It says there is no engine yet,
+    and it makes no claim of being first or unique. README.md was not changed. Question 2 in
+    `docs/phases/phase-00/NOTES.md` asks what the user wants here.
 
 ### D-002: At most three candidate differentiators, each with a test and a disproof
 - Phase: 0
-- Decision (proposed): the three candidates below, with their status after a desk check of
+- Decision: the three candidates below, with their status after a desk check of
   other engines' public APIs and, for candidate 1, of the public tools nearest to it.
   **After the fix run: two are weakened and one is expected to fall. None stands untouched.**
   (The first version said "one stands".) None is a claim until its test passes. Numbers marked
@@ -304,7 +335,9 @@ is about the lab, not the engine.**
 - Evidence: COMPARISON.md section 3; PROBLEMS.md P02, P03, P04, P06, P14, P16, P17.
 - What would make us change it: the kill tests in BC-32; a proper search at the start of the lab
   work; developers' answers that do not mention carrying or corrections at all.
-- Approved by user: pending
+- Approved by user: yes, 2026-12-02. Accepted as written; only the label "Decision (proposed)"
+  became "Decision". The numbers marked [PROPOSED] stay proposals: Phase 1 fixes them before
+  any test runs (D-005).
 
 ### D-003: Machine, platforms and Unity version
 - Phase: 0
@@ -325,8 +358,9 @@ is about the lab, not the engine.**
   Hub editor directory.
 - What would make us change it: the Unity backend spike needing 6000.6.3f1 or newer
   (BRIEF_CHANGES.md BC-21); getting a Linux machine.
-- Approved by user: 2026-12-01. The answers were given at the start of the Phase 0 session, and
-  the user confirmed this written record the same day ("D-003 confirmed", fix-run request).
+- Approved by user: yes, 2026-12-01. The answers were given at the start of the Phase 0 session,
+  and the user confirmed this written record the same day ("D-003 confirmed", fix-run request).
+  Accepted as written again on 2026-12-02.
 
 ### D-004: Extend the math bans in the core lint list
 - Phase: 0 (takes effect in Phase 2, when the core crates are created)
@@ -346,31 +380,49 @@ is about the lab, not the engine.**
 - What is not known. Nothing was compiled: Rust is not installed on this PC. Clippy's
   documentation says a listed path that does not exist is an error unless the entry sets
   `allow-invalid`. Four of the 33 (`gamma`, `ln_gamma`, `erf`, `erfc`) are unstable-only today,
-  so the proposed text sets that flag on those entries. Whether Clippy needs it, and whether
-  the whole list is accepted, must be tested in Phase 2 with the pinned toolchain (gate G2.4).
+  so the first proposed text set that flag on those entries. The user took the flag out on
+  2026-12-02 (next point). Whether Clippy needs it, and whether the whole list is accepted,
+  must be tested in Phase 2 with the pinned toolchain (gate G2.4).
 - What the user accepted and what I added. The list accepted is the one proposed in the first
   run's notes: all 33 for both types, plus `min`, `max`, `clamp` and `mul_add` for both types.
-  The `allow-invalid` field on eight entries is my addition in the fix run and was not part of
-  that proposal. Look at it before applying BC-35.
-- Status: **accepted, not applied.** The file is locked and Claude Code did not touch it. The
-  exact new file text is in `docs/research/BRIEF_CHANGES.md` (BC-35). The user applies it, or
-  unlocks the file for one run, and then locks again.
+  The `allow-invalid` field on eight entries was my addition in the fix run and was not part
+  of that proposal. **Decided by the user on 2026-12-02: the `allow-invalid` fields stay out
+  until Phase 2.** The text to apply therefore has all 74 entries and no such field. That is
+  how Claude Code read the decision: the eight entries stay, and only the field goes. If the
+  eight entries themselves were meant to stay out until Phase 2, the patch has to lose eight
+  lines (question 1 in `docs/phases/phase-00/NOTES.md`).
+- Status: **accepted, not applied.** The user said on 2026-12-02 not to apply it now. The file
+  is locked and Claude Code did not touch it. The exact change is in
+  `docs/phases/phase-00/P00-locked-files.patch`, and `docs/research/BRIEF_CHANGES.md` (BC-35)
+  shows the same text. The user applies it through the unlock steps and then locks again. It
+  has to be in place before the Phase 2 build run, which copies this file into every core
+  crate.
 - What would make us change it: Phase 2 finds that Clippy rejects an entry; or the solver needs
   one of these methods and no deterministic replacement can be written.
-- Approved by user: 2026-12-01 ("Accept the clippy ban list").
+- Approved by user: yes. The list on 2026-12-01 ("Accept the clippy ban list"). On 2026-12-02:
+  "lint list accepted. Do NOT apply it now; the allow-invalid fields stay out until Phase 2."
 
-### D-005: Roadmap changes from Phase 0: kill tests first (accepted), early lab (on hold)
+### D-005: Roadmap and brief changes from Phase 0: kill tests first (accepted), early lab (on hold)
 - Phase: 0
-- Decision:
-  - **BC-32 accepted.** Before this engine has any physics code, run the disproof tests for
-    D-002 candidates 2 and 3 on outside engines in `tools/comparison`.
-  - **BC-33 on hold**, by the user, until findings F1 to F3 of the run 03 review were fixed.
-    The fix run corrected them, its own second review found the lab's neighbors still
-    understated, and those were corrected again (COMPARISON.md section 5a; D-002 item 1). The
-    last round of corrections has not been reviewed by anyone. With that caveat BC-33 is ready
-    for the user's decision. It is not decided.
-  - **The five developer questions:** the user will post them. Whether the answers become a
-    gate item of Phase 1 (BC-34) is not decided.
+- Decision (the user's, as of 2026-12-02):
+  - **BC-32 accepted, placed inside Phase 2** as gate item G2.7. Before this engine has any
+    physics code, run the disproof tests for D-002 candidates 2 and 3 on outside engines in
+    `tools/comparison`.
+  - **BC-33 on hold** until the BC-32 results and the first developer answers are in. (Before
+    2026-12-02 it was on hold until findings F1 to F3 of the run 03 review were fixed. They
+    were fixed, and the lab's neighbors were corrected once more after the fix run's own
+    second review: COMPARISON.md section 5a; D-002 item 1. That last round of corrections has
+    not been reviewed by anyone.)
+  - **BC-34 not decided.** The user will post the five developer questions. Point 4 of D-001
+    still asks for the answers to be recorded before Phase 1 is approved; BC-34 would make
+    that a gate item in the roadmap.
+  - **BC-01 to BC-04 accepted**, on the condition that Claude Code had read them in full. It
+    had, on 2026-12-02. What was read, and what the reading turned up, is in BRIEF_CHANGES.md
+    section 9. Not applied: BRIEF.md is locked, and the exact wording for the brief is not
+    written yet.
+  - **BC-35 accepted** (it is the text for D-004). It reaches the locked file only through the
+    unlock steps that the user runs.
+  - BC-05 to BC-31 and BC-36: not decided.
 - Options considered: leave the roadmap as it is (first comparison in phase 14); BC-32 only;
   BC-32 and BC-33 together.
 - Why: the kill tests need only other engines, cost days, and can remove two of the three
@@ -378,19 +430,82 @@ is about the lab, not the engine.**
   fix run (it is now a combination of existing parts), so its place in the roadmap deserves a
   separate decision with the corrected facts.
 - Evidence: `docs/research/BRIEF_CHANGES.md` BC-32 to BC-34; D-002.
-- Status: **BC-32 accepted, not applied.** `docs/ROADMAP.md` is locked and Claude Code did not
-  touch it. BC-32 offered two places for the new item: inside Phase 2, or as a short phase
-  between 2 and 3. Which one is the user's choice; the line below assumes Phase 2. Exact line
-  to add:
-  `- [G2.7] In tools/comparison, run the D-002 tests 2 and 3 on Rapier and, if a C toolchain is available, on Box3D or Jolt. Record pass or fail with numbers in DECISIONS.md. A pass by an outside engine removes that differentiator.`
-  Two things follow from accepting it:
+- Status: **nothing is applied.** `docs/ROADMAP.md`, `docs/BRIEF.md` and
+  `tools/gate/core-clippy.toml` are locked and Claude Code did not touch them. The exact
+  changes for G2.7 and BC-35 are in `docs/phases/phase-00/P00-locked-files.patch`, written for
+  the user to apply. BC-32 offered two places for the new item; the user chose Phase 2. The
+  line the patch adds after G2.6 is:
+  ``- [G2.7] In `tools/comparison`, run the D-002 tests 2 and 3 on Rapier and, if a C toolchain is available, on Box3D or Jolt. Record pass or fail with numbers in DECISIONS.md. A pass by an outside engine removes that differentiator.``
+  (Before 2026-12-02 this entry printed the line without the backticks around the folder name.
+  The patch has BC-32's wording, with them, like the other paths in the roadmap.)
+  Two things follow from G2.7:
   1. The numbers in D-002 tests 2 and 3 are still [PROPOSED]. Phase 1 must fix them before G2.7
      runs, or the tests could be tuned after seeing results.
   2. Prompt 2 in `docs/prompts/PROMPTS.md` has no step for G2.7 yet.
 - What would make us change it: the developer answers show no interest in carrying or in
   corrections at all (then the two tests measure something nobody asked for); or Phase 1 cannot
   define the tests precisely enough to be fair to outside engines.
-- Approved by user: BC-32 on 2026-12-01. BC-33 and BC-34: pending.
+- Approved by user: yes. BC-32 on 2026-12-01. Its place inside Phase 2, BC-01 to BC-04 and
+  BC-35 on 2026-12-02. BC-33: on hold. BC-34: not decided.
+
+### D-006: The user's priorities
+- Phase: 0
+- Decision: the user set these priorities on 2026-12-02, in this order.
+  1. **Developer adoption.** Usable and fully functional for big indie co-op games, Unity
+     first.
+  2. **The engine must be written from scratch.**
+  3. **The user's resume is not a goal.** Plans are not made around the user's hours.
+- Options considered: none. This is the user's statement, recorded as given.
+- Why: the user's choice.
+- What it changes, and what it leaves alone:
+  - BRIEF.md section 1 still says "[REQ] It is a resume project." The brief is locked, so the
+    change is proposed as BC-36 in BRIEF_CHANGES.md. Until the user applies it, the brief and
+    this decision disagree on that line, and this decision is the later statement.
+  - D-001 gives "a resume project" as a reason to continue in three places. See the notes at
+    its approval.
+  - STATUS.md no longer describes the way forward as "a learning and resume engine", and
+    `docs/CHAT_HANDOFF.md` no longer calls the project a resume project.
+  - "Plans are not made around hours" was already the rule: D-003 says phases are scoped by
+    their gates.
+  - Left alone: the requirement that the user can explain every part (CLAUDE.md, and the
+    second half of the same line in the brief). The user did not withdraw it. That is Claude
+    Code's reading.
+- What the user should see next to these priorities (Claude Code's reading, not confirmed):
+  - Priority 1 is the goal for which D-001's verdict is NOT SHOWN. Nothing gathered in Phase 0
+    supports it yet. The first evidence that can bear on it is the kill tests (G2.7) and the
+    developer answers.
+  - Priorities 1 and 2 can pull apart. D-001 names building on an existing engine as the
+    fastest way to help developers, and priority 2 rules that out. The user settles this after
+    the BC-32 results (Path A or Path B, D-001). Until then priority 2 stands as a requirement.
+  - "Big" and "fully functional" have no number or test attached yet. BRIEF section 3 counts a
+    problem as solved only when a named test shows it. Phase 1 has to turn both words into
+    testable statements, or ask.
+- Evidence: the user's request for this run, 2026-12-02.
+- What would make us change it: the user.
+- Approved by user: yes, 2026-12-02 (the user's own statement).
+
+### D-007: Small decisions that close Phase 0
+- Phase: 0
+- Decision (the user's, 2026-12-02):
+  - `docs/research/check_formulas.py` stays where it is. BRIEF section 12 lists only documents
+    under `docs/research/`; the user keeps the script there anyway.
+  - Unity 6000.6.3f1 is not installed now.
+  - Later, not in Phase 0: LEGO Voyagers as a numbered problem (P25); a proper assessment of
+    Klotho; a proper assessment of Photon's Quantum Friendslop sample. STATUS.md lists them.
+- Options considered: move or delete the script; install the newer Unity now; do the three
+  items in Phase 0.
+- Why: the user's choice.
+- What follows:
+  - The phase 5 backend spike (G5.3) on Unity 6000.3 alone will most likely end in "registers
+    but cannot be selected" (COMPARISON.md section 4; INFERENCE). BC-21, which would add the
+    newer version to that gate item, is not decided. The question comes back before Phase 5.
+  - Until the three later items are done, the comparison keeps the gaps that COMPARISON.md
+    section 6 lists for Quantum and Klotho.
+- Evidence: questions 8 to 10 of the fix run's notes (commit 5ca752f; the same notes are
+  section 8 of `docs/phases/phase-00/P00-run-04-REPORT.md`).
+- What would make us change it: Phase 5 coming up (for Unity); the user asking for the three
+  items.
+- Approved by user: yes, 2026-12-02.
 
 ---
 

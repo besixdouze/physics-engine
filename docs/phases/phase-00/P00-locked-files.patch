@@ -1,0 +1,162 @@
+P00 locked-file changes: BC-35 (lint list) and G2.7 (kill tests in Phase 2)
+===========================================================================
+
+Written by Claude Code on 2026-12-02 for the user to apply. NOT APPLIED: both files are locked
+and Claude Code did not touch them. Git ignores everything above the first "diff" line.
+
+What it changes
+  1. docs/ROADMAP.md: one new line, [G2.7], after [G2.6] in Phase 2.
+     Decision: BC-32, accepted and placed inside Phase 2 (DECISIONS.md D-005).
+     The wording is BC-32's, with `tools/comparison` in backticks like other paths in the roadmap.
+  2. tools/gate/core-clippy.toml: the list of banned methods grows from 18 entries to 74.
+     Decision: BC-35 (DECISIONS.md D-004). For f32 and for f64: the 33 methods that Rust
+     documents with unspecified precision, plus min, max, clamp and mul_add.
+     No entry has an "allow-invalid" field (your decision of 2026-12-02: out until Phase 2).
+     The four banned types and the two comment lines are unchanged.
+     The 8 lines that start with "-" are entries that move to a new place in the list.
+     No ban is removed: all 18 old entries are among the 74.
+
+How to apply (you, in your own terminal, in the project folder)
+  git apply --check docs/phases/phase-00/P00-locked-files.patch    (prints nothing if it fits)
+  git apply docs/phases/phase-00/P00-locked-files.patch
+  git diff --stat                                                   (must list these 2 files only)
+  Then lock again with your outside copy of the gate: docs/prompts/PROMPTS.md, Part 2,
+  "Changing a locked file". The lock step must print CHANGED for exactly these two files.
+  Write down the new lock code, then commit.
+  Between applying and locking, the gate says RED ("Locked files were modified"). That is the
+  gate working, not a fault.
+
+Unlocking is not needed for this route, and for one of the two files it would not help
+  The guard blocks Claude Code's file tools on everything under tools/gate/, whether or not the
+  file is in the lock (tools/gate/gate.json, "always_blocked"; tools/guard/protect_files.py,
+  line 88). So unlocking core-clippy.toml would still not let Claude Code edit it.
+  docs/ROADMAP.md is different: unlocked, Claude Code could edit it in one run.
+  Applying both by hand as above needs no unlock and leaves one lock step.
+
+When
+  The roadmap line: before the Phase 1 run. Phase 1 writes ACCEPTANCE.md from every gate
+  criterion in the roadmap, and it has to fix the numbers of D-002 tests 2 and 3 for G2.7.
+  The lint list: before the Phase 2 build run. That run copies this file into every core crate,
+  and those copies are locked too.
+
+After applying and locking, tools/gate/protected.lock.json should show these hashes
+  docs/ROADMAP.md              940f2f0f99fa54e6117c5cfab222a736379d2398da6c5e3be7c3761b0317eb0b
+  tools/gate/core-clippy.toml  e292579f898817788be7e798a9c20c40d132e3af51db627d8ae2d872092decdf
+
+Checked on 2026-12-02 (commands and output: docs/phases/phase-00/NOTES.md, "Evidence")
+  - The patch fits the files as locked today (git apply --check, commit 5ca752f).
+  - Applied in a throwaway copy outside the project: only these two files change, and the
+    results have the two hashes above.
+  - The new list parses as TOML: 4 types; 74 methods, 37 for f32 and the same 37 for f64, no
+    duplicates, each with a reason, none with "allow-invalid".
+  - The list is the text of BRIEF_CHANGES.md BC-35, produced from it by a script.
+
+NOT TESTED
+  Whether Clippy accepts the list. Rust is not installed on this PC. Phase 2 tests it with the
+  pinned toolchain (gate G2.4). Four of the names exist only in unstable Rust (gamma, ln_gamma,
+  erf, erfc: eight entries). If the pinned Clippy rejects them, this locked file has to change
+  again: either those eight entries get the "allow-invalid" field or they are removed.
+
+diff --git a/docs/ROADMAP.md b/docs/ROADMAP.md
+index 575ca41..468f37b 100644
+--- a/docs/ROADMAP.md
++++ b/docs/ROADMAP.md
+@@ -57,6 +57,7 @@ Goal: an empty project where cheating is already visible.
+ - [G2.4] Each core crate has the required clippy.toml and forbids unsafe code; a HashMap added in a throwaway copy fails lint.
+ - [G2.5] CI runs format, lint and tests on Windows, Linux and macOS and builds wasm32, or says what is unavailable.
+ - [G2.6] `acceptance/Cargo.toml` already lists every core crate and phys_ffi as dev-dependencies.
++- [G2.7] In `tools/comparison`, run the D-002 tests 2 and 3 on Rapier and, if a C toolchain is available, on Box3D or Jolt. Record pass or fail with numbers in DECISIONS.md. A pass by an outside engine removes that differentiator.
+ 
+ ## Phase 3 — Math, mass properties, bodies, integration, state
+ Goal: single bodies move correctly and identically everywhere.
+diff --git a/tools/gate/core-clippy.toml b/tools/gate/core-clippy.toml
+index 010443f..81e8d8a 100644
+--- a/tools/gate/core-clippy.toml
++++ b/tools/gate/core-clippy.toml
+@@ -7,22 +7,78 @@ disallowed-types = [
+   { path = "std::time::SystemTime", reason = "simulation must not read the clock" },
+ ]
+ disallowed-methods = [
++  { path = "f32::powi", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::powf", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::exp", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::exp2", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::ln", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::log", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::log2", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::log10", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::abs_sub", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::cbrt", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::hypot", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f32::sin", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f32::cos", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f32::tan", reason = "route math through the deterministic math module in phys_math" },
+-  { path = "f32::sin_cos", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f32::asin", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f32::acos", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f32::atan", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f32::atan2", reason = "route math through the deterministic math module in phys_math" },
+-  { path = "f32::exp", reason = "route math through the deterministic math module in phys_math" },
+-  { path = "f32::ln", reason = "route math through the deterministic math module in phys_math" },
+-  { path = "f32::powf", reason = "route math through the deterministic math module in phys_math" },
+-  { path = "f32::powi", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::sin_cos", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::exp_m1", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::ln_1p", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::sinh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::cosh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::tanh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::asinh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::acosh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::atanh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::gamma", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::ln_gamma", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::erf", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::erfc", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::to_degrees", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::to_radians", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::min", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
++  { path = "f32::max", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
++  { path = "f32::clamp", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
++  { path = "f32::mul_add", reason = "gives a different result from a separate multiply and add; the core uses one form only" },
++  { path = "f64::powi", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::powf", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::exp", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::exp2", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::ln", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::log", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::log2", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::log10", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::abs_sub", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::cbrt", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::hypot", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f64::sin", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f64::cos", reason = "route math through the deterministic math module in phys_math" },
+-  { path = "f64::atan2", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::tan", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::asin", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f64::acos", reason = "route math through the deterministic math module in phys_math" },
+-  { path = "f64::powf", reason = "route math through the deterministic math module in phys_math" },
+-  { path = "f64::powi", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::atan", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::atan2", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::sin_cos", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::exp_m1", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::ln_1p", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::sinh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::cosh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::tanh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::asinh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::acosh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::atanh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::gamma", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::ln_gamma", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::erf", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::erfc", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::to_degrees", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::to_radians", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::min", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
++  { path = "f64::max", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
++  { path = "f64::clamp", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
++  { path = "f64::mul_add", reason = "gives a different result from a separate multiply and add; the core uses one form only" },
+ ]
