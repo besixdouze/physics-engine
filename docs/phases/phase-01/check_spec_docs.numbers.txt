@@ -35,6 +35,7 @@ NUMBERS
     AT-08-16: new since 2ebaf62: 0.1 0.5 1 10 4
     AT-09-01: new since 2ebaf62: 0.3 0.5 0.8 11.39 12 18 200 3 5,000 8 9.73
     AT-09-02: new since 2ebaf62: 0.1 60
+    AT-09-03: new since 2ebaf62: 0.02 0.16
     AT-09-04: new since 2ebaf62: 25 3 3,000 4,999 40
     AT-09-05: new since 2ebaf62: 3 50 500
     AT-09-06: new since 2ebaf62: 1 200
@@ -65,5 +66,5 @@ NUMBERS
     AT-16-02: new since 2ebaf62: 60 600
     AT-17-01: new since 2ebaf62: 60 600
     AT-17-02: new since 2ebaf62: 12
-    tests that lost a number since 2ebaf62: 2 of 90; tests with a new number: 62
+    tests that lost a number since 2ebaf62: 2 of 90; tests with a new number: 63
 

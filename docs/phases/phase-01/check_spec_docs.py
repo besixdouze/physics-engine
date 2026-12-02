@@ -167,6 +167,35 @@ def r4():
     check("AT-10-01 has a negative check for the band between the margin and 0.5 r_min", "227 mm" in tests["AT-10-01"])
 
 
+def r5():
+    math_ = read("docs/spec/MATH.md")
+    arch = read("docs/spec/ARCHITECTURE.md")
+    net = read("docs/spec/NETCODE.md")
+    tests = {k: flat(v) for k, v in at_blocks(read("docs/spec/ACCEPTANCE.md"))}
+    sleep = flat(between(math_, "## 12. Islands and sleeping", "## 13. Events and impact strength"))
+    broad = flat(between(math_, "## 5. Broad-phase", "## 6. Narrow-phase"))
+    check("MATH 12 says the manifolds of sleeping pairs are carried over", "carried over" in sleep)
+    check("MATH 5.3 says what happens to a pair that leaves the pair set because it sleeps", "carried over" in broad)
+    stage2 = [l for l in arch.splitlines() if l.startswith("| 2 |")]
+    check("ARCHITECTURE stage 2 carries them into the next buffer", bool(stage2) and "carr" in stage2[0])
+    check("MATH 12 says what a wake inside a tick solves with", "adds no pairs" in sleep)
+    row9 = [l for l in net.splitlines() if l.startswith("| 9 |")]
+    check("NETCODE section 3 says sleeping pairs' manifolds are in the snapshot and the hash", bool(row9) and "sleep" in row9[0])
+    check("AT-09-03 fails if a woken stack has no contacts in its first tick", "0.02 m/s" in tests["AT-09-03"] and "end event" in tests["AT-09-03"])
+
+
+def r7():
+    net = read("docs/spec/NETCODE.md")
+    det = read("docs/spec/DETERMINISM.md")
+    tests = {k: flat(v) for k, v in at_blocks(read("docs/spec/ACCEPTANCE.md"))}
+    table = between(net, "## 3. Exactly what a snapshot contains", "What BRIEF section 6 lists")
+    check("the changed-body set is no longer a section of the hashed state", "| Changed-body set |" not in table)
+    check("the hash is said to run over sections 2 to 10", "sections 2 to 10" in flat(table) and "2 to 11" not in net)
+    check("NETCODE says the changed-body set is not state, and what it is after a restore", "is not state" in flat(net) and "after a restore" in flat(net).lower())
+    check("DETERMINISM names the read that clears a list", "copy_changed_bodies" in det)
+    check("a test compares the hashes of a run that reads the list with one that never does (AT-14-04)", "never reads it" in tests["AT-14-04"])
+
+
 def numbers(rev="2ebaf62"):
     """A report, not a check: for every test, the numbers it had at git revision `rev` and no longer has,
     and the numbers it has now and did not have then. Used in the fix run to see that no range or limit
@@ -194,7 +223,7 @@ def numbers(rev="2ebaf62"):
     print(f"    tests that lost a number since {rev}: {dropped} of {len(newb)}; tests with a new number: {added}")
 
 
-CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R6": r6, "R8": r8, "R9": r9, "R11": r11, "R14": r14, "NUMBERS": numbers}
+CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R11": r11, "R14": r14, "NUMBERS": numbers}
 
 
 def main():

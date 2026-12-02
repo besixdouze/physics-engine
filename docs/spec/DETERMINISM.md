@@ -16,6 +16,9 @@ Labels as in `MATH.md`: VERIFIED, DERIVED, INFERENCE, UNVERIFIED, [PROPOSED].
   (BC-18).
 - **The input stream** is the sequence of API calls that change the world, in order, with
   their arguments as bits, and the `step()` calls between them. Reads do not count.
+  One read clears something: `copy_changed_bodies` empties the changed-body list. That
+  list is not state and is not hashed (`NETCODE.md` 3; review finding R7), so the rule
+  holds: when a host reads cannot change any hash.
 - **State** is everything in `NETCODE.md` section 3. Equality is checked with the state
   hash (section 5) and, in tests, with a full comparison of the portable image.
 - **Determinism version.** A number compiled into the engine. It changes whenever a change
@@ -111,7 +114,7 @@ toolchain. NOT TESTED: whether Clippy accepts the current list (no Rust on this 
 - **`-0.0` and `+0.0` hash differently.** They are different states (section 3), and with
   the rules above they arise identically on every platform.
 - **Not hashed:** capacities, counters, derived data (tree shape, scratch buffers), debug
-  views.
+  views, the changed-body list.
 - **Coverage:** AT-03-08 changes each state field in turn and requires the hash to change.
 
 ## 6. How the cross-platform claim is tested

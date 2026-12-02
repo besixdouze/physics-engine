@@ -115,7 +115,7 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
 | `phys_world_step(world, &report)` | one fixed tick |
 | `phys_world_step_or_grow(world, &report)` | steps; on `CapacityExceeded` reserves what was asked plus 50% and steps again; reports that it did |
 | `phys_bodies_copy_states(world, out, capacity, stride, &count)` | position, rotation, velocities, flags for every body, ascending index |
-| `phys_bodies_copy_changed(world, out, capacity, stride, &count)` | only bodies that moved, woke, slept or were set since the last call |
+| `phys_bodies_copy_changed(world, out, capacity, stride, &count)` | only bodies that moved, woke, slept or were set since the last call; the call clears the list. The list is not simulation state and is not hashed (`NETCODE.md` 3) |
 | `phys_bodies_set_states(world, in, count, stride, wake_mode)` | corrections in one call |
 | `phys_bodies_apply_forces(world, in, count, stride)` | forces, torques, impulses in one call |
 | `phys_joints_set_targets(world, in, count, stride)` | grab and motor targets |

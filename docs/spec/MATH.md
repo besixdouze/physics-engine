@@ -277,11 +277,14 @@ finding R3, and it is needed for 10.1 to hold.)
 **5.3 The pair set is a pure function of the enlarged boxes and of the kinematic bodies'
 poses and velocities.** A pair `(A, B)`, shape indices with `A < B`, is in the set when:
 the enlarged boxes overlap, or one of the two is a moving kinematic shape whose motion box
-(below) overlaps the other's enlarged box; the filter allows it; the shapes are on different bodies; at least one body is dynamic and awake (or a
+(below) overlaps the other's enlarged box; the filter allows it; the shapes are on
+different bodies; at least one body is dynamic and awake (or a
 moving kinematic one); and no joint between the bodies disables collision. The set is
 produced in ascending order of the key `(A << 32) | B`. However the tree is shaped, the
 same boxes give the same sorted list. Rebuilding the tree changes nothing (AT-04-02).
 Manifolds for a mesh or compound add the child index: key `(A, B, child)`.
+A pair that drops out of the set only because its bodies fell asleep keeps its manifold:
+it is carried over (section 12).
 This is the lesson of Box3D issue 186 (VERIFIED in Phase 0, RESEARCH.md section 3).
 
 **Moving kinematic shapes (fix run, review finding R3; unreviewed).** A kinematic body's
@@ -791,6 +794,32 @@ At 150 degrees it is 1.762 times the small-angle period.
   `SLEEP_TIME` and no moving kinematic body touches it. Velocities are then set to zero;
   manifolds and their impulses are kept. This is documented behaviour with visible
   settings, and every stability test also runs with sleeping off.
+- **Manifolds of sleeping pairs are carried over (fix run, review finding R5;
+  unreviewed).** The pair set (5.3) holds only pairs with an awake dynamic body or a
+  moving kinematic one, and the narrow-phase writes the next manifold buffer from it. As
+  first written, that dropped a pair's manifold in the first tick both its bodies slept.
+  The rule now: when stage 2 walks the pair list and last tick's manifolds together
+  (both sorted by key), a manifold whose key is **not** in the pair list is copied to the
+  next buffer unchanged, anchors and impulses included, if both its shapes still exist,
+  the filter still allows the pair, and neither body is an awake dynamic body or a moving
+  kinematic one. Otherwise it is dropped, with an end event if it was touching (13.1).
+  Consequences: falling asleep sends no end event; `touching_pairs` still lists the pair;
+  carried manifolds count toward the manifold capacity; they are in the manifold section
+  of the snapshot and so in the hash (`NETCODE.md` 3), which is what lets islands be
+  rebuilt from the snapshot.
+- **A wake inside a tick adds no pairs.** A wake caused by a touch is found at stage 4,
+  after the narrow-phase. Stage 4 takes every sleeping body touched by an awake dynamic
+  body or a moving kinematic one in this tick's manifolds, in ascending body index, and
+  wakes everything reachable from it through carried manifolds that touch and through
+  joints. Those bodies' own contacts are already in the buffer, carried since they fell
+  asleep and still exact because sleeping bodies do not move. So the woken island is
+  solved in the same tick with its contacts and their stored impulses. From the next tick
+  its pairs are in the pair set, and each new manifold inherits the carried impulses by
+  key and feature ID (6.7). A wake caused by a command between ticks uses the same walk
+  at once, in the call.
+- **Known gap, not fixed here:** a sleeping body moved by more than `LINEAR_SLOP` with
+  `Keep` (below) keeps manifolds that no longer fit, until it wakes. `Keep` is meant for
+  moves of a rounding step.
 - **Wake rules.** A sleeping island wakes when: an awake dynamic body or a moving kinematic
   body touches it; the user applies a force or impulse or sets a velocity; a joint or
   contact on one of its bodies is removed; **a body it touches is removed, moved, resized

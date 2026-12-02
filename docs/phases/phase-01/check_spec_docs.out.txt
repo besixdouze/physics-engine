@@ -32,6 +32,14 @@ R4
     ok   the check script reproduces the review's three cubes (227, 102 and 27 mm)
     ok   AT-10-01 has a negative check for the band between the margin and 0.5 r_min
 
+R5
+    ok   MATH 12 says the manifolds of sleeping pairs are carried over
+    ok   MATH 5.3 says what happens to a pair that leaves the pair set because it sleeps
+    ok   ARCHITECTURE stage 2 carries them into the next buffer
+    ok   MATH 12 says what a wake inside a tick solves with
+    ok   NETCODE section 3 says sleeping pairs' manifolds are in the snapshot and the hash
+    ok   AT-09-03 fails if a woken stack has no contacts in its first tick
+
 R6
     ok   section 1 defines h_tick next to h
     ok   AT-08-06's tolerance is written with the tick, not the substep
@@ -41,6 +49,13 @@ R6
     ok   AT-08-07 keeps each sphere's travel per tick under 0.4 r
     ok   AT-13-07's impulse bound is derived
     ok   MATH 9.6 says the tolerance is in ticks
+
+R7
+    ok   the changed-body set is no longer a section of the hashed state
+    ok   the hash is said to run over sections 2 to 10
+    ok   NETCODE says the changed-body set is not state, and what it is after a restore
+    ok   DETERMINISM names the read that clears a list
+    ok   a test compares the hashes of a run that reads the list with one that never does (AT-14-04)
 
 R8
     tests in section 3: 90

@@ -42,7 +42,7 @@ ones (RESEARCH.md section 11; BC-02).
 ## 3. Exactly what a snapshot contains
 
 Everything that affects the future (BRIEF section 6). In the portable image the sections
-come in this order. The state hash runs over sections 2 to 11 (`DETERMINISM.md` 5).
+come in this order. The state hash runs over sections 2 to 10 (`DETERMINISM.md` 5).
 
 | # | Section | Contents |
 |---|---|---|
@@ -54,10 +54,19 @@ come in this order. The state hash runs over sections 2 to 11 (`DETERMINISM.md` 
 | 6 | Shapes | per slot: generation and in-use flag; kind; size data or asset slot; local pose; material (static and kinetic friction, restitution, rolling and spinning terms, combine modes, material ID); filter; trigger flag; body index; next shape of the body; **enlarged AABB** |
 | 7 | Shape free list | as 5 |
 | 8 | Joints, then the joint free list | per slot: generation; kind; bodies; local anchors and axes; limits, spring settings, motor target and limit, grab target and force limit, break limit; **accumulated impulses**; flags (enabled, bodies collide, broken) |
-| 9 | Manifolds | count; in ascending key order: key, normal, pair material values, point count; per point: both local anchors, separation, feature ID, **accumulated normal and tangent impulses**, approach speed at tick start; rolling and spinning impulses |
+| 9 | Manifolds | every manifold in the buffer, those carried over for sleeping pairs included (`MATH.md` 12). Count; in ascending key order: key, normal, pair material values, point count; per point: both local anchors, separation, feature ID, **accumulated normal and tangent impulses**, approach speed at tick start; rolling and spinning impulses |
 | 10 | Events | the last tick's event list, in order (the game can still read it, so it is state) |
-| 11 | Changed-body set | which bodies changed since the game last asked |
-| 12 | End marker | length check |
+| 11 | End marker | length check |
+
+**The changed-body set is not state (changed in the fix run, review finding R7;
+unreviewed).** It was section 11 and inside the hash. But `copy_changed_bodies` clears it,
+and reads are not part of the input stream (`DETERMINISM.md` 1), so two peers with the same
+physics that polled at different times had different hashes. It is now host-side
+bookkeeping: one bit per body slot, kept beside the state, set when a body moves, wakes,
+sleeps or is set, cleared by the read. It affects no result. It is not in either snapshot
+kind and not in the hash. **After a restore** from either kind every body in use is marked
+changed, so the game reads everything once. Its buffer is sized with the body capacity, so
+it never allocates in `step()`.
 
 What BRIEF section 6 lists, and where it is:
 
