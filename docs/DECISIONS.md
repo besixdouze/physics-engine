@@ -825,6 +825,52 @@ is about the lab, not the engine.**
   target game with a map larger than the range.
 - Approved by user: not yet.
 
+### D-017: Continuous collision: sweep at the contact margin, a backstop for pairs in contact, kinematic reach (proposed; unreviewed (fix run))
+- Phase: 1 (fix run of 2026-12-02, review findings R3 and R4). All of it is unreviewed.
+- Decision (proposed), `docs/spec/MATH.md` 5.2, 5.3 and 10:
+  1. A dynamic body is swept when it moves more than `min(SPECULATIVE_MARGIN, 0.5 r_min)`
+     in a tick (the first text: `0.5 r_min`). A bullet is swept in every tick.
+  2. A pair that already has a manifold at the start of the tick is left to its contact
+     rows. The sweep is a backstop for it: a centre sphere, then the end pose tested
+     against the shape moved back by `TOI_ALLOWED_OVERLAP` (15 mm, new constant), and an
+     advance of the full shape only if that test fails.
+  3. A pair with a moving kinematic body gets a contact margin of `SPECULATIVE_MARGIN` plus
+     the kinematic body's travel in the tick. A body that the sweep stops against a
+     kinematic shape is carried with it to the end of the tick.
+  4. Enlarged boxes are built from reach boxes (tight box plus the contact margin). Stage 6
+     refits before it sweeps. Moving kinematic shapes get scratch motion boxes at stage 1.
+  5. The envelope and its claim (no centre crosses, no overlap above 20 mm) keep their
+     numbers. Three cases where only the centre rule holds are now written down.
+  6. Two tests added: AT-10-08 (kinematic body at up to 20 m/s) and AT-10-09 (a swept
+     body in contact keeps its motion). AT-04-01 and AT-10-01 each got one more
+     expectation or negative check. No limit of an existing test was changed.
+- Options considered:
+  - A contact margin that grows with every body's speed. Rejected: a row's normal is a
+    tick old, so a margin as long as a tick's travel acts on bodies that would have
+    missed, and AT-10-03's 20 mm bound on ghost contacts could not hold (INFERENCE; not
+    modelled in the check script). Kept only for kinematic bodies, where nothing else
+    works, and AT-10-08 measures the side effect.
+  - Only a centre sphere for a pair in contact (what Box2D v3 does: UNVERIFIED, from
+    memory). Rejected: check script J, 1,378 mm deep with a spin of 50 rad/s and no row
+    acting; the 20 mm claim could not be made.
+  - Keep the threshold at `0.5 r_min` and promise only "no centre crosses". Possible, and
+    cheaper. It is the fallback if the cost of item 1 is too high.
+- Why: the first text failed its own test (R4: a 1 m cube ended 227 mm inside a wall),
+  froze swept bodies in contact (R3 a), read boxes a tick old (R3 b) and had no mechanism
+  for kinematic bodies (R3 c).
+- Evidence: `python -I docs/spec/check_spec_math.py j` reproduces each fault with the
+  first text and tests the new rules. It is a model against a plane with no contact row
+  acting, and a one-dimensional model for the kinematic case. No engine. Not modelled: a
+  fast body against a moving kinematic shape, bullets, meshes.
+- Cost, stated and not measured: almost every moving body is swept (any body above
+  1.2 m/s at 60 Hz). Phase 10 benchmarks it.
+- What would make us change it: that benchmark; a mesh case the triangle rule cannot
+  handle (a slit at concave seams is already known); a simpler rule that gives the same
+  bound.
+- Under Path B: unused; the outside engine's own continuous collision is what AT-10-01 to
+  AT-10-09 would test.
+- Approved by user: not yet.
+
 ---
 
 ## Questions to post to developers of co-op games

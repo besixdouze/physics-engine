@@ -43,6 +43,7 @@ All tolerances are named constants in one place in the code. Starting values [PR
 | `GJK_REL_EPS` | 1e-6 | GJK progress test | own choice |
 | `TOI_MAX_ITER` | 20 | conservative advancement | own choice; check script J |
 | `TOI_TARGET_GAP` | 5 mm | where a swept body is stopped | own choice |
+| `TOI_ALLOWED_OVERLAP` | 15 mm | overlap the sweep leaves to the contact rows of a pair already in contact (10.2) | own choice (fix run): above `LINEAR_SLOP` plus the rest depths of 8.3, so a loaded resting body is not stopped; below the envelope's 20 mm |
 | `PARALLEL_EPS` | 1e-6 (sine squared) | "these two edges are parallel" | own choice |
 | `MESH_EDGE_ANGLE` | 5 degrees | flat mesh edges are inactive | Jolt's default (VERIFIED, [Jolt arch]) |
 | `JACOBI_SWEEPS` | 8 | principal axes | DERIVED, check script D |
@@ -258,19 +259,39 @@ Honest cost (INFERENCE): a query is about `log N` in a balanced tree; a tick is 
 `N log N` in a spread-out scene. If everything overlaps everything, there are `N^2 / 2`
 pairs and no structure helps.
 
-**5.2 Enlarged boxes.** Each shape has a tight box and an enlarged one (tight plus
-`AABB_MARGIN`). The enlarged box changes only when the tight box leaves it. The enlarged
-boxes are simulation state (they depend on history) and are in snapshots. **The tree's
-shape is not state:** see 5.3.
+**5.2 Enlarged boxes.** Each shape has a **reach box**: its tight box grown by
+`SPECULATIVE_MARGIN` on every side, so that two shapes closer than the margin always have
+reach boxes that overlap. Its **enlarged box** is a reach box plus `AABB_MARGIN`, and it
+changes only when the reach box leaves it. The enlarged boxes are simulation state (they
+depend on history) and are in snapshots. **The tree's shape is not state:** see 5.3.
 
-**5.3 The pair set is a pure function of the enlarged boxes.** A pair `(A, B)`, shape
-indices with `A < B`, is in the set when: the enlarged boxes overlap; the filter allows
-it; the shapes are on different bodies; at least one body is dynamic and awake (or a
+**The box of a motion** from pose 0 to pose 1 is the reach box at pose 0, joined with the
+same box moved by `x1 - x0`, and grown by `r_max * angle(q0, q1)`: no point of a turning
+body is farther than that from where the straight move alone would put it. Stage 6 uses it
+as the reach box of every awake dynamic shape, so the enlarged boxes cover the whole tick
+before the sweep reads them (10.2). Stage 1 uses it for moving kinematic shapes (5.3).
+(Changed in the fix run, unreviewed. The first text enlarged the tight box, which does not
+guarantee that two shapes 20 mm apart are a pair; I found that while fixing review
+finding R3, and it is needed for 10.1 to hold.)
+
+**5.3 The pair set is a pure function of the enlarged boxes and of the kinematic bodies'
+poses and velocities.** A pair `(A, B)`, shape indices with `A < B`, is in the set when:
+the enlarged boxes overlap, or one of the two is a moving kinematic shape whose motion box
+(below) overlaps the other's enlarged box; the filter allows it; the shapes are on different bodies; at least one body is dynamic and awake (or a
 moving kinematic one); and no joint between the bodies disables collision. The set is
 produced in ascending order of the key `(A << 32) | B`. However the tree is shaped, the
 same boxes give the same sorted list. Rebuilding the tree changes nothing (AT-04-02).
 Manifolds for a mesh or compound add the child index: key `(A, B, child)`.
 This is the lesson of Box3D issue 186 (VERIFIED in Phase 0, RESEARCH.md section 3).
+
+**Moving kinematic shapes (fix run, review finding R3; unreviewed).** A kinematic body's
+velocity is set by the host and holds for the whole tick, so stage 1 knows its motion. For
+each moving kinematic shape, in ascending shape index, stage 1 builds a **motion box**
+(5.2's box of the motion from the pose now to the pose at the end of the tick) and queries
+both trees with it. The motion boxes are scratch, not state: stage 1 may not write state
+(`ARCHITECTURE.md` 5), and they follow from state (pose and velocity) alone. Stage 6 reads
+the same list. This is what gives a slow body a contact row against a fast kinematic one
+before they touch (10.1).
 
 **5.4 Queries** (ray, overlap, shape cast, closest point) walk the trees and return hits
 sorted by distance, then shape index. Never in tree order.
@@ -318,7 +339,7 @@ cross products of edge pairs (15 for two boxes). The axis of least overlap wins.
 **6.5 Face clipping** ([Gregorius 2015], VERIFIED in Phase 0). Reference face = the face of
 the winning axis. Incident face = the face of the other shape most against it. Clip the
 incident polygon by the reference face's side planes; keep points below the reference
-plane plus `SPECULATIVE_MARGIN`.
+plane plus the pair margin (10.1: `SPECULATIVE_MARGIN`, more for a moving kinematic body).
 
 **6.6 Reduction to four points.** In this order: the deepest point; the point farthest
 from it; the point giving the largest triangle area with those two; the point adding the
@@ -545,17 +566,88 @@ acceleration `5 mu_k g cos / (2 r)`; a box of base `b` and height `c` stays flat
 
 ## 10. Continuous collision
 
-**10.1 Speculative contacts.** A contact row exists for any point closer than
-`SPECULATIVE_MARGIN`. While apart it only limits the approach (8.4). Cheap, and it handles
-rotation, but it cannot stop a body that gains more speed inside the tick than the margin
-covers ([PhysX CCD], VERIFIED in Phase 0). So there is a second stage.
+**Changed in the fix run (review findings R3 and R4; unreviewed).** The first text swept a
+body only when it moved more than half its smallest half-extent in a tick, had no rule for
+a body that starts a tick in contact, read boxes that were a tick old, and had no
+mechanism for a moving kinematic body. Check script J reproduces each fault and tests the
+rules below against a plane. The rules are [PROPOSED] and recorded as D-017. Where they
+are my own design, that is said.
 
-**10.2 The sweep.** After the solve, a body is swept if its motion this tick could carry
-one of its points farther than half its smallest half-extent:
-`|x1 - x0| + angle(q0, q1) r_max > 0.5 r_min`. It is swept against static and kinematic
-shapes always, and against dynamic shapes only if it is marked as a **bullet**. The sweep
-uses the **actual** poses at the start and end of the tick, so speed gained inside the
-tick is covered (G10.6).
+**10.1 Speculative contacts.** A contact row exists for any point closer than the **pair
+margin**. While apart it only limits the approach (8.4). Cheap, and it handles rotation,
+but it cannot stop a body that gains more speed inside the tick than the margin covers
+([PhysX CCD], VERIFIED in Phase 0). So there is a second stage.
+
+The pair margin is `SPECULATIVE_MARGIN`, with one addition. When one body of the pair is a
+moving kinematic body, its travel in this tick is added:
+
+    reach_K = h_tick (|v_K| + |w_K| r_max,K)        pair margin = SPECULATIVE_MARGIN + reach_K
+
+Reason: a kinematic body moves as the host says, and nothing can put it back. The only way
+to keep it out of a slower body is to let the solver move that body out of the way inside
+the tick, and that needs a row before they touch. Its velocity holds for the whole tick,
+so `reach_K` is exact. Check script J (one dimension, the row of 8.4 in the order of 8.5,
+3,000 cases at 1 to 20 m/s): with the 20 mm margin alone the plate ends a tick up to
+301 mm inside the body, and beyond the centre of the small ones; with `reach_K` the overlap
+is 0.00 mm and the body leaves at the plate's speed. The margin of every other pair does
+**not** grow with speed. A long margin makes ghost contacts (10.5 b), and the sweep covers
+those pairs.
+
+**10.2 The sweep.** It runs after the solve.
+
+- **Who is swept.** A dynamic body whose motion in this tick could carry one of its points
+  farther than the contact margin reaches:
+
+      travel = |x1 - x0| + angle(q0, q1) r_max  >  min(SPECULATIVE_MARGIN, 0.5 r_min)
+
+  `x0, q0` and `x1, q1` are the **actual** poses at the start and end of the tick, so speed
+  gained inside the tick counts (G10.6). A body that moves less cannot reach a shape it has
+  no row with, because every shape within `SPECULATIVE_MARGIN` had one. (`0.5 r_min` is the
+  smaller of the two only for bodies thinner than 8 cm.) The first text's threshold was
+  `0.5 r_min` alone. That left a band, from 20 mm to `0.5 r_min` per tick, with neither a
+  row nor a sweep: a 1 m cube at 14.9 m/s that starts a tick 21 mm from a wall ended it
+  227 mm inside (review finding R4; check script J). A body marked as a **bullet** is
+  swept in every tick, because the body it must not pass may be the one that moves.
+- **Against what.** Static shapes, always. Kinematic shapes, always, by the motion
+  relative to the kinematic shape (both of its poses are known). Dynamic shapes only if
+  the swept body is a bullet, also by relative motion.
+- **Which boxes the sweep queries** (review finding R3 b). Stage 6 first gives every awake
+  dynamic shape the box of its motion in this tick as its reach box (5.2), in ascending
+  shape index. Static boxes do not move. Moving kinematic shapes are read from stage 1's
+  list of motion boxes (5.3). The swept body's own query box is the box of its motion. So
+  no candidate is missed because a box is a tick old.
+- **A pair that starts the tick apart** (no manifold from this tick's narrow-phase): the
+  full shape is advanced by 10.3 and stopped where the gap is `TOI_TARGET_GAP`.
+- **A pair already in contact at the start of the tick** (it has a manifold from this
+  tick's narrow-phase, so its rows were in the solve). The rows own this pair and the
+  sweep must not undo their work: a body that rests, slides or rolls must not be stopped.
+  The first text stopped it at `t = 0` in every tick, which puts it back where it started
+  (review finding R3 a; check script J: 1,899 of 2,000 sliding boxes never moved). For
+  such a pair the sweep is only a backstop, in three steps:
+  1. The **centre sphere** (radius `0.25 r_min`, at the centre of mass) is advanced
+     against the shape by 10.3. It has no rotation term. A hit stops the body. This keeps
+     the centre from crossing, whatever else happens.
+  2. The body's end pose is tested against the shape **moved back** by
+     `TOI_ALLOWED_OVERLAP` along the manifold's normal. If the two do not touch, the end
+     pose is accepted. The overlap is then at most `TOI_ALLOWED_OVERLAP`, because moving
+     the shape back by that much separates them.
+  3. If they touch, the full shape is advanced by 10.3 against the moved-back shape and
+     stopped where that gap is `TOI_TARGET_GAP`. If that gap is already at most
+     `TOI_TARGET_GAP` at `t = 0` (the pair started the tick about 10 mm deep or more),
+     step 3 does nothing, and only step 1 protects the pair in this tick.
+
+  Sources: the centre sphere is what Box2D v3 does for a shape that starts a sweep
+  touching (UNVERIFIED, from memory). Steps 2 and 3 are my own design. Box2D v2's target
+  separation inside a shape's skin is an older idea of the same kind (UNVERIFIED, from
+  memory). Check script J, 4,000 boxes in contact with any velocity up to 100 m/s and spin
+  up to 50 rad/s, and no row acting at all: deepest 14.95 mm with the three steps, and
+  1,378 mm with the centre sphere alone.
+- **Mesh triangles** follow the same two cases, one triangle at a time (key
+  `(A, B, child)`), with two differences. A triangle also counts as "already in contact"
+  when the body does not start the tick wholly in front of its plane: a body that slides
+  on one triangle is already below the plane of the next flat one and must not be stopped
+  at the seam. And the direction it is moved back in is always its face normal. INFERENCE
+  until Phase 10 builds it; see section 18.
 
 **10.3 Conservative advancement** ([Catto 2013], VERIFIED in Phase 0). Along the motion
 from pose 0 to pose 1 (position linear in `t`, rotation about one axis at a constant
@@ -565,15 +657,21 @@ rate), with `d(t)` the distance from GJK:
     t <- t + (d(t) - TOI_TARGET_GAP / 2) / bound      until d(t) <= TOI_TARGET_GAP
 
 at most `TOI_MAX_ITER` times. If the limit is reached the current `t` is used: the body
-stops **early**, never late. Check script J: 4,000 random spinning boxes (up to 100 m/s
-and 100 rad/s) against a plane never ended below it; median 1 step, 99th percentile 11;
-6 reached the limit and stopped short.
+stops **early**, never late. The same loop serves every case of 10.2: `d(t)` is measured
+to the shape, to the moved-back shape, or from the centre sphere. Check script J: 4,000
+random spinning boxes (up to 100 m/s and 100 rad/s) that start apart from a plane never
+ended below it (smallest gap 2.51 mm); median 1 step, 99th percentile 11; 4 reached the
+limit and stopped short.
 
-**10.4 What happens at a hit.** The swept body is put at its pose at time `t` and keeps its
-velocity; the rest of its motion for this tick is dropped. Next tick the speculative row
-handles the contact. Bodies are processed in ascending index. A bullet is swept against a
-dynamic body's own motion, and only the bullet is moved back (Box2D does the same:
-UNVERIFIED, from memory).
+**10.4 What happens at a hit.** The swept body is put at its pose at the smallest time `t`
+found over all its candidates and keeps its velocity; the rest of its motion for this tick
+is dropped. Next tick the contact rows handle the contact. Against a moving kinematic
+shape the pose is taken relative to that shape and applied at the shape's end-of-tick
+pose: the body ends the tick where it first met the kinematic shape, carried along with it
+(my own rule; putting the body back in world space would leave it where the kinematic
+shape then is). Stage 8 checks the box of every body the sweep moved again. Bodies are
+processed in ascending index. A bullet is swept against a dynamic body's own motion, and
+only the bullet is moved back (Box2D does the same: UNVERIFIED, from memory).
 
 **The envelope [PROPOSED; G10.4]:** bodies at least 5 cm thick in every direction; up to
 100 m/s; spin up to 50 rad/s; against static shapes and meshes of any thickness; against
@@ -581,10 +679,39 @@ kinematic bodies up to 20 m/s; a bullet against a dynamic body moving up to 5 m/
 it the claim to test is: no body's centre crosses a surface and no overlap exceeds 20 mm.
 **Outside it** nothing is promised; the README says so. Never "penetration-free".
 
+**How the claim is delivered.** Script J models the first four lines against a plane with
+no contact row acting. That is the sweep alone, not an engine.
+
+| Case | What bounds it | Evidence so far |
+|---|---|---|
+| a body that is not swept | it moves at most 20 mm, so it reaches only shapes it has rows with | the rule itself |
+| a pair that starts the tick apart, body swept | the body stops with a gap | script J: smallest gap 2.51 mm in 5,125 cases; the first text left 13 of them up to 163 mm inside |
+| a pair in contact at the start, convex shape | steps 1 to 3 of 10.2: overlap at most 15 mm, centre never across | script J: deepest 14.95 mm in 4,000 cases |
+| a moving kinematic shape and a slower body | rows from `reach_K` (10.1) | script J, one dimension: 0.00 mm |
+| a fast body and a moving kinematic shape | the sweep in the kinematic shape's frame (10.4) | none: not modelled |
+| a bullet and a dynamic body | 10.4 | none: not modelled; see section 18 |
+
+**Where only the centre rule holds, inside the envelope (stated limits):** (i) a pair that
+starts a tick about 10 mm deep or more (the sweep cannot produce that by itself; being
+crushed between a kinematic body and a wall can); (ii) a sharp corner pressed into a
+concave seam between two mesh triangles, where the two moved-back triangles leave a slit
+(INFERENCE); (iii) two dynamic bodies when neither is a bullet: no promise at all, as
+before.
+
 **10.5 Side effects, stated.** (a) Time loss: a swept body can lose up to one tick of
 travel at a hit. (b) Ghost contacts: a speculative row can slow a body that would have
-missed by less than the margin; AT-10-03 bounds it. (c) The sweep costs time per fast
-body; a counter reports sweeps and iteration-limit hits.
+missed by less than the margin; AT-10-03 bounds it. Next to a moving kinematic body the
+margin includes `reach_K` (0.33 m at 20 m/s and 60 Hz), so a ghost contact can reach that
+far there; AT-10-08 measures it. (c) Cost, **not measured**: every body that moves more
+than 20 mm in a tick (1.2 m/s at 60 Hz) is swept. That is one tree query, and for each
+candidate either a few distance calls (a pair that starts apart: median 1 step in script
+J) or one sphere cast and one distance call (a pair in contact). For fast bodies little
+changes: in script J's matrix 5,999 of 6,000 are swept, against 5,914 under the first
+text. The new cost is the slow bodies. A counter reports sweeps and iteration-limit hits,
+and Phase 10 benchmarks it. If it is too high, raising the threshold is a recorded
+decision with a narrower claim (D-017), never a silent change. (d) A body can end a tick
+up to 15 mm inside a shape it was already touching, if its rows failed to hold it. They
+then push it out at up to `PUSH_OUT_SPEED`.
 
 **10.6 Not CCD:** nothing caps a body's speed (CLAUDE.md rule 5).
 
@@ -749,8 +876,14 @@ value, and everything the next tick needs is recomputed from the world.
 2. **8.3's trade.** Soft contacts rest deeper under load. The limits in ACCEPTANCE were
    chosen as product requirements; the defaults that meet them are not known yet.
 3. **6.4's 5% face preference and 7.2's edge rule.** Standard ideas, my own numbers.
-4. **10.4's dynamic-against-dynamic rule.** Moving back only the bullet can leave a small
-   overlap when the other body moves fast. The 5 m/s limit is a guess to be measured.
+4. **10.2's sweep rules (fix run).** Three parts are my own design and have only a model
+   against a plane behind them: the overlap allowed to a pair already in contact; its
+   mesh-triangle version (flat seams are the case it was written for; a concave seam
+   leaves a slit); and carrying a body along with the kinematic shape it hit. The lower
+   sweep threshold makes almost every moving body a swept body, and its cost is not
+   measured. **10.4's dynamic-against-dynamic rule:** moving back only the bullet can leave
+   a small overlap when the other body moves fast. The 5 m/s limit is a guess to be
+   measured.
 5. **Sources marked UNVERIFIED** (the splitting literature, two Box2D details, Jolt's
    gyroscopic rule). None of them carries a derivation here; each is context.
 6. **The default numbers in section 1** that are "own choice".

@@ -518,15 +518,24 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 ### Phase 4. Broad-phase, queries, viewer
 
 **AT-04-01. Pairs equal brute force** (G4.1)
-- Setup: moving shapes of mixed kinds; bodies teleported, created and removed during the
-  run; 300 ticks.
+- Setup: moving shapes of mixed kinds, kinematic bodies among them; bodies teleported,
+  created and removed during the run; 300 ticks.
 - Step and platforms: defaults; all four.
-- Ranges: 10 to 2,000 shapes; sizes from 0.01 to 100 m in one scene (ratio 1e4).
-- Expected: at every tick the engine's pair list, as a set, contains every pair whose exact
-  AABBs overlap (brute-force oracle) and nothing whose enlarged AABBs do not.
+- Ranges: 10 to 2,000 shapes; sizes from 0.01 to 100 m in one scene (ratio 1e4); kinematic
+  bodies at up to 20 m/s.
+- Expected: at every tick the engine's pair list, as a set, contains every pair whose
+  reach boxes overlap (the exact AABBs grown by `SPECULATIVE_MARGIN`; brute-force oracle),
+  and every pair that a moving kinematic shape's motion box makes with a reach box
+  (`MATH.md` 5.3). It contains nothing else than pairs whose enlarged AABBs overlap or
+  that a motion box gives.
 - Tolerance: none. Reason: it is a comparison of sets.
-- Catches: a missed pair after a fast move, a stale enlarged box, a tree that loses leaves.
-- Negative check: N-mutation: skip the refit of moved shapes.
+- Catches: a missed pair after a fast move, a stale enlarged box, a tree that loses
+  leaves, a pair inside the contact margin that is not reported, a fast kinematic body
+  whose pairs come a tick late.
+- Negative check: N-mutation: skip the refit of moved shapes. N-mutation: enlarge the
+  tight box where the reach box is asked for; two shapes 15 mm apart must then be missing
+  from the list in some tick. (The second expectation, the kinematic one and this
+  mutation were added in the fix run with review finding R3; unreviewed.)
 
 **AT-04-02. Pair order is deterministic** (G4.2)
 - Setup: the scenes of AT-04-01.
@@ -1095,9 +1104,13 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
   tick within 1 of `distance / speed`.
 - Tolerance: none on pass-throughs. One tick on arrival. Reason: a swept body can lose up
   to one tick of travel at a hit (`MATH.md` 10.5).
-- Catches: speed capping (the arrival rule), discrete-only detection.
+- Catches: speed capping (the arrival rule), discrete-only detection, a sweep threshold
+  that leaves a band of speeds with neither a contact row nor a sweep (review R4).
 - Negative check: N-oracle: a discrete-only model must tunnel in the same matrix (the
   check script gives 3.6 m/s as the first failing speed for a 5 cm ball and a 2 cm wall).
+  N-mutation: sweep a body only when it moves more than `0.5 r_min` in a tick (the first
+  text's rule). A 1 m cube at 14.9 m/s that starts a tick 21 mm from the wall must then
+  end it 227 mm inside (check script J; the model finds 13 such cases in 5,125).
 
 **AT-10-02. Fast dynamic against dynamic** (G10.2)
 - Setup: a bullet body is fired at a free box; no gravity.
@@ -1171,6 +1184,51 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 - Catches: a straight-line cast that ignores rotation.
 - Negative check: N-oracle: a sweep model that uses the linear motion only. The bar's end
   moves up to 0.83 m per tick, so it must be seen to pass the post.
+
+**AT-10-08. A fast kinematic body** (G10.4, the envelope's kinematic line; `MATH.md` 10.1)
+- Setup: a kinematic plate moves at a constant velocity toward a body that rests with no
+  gravity and nothing behind it. A second body sits beside the plate's path and is never
+  touched. (Added in the fix run for review findings R3 and R16; unreviewed.)
+- Step and platforms: 60 and 120 Hz; all four.
+- Ranges: plate speed 1 to 20 m/s; body 0.05 to 1 m (sphere, box, capsule, hull), 0.1 to
+  100 kg; start distance random within two ticks of the plate's travel; restitution 0;
+  the second body's clearance from the path 1 mm to 0.5 m; at least 1e4 cases.
+- Expected: 0 pass-throughs (the definition above; the surface is the plate's face).
+  30 ticks after first contact the body is ahead of the plate, and its speed along the
+  plate's normal is the plate's speed. The second body, when its clearance is above
+  20 mm plus the plate's travel in one tick, keeps a velocity of exactly zero. Closer
+  than that, its largest speed is measured and reported with no limit.
+- Tolerance: none on pass-throughs. [PROPOSED] The speed is at least 0.98 of the plate's
+  and at most the plate's plus 0.1 m/s. Reason: with restitution 0 and a pusher of
+  unlimited mass the body can only take the plate's speed; the check script's
+  one-dimensional model gives 1.0000. More than that means the pair overlapped and was
+  pushed out, or a stored impulse was applied twice.
+- Catches: a kinematic body that passes through slow bodies because only the slow body's
+  own motion decides the sweep (review R3 c); a pair margin that ignores a kinematic
+  body's speed; a margin so long that it moves bodies the plate never reaches.
+- Negative check: N-mutation: remove `reach_K` from the pair margin. A plate at 20 m/s
+  must then end ticks up to about 0.3 m inside the body, and beyond the centre of the
+  small ones (check script J: 301 mm; 201 of 3,000 cases).
+
+**AT-10-09. A swept body in contact keeps its motion** (G10.1, G10.3; `MATH.md` 10.2)
+- Setup: a body slides without friction, or a ball rolls without slipping (friction 0.5,
+  started with the matching spin), on flat ground: one box, and a flat mesh of many
+  triangles. It starts at its rest depth. (Added in the fix run for review finding R3;
+  unreviewed.)
+- Step and platforms: 60 and 120 Hz; all four.
+- Ranges: speed 3 to 30 m/s, so every case moves more than the sweep threshold in a tick;
+  body 0.05 to 1 m (sphere, box, capsule, hull); triangles 0.1 to 2 m; 2 s; 1,000 cases.
+- Expected: the distance covered after 2 s is `v t`: no force acts along the ground. The
+  sweep counter shows the body was swept in every tick, so the test is about swept
+  bodies.
+- Tolerance: [PROPOSED] 0.5% of the distance. Reason: only rounding acts along the ground.
+  A body that is put back at its start pose in every tick covers nothing, and one that
+  is stopped at a seam loses up to a tick each time.
+- Catches: a sweep that stops a body already in contact (review R3 a); a sweep that stops
+  a body at the flat seams of a mesh.
+- Negative check: N-mutation: remove the "already in contact" case of `MATH.md` 10.2, so
+  the full shape is advanced against a shape it touches. The body must then stay where it
+  started (check script J: 1,899 of 2,000 sliding boxes).
 
 ### Phase 11. Unity alpha (your machine)
 
@@ -1649,7 +1707,7 @@ GAME there are not solved by an engine; the engine's part is listed.
 | P19 | Characters on moving platforms | character helper, one update order | AT-13-06. Network part: out of scope |
 | P20 | Hard to see why physics misbehaved | record and replay, debug drawing | AT-16-02, G16.3 |
 | P21 | Built-in Unity physics not enough | the Unity package as a whole | G11.2, G11.6, G18.1 (people, not a test) |
-| P22 | Fast bodies pass through geometry | TOI sweep inside a stated envelope | AT-10-01 to AT-10-07. Teleported bodies: overlap recovery, AT-08-13 |
+| P22 | Fast bodies pass through geometry | TOI sweep inside a stated envelope | AT-10-01 to AT-10-09. Teleported bodies: overlap recovery, AT-08-13 |
 | P23 | Full capacity drops contacts silently | refuse and report | AT-04-04, AT-08-11 |
 | P24 | Replacing Unity physics costs components | own components; backend API only if G5.3 says go | G5.3, G11.5. Not solved by a test; stated as a cost in the README |
 

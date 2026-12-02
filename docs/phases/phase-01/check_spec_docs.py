@@ -35,7 +35,9 @@ def between(text, start, end):
 def at_blocks(acc):
     sec3 = between(acc, "## 3. Tests by phase", "## 4. Gate items that are not automated tests")
     blocks = re.split(r"\n(?=\*\*AT-\d\d-\d\d)", sec3)[1:]
-    return [(re.match(r"\*\*(AT-\d\d-\d\d)", b).group(1), b) for b in blocks]
+    # a block ends at the next phase heading, so a heading's number is not counted as the test's
+    return [(re.match(r"\*\*(AT-\d\d-\d\d)", b).group(1), b.split("
+### ")[0]) for b in blocks]
 
 
 FIELDS = ("Setup", "Step and platforms", "Ranges", "Expected", "Tolerance", "Catches", "Negative check")
@@ -133,6 +135,39 @@ def r11():
     check("the grids say what happens when an engine lacks a setting", "has no such setting" in kt3)
 
 
+def r3():
+    math_ = read("docs/spec/MATH.md")
+    arch = read("docs/spec/ARCHITECTURE.md")
+    acc = read("docs/spec/ACCEPTANCE.md")
+    script = read("docs/spec/check_spec_math.py")
+    cc = flat(between(math_, "## 10. Continuous collision", "## 11. Joints"))
+    tests = {k: flat(v) for k, v in at_blocks(acc)}
+    check("(a) MATH 10 has a rule for a pair already in contact at the start of the tick", "already in contact at the start of the tick" in cc)
+    check("(a) MATH section 1 names the overlap the sweep allows such a pair (TOI_ALLOWED_OVERLAP)", "| `TOI_ALLOWED_OVERLAP` |" in math_)
+    check("(a) the check script models bodies that start in contact", "start in contact" in script)
+    check("(a) a test fails if a swept body in contact stops moving (AT-10-09)", "AT-10-09" in tests and "in contact" in tests.get("AT-10-09", ""))
+    check("(b) MATH 10 says which boxes the sweep queries", "boxes the sweep queries" in cc)
+    stage6 = [l for l in arch.splitlines() if l.startswith("| 6 |")]
+    check("(b) ARCHITECTURE stage 6 refits boxes before the sweep", bool(stage6) and "refit" in stage6[0].lower(), stage6[0][:60] if stage6 else "no stage 6 row")
+    check("(c) MATH 10 gives a mechanism for a moving kinematic body (its travel is added to the pair margin)", "reach_K" in cc)
+    check("(c) MATH 5.3 puts those pairs in the pair set", "motion box" in flat(between(math_, "## 5. Broad-phase", "## 6. Narrow-phase")))
+    check("(c) a test covers a kinematic body at up to 20 m/s (AT-10-08)", "AT-10-08" in tests and "kinematic" in tests.get("AT-10-08", "") and "20 m/s" in tests.get("AT-10-08", ""))
+    check("(c) the check script models the kinematic case", "kinematic plate" in script)
+
+
+def r4():
+    math_ = read("docs/spec/MATH.md")
+    acc = read("docs/spec/ACCEPTANCE.md")
+    script = read("docs/spec/check_spec_math.py")
+    cc = flat(between(math_, "## 10. Continuous collision", "## 11. Joints"))
+    tests = {k: flat(v) for k, v in at_blocks(acc)}
+    check("the sweep threshold alone is no longer `> 0.5 r_min`", "`|x1 - x0| + angle(q0, q1) r_max > 0.5 r_min`" not in cc)
+    check("the sweep threshold is min(SPECULATIVE_MARGIN, 0.5 r_min)", "min(SPECULATIVE_MARGIN, 0.5 r_min)" in cc)
+    check("MATH 10 says how the 20 mm of the envelope is delivered, case by case", "How the claim is delivered" in cc)
+    check("the check script reproduces the review's three cubes (227, 102 and 27 mm)", "review finding R4" in script)
+    check("AT-10-01 has a negative check for the band between the margin and 0.5 r_min", "227 mm" in tests["AT-10-01"])
+
+
 def numbers(rev="2ebaf62"):
     """A report, not a check: for every test, the numbers it had at git revision `rev` and no longer has,
     and the numbers it has now and did not have then. Used in the fix run to see that no range or limit
@@ -160,7 +195,7 @@ def numbers(rev="2ebaf62"):
     print(f"    tests that lost a number since {rev}: {dropped} of {len(newb)}; tests with a new number: {added}")
 
 
-CHECKS = {"R1": r1, "R2": r2, "R6": r6, "R8": r8, "R9": r9, "R11": r11, "R14": r14, "NUMBERS": numbers}
+CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R6": r6, "R8": r8, "R9": r9, "R11": r11, "R14": r14, "NUMBERS": numbers}
 
 
 def main():

@@ -1083,11 +1083,106 @@ def section_i():
 
 
 # ================================================================= J. continuous collision
+SPEC_MARGIN, TOI_GAP, TOI_OVERLAP, SLOP = 0.020, 0.005, 0.015, 0.002
+
+
+def advance(gap, bound, h, target=TOI_GAP, cap=20):
+    """Conservative advancement of MATH 10.3. gap(t) is the distance at time t, bound the largest closing speed.
+    Returns (t, status, steps): 'free' = the end of the tick was reached, 'hit' = stopped at the target gap,
+    'limit' = stopped early at the step limit."""
+    t, n = 0.0, 0
+    while True:
+        d = gap(t)
+        if d <= target:
+            return t, "hit", n
+        if n == cap:
+            return t, "limit", n
+        if bound <= 0.0:
+            return h, "free", n
+        t += (d - 0.5 * target) / bound
+        n += 1
+        if t >= h:
+            return h, "free", n
+
+
+def box_gap(hx, q, x, v, w):
+    """Height of a moving box's lowest corner above the plane y = 0, as a function of time."""
+    corners = [(sx * hx[0], sy * hx[1], sz * hx[2]) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+
+    def gap(t):
+        qt = qnorm(qmul(qexp(w, t), q))
+        return x[1] + v[1] * t + min(qrot(qt, c)[1] for c in corners)
+    return gap
+
+
+def sweep_first_text(gap, travel, r_min, bound, h):
+    """The first text of MATH 10.2 to 10.4: swept if travel > 0.5 r_min; stop where the gap is 5 mm. Returns the stop time."""
+    if travel <= 0.5 * r_min:
+        return h
+    return advance(gap, bound, h)[0]
+
+
+def sweep_fixed(gap, travel, r_min, bound, h, has_row, y_centre, vy, core_only=False):
+    """The fixed rule. No contact row at the tick start: advance the full shape to the 5 mm gap. A row: advance the centre
+    sphere (0.25 r_min, no rotation term); accept the end pose unless it is more than TOI_OVERLAP deep, and then advance
+    the full shape against the plane moved back by TOI_OVERLAP. core_only=True leaves that last part out (what a rule with
+    only a centre sphere would do). Returns the stop time."""
+    if travel <= min(SPEC_MARGIN, 0.5 * r_min):
+        return h
+    if not has_row:
+        return advance(gap, bound, h)[0]
+    t = advance(lambda u: y_centre + vy * u - 0.25 * r_min, abs(vy), h)[0]
+    if core_only or gap(t) > -TOI_OVERLAP:
+        return t
+    if gap(0.0) + TOI_OVERLAP <= TOI_GAP:
+        return t
+    return min(t, advance(lambda u: gap(u) + TOI_OVERLAP, bound, h)[0])
+
+
+def plate_push(v_k, dist, length, h_tick, nsub, margin, ticks=40):
+    """1D. A kinematic plate moves at v_k toward a resting body (mass 1) whose near face starts dist ahead.
+    The pair has the contact row of MATH 8.4 in a tick only if the gap at the start of that tick is at most `margin`.
+    Order of MATH 8.5 in each substep: warm start, solve with bias, move, relax. The stored impulse is carried to the next tick.
+    Returns (largest overlap at the end of any tick, plate ended a tick beyond the body's centre, body speed at the end)."""
+    w, z = 2 * math.pi * 30.0, 10.0
+    h = h_tick / nsub
+    a1 = 2 * z + h * w
+    a2 = h * w * a1
+    a3 = 1 / (1 + a2)
+    bias_rate, mass_scale, impulse_scale = w / a1, a2 * a3, a3
+    plate, face, u, j, worst, passed = 0.0, dist, 0.0, 0.0, 0.0, False
+    for _ in range(ticks):
+        row = (face - plate) <= margin
+        if not row:
+            j = 0.0
+        for _ in range(nsub):
+            if row:
+                u += j                                        # warm start
+                sep = face - plate
+                if sep > 0:
+                    dj = -((u - v_k) + sep / h)               # not touching yet: rigid, may close the gap and no more
+                else:
+                    dj = -mass_scale * ((u - v_k) + max(bias_rate * (sep + SLOP), -3.0)) - impulse_scale * j
+                jn = max(j + dj, 0.0)
+                u += jn - j
+                j = jn
+            plate += v_k * h
+            face += u * h
+            if row:                                           # relax: no bias, rigid
+                sep = face - plate
+                dj = -((u - v_k) + (sep / h if sep > 0 else 0.0))
+                jn = max(j + dj, 0.0)
+                u += jn - j
+                j = jn
+        worst = max(worst, plate - face)
+        passed = passed or plate > face + 0.5 * length
+    return worst, passed, u
+
+
 def section_j():
-    print("\nJ. Conservative advancement (MATH 10.3; AT-10-01)")
+    print("\nJ. Continuous collision: conservative advancement and the sweep rules (MATH 10; AT-10-01, 08, 09)")
     rng = random.Random(909)
-    overshoot, iters, capped = 0.0, [], 0
-    cap, target = 20, 0.005
+    smallest, iters, capped = float("inf"), [], 0
     for _ in range(4000):
         hx = (rng.uniform(0.02, 0.5), rng.uniform(0.02, 0.5), rng.uniform(0.02, 1.0))
         rmax = norm(hx)
@@ -1096,37 +1191,169 @@ def section_j():
         v = (rng.uniform(-30, 30), -rng.uniform(0.5, 100), rng.uniform(-30, 30))
         w = mul(rand_unit(rng), rng.uniform(0, 100))
         h = 1.0 / 60
-        corners = [(sx * hx[0], sy * hx[1], sz * hx[2]) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
-
-        def gap(t):
-            qt = qnorm(qmul(qexp(w, t), q))
-            return min(x[1] + v[1] * t + qrot(qt, c)[1] for c in corners)
-        bound = abs(v[1]) + norm(w) * rmax
-        t, n = 0.0, 0
-        hit = False
-        while n < cap:
-            d = gap(t)
-            if d <= target:
-                hit = True
-                break
-            t += (d - 0.5 * target) / bound
-            n += 1
-            if t >= h:
-                break
-        if t < h and not hit:
-            capped += 1
-        if t < h:
-            overshoot = min(overshoot, gap(t))
+        gap = box_gap(hx, q, x, v, w)
+        t, status, n = advance(gap, abs(v[1]) + norm(w) * rmax, h)
+        capped += status == "limit"
+        smallest = min(smallest, gap(t))
         iters.append(n)
     iters.sort()
-    print("  [model] a spinning box (half extents 2 cm to 1 m, spin up to 100 rad/s, up to 100 m/s) advanced toward a plane by")
+    print("  [model] a spinning box (half extents 2 cm to 1 m, spin up to 100 rad/s, up to 100 m/s) that starts apart from a plane, advanced by")
     print("          steps of (gap - target/2) / (|v.n| + |w| r_max), target gap 5 mm, at most 20 steps, 4000 random cases")
-    check("the box never ends below the plane (the bound is conservative)", overshoot >= 0.0, f"smallest gap reached {overshoot * 1000:.2f} mm")
+    check("the box never ends below the plane (the bound is conservative)", smallest >= 0.0,
+          f"smallest gap at the stop or at the end of the tick, over all cases: {smallest * 1000:.2f} mm")
     print(f"    steps used: median {iters[len(iters) // 2]}, 99th percentile {iters[int(len(iters) * 0.99)]}, most {iters[-1]}; "
           f"{capped} of 4000 stopped at the 20-step limit before reaching 5 mm (they stop early, on the safe side)")
     for r, wall, hz in ((0.05, 0.02, 60), (0.25, 0.10, 60)):
         print(f"  [arithmetic] discrete-only limits, ball radius {r} m, wall {wall} m, {hz} Hz: wrong side from {(r + wall / 2) * hz:.1f} m/s, "
               f"missed entirely from {(wall + 2 * r) * hz:.1f} m/s")
+
+    # ---- review finding R4: the band between the contact margin and the first sweep threshold
+    print("  [arithmetic] review finding R4. A cube flies straight at a wall at 60 Hz and starts a tick 21 mm from it: farther than the 20 mm")
+    print("          contact margin, so it has no contact row. First text: swept only if it moves more than 0.5 r_min in the tick.")
+    depths, gaps = [], []
+    for a, v in ((0.5, 14.9), (0.25, 7.4), (0.1, 2.9)):
+        h = 1.0 / 60
+        gap = lambda t, v=v: 0.021 - v * t
+        end_first = gap(sweep_first_text(gap, v * h, a, v, h))
+        end_fixed = gap(sweep_fixed(gap, v * h, a, v, h, False, 0.0, 0.0))
+        depths.append(-end_first)
+        gaps.append(end_fixed)
+        print(f"    half-extent {a} m at {v} m/s: moves {v * h * 1000:.1f} mm (0.5 r_min = {a * 500:.0f} mm). First text: not swept, ends "
+              f"{-end_first * 1000:.1f} mm inside. Fixed rule: swept, ends {end_fixed * 1000:.2f} mm outside")
+    check("the first text leaves all three more than 20 mm inside the wall: the finding is reproduced", min(depths) > 0.020,
+          "the review gives 227, 102 and 27 mm")
+    check("with the sweep threshold at min(SPECULATIVE_MARGIN, 0.5 r_min) all three stop outside the wall", min(gaps) >= 0.0)
+
+    rng = random.Random(910)
+    first_deep = first_worst = 0
+    fixed_worst_norow, fixed_worst_row, core_worst, centre_worst, swept_first, swept_fixed, norow = float("inf"), 0.0, 0.0, float("inf"), 0, 0, 0
+    cases = 6000
+    for i in range(cases):
+        h = 1.0 / (60 if i % 2 == 0 else 120)
+        half = rng.uniform(0.025, 0.5)
+        hx = (half, half * rng.uniform(1.0, 2.0), half * rng.uniform(1.0, 4.0))
+        r_min, rmax = half, norm(hx)
+        q = rand_quat(rng)
+        speed = rng.uniform(1.0, 100.0)
+        tilt = math.radians(rng.uniform(0.0, 85.0))
+        v = (speed * math.sin(tilt), -speed * math.cos(tilt), 0.0)
+        w = mul(rand_unit(rng), rng.uniform(0.0, 50.0))
+        gap0 = box_gap(hx, q, (0.0, 0.0, 0.0), v, w)
+        start = rng.uniform(0.0, -v[1] * h)                  # start distance: within one tick of travel
+        x = (0.0, start - gap0(0.0), 0.0)
+        gap = box_gap(hx, q, x, v, w)
+        bound = abs(v[1]) + norm(w) * rmax
+        travel = speed * h + norm(w) * h * rmax
+        has_row = start <= SPEC_MARGIN
+        swept_first += travel > 0.5 * r_min
+        swept_fixed += travel > min(SPEC_MARGIN, 0.5 * r_min)
+        if not has_row:
+            norow += 1
+            end_first = gap(sweep_first_text(gap, travel, r_min, bound, h))
+            first_deep += end_first < -0.020
+            first_worst = max(first_worst, -end_first)
+            fixed_worst_norow = min(fixed_worst_norow, gap(sweep_fixed(gap, travel, r_min, bound, h, False, x[1], v[1])))
+        else:
+            t = sweep_fixed(gap, travel, r_min, bound, h, True, x[1], v[1])
+            fixed_worst_row = max(fixed_worst_row, -gap(t))
+            centre_worst = min(centre_worst, x[1] + v[1] * t - 0.25 * r_min)
+            core_worst = max(core_worst, -gap(sweep_fixed(gap, travel, r_min, bound, h, True, x[1], v[1], core_only=True)))
+    print(f"  [model] the matrix of AT-10-01 against a plane: boxes 5 cm to 1 m thick, 1 to 100 m/s at 0 to 85 degrees, spin up to 50 rad/s,")
+    print(f"          start distance within one tick of travel, 60 and 120 Hz, {cases} random cases. NO contact row acts in this model:")
+    print(f"          it shows what the sweep alone does. {norow} cases start more than 20 mm away (no row), {cases - norow} start closer (a row exists).")
+    print(f"    swept: {swept_first} of {cases} under the first text, {swept_fixed} under the fixed rule (the cost of the lower threshold)")
+    check("first text: cases with no row and no sweep end more than 20 mm inside (the finding, in the test's own ranges)", first_deep > 0,
+          f"{first_deep} of {norow}; deepest {first_worst * 1000:.0f} mm")
+    check("fixed rule, pairs that start apart with no row: every one ends outside the plane", fixed_worst_norow >= 0.0,
+          f"smallest gap {fixed_worst_norow * 1000:.2f} mm")
+    check("fixed rule, pairs that start with a row: the sweep alone keeps the overlap at or under TOI_ALLOWED_OVERLAP (15 mm)", fixed_worst_row <= TOI_OVERLAP + 1e-9,
+          f"deepest {fixed_worst_row * 1000:.2f} mm; with only a centre sphere it would be {core_worst * 1000:.0f} mm")
+    check("and the centre sphere never ends below the plane", centre_worst >= 0.0, f"smallest {centre_worst * 1000:.2f} mm")
+
+    # ---- review finding R3 (a): bodies that start in contact
+    print("  [arithmetic] review finding R3 (a). First-text sweep thresholds at 60 Hz: a 5 cm sphere is swept above "
+          f"{0.5 * 0.05 * 60:.1f} m/s, a 0.5 m box above {0.5 * 0.25 * 60:.1f} m/s")
+    rng = random.Random(911)
+    frozen_first = swept = stopped_fixed = 0
+    lost_fixed = 0.0
+    cases = 2000
+    for _ in range(cases):
+        h = 1.0 / 60
+        hx = (rng.uniform(0.025, 0.5), rng.uniform(0.025, 0.5), rng.uniform(0.025, 0.5))
+        r_min, rmax = min(hx), norm(hx)
+        yaw = rng.uniform(0, 2 * math.pi)
+        q = (0.0, math.sin(yaw / 2), 0.0, math.cos(yaw / 2))
+        depth = rng.uniform(0.0, 0.004)                      # resting: LINEAR_SLOP plus a little soft-contact depth
+        x = (0.0, hx[1] - depth, 0.0)
+        speed = rng.uniform(0.5, 30.0)
+        v = (speed, 0.0, 0.0)
+        w = (0.0, rng.uniform(-10.0, 10.0), 0.0)             # it may turn about the vertical while it slides
+        gap = box_gap(hx, q, x, v, w)
+        bound = abs(v[1]) + norm(w) * rmax
+        travel = speed * h + norm(w) * h * rmax
+        t_first = sweep_first_text(gap, travel, r_min, bound, h)
+        swept += travel > 0.5 * r_min
+        frozen_first += t_first == 0.0
+        t_fixed = sweep_fixed(gap, travel, r_min, bound, h, True, x[1], v[1])
+        stopped_fixed += t_fixed < h
+        lost_fixed = max(lost_fixed, 1.0 - t_fixed / h)
+    print(f"  [model] start in contact: {cases} boxes (5 cm to 1 m) rest on the plane 0 to 4 mm deep and slide along it at 0.5 to 30 m/s")
+    check("first text: every swept one is stopped at t = 0, so it is put back where it started and never moves (the finding)",
+          frozen_first == swept and swept > 0, f"{frozen_first} of {cases} are swept and all of those are frozen")
+    check("fixed rule: none of them is stopped; each keeps its whole motion", stopped_fixed == 0, f"largest share of a tick lost: {lost_fixed:.3f}")
+
+    rng = random.Random(912)
+    deep_fixed = deep_core = 0.0
+    centre_low = float("inf")
+    for _ in range(4000):
+        h = 1.0 / 60
+        half = rng.uniform(0.025, 0.5)
+        hx = (half, half * rng.uniform(1.0, 2.0), half * rng.uniform(1.0, 4.0))
+        r_min, rmax = half, norm(hx)
+        q = rand_quat(rng)
+        v = mul(rand_unit(rng), rng.uniform(0.0, 100.0))
+        w = mul(rand_unit(rng), rng.uniform(0.0, 50.0))
+        gap0 = box_gap(hx, q, (0.0, 0.0, 0.0), v, w)
+        x = (0.0, rng.uniform(-0.005, 0.005) - gap0(0.0), 0.0)   # lowest corner 5 mm above to 5 mm below the plane
+        gap = box_gap(hx, q, x, v, w)
+        bound = abs(v[1]) + norm(w) * rmax
+        travel = norm(v) * h + norm(w) * h * rmax
+        t = sweep_fixed(gap, travel, r_min, bound, h, True, x[1], v[1])
+        deep_fixed = max(deep_fixed, -gap(t))
+        centre_low = min(centre_low, x[1] + v[1] * t - 0.25 * r_min)
+        deep_core = max(deep_core, -gap(sweep_fixed(gap, travel, r_min, bound, h, True, x[1], v[1], core_only=True)))
+    print("  [model] start in contact, worst case: 4000 boxes touch the plane (lowest corner within 5 mm of it) with any velocity up to")
+    print("          100 m/s and any spin up to 50 rad/s, and NO contact row acts (as if every row had failed)")
+    check("fixed rule: the overlap at the end of the tick is at most TOI_ALLOWED_OVERLAP (15 mm)", deep_fixed <= TOI_OVERLAP + 1e-9,
+          f"deepest {deep_fixed * 1000:.2f} mm")
+    check("a rule with only a centre sphere would leave far more than 20 mm (why the full shape is also checked)", deep_core > 0.020,
+          f"deepest {deep_core * 1000:.0f} mm")
+    check("the centre sphere never ends below the plane", centre_low >= 0.0, f"smallest {centre_low * 1000:.2f} mm")
+
+    # ---- review finding R3 (c): a fast kinematic body against a resting one
+    rng = random.Random(913)
+    worst_first = worst_fixed = 0.0
+    passed_first = passed_fixed = 0
+    slowest = float("inf")
+    cases = 3000
+    for i in range(cases):
+        h_tick = 1.0 / (60 if i % 2 == 0 else 120)
+        v_k = rng.uniform(1.0, 20.0)
+        length = rng.uniform(0.05, 1.0)
+        dist = rng.uniform(0.0, 2.0 * v_k * h_tick)
+        o1, p1, _ = plate_push(v_k, dist, length, h_tick, 4, SPEC_MARGIN)
+        o2, p2, u2 = plate_push(v_k, dist, length, h_tick, 4, SPEC_MARGIN + v_k * h_tick)
+        worst_first, worst_fixed = max(worst_first, o1), max(worst_fixed, o2)
+        passed_first += p1
+        passed_fixed += p2
+        slowest = min(slowest, u2 / v_k)
+    print(f"  [model] review finding R3 (c): a kinematic plate at 1 to 20 m/s meets a resting body 5 cm to 1 m long, one dimension, 4 substeps,")
+    print(f"          the contact row of MATH 8.4, {cases} random cases at 60 and 120 Hz. The resting body never moves on its own, so it is never swept.")
+    check("first text (pair margin 20 mm): the plate ends ticks deep inside the body, and beyond the centre of small ones (the finding)",
+          worst_first > 0.020 and passed_first > 0, f"deepest {worst_first * 1000:.0f} mm; beyond the centre in {passed_first} of {cases}")
+    check("fixed rule (pair margin 20 mm + the plate's travel in the tick): the overlap stays under 20 mm and no centre is passed",
+          worst_fixed < 0.020 and passed_fixed == 0, f"deepest {worst_fixed * 1000:.2f} mm")
+    check("and the body leaves at the plate's speed or faster (it is pushed, not passed)", slowest >= 0.999, f"slowest {slowest:.4f} of the plate's speed")
 
 
 # ================================================================= K. coordinates
