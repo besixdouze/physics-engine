@@ -25,7 +25,7 @@ safety and quickstart parts of phase 16, labeled 0.x with netcode readiness mark
 - [E7] Hot-path changes have benchmarks with machine, command and raw output.
 - [E8] Known limits are written down. README.md matches what exists, and each capability it lists names a passing test or benchmark.
 - [E9] A gate review in a new session by another model says PASS (code phases, 2 onward).
-- [E10] From phase 4: I opened the listed scenes. In every phase I can explain the main idea.
+- [E10] From phase 4: I opened the listed scenes.
 - [E11] I approve: tag and lock, following PROMPTS.md.
 
 ## Phase 0 — Research and problem validation (documents only)

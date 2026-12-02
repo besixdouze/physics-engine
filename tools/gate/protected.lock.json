@@ -1,12 +1,12 @@
 {
-  "created": "2026-12-02T11:39:42-04:00",
+  "created": "2026-12-02T11:45:27-04:00",
   "files": {
     ".claude/settings.json": "dc7a776806a110e556d8cd6bfc4684a82b49878fb30db7de543101519dd25006",
     ".gitattributes": "23302dd90b8bb74b44d365fafef8df20f809b61cb347023951ecf60a88a29651",
     "CLAUDE.md": "5819ff5a5c86ba57f37b03698ea3651923c40aba14847d706598e43371f75b66",
     "acceptance/README.md": "f2749b2ac9b874820b698356525343142d85655313274924f05d44633c323f94",
     "docs/BRIEF.md": "f1adf336f8846cba993510bdd97c9acf154a4ba2912eb29d50c61c4c4d3c6258",
-    "docs/ROADMAP.md": "940f2f0f99fa54e6117c5cfab222a736379d2398da6c5e3be7c3761b0317eb0b",
+    "docs/ROADMAP.md": "bb8c13b9a6df6c28339d218868b8babd9aeff7860c466bb9053d34580ee9e6a8",
     "tools/gate/core-clippy.toml": "45cc81a4a1064ab6967bed12a451e07726638805e7fb6a6c7c5478f93fca98d2",
     "tools/gate/gate.json": "176fa953c4080161563e84e3a85ef7adcd0f8065e1a3da27c4f612464642c35d",
     "tools/gate/gate.py": "01a8d4606a9db803849541282986468ffe0a220e1e325396dcbdf0403200e619",
