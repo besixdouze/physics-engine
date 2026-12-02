@@ -191,13 +191,42 @@ I. Numbers behind kill test KT-3 (ACCEPTANCE 2)
     part C speed guard: four grabbers cannot take it past sqrt(2 * 80 * 3) = 21.9 m/s within 3 m
     part B: a 5 Hz spring 3.16 m from its target asks for (2 pi 5)^2 * 20 kg * 3.16 m = 62.4 kN, far above 400 N, so the limit is reached
 
-J. Conservative advancement (MATH 10.3; AT-10-01)
-  [model] a spinning box (half extents 2 cm to 1 m, spin up to 100 rad/s, up to 100 m/s) advanced toward a plane by
+J. Continuous collision: conservative advancement and the sweep rules (MATH 10; AT-10-01, 08, 09)
+  [model] a spinning box (half extents 2 cm to 1 m, spin up to 100 rad/s, up to 100 m/s) that starts apart from a plane, advanced by
           steps of (gap - target/2) / (|v.n| + |w| r_max), target gap 5 mm, at most 20 steps, 4000 random cases
-    ok   the box never ends below the plane (the bound is conservative): smallest gap reached 0.00 mm
-    steps used: median 1, 99th percentile 11, most 20; 6 of 4000 stopped at the 20-step limit before reaching 5 mm (they stop early, on the safe side)
+    ok   the box never ends below the plane (the bound is conservative): smallest gap at the stop or at the end of the tick, over all cases: 2.51 mm
+    steps used: median 1, 99th percentile 11, most 20; 4 of 4000 stopped at the 20-step limit before reaching 5 mm (they stop early, on the safe side)
   [arithmetic] discrete-only limits, ball radius 0.05 m, wall 0.02 m, 60 Hz: wrong side from 3.6 m/s, missed entirely from 7.2 m/s
   [arithmetic] discrete-only limits, ball radius 0.25 m, wall 0.1 m, 60 Hz: wrong side from 18.0 m/s, missed entirely from 36.0 m/s
+  [arithmetic] review finding R4. A cube flies straight at a wall at 60 Hz and starts a tick 21 mm from it: farther than the 20 mm
+          contact margin, so it has no contact row. First text: swept only if it moves more than 0.5 r_min in the tick.
+    half-extent 0.5 m at 14.9 m/s: moves 248.3 mm (0.5 r_min = 250 mm). First text: not swept, ends 227.3 mm inside. Fixed rule: swept, ends 2.50 mm outside
+    half-extent 0.25 m at 7.4 m/s: moves 123.3 mm (0.5 r_min = 125 mm). First text: not swept, ends 102.3 mm inside. Fixed rule: swept, ends 2.50 mm outside
+    half-extent 0.1 m at 2.9 m/s: moves 48.3 mm (0.5 r_min = 50 mm). First text: not swept, ends 27.3 mm inside. Fixed rule: swept, ends 2.50 mm outside
+    ok   the first text leaves all three more than 20 mm inside the wall: the finding is reproduced: the review gives 227, 102 and 27 mm
+    ok   with the sweep threshold at min(SPECULATIVE_MARGIN, 0.5 r_min) all three stop outside the wall
+  [model] the matrix of AT-10-01 against a plane: boxes 5 cm to 1 m thick, 1 to 100 m/s at 0 to 85 degrees, spin up to 50 rad/s,
+          start distance within one tick of travel, 60 and 120 Hz, 6000 random cases. NO contact row acts in this model:
+          it shows what the sweep alone does. 5125 cases start more than 20 mm away (no row), 875 start closer (a row exists).
+    swept: 5914 of 6000 under the first text, 5999 under the fixed rule (the cost of the lower threshold)
+    ok   first text: cases with no row and no sweep end more than 20 mm inside (the finding, in the test's own ranges): 13 of 5125; deepest 163 mm
+    ok   fixed rule, pairs that start apart with no row: every one ends outside the plane: smallest gap 2.51 mm
+    ok   fixed rule, pairs that start with a row: the sweep alone keeps the overlap at or under TOI_ALLOWED_OVERLAP (15 mm): deepest 14.93 mm; with only a centre sphere it would be 1043 mm
+    ok   and the centre sphere never ends below the plane: smallest 21.76 mm
+  [arithmetic] review finding R3 (a). First-text sweep thresholds at 60 Hz: a 5 cm sphere is swept above 1.5 m/s, a 0.5 m box above 7.5 m/s
+  [model] start in contact: 2000 boxes (5 cm to 1 m) rest on the plane 0 to 4 mm deep and slide along it at 0.5 to 30 m/s
+    ok   first text: every swept one is stopped at t = 0, so it is put back where it started and never moves (the finding): 1899 of 2000 are swept and all of those are frozen
+    ok   fixed rule: none of them is stopped; each keeps its whole motion: largest share of a tick lost: 0.000
+  [model] start in contact, worst case: 4000 boxes touch the plane (lowest corner within 5 mm of it) with any velocity up to
+          100 m/s and any spin up to 50 rad/s, and NO contact row acts (as if every row had failed)
+    ok   fixed rule: the overlap at the end of the tick is at most TOI_ALLOWED_OVERLAP (15 mm): deepest 14.95 mm
+    ok   a rule with only a centre sphere would leave far more than 20 mm (why the full shape is also checked): deepest 1378 mm
+    ok   the centre sphere never ends below the plane: smallest 18.59 mm
+  [model] review finding R3 (c): a kinematic plate at 1 to 20 m/s meets a resting body 5 cm to 1 m long, one dimension, 4 substeps,
+          the contact row of MATH 8.4, 3000 random cases at 60 and 120 Hz. The resting body never moves on its own, so it is never swept.
+    ok   first text (pair margin 20 mm): the plate ends ticks deep inside the body, and beyond the centre of small ones (the finding): deepest 301 mm; beyond the centre in 201 of 3000
+    ok   fixed rule (pair margin 20 mm + the plate's travel in the tick): the overlap stays under 20 mm and no centre is passed: deepest 0.00 mm
+    ok   and the body leaves at the plate's speed or faster (it is pushed, not passed): slowest 1.0000 of the plate's speed
 
 K. Coordinate conversion (FFI 9, AT-05-01)
   [independent] 1000 random rotations and angular velocities each

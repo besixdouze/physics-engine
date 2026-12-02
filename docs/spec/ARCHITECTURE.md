@@ -138,18 +138,21 @@ that moves a shape updates its broad-phase entry in the same call.
 | # | Stage | Reads | Writes |
 |---|---|---|---|
 | 0 | Checks: world not poisoned; floating-point environment as expected (FFI only) | | |
-| 1 | **Find pairs** from the enlarged boxes (`MATH.md` 5.3) | trees, shapes | pair scratch |
+| 1 | **Find pairs** from the enlarged boxes, and from the motion boxes of moving kinematic shapes, which are built here as scratch (`MATH.md` 5.3) | trees, shapes, kinematic poses and velocities | pair scratch, motion-box scratch |
 | 2 | **Narrow-phase** for each pair, in key order; copy impulses from last tick's manifold with the same key and feature ID | shapes, poses, last manifolds | **next** manifold buffer |
 | | *If the pair scratch or the manifold buffer is too small: stop here. Nothing that is state has been written. Return `CapacityExceeded` with the kind and the count needed (section 8).* | | |
 | 3 | **Commit:** swap manifold buffers | | manifolds |
 | 4 | **Islands and waking** (`MATH.md` 12) | manifolds, joints | awake list, sleep flags |
 | 5 | **Solve** (`MATH.md` 8.5): prepare; substeps of velocities, warm start, joints, contacts, positions, relax; restitution; store impulses | | bodies, manifolds, joints |
-| 6 | **Sweep** fast bodies (`MATH.md` 10) | start-of-tick and end-of-tick poses | body poses |
+| 6 | **Refit, then sweep:** give every awake dynamic shape the box of its motion in this tick (`MATH.md` 5.2), in ascending shape index; then sweep (`MATH.md` 10.2) | start-of-tick and end-of-tick poses, this tick's manifolds, stage 1's motion boxes | shapes, trees, body poses |
 | 7 | **Sleep** timers and decisions | bodies | sleep state |
-| 8 | **Finish:** refit enlarged boxes and trees; build and sort events; clear force sums; check every awake body's state is finite; tick counter + 1 | | shapes, trees, events |
+| 8 | **Finish:** refit the boxes of kinematic shapes and of bodies the sweep moved; build and sort events; clear force sums; check every awake body's state is finite; tick counter + 1 | | shapes, trees, events |
 
 - Stages 1 and 2 only read state and write scratch. That is what makes "refuse the step,
   state unchanged" possible without copying the world first.
+- Stage 6 refits before it sweeps (changed in the fix run for review finding R3,
+  unreviewed). The first text refitted only at stage 8, so the sweep read boxes that were
+  a tick old and could miss a shape that had moved more than `AABB_MARGIN`.
 - After stage 3 nothing can run out of room: every later buffer is sized for the worst
   case from the capacities when they are set (solver rows from the manifold capacity,
   events from manifolds and joints, tree nodes from shapes).
