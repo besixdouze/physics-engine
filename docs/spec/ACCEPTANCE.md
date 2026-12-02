@@ -1,9 +1,11 @@
 # Acceptance tests
 
 Phase 1, written 2026-12-02. **Status: proposed. Nothing here is final until you lock this file.**
-**Do not lock it yet.** A fix run is changing this file for the 22 findings of
-`docs/phases/phase-01/P01-fresh-context-REVIEW.md`. What is done so far is in the table of
-`docs/phases/phase-01/NOTES.md`. Text changed in the fix run has not been reviewed.
+A fix run on the same day changed this file for the 22 findings of
+`docs/phases/phase-01/P01-fresh-context-REVIEW.md`. The table in
+`docs/phases/phase-01/NOTES.md` says what was done for each. **Nobody has reviewed the text
+changed in the fix run**, and the fix run did not lock this file. Read section 2 (the kill
+tests), decision D-015 and section 10 before you lock it. When to lock is your decision.
 After the lock, a change to a test, range or tolerance needs your approval (BRIEF section 10).
 
 No engine code exists. No test in this file has been run on any engine, this one or another.
@@ -1931,3 +1933,32 @@ D-005, which only places the kill tests). If you choose B:
    spirit of D-002 and it is not its literal text.
 5. **Whether one settings grid is fair to every outside engine.** It names the three
    settings I know all of them have. An engine expert might pass with a setting I left out.
+
+Added in the fix run (unreviewed):
+
+6. **The fixes themselves.** Section 2 was rewritten in the fix run, every test of
+   section 3 got new text (the fields it lacked), and five tests are new (AT-07-05,
+   AT-10-08, AT-10-09, AT-12-06, AT-13-09). The same author wrote the first text and the
+   fixes. Seven times in the fix run a rule, a model or a check of mine was wrong before
+   it was right (rows R2, R3, R11, R13, R15, R16 and R21 of the table in NOTES.md).
+7. **KT-3 part C, two grabbers pulling against each other.** The result depends on how an
+   engine's joint behaves at its force limit. A correct outside engine could fail there.
+   That is what D-002's rule says, and it would be reported as such (D-015).
+8. **Tolerances that the fix run changed.** AT-08-06's first term is now written with the
+   tick, which widens it; its added term shrank from `g` x 25 mm to `g` x 2 mm. AT-13-07's
+   impulse bound is wider. AT-08-03's tipping cases are drawn from a smaller part of the
+   ranges. Each has its reason in the test. Each is still my choice.
+9. **Phase 10.** The sweep rules behind AT-10-01 to AT-10-09 are my own design (D-017, not
+   approved). The models are a spinning box against a plane and scenes in one dimension.
+   Not modelled: a bullet pressing a pinned body, a fast body against a moving kinematic
+   shape, and meshes.
+10. **AT-13-09** covers grab force limits of 20 to 300 N per kg. Above about 640 N per kg a
+    lasting pull sinks the body more than 20 mm by the soft contact's rest depth alone
+    (`MATH.md` 10.4). The test does not cover that range. That is a stated limit of the
+    engine as specified.
+11. **The distance oracle** (section 1) is specified here and modelled for boxes in the
+    check script. The real one is Phase 6 work and has to be checked again there. The
+    segment-to-segment routine in the model is written from memory of a textbook
+    (UNVERIFIED) and checked against a second method.
+12. **No test moves a contact normal across the tangent-basis switch** (`MATH.md` 9.2,
+    D-018). The model in the check script covers it. An acceptance test does not.

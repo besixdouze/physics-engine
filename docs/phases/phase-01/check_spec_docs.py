@@ -359,7 +359,13 @@ def r22():
     rows = {m.group(1): m.group(0) for m in re.finditer(r"^\| (G1\.\d)[^\n]*", notes, re.M)}
     check("NOTES has a row for each gate item G1.1 to G1.7", all(f"G1.{i}" in rows for i in range(1, 8)), " ".join(sorted(rows)))
     check("NOTES shows the output of the final gate check of this run", "gate.py check --phase 1 --type fix" in notes and "FINAL GATE CHECK OF THE FIX RUN" in notes)
-    check("NOTES is the fix run's report", bool(re.search(r"## Run type\s+fix", notes)))
+    # The notes template writes the run type as a list line ("- Run type:"), not as a heading. The first form of this
+    # check looked for a heading, so it could never pass on a file that follows the template. Corrected in the last
+    # step of the fix run. It fails while the file says it is half rewritten or has a finding that is not started.
+    check("NOTES is the fix run's report, and complete", bool(re.search(r"^- Run type: \*\*fix\*\*", notes, re.M))
+          and "is being rewritten as the fix run goes" not in notes and "| not started |" not in notes)
+    check("NOTES has a filled row for each finding R1 to R22",
+          all(re.search(r"^\| R%d(?: \(blocker\))? \| [^|\n]{40,}\| [^|\n]{20,}\|$" % i, notes, re.M) for i in range(1, 23)))
 
 
 def numbers(rev="2ebaf62"):
