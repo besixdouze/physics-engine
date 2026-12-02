@@ -1,0 +1,21 @@
+{
+  "verdict": "GREEN",
+  "red": [],
+  "approval": [],
+  "warn": [
+    "NOTES.md has not changed since the last report. It may be stale."
+  ],
+  "lock_code": "b23f9b0b3368",
+  "saved_code": "b23f9b0b3368",
+  "script_matches": true,
+  "locked_test_count": 0,
+  "new_tests": [],
+  "modified": [],
+  "deleted": [],
+  "added": [],
+  "forbidden": [],
+  "core": [],
+  "markers": [],
+  "notes_hash": "ebeaca20514ae874cf8e7d05a0e4e184ce9ef6f1aca9181959f02519b9257c1a",
+  "commands": []
+}
