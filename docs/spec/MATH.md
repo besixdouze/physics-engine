@@ -1,0 +1,697 @@
+# Math and algorithms
+
+Phase 1, written 2026-12-02. **Status: proposed.** No engine code exists.
+
+Labels, as in `docs/research/RESEARCH.md`: **VERIFIED** = a source I opened says it (the
+source is named; most were opened in Phase 0 and are cited through RESEARCH.md by short
+name). **DERIVED** = worked out here; the check script `docs/spec/check_spec_math.py` tests
+it and the section letter is given. **INFERENCE** = textbook knowledge or my conclusion, not
+re-opened. **UNVERIFIED** = from memory, not opened. **[PROPOSED]** = a choice you have not
+approved yet.
+
+Path A (own engine) is not settled (D-005). Section 17 says what in this file would be
+unused under Path B.
+
+The check script is not engine code. Its `[model]` lines run small Python versions of the
+rules below in double precision. They show what a rule does. They are not results of an
+engine.
+
+## 1. Conventions, units and named tolerances
+
+- Right-handed axes, Y up. Metres, kilograms, seconds, radians (BRIEF section 7).
+- `f32` everywhere in simulation state [PROPOSED; `ARCHITECTURE.md` 4.2 gives the limits].
+- Vectors are columns. `R(q)` is the rotation matrix of quaternion `q`.
+- A body's pose is the position `x` of its **centre of mass** and the rotation `q` from body
+  axes to world axes: a body point `p_b` is at `x + R(q) p_b`.
+- `h_tick` is one tick. `h = h_tick / n_sub` is one substep. `g = 9.81 m/s^2` by default.
+
+All tolerances are named constants in one place in the code. Starting values [PROPOSED]:
+
+| Name | Value | Used for | Where from |
+|---|---|---|---|
+| `LINEAR_SLOP` | 2 mm | overlap a resting contact keeps | own choice; see 8.3 for why not 5 mm |
+| `SPECULATIVE_MARGIN` | 20 mm | contacts are made when closer than this | Jolt's default is 0.02 m (VERIFIED, `PhysicsSettings.h`) |
+| `AABB_MARGIN` | 0.1 m | enlarged boxes in the broad-phase | own choice; Box2D's value was not found |
+| `PUSH_OUT_SPEED` | 3 m/s | fastest overlap removal | Box2D v3 `contactSpeed` (VERIFIED, `types.c`) |
+| `CONTACT_HERTZ` | 30 Hz | contact softness | Box2D v3 (VERIFIED); likely to rise, see 8.3 |
+| `CONTACT_DAMPING_RATIO` | 10 | contact softness | Box2D v3 (VERIFIED) |
+| `RESTITUTION_SPEED` | 1 m/s | slower impacts do not bounce | Box2D v3 `restitutionThreshold` (VERIFIED) |
+| `STATIC_FRICTION_SPEED` | 0.01 m/s | below it a contact uses static friction | own choice |
+| `SLEEP_SPEED` | 0.05 m/s | sleep test | Box2D v3 body default (VERIFIED) |
+| `SLEEP_TIME` | 0.5 s | time below `SLEEP_SPEED` before sleep | own choice; Box2D's value was not found |
+| `GJK_MAX_ITER` | 32 | iteration limit | own choice |
+| `GJK_REL_EPS` | 1e-6 | GJK progress test | own choice |
+| `TOI_MAX_ITER` | 20 | conservative advancement | own choice; check script J |
+| `TOI_TARGET_GAP` | 5 mm | where a swept body is stopped | own choice |
+| `PARALLEL_EPS` | 1e-6 (sine squared) | "these two edges are parallel" | own choice |
+| `MESH_EDGE_ANGLE` | 5 degrees | flat mesh edges are inactive | Jolt's default (VERIFIED, [Jolt arch]) |
+| `JACOBI_SWEEPS` | 8 | principal axes | DERIVED, check script D |
+
+## 2. Vectors, quaternions and frames
+
+**2.1 Types.** `Vec3`, `Quat` (stored `x, y, z, w`; Hamilton product), `Mat3`, `Aabb`.
+Every operation is plain `+ - * /` and `sqrt` on `f32`, written out, in a fixed order.
+`DETERMINISM.md` says why.
+
+**2.2 Rotation by a quaternion.** `v' = q v q^-1`. `q` and `-q` are the same rotation.
+Quaternions in state are kept at unit length: after every update `q <- q / |q|`.
+If `|q|^2` is not finite or is below 1e-12 the world reports `NonFinite` (it never guesses).
+
+**2.3 Angular velocity.** `w` is in **world** axes. A body point at offset `r` from the
+centre of mass moves at `v + w x r`. The orientation changes by
+
+    q_dot = 1/2 (w, 0) * q        (the angular velocity quaternion multiplies on the LEFT)
+
+DERIVED, check script B: over 100 random states the left form reproduces `w x r` to 1e-5;
+the right form (`q * (w, 0)`, which is correct only for `w` in body axes) is wrong by up to
+5.75 times the speed.
+
+**2.4 Inertia.** Each body stores its inertia in its principal frame: three principal
+moments `(I1, I2, I3)` as their inverses, and a fixed rotation `q_p` from principal axes to
+body axes. (Jolt stores it the same way: INFERENCE.) Then
+
+    I_world^-1 = R D R^T,   R = R(q) R(q_p),   D = diag(1/I1, 1/I2, 1/I3)
+
+It is recomputed from `q` whenever `q` changes. A diagonal tensor is used **only** in the
+principal frame (BRIEF 5.6.1). A static or kinematic body has inverse mass 0 and `D = 0`.
+
+## 3. Integration
+
+**3.1 Linear motion: semi-implicit Euler.** `v' = v + h (g s + F / m)`, then `x' = x + h v'`
+(`s` is the body's gravity scale). Source: [Catto 2015] recommends it (VERIFIED).
+With constant `g` and `N` steps (DERIVED, check script A, 200 random cases to 4e-12):
+
+    y_N = y0 + v0 N h - g h^2 N (N + 1) / 2
+
+It is lower than the exact parabola by `g h t / 2` at `t = N h`, for any `v0`: 0.08175 m
+after 1 s at 60 Hz with one substep, 0.02044 m with four.
+
+**3.2 The step is "kick, then drift".** A substep first changes velocities (gravity, forces,
+contact and joint impulses) and then lets every body **move freely** for `h` with the new
+velocity. Linear free motion is `x += h v`. Rotational free motion is 3.3.
+
+**3.3 Free rotation [PROPOSED; this changes Phase 0's leading option].**
+
+Euler's equation for a free body, in principal axes, with body angular momentum
+`P = (I1 w1, I2 w2, I3 w3)`:
+
+    P_dot = P x w_b,     w_b = (P1 / I1, P2 / I2, P3 / I3)
+
+The energy is `H = P1^2 / (2 I1) + P2^2 / (2 I2) + P3^2 / (2 I3)`: a sum of three terms.
+The motion under **one** term alone, say term `i`, is exact and simple: `P_i` does not
+change, the body turns about its own axis `i` at the constant rate `P_i / I_i`, and `P`
+(seen from the body) turns the other way by the same angle. DERIVED: put `w_b = (P_i / I_i)
+e_i` into the equation above.
+
+**The rule.** One free step of length `h` is five such turns, in the order
+axis 1 for `h/2`, axis 2 for `h/2`, axis 3 for `h`, axis 2 for `h/2`, axis 1 for `h/2`
+(a symmetric splitting). For each turn, with `a = c h P_i / I_i` (`c` is 1/2 or 1) and
+`t = a / 2`:
+
+    cos = (1 - t^2) / (1 + t^2),   sin = 2 t / (1 + t^2)     (a turn by 2 atan(a / 2))
+    P  <- turn of P about e_i by the angle with (cos, -sin)
+    q  <- q * (t e_i, 1) / sqrt(1 + t^2)                     (the body turns by +angle about its own axis i)
+
+then `q` is normalised and `w = R(q) R(q_p) (P1/I1, P2/I2, P3/I3)`.
+Only `+ - * /` and `sqrt` are used: no sine or cosine in the step.
+
+Why it is good (DERIVED, check script C):
+- `R P`, the angular momentum in world axes, is **exactly** unchanged by every turn, because
+  the body and `P` turn by opposite angles. Only rounding remains.
+- Each turn is the exact motion of an energy that depends on `P_i` alone (the rational
+  angle only changes which one). Such steps cannot gain or lose energy steadily; the energy
+  error stays bounded.
+- A sphere, or any body with `w = 0`, is unchanged apart from turning at its constant rate.
+
+What the models show, full update with orientation, 10 s, inertias (1, 2, 3), spin 5 rad/s
+about the middle axis with a 10% wobble:
+
+| Rule | Step | Energy change | Size of L | Direction of L | Flip interval error |
+|---|---|---|---|---|---|
+| Implicit Euler, one Newton step ([Catto 2015]) | 60 Hz | 30.3% | -16.1% | 3.13 deg | 0.45% |
+| same | 240 Hz | 9.1% | -4.6% | 0.52 deg | 0.11% |
+| Explicit, size of L restored (as Jolt does: UNVERIFIED, from memory) | 60 Hz | 0.37% | 0 | 1.50 deg | 5.4% |
+| **Splitting, rational turns (proposed)** | 60 Hz | 0.0045% | 0 | 0 | 0.045% |
+| same | 240 Hz | 0.0003% | 0 | 0 | 0.003% |
+
+Over 90 random bodies (inertia ratios 1.3 to 2.5, spin 2 to 10 rad/s, wobble 10% to 30%)
+the proposed rule's largest energy change is 0.093% at 60 Hz and its largest flip-interval
+error 0.46%. The implicit rule in the same ranges loses up to 56% of the energy at 60 Hz
+and 24% at 240 Hz.
+
+- **What Phase 0 said.** RESEARCH.md section 1 named Catto's implicit step as the leading
+  option and expected it to lose "a little" energy. The model says it loses a lot for a
+  tumbling body. Its own formula is there: `f = h w_b x (I w_b)`,
+  `J = I + h (skew(w_b) I - skew(I w_b))`, `w_b <- w_b - J^-1 f` (VERIFIED, [Catto 2015]).
+  A fully solved implicit step never raises energy or the size of L (DERIVED: `|L2|^2 =
+  |L1|^2 - h^2 |w2 x L2|^2`, check script C). The one-Newton-step version can raise them
+  slightly in one step (up to 2% at 60 rad/s), though over 20 s it never climbed above its
+  start in 40 random bodies.
+- **Cost.** Five turns per body per substep: about 5 divisions, 5 square roots and 100
+  multiplications. Bodies with `w = 0` or three equal moments take a shorter path with the
+  same result.
+- **Accuracy of the angle.** A turn intended as `a` is `2 atan(a / 2)`, so a spinning sphere
+  turns too little by about `(w h)^2 / 12` of its angle: 0.056% at 20 rad/s with 240 Hz
+  substeps, 0.88% at 60 Hz (DERIVED, check script C). The world angular velocity stays
+  exact.
+- **Sources.** Splitting the free rigid body into three axis turns is a known method in
+  the numerical literature (McLachlan 1993; Reich 1994; Hairer, Lubich and Wanner,
+  "Geometric Numerical Integration"). **UNVERIFIED: I did not open these in this run.** The
+  derivation above does not depend on them. Phase 3's plan must open one before coding.
+- **Not yet known.** How this behaves inside the contact solver. The solver's prediction of
+  where a contact point will be assumes the body turns by `h w`; this rule turns it by an
+  angle that differs at second order. I expect no problem (the usual update has an error of
+  the same order). It is untested. See section 18.
+- **What would change the choice.** If Phase 3 or the Phase 8 prototypes show jitter or
+  energy gain at spinning contacts that the implicit rule does not show. The fallback is
+  the implicit rule, and then AT-03-05's limits must be set again.
+
+**3.4 The flip interval (the oracle for AT-03-04).** For `I1 < I2 < I3`, with `L^2 = sum
+(I_i w_i)^2` and `2E = sum I_i w_i^2` (INFERENCE: Landau and Lifshitz, Mechanics, section
+37; DERIVED check against RK4 to 3e-12, check script C). If `L^2 > 2 E I2`:
+
+    k^2 = (I2 - I1)(2E I3 - L^2) / ((I3 - I2)(L^2 - 2E I1))
+    T   = 4 K(k^2) sqrt(I1 I2 I3 / ((I3 - I2)(L^2 - 2E I1)))
+
+otherwise swap the roles of `I1` and `I3` in both lines. `K` is the complete elliptic
+integral of the first kind, computed by the arithmetic-geometric mean. The middle-axis
+angular velocity changes sign every `T / 2`. For inertias (1, 2, 3) at 5 rad/s the period
+is 6.859 s with a 0.1 rad/s wobble and 10.052 s with 0.01 rad/s: the same numbers Phase 0
+got by integration.
+
+**3.5 Damping.** Default 0. If the user sets linear damping `c`: `v <- v / (1 + h c)` each
+substep (an implicit step, stable for any `c`; same form for angular). It is visible in the
+configuration and tested at stated values (AT-03-13). Nothing else damps.
+
+## 4. Mass properties
+
+**4.1 Sphere and box.** Sphere `I = 2/5 m r^2`. Box with full sides `a, b, c`:
+`Ixx = m (b^2 + c^2) / 12` and so on (INFERENCE, textbook).
+
+**4.2 Capsule** along Y, cylinder height `L`, radius `r`, cylinder mass `mc`, each
+hemisphere `mh` (DERIVED; check script D, 20 random capsules against 20,000-slice
+integration, worst difference 7e-8):
+
+    Iyy = mc r^2 / 2 + 2 (2/5) mh r^2
+    Ixx = Izz = mc (r^2 / 4 + L^2 / 12) + 2 mh [ (83/320) r^2 + (L/2 + 3 r / 8)^2 ]
+
+**4.3 Convex hull or closed mesh.** Sum signed tetrahedra from the origin to each
+triangle `(a, b, c)` with outward winding. With `d = a . (b x c)` (DERIVED; check script D,
+50 rotated and shifted boxes as 12-triangle meshes, worst difference 9e-13):
+
+    volume     += d / 6
+    first moment += d (a + b + c) / 24
+    covariance += (d / 120) A M A^T,   A = [a b c],   M = [[2,1,1],[1,2,1],[1,1,2]]
+
+Then mass `= density * volume`, centre `= first moment / volume`, inertia about the origin
+`= density (trace(C) E - C)`, shifted to the centre by the parallel-axis rule. Source for
+the approach: [Eberly] (VERIFIED in Phase 0). Sums are done in `f64` at shape creation
+(not in the step) and stored as `f32`. Negative or zero volume is an error
+(`InvalidArgument`): inward winding gives exactly the negative mass (check script D).
+
+**4.4 Compound.** Rotate each child's tensor into the body frame, shift it to the common
+centre of mass with `I' = I + m (|d|^2 E - d d^T)`, and add.
+
+**4.5 Principal axes.** Cyclic Jacobi rotations with a **fixed** 8 sweeps, no data-dependent
+stop (check script D: 2,000 random tensors, 30% with nearly equal moments; the off-diagonal
+part is about 2e-22 relative after 4 sweeps). Then, so the answer is unique: sort the
+moments ascending with ties kept in index order; flip axis signs so the largest component
+of axes 1 and 2 is positive; set axis 3 = axis 1 x axis 2.
+
+**4.6 Limits.** Moments below 1e-9 of `m r_max^2` are refused at creation (a needle with no
+thickness has no usable inertia). Equal moments make the axes arbitrary; the rule in 4.5
+still gives one answer, and the physics does not depend on which.
+
+## 5. Broad-phase
+
+**5.1 Choice [PROPOSED]: a dynamic tree of enlarged AABBs**, one tree for moving shapes
+and one for static shapes.
+
+| Method | Good at | Weak at | Verdict |
+|---|---|---|---|
+| Dynamic AABB tree, enlarged boxes | mixed sizes, sparse worlds, rays and queries | shape depends on history | chosen |
+| Sweep and prune | mostly still scenes | bodies lined up on one axis; teleports (network corrections) | rejected |
+| Grid or spatial hash | many equal sizes | size ratio 1e4 (AT-04-01); needs hashing | rejected |
+
+Honest cost (INFERENCE): a query is about `log N` in a balanced tree; a tick is about
+`N log N` in a spread-out scene. If everything overlaps everything, there are `N^2 / 2`
+pairs and no structure helps.
+
+**5.2 Enlarged boxes.** Each shape has a tight box and an enlarged one (tight plus
+`AABB_MARGIN`). The enlarged box changes only when the tight box leaves it. The enlarged
+boxes are simulation state (they depend on history) and are in snapshots. **The tree's
+shape is not state:** see 5.3.
+
+**5.3 The pair set is a pure function of the enlarged boxes.** A pair `(A, B)`, shape
+indices with `A < B`, is in the set when: the enlarged boxes overlap; the filter allows
+it; the shapes are on different bodies; at least one body is dynamic and awake (or a
+moving kinematic one); and no joint between the bodies disables collision. The set is
+produced in ascending order of the key `(A << 32) | B`. However the tree is shaped, the
+same boxes give the same sorted list. Rebuilding the tree changes nothing (AT-04-02).
+Manifolds for a mesh or compound add the child index: key `(A, B, child)`.
+This is the lesson of Box3D issue 186 (VERIFIED in Phase 0, RESEARCH.md section 3).
+
+**5.4 Queries** (ray, overlap, shape cast, closest point) walk the trees and return hits
+sorted by distance, then shape index. Never in tree order.
+
+## 6. Narrow-phase
+
+**6.1 Which method for which pair [PROPOSED].**
+
+| Pair | Method | Points |
+|---|---|---|
+| sphere, sphere | closed form | 1 |
+| sphere, capsule | closest point on the segment | 1 |
+| capsule, capsule | closest points of two segments; parallel case handled apart | 1 or 2 |
+| sphere, box or hull | GJK distance from the centre; if the centre is inside, the nearest face (exact) | 1 |
+| capsule, box or hull | GJK distance from the axis segment when apart; SAT with the segment when it cuts in; face clipping when the axis is parallel to a face | 1 or 2 |
+| box or hull, box or hull | SAT, then face clipping, or the edge pair's closest points | 1 to 4 |
+| any, mesh triangle | as "hull" for the triangle, then the edge rule of 7.2 | 1 to 4 |
+
+A box is a hull with 8 vertices and gets a faster path with the same results. Spheres and
+capsules are a point or a segment plus a radius, so they are never approximated by
+polygons, and no shape is replaced by a bounding volume (CLAUDE.md rule 1).
+
+**6.2 Support function.** `support(d)` = the vertex with the largest `d . v`; ties go to
+the lowest vertex index. Box: sign pattern of `d`. Hull: a scan (at most 64 vertices
+[PROPOSED]; hill climbing is an optimisation for later).
+
+**6.3 GJK** (distance between the point sets; [Catto 2010], VERIFIED in Phase 0).
+Simplex of at most 4 points; closest point by barycentric coordinates with the
+sub-simplex choice done by exact sign tests in a fixed order. Stops when the support
+point makes no progress (`d . (w - v) <= GJK_REL_EPS |v|^2`), when the simplex contains
+the origin (overlap), or after `GJK_MAX_ITER`. It returns closest points, distance and a
+status: `Separated`, `Overlapping`, or `IterationLimit`. The last is counted and handled
+by 6.9.
+
+**6.4 SAT** for polytopes. Candidate axes: face normals of A, face normals of B, and
+cross products of edge pairs (15 for two boxes). The axis of least overlap wins. Rules:
+- An edge pair is skipped when `|e_a x e_b|^2 < PARALLEL_EPS |e_a|^2 |e_b|^2`.
+- Face axes are preferred over an edge axis unless the edge axis is better by more than
+  5% of the depth plus 0.1 mm [PROPOSED], so a resting box does not flicker between a
+  face contact and an edge contact. Ties between equal axes go to the lower feature index.
+- Edge pairs that cannot be a contact are pruned with the Gauss-map test of
+  [Gregorius 2015] (VERIFIED as the source of the idea in Phase 0; the test itself is
+  INFERENCE until Phase 6 re-opens it).
+
+**6.5 Face clipping** ([Gregorius 2015], VERIFIED in Phase 0). Reference face = the face of
+the winning axis. Incident face = the face of the other shape most against it. Clip the
+incident polygon by the reference face's side planes; keep points below the reference
+plane plus `SPECULATIVE_MARGIN`.
+
+**6.6 Reduction to four points.** In this order: the deepest point; the point farthest
+from it; the point giving the largest triangle area with those two; the point adding the
+most area on the other side. Ties go to the lower clip index. ([Gregorius 2015].)
+
+**6.7 Feature IDs.** Each point's ID is built from what made it: an incident vertex
+(vertex index), or the crossing of incident edge `i` with reference side plane `j`
+(`i`, `j`), packed with the kind into 32 bits. Sphere and capsule pairs use fixed IDs.
+A point with the same pair key and the same ID next tick inherits its impulses (warm
+start). Nothing else does.
+
+**6.8 EPA: assessed, not used [PROPOSED].** BRIEF 5.6.3 lists EPA. Every shape here is a
+polytope, or a point or segment with a radius. For those, SAT gives the exact depth and
+names the features that clipping needs. EPA would add a second algorithm with its own
+failure cases (flat faces in the expanding polytope) for no gain. If a later shape is
+neither (a cylinder, a cone), EPA comes back with it.
+
+**6.9 When something does not converge.** The result is flagged, a counter goes up, and
+the pair falls back in a fixed way: GJK at its limit returns its last simplex's closest
+points (still a valid upper bound on distance). There is no silent "no contact" and no
+unbounded loop (AT-06-03).
+
+**6.10 Degenerate cases covered by AT-06-01:** just touching (distance 0: `Overlapping`
+with depth 0); containment (SAT still finds the least-depth axis); parallel edges (6.4);
+needles and plates (aspect up to 50); size ratio up to 1e3; far from the origin: contact
+points are computed in the frame of body A and stored relative to each body's centre
+(the fix described by [Solver2D], VERIFIED in Phase 0).
+
+## 7. Static meshes and compounds
+
+**7.1 Mesh.** An immutable asset: vertices, triangles (counter-clockwise seen from the
+front, right-handed), a bounding-volume tree built once with a fixed deterministic rule
+(median split on the longest axis), and per-edge flags. Triangles are one-sided [PROPOSED].
+
+**7.2 The edge rule.** At build time each edge is classed from the angle between its two
+triangles: **flat** (within `MESH_EDGE_ANGLE`), **concave**, or **convex**. Only convex
+edges and open border edges are "active". At contact time, if the winning axis for a
+triangle comes from an inactive edge or one of its end vertices, the normal is replaced
+by the triangle's face normal and the depth is measured along it. For an active convex
+edge the normal must lie between the two face normals; otherwise it is clamped to the
+nearer one. Sources: Jolt's active edges and Box2D's ghost-collision rule (both VERIFIED in
+Phase 0, RESEARCH.md section 5). This engine's version is INFERENCE until built.
+
+**7.3 The bound** is AT-07-02's: height within 1 mm and speed within 1% of the same motion
+on one flat box.
+
+**7.4 Compounds.** A body may carry several shapes, each with its own pose in the body
+frame. Each shape is its own broad-phase entry. Mass comes from 4.4.
+
+## 8. The solver
+
+The solver is **not chosen**. 8.7 is the plan that chooses it at gate G8.1. Sections 8.1
+to 8.6 describe the leading hypothesis, Soft Step (BRIEF 5.6.4), in enough detail to
+build its prototype. They are [PROPOSED] as a whole.
+
+**8.1 A velocity constraint.** One row has a Jacobian `J`; the constraint speed is
+`v_c = J v`; the inverse effective mass is `k = J M^-1 J^T`. For a contact normal `n` at
+offsets `r_A`, `r_B` from the centres of mass:
+
+    v_c = n . (v_B + w_B x r_B - v_A - w_A x r_A)
+    k   = 1/m_A + 1/m_B + (r_A x n) . I_A^-1 (r_A x n) + (r_B x n) . I_B^-1 (r_B x n)
+
+An impulse `j` along the row changes velocities by `M^-1 J^T j`. The **accumulated**
+impulse is clamped, not the increment ([Solver2D], VERIFIED in Phase 0).
+
+**8.2 Soft constraints.** A constraint with position error `C` is treated as a spring and
+damper with frequency `f` (`w = 2 pi f`) and damping ratio `z`, stepped implicitly:
+
+    a1 = 2 z + h w,  a2 = h w a1,  a3 = 1 / (1 + a2)
+    bias_rate = w / a1,   mass_scale = a2 a3,   impulse_scale = a3
+    dj = -(mass_scale / k) (v_c + bias_rate C) - impulse_scale j_accumulated
+
+VERIFIED: these are the lines of `b2MakeSoft` in Box2D v3 (`src/solver.h`, opened
+2026-12-02). DERIVED: check script G solves the implicit spring-damper step directly for
+500 random cases and gets the same impulse to 2e-13, also when reached in three passes.
+
+**8.3 How deep a soft contact rests.** In steady state the formula above gives
+(DERIVED; check script G, 40 random cases to 5e-15):
+
+    depth = F k / w^2          (F = the force the row carries, k from 8.1)
+
+For cubes: a cube on the ground with `N` cubes' weight on its four corner points rests
+`N g / w^2` deep. A cube on another cube under `N` cubes' weight rests `2 N g / w^2` deep.
+
+| Case | 30 Hz | 60 Hz | 120 Hz |
+|---|---|---|---|
+| one box on the ground | 0.28 mm | 0.07 mm | 0.02 mm |
+| ground contact under a 15-box stack | 4.14 mm | 1.04 mm | 0.26 mm |
+| lowest box-on-box contact in that stack | 7.73 mm | 1.93 mm | 0.48 mm |
+| 1,600 N grab press on a 20 kg box | 2.25 mm | 0.56 mm | 0.14 mm |
+
+`LINEAR_SLOP` adds to these. **Consequence:** AT-09-01 (10 mm) and KT-3 part D (5 mm) can
+be met only if slop plus this depth stays under the limit. With 30 Hz softness and 2 mm
+slop the stack is at 9.7 mm: no margin. So either the contact frequency rises toward
+60 Hz (which needs substeps of 240 Hz or faster to stay stable: INFERENCE; Box2D limits
+the contact frequency to a quarter of the substep rate, UNVERIFIED, from memory), or the
+limit is missed and reported. The prototypes decide (8.7, scene 1).
+
+**8.4 The contact row.** Per manifold point: anchors stored in each body's frame; each
+substep the separation is recomputed from the current poses,
+`s = n . ((x_B + R_B r_B) - (x_A + R_A r_A)) + s_adjust`.
+- `s > 0` (not touching yet): `bias = s / h`, rigid. The bodies may close the gap this
+  substep and no more. This is the speculative contact (10.1).
+- `s <= 0`: `bias = max(bias_rate (s + LINEAR_SLOP), -PUSH_OUT_SPEED)`, soft.
+- `j_n >= 0` always.
+
+**8.5 Order of one tick's solve** (after [Solver2D]'s Soft Step, VERIFIED in Phase 0):
+prepare joints and contacts; then for each of `n_sub` substeps: integrate velocities
+(3.1, 3.5); warm start (apply last accumulated impulses); solve joints, then contacts,
+with bias; integrate positions (3.2, 3.3); relax (solve again with no bias and rigid
+rows). After the substeps: restitution (9.6); store impulses in the manifolds.
+Constraints are visited in ascending joint index, then ascending manifold key, then point
+index: one fixed order.
+
+**8.6 Defaults [PROPOSED until G8.1]:** tick 1/60 s; `n_sub = 4`; one solve pass and one
+relax pass per substep; values of section 1. Rapier's default is 4 solver iterations
+(VERIFIED, Rapier 0.36 docs); Jolt's is 10 velocity and 2 position steps (VERIFIED,
+`PhysicsSettings.h`). They are not comparable one to one.
+
+**8.7 The solver comparison plan (gate G1.2). Criteria fixed now, before any prototype.**
+
+- **Candidates.** (S) Soft Step: substeps, warm start, soft contacts, relax. (P)
+  Sequential impulse (PGS) with warm start and split impulse for overlap. (X) Substepped
+  XPBD. AVBD gets a prototype only if the three are done and time remains; its result
+  would be reported and could not win by default (BRIEF 5.6.7).
+- **Same for all:** this document's narrow-phase and manifolds; two-tangent friction with
+  the cone clamp; `f32`; one thread; release build; your machine (D-003).
+- **Equal cost.** Soft Step at 4 substeps sets the budget: its median step time on scene 9.
+  Each other candidate's iteration or substep count is set so its median on scene 9 is
+  within 10% of that, then frozen for every scene.
+- **Scenes and what is measured.**
+
+| # | Scene | Measure |
+|---|---|---|
+| 1 | 15-box stack (AT-09-01) | largest drift over 1,000 ticks; largest overlap |
+| 2 | pyramid, 20 boxes at the base (210) | ticks until every speed stays under 0.01 m/s for 60 ticks (cap 1,800) |
+| 3 | heavy box on a light one, 10:1 and 100:1 | largest overlap; settles or not |
+| 4 | chain of 10 links, last one 100 times heavier | joint separation after 2 s |
+| 5 | box on inclines (AT-08-03 ranges, 50 cases) | creep at rest in 5 s; error of sliding acceleration |
+| 6 | bounce (AT-08-06 ranges, 50 cases) | share of cases inside the tolerance |
+| 7 | ragdoll created inside a wall (AT-12-03, 50 poses) | top speed; time until joint error is under 5 mm |
+| 8 | KT-2 (n 10 and 20, K 1 and 6) | largest error, with warm starting kept and with the cache cleared at each correction |
+| 9 | 1,000 awake bodies in a pile | median and 99th percentile step time |
+| 10 | every scene run twice | bit-identical or not |
+
+- **Hurdles.** A candidate that fails any one is out: no NaN and no body above 100 m/s in
+  any scene; scene 1 drift under 2 mm and overlap at most 10 mm; scene 5 creep under 1 mm
+  and acceleration error under 2%; scene 10 identical; scene 9 within the budget.
+- **Ranking** among those left: on each of scenes 1 to 8 the candidates are ranked on the
+  first measure listed (values within 10% of each other share the better rank). The lowest
+  sum of ranks wins.
+- **Tie rule.** If Soft Step's sum is within 10% of the best, Soft Step is chosen: it has
+  the most public precedent (Box2D v3, Box3D).
+- **If nothing clears the hurdles:** BLOCKED, with the numbers. No hurdle is moved.
+- **Reported:** every number for every candidate, losers included, in DECISIONS.md.
+- **What changes the leading choice** is therefore built in: another candidate winning the
+  ranking by more than 10%, or Soft Step failing a hurdle.
+- Caution kept from BRIEF 5.6.4: [Solver2D]'s results are 2D. Its author says solver
+  algorithms are not substantially different in 3D (VERIFIED in Phase 0). These scenes are
+  the 3D check.
+
+## 9. Friction, restitution, materials
+
+**9.1 Coulomb friction with two tangents.** At each contact point there are two tangents
+`t1` and `t2 = n x t1` (9.2). The tangent impulse is one 2D vector:
+
+    j_t <- j_t - (1 / k_t) (v_t - target)          per tangent, then
+    if |j_t| > mu j_n:  j_t <- j_t (mu j_n / |j_t|)     (clamp the VECTOR to the circle)
+
+DERIVED (check script E): clamping each tangent on its own gives up to 1.414 times the
+force and stops a box 29% short at 45 degrees. BRIEF 5.6.4 and CLAUDE.md rule 4 require
+the cone.
+
+**9.2 Tangent basis.** If `|n.x| >= 0.57735`: `t1 = normalize(n.y, -n.x, 0)`, else
+`t1 = normalize(0, n.z, -n.y)`; `t2 = n x t1`. Orthonormal for 100,000 random normals to
+4e-16 (check script L). Because the clamp is on the vector, the physics does not depend
+on which basis is picked.
+
+**9.3 Static and kinetic.** A point uses `mu_s` if its tangential slip speed at the start
+of the tick is at most `STATIC_FRICTION_SPEED`, else `mu_k` (`mu_k <= mu_s` is enforced at
+creation). The slip speed is read once per tick from state, so the choice is deterministic.
+
+**9.4 Combining two materials.** Friction and restitution each have a combine mode per
+material: Average, Minimum, Multiply, Maximum. The pair uses the mode with the higher
+priority: Maximum over Multiply over Minimum over Average. This is Unity's rule (VERIFIED,
+Unity manual "combine", opened 2026-12-02), chosen so Unity users get what they expect.
+Default mode: Average for friction, Maximum for restitution [PROPOSED].
+
+**9.5 Rolling and spinning resistance [default off].** Rolling: a torque opposing the
+relative angular velocity in the contact plane, limited to `mu_r r j_n` per step (`r` =
+the contact's radius of curvature; Box2D has the same idea, VERIFIED in Phase 0). A solid
+sphere then slows at `a = 5 mu_r g / 7` and stops after `7 v0^2 / (10 mu_r g)`, and needs
+static friction of at least `5 mu_r / 7` (DERIVED, check script E). Spinning: a torque
+about the normal limited to `mu_s rho j_n` with `rho` a contact patch radius set per
+material. BC-30 notes that neither traces to a problem ID; they are in BRIEF 5.2.
+
+**9.6 Restitution.** After the substeps, for each point whose approach speed at the start
+of the tick was above `RESTITUTION_SPEED` and whose impulse was positive: set the target
+normal speed to `-e` times that approach speed and solve once more. Using the speed from
+before the solve is what makes a bounce independent of solver softness.
+A 1D model of two ways of noticing the impact stays within
+`e^2 (1.5 g h sqrt(2 g H) + (g h)^2)` of `e^2 g H` in 6,000 runs (check script F; the
+largest ratio is 0.994, so the factor 1.5 has almost no slack). That tolerance is up to
+16% of the rebound energy for a 0.5 m drop at 60 Hz and 0.9% for 10 m at 240 Hz.
+
+**9.7 Two bodies head-on** (DERIVED, check script F, 1,000 random cases to 3e-14):
+
+    v1 = (m1 u1 + m2 u2 - m2 e (u1 - u2)) / (m1 + m2)
+    v2 = (m1 u1 + m2 u2 + m1 e (u1 - u2)) / (m1 + m2)
+    energy lost = 1/2 (m1 m2 / (m1 + m2)) (1 - e^2) (u1 - u2)^2
+
+**9.8 Other oracles used by the tests** (all DERIVED, check script E): sliding sphere
+`v = 5 v0 / 7` at `t = 2 v0 / (7 mu g)` after `d = 12 v0^2 / (49 mu g)`; rolling incline
+`a = 5 g sin / 7` when `mu_s >= 2 tan / 7`, else `a = g (sin - mu_k cos)` with angular
+acceleration `5 mu_k g cos / (2 r)`; a box of base `b` and height `c` stays flat while
+`tan(theta) < b / c` at rest and `mu_k < b / c` while sliding (the normal force acts
+`c tan(theta) / 2`, or `mu_k c / 2`, from the centre).
+
+## 10. Continuous collision
+
+**10.1 Speculative contacts.** A contact row exists for any point closer than
+`SPECULATIVE_MARGIN`. While apart it only limits the approach (8.4). Cheap, and it handles
+rotation, but it cannot stop a body that gains more speed inside the tick than the margin
+covers ([PhysX CCD], VERIFIED in Phase 0). So there is a second stage.
+
+**10.2 The sweep.** After the solve, a body is swept if its motion this tick could carry
+one of its points farther than half its smallest half-extent:
+`|x1 - x0| + angle(q0, q1) r_max > 0.5 r_min`. It is swept against static and kinematic
+shapes always, and against dynamic shapes only if it is marked as a **bullet**. The sweep
+uses the **actual** poses at the start and end of the tick, so speed gained inside the
+tick is covered (G10.6).
+
+**10.3 Conservative advancement** ([Catto 2013], VERIFIED in Phase 0). Along the motion
+from pose 0 to pose 1 (position linear in `t`, rotation about one axis at a constant
+rate), with `d(t)` the distance from GJK:
+
+    bound = |v_rel . n| + |w_A| r_max,A + |w_B| r_max,B      (largest possible closing speed)
+    t <- t + (d(t) - TOI_TARGET_GAP / 2) / bound      until d(t) <= TOI_TARGET_GAP
+
+at most `TOI_MAX_ITER` times. If the limit is reached the current `t` is used: the body
+stops **early**, never late. Check script J: 4,000 random spinning boxes (up to 100 m/s
+and 100 rad/s) against a plane never ended below it; median 1 step, 99th percentile 11;
+6 reached the limit and stopped short.
+
+**10.4 What happens at a hit.** The swept body is put at its pose at time `t` and keeps its
+velocity; the rest of its motion for this tick is dropped. Next tick the speculative row
+handles the contact. Bodies are processed in ascending index. A bullet is swept against a
+dynamic body's own motion, and only the bullet is moved back (Box2D does the same:
+UNVERIFIED, from memory).
+
+**The envelope [PROPOSED; G10.4]:** bodies at least 5 cm thick in every direction; up to
+100 m/s; spin up to 50 rad/s; against static shapes and meshes of any thickness; against
+kinematic bodies up to 20 m/s; a bullet against a dynamic body moving up to 5 m/s. Inside
+it the claim to test is: no body's centre crosses a surface and no overlap exceeds 20 mm.
+**Outside it** nothing is promised; the README says so. Never "penetration-free".
+
+**10.5 Side effects, stated.** (a) Time loss: a swept body can lose up to one tick of
+travel at a hit. (b) Ghost contacts: a speculative row can slow a body that would have
+missed by less than the margin; AT-10-03 bounds it. (c) The sweep costs time per fast
+body; a counter reports sweeps and iteration-limit hits.
+
+**10.6 Not CCD:** nothing caps a body's speed (CLAUDE.md rule 5).
+
+## 11. Joints
+
+**11.1 General.** A joint is a set of rows (8.1) between two bodies, or a body and the
+world, with anchors and axes stored in each body's frame. Rows are soft (8.2) with joint
+frequency 60 Hz and damping ratio 2 [PROPOSED; Box2D v3 uses similar values, UNVERIFIED]
+followed by the rigid relax pass. Joint error is the size of `C`: metres for points,
+radians for angles. Whether jointed bodies collide is a per-joint flag (default: no).
+
+**11.2 Ball-socket.** `C = (x_B + r_B) - (x_A + r_A) = 0`, three rows solved together with
+the 3x3 matrix `K = (1/m_A + 1/m_B) E - [r_A]x I_A^-1 [r_A]x - [r_B]x I_B^-1 [r_B]x`.
+
+**11.3 Hinge.** Ball-socket plus two angular rows that keep the hinge axes aligned:
+`C = (b_A . a_B, c_A . a_B)` with `b_A, c_A` perpendicular to `a_A`.
+
+**11.4 Distance and rope.** `C = |d| - L`. Rigid, or with a lower and upper limit. A rope
+is the upper limit only: one row, no chain of bodies (PROBLEMS.md P15).
+
+**11.5 Limits, motors, breaking, grab.**
+- Cone limit: the angle between the two twist axes stays under `theta_c`. Twist limit: the
+  twist angle from a swing-twist split of the relative rotation stays in a range. Both are
+  one-sided rows. Angles come from `atan2` and `acos` of the deterministic module.
+- Motor: a row with a target speed and an impulse clamp `|j| <= tau_max h`.
+- Break: if the reaction force (`|j| / h`, summed over the tick) exceeds the limit, the
+  joint is switched off at the start of the next tick and one event is sent.
+- **Grab (target) joint:** pulls a body point toward a world target as a soft row
+  (5 Hz, damping ratio 1 by default) whose accumulated impulse is clamped as a vector to
+  `F_max h` per substep. An optional angular part holds an orientation with a torque limit.
+  The target is joint state inside the world. This is the whole of "grab" at engine level.
+
+**11.6 Pendulum oracle** (DERIVED, check script M, RK4 to 2e-11): period
+`4 sqrt(L / g) K(sin^2(theta0 / 2))`; for a rigid body on a pivot `L = I_pivot / (m d)`.
+At 150 degrees it is 1.762 times the small-angle period.
+
+## 12. Islands and sleeping
+
+- **Islands.** Union-find over awake dynamic bodies, joined by touching contacts and by
+  joints. Static and kinematic bodies join nothing. The root is the lowest body index, so
+  an island's ID is its smallest body index: no dependence on memory or timing. Rebuilt
+  every tick (incremental islands are an optimisation for Phase 15, with hashes unchanged).
+- **Sleep test.** A body is quiet when `|v| + |w| r_max < SLEEP_SPEED`. Its timer counts
+  quiet time and resets otherwise. An island sleeps when every body's timer is at least
+  `SLEEP_TIME` and no moving kinematic body touches it. Velocities are then set to zero;
+  manifolds and their impulses are kept. This is documented behaviour with visible
+  settings, and every stability test also runs with sleeping off.
+- **Wake rules.** A sleeping island wakes when: an awake dynamic body or a moving kinematic
+  body touches it; the user applies a force or impulse or sets a velocity; a joint or
+  contact on one of its bodies is removed; **a body it touches is removed, moved, resized
+  or re-filtered** (BRIEF 8.1; not Jolt's rule); or the user says so.
+- **Corrections.** `set_body_state` takes a wake mode: `Wake`, `Keep` (never changes sleep
+  state), `Auto` (wakes only if the new state differs from the old by more than
+  `LINEAR_SLOP` or `SLEEP_SPEED`). `Keep` is what a netcode layer uses for resting bodies
+  (PROBLEMS.md P06). Other engines have the same option (RESEARCH.md section 8).
+
+## 13. Events and impact strength
+
+**13.1 Order.** After each tick one list: contact **end** events, then **begin** events,
+each in ascending pair key; then joint break events in ascending joint index; then impact
+events in ascending pair key. "Stay" is not a list: the game walks the touching pairs in
+key order. An end event is sent whenever a touching pair stops existing, for any reason
+(separation, removal, disabling, filter change: BC-22). The list is state until the next
+tick replaces it (RESEARCH.md section 11).
+
+**13.2 Impact events.** For a pair with a point whose approach speed at the start of the
+tick was above an impact threshold (default `RESTITUTION_SPEED`) and whose impulse was
+positive: the deepest point, the normal, the **approach speed** `v_n` (m/s), the **normal
+impulse** summed over the tick (N s), the two material IDs, and the **impact energy**
+
+    E = 1/2 (1 / k) v_n^2 (1 - e^2)        (joules; k from 8.1 at that point)
+
+which is the kinetic energy lost along the normal in a two-body impact (9.7). Impulse and
+energy are different quantities with different units; both are given. A resting contact
+approaches at about `g h` (0.16 m/s at 60 Hz), far below the threshold, so it sends none.
+"Broadcast radius" is **not offered**: how far a monster hears is the game's rule.
+
+## 14. Queries
+
+Ray cast (nearest, or all sorted), overlap (shape against world), shape cast (linear
+motion; conservative advancement with GJK), closest point (GJK). All take a filter. All
+return results in the order of 5.4. They read state and change nothing.
+
+## 15. Character move-and-slide (toolkit)
+
+A kinematic capsule. One update order, the same every tick [PROPOSED]:
+1. The game sets this tick's velocities of moving platforms (kinematic bodies).
+2. `character_move(world, body, wish_velocity, settings)`:
+   a. Ground probe: a short downward shape cast. If it hits a body, the capsule first
+      takes that body's motion for this tick at the contact point (linear and turning).
+   b. Up to 4 times: cast the capsule along the remaining motion; advance to the hit less
+      a 1 mm skin; remove the part of the remaining motion that goes into the surface
+      (with two surfaces, keep only the part along their crease).
+   c. Slopes steeper than the limit count as walls for horizontal motion.
+   d. If it was on the ground and now is within the step height above ground, snap down.
+   e. Set the kinematic body's velocity to `total displacement / h_tick` and return the
+      result: grounded or not, ground body, ground normal.
+3. `World::step()` moves platforms and the capsule together and lets the capsule push
+   dynamic bodies.
+The helper keeps nothing between calls. What the game needs to remember is in the return
+value, and everything the next tick needs is recomputed from the world.
+
+## 16. Methods assessed and not used as the default (BRIEF 5.6.7)
+
+| Method | Verdict | Reason |
+|---|---|---|
+| AVBD | optional prototype in phase 8, cannot be the default without a decision | headline numbers are from a GPU; forces spread only as far as the iteration count; no penetration guarantee found (RESEARCH.md section 6, VERIFIED) |
+| Rigid IPC | not used | guarantees no intersection per step, and its authors call it less efficient than the alternatives (BRIEF 5.6.7); far outside an 8 ms budget for 1,000 bodies (INFERENCE) |
+| Affine Body Dynamics | not used | fast compared with other intersection-free methods, not with impulse solvers; changes what a body's state is (12 numbers, slightly deformable), which touches every other document (INFERENCE) |
+| OGC | inspiration only | stated for cloth and rods, not rigid bodies (BRIEF section 2). The idea kept: a conservative bound on motion from the distance to nearby geometry, which is what 10.3 does |
+| XPBD | a candidate in 8.7 | not the default; [Solver2D] reports friction and far-from-origin trouble |
+| EPA | not used | 6.8 |
+
+## 17. Under Path B (build on Box3D or Rapier)
+
+- **Unused:** sections 3 to 12 as designs to build (integration, mass, broad-phase,
+  narrow-phase, meshes, solver, friction, CCD, joints, islands). The chosen engine brings
+  its own.
+- **Still used:** section 1's units and section 2's conventions, as the toolkit's and the
+  ABI's convention, with a conversion to the other engine's; the oracles in 3.1, 3.4, 9.7,
+  9.8 and 11.6, to test the chosen engine; 8.3 and 13.2 as explanations of what is
+  measured; section 15 (character helper) and the grab joint's definition in 11.5, built
+  from the other engine's joints; 8.7 turns into "which engine", decided by KT-2 and KT-3.
+
+## 18. What I am least sure about
+
+1. **3.3 inside a contact solver.** The rule is well supported for free bodies. Its
+   interaction with contacts and joints is untested, and I found it in this run, so it has
+   had less scrutiny than the rest.
+2. **8.3's trade.** Soft contacts rest deeper under load. The limits in ACCEPTANCE were
+   chosen as product requirements; the defaults that meet them are not known yet.
+3. **6.4's 5% face preference and 7.2's edge rule.** Standard ideas, my own numbers.
+4. **10.4's dynamic-against-dynamic rule.** Moving back only the bullet can leave a small
+   overlap when the other body moves fast. The 5 m/s limit is a guess to be measured.
+5. **Sources marked UNVERIFIED** (the splitting literature, two Box2D details, Jolt's
+   gyroscopic rule). None of them carries a derivation here; each is context.
+6. **The default numbers in section 1** that are "own choice".

@@ -1,5 +1,16 @@
 # Phase 00 notes (written by Claude Code; rewritten every run)
 
+> **Note added on 2026-12-02 in the Phase 1 docs run. Everything below it is the record of the
+> last Phase 0 run and is left as it was written.** Three things changed after that run:
+> 1. The user applied `P00-locked-files.patch` by hand and locked again (commit ae58d3d). So
+>    every "not applied" below is history. The lint list in the locked file has 66 entries.
+> 2. The user approved Phase 0 (commit 527368d, tag `phase-00-approved`).
+> 3. The user dropped the clause "In every phase I can explain the main idea" from gate item
+>    E10 (commit 72022f8; `docs/DECISIONS.md` D-008). The E10 row in the table below, and the
+>    sentences saying that the "explain" requirement stays, are history too.
+>
+> The current state is in `docs/STATUS.md`.
+
 - Run type: docs. A closing run in two steps. No research was done and no web source was
   opened in either step.
   - Step 1 (commit 0f30684) recorded your decisions of 2026-12-02 and wrote the patch for the
