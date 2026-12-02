@@ -3,6 +3,18 @@
 Phase 0, 2026-12-01. Both files are locked. Nothing here has been applied. Each item says what is
 wrong or missing, the evidence, and the exact change I propose. You decide.
 
+**Status after the fix run (2026-12-01, evening):**
+- BC-32: **accepted** by the user. Not applied yet, because ROADMAP.md is locked (DECISIONS.md
+  D-005 has the exact line).
+- BC-33: **on hold** by the user until the lab's neighbors were corrected. They were corrected
+  twice in the fix run, the second time after its own second review (COMPARISON.md section 5a).
+  The second round is unreviewed. With that caveat it is ready for a decision. Read the note
+  added under BC-33 first: the lab is no longer "the one differentiator that survives".
+- BC-34: the user will post the five questions. Making the answers a gate item is not decided.
+- BC-35 (new, at the end): the exact text for the lint list the user accepted (D-004).
+- Wording corrected in the fix run: BC-01, BC-02, BC-07 and item 1 of section 6.
+- Everything else: not decided.
+
 Evidence files: `PROBLEMS.md`, `COMPARISON.md`, `RESEARCH.md` in this folder. "R" plus a number
 means a section of RESEARCH.md.
 
@@ -36,15 +48,27 @@ No formula in section 9 is wrong. Five are incomplete as test definitions.
   articulations and queries on PhysX 5.6.1, on Unity 6000.6.3f1 or newer (COMPARISON.md 4).
 - Change: replace "a community project's PhysX backend is only a stub" with "a community project
   runs PhysX 5 as a backend on Unity 6000.6.3f1 or newer, with listed gaps". Keep the selection
-  bug note and add: "staff say it is fixed in 6000.6.3f1 and 6000.7 betas; a fix for 6000.3 was
-  still pending on 2026-09-17".
+  bug note and add: "a staff post of 2026-09-15 says the load-order problem is fixed in
+  6000.6.3f1 and the 6000.7 betas, and that 6000.3 is in the works". (Corrected in the fix run:
+  the first version gave 2026-09-17, the date the post was edited. The fix run also first
+  called the link between that post and the selection bug an inference; after its second
+  review I read the post it replies to, and the link is direct. COMPARISON.md section 4.)
 
-### BC-02. Section 8 against section 5.4: the performance target rules out rollback
+### BC-02. Section 8 and section 5.4: meeting the performance target is not enough for rollback
 - The brief's target is 1,000 awake bodies within 8 ms per tick. Rollback re-plays several ticks
   inside one frame. At 8 ms per tick, even 5 ticks back cost 48 ms; a frame is 16.7 ms (R11).
+- Corrected in the fix run: the first version called this a contradiction in the brief. It is
+  not one. 8 ms is a ceiling, and an engine may be faster. The exact statement is: an engine
+  that only just meets the target can roll back at most one tick of a scene of 1,000 awake
+  bodies (2 x 8 = 16 ms of a 16.7 ms frame, before save and restore), so the brief needs a
+  second target if it wants rollback to be testable.
+- This item stays in section 2 so that the numbering of the first run stays readable. By the
+  priority scale at the top it is now a B item (something is missing), not an A item (wrong or
+  contradictory).
 - Change: keep the 8 ms target for host-authoritative scenes and add a second, separate target
   for rollback, for example: "[PROPOSED] a two-player carry scene with 200 awake bodies steps in
-  0.5 ms or less, so that 10 re-played ticks fit in 5.5 ms plus save and restore". Also state in
+  0.5 ms or less, so that 10 re-played ticks and the new one take 5.5 ms plus save and restore".
+  (Wording corrected after the fix run's second review: 5.5 ms is 11 ticks.) Also state in
   section 5.4 that rollback is for small active scenes.
 - Where those numbers come from: 0.5 ms follows from wanting 10 ticks back inside about a third
   of a frame. "200 awake bodies" is my guess at one busy co-op room; it has no source. It works
@@ -52,10 +76,15 @@ No formula in section 9 is wrong. Five are incomplete as test definitions.
   should replace both with numbers taken from the phase 8 prototypes.
 
 ### BC-03. Section 4: the list of what already exists is missing six things
-- Evidence in COMPARISON.md: Rapier ships C bindings with snapshots and a C# example; box3d-unity
+- Evidence in COMPARISON.md: Rapier ships C bindings with a C# example (their README says the
+  API reference covers snapshots; Rapier's own snapshot support is documented separately);
+  box3d-unity
   is at 0.8.4 with replay and a collision debugger; three forks or ports add rollback snapshots
   to Box3D; Photon Fusion networks Unity's own physics three ways; Quantum 3.1 added synced
   ragdolls; Havok for Unity is being withdrawn.
+- Added after the fix run's second review: Quantum also ships a sample game of this genre
+  ("Quantum Friendslop"), and Klotho is an open-source rollback framework with its own physics
+  for Unity. Both belong in the brief's list if it is updated.
 - Change: add them to section 4 and extend the closing sentence to: "Determinism, rollback,
   replay, Unity bindings, a C ABI from Rust and validated snapshots are NOT unique."
 
@@ -79,8 +108,11 @@ No formula in section 9 is wrong. Five are incomplete as test definitions.
 ### BC-07. Box on incline
 - Add the two no-tipping conditions (base `b` along the slope, height `c`): at rest the box does
   not tip while `tan(theta) < b / c`; while sliding it does not tip while `mu_k < b / c`.
-  (`b / c > tan(theta)` covers both, because sliding needs `tan(theta) > mu_k`, but it is
-  stricter than necessary.) State which coefficient applies when, and the speed below which the
+  (For a box that starts from rest, `b / c > tan(theta)` covers both, because it only starts to
+  slide when `tan(theta) > mu_s >= mu_k`; it is stricter than necessary. A box that is pushed
+  can slide while `tan(theta) < mu_k`, and then `b / c > tan(theta)` is not enough: check
+  `mu_k < b / c` directly. Corrected in the fix run.) State which coefficient applies when, and
+  the speed below which the
   engine treats a contact as static.
 
 ### BC-08. Bounce
@@ -209,6 +241,14 @@ No formula in section 9 is wrong. Five are incomplete as test definitions.
 ### BC-33. ROADMAP: bring a first network lab forward
 - The lab is the one differentiator that survives the desk check, and it is engine-agnostic.
   Today it arrives in phase 14 of 18.
+- **Corrected in the fix run: the sentence above is no longer true.** D-002 now rates the lab
+  "weakened". Every part of it exists in public: a real 3D engine in a carry demo under
+  simulated latency, jitter and loss (Lightyear); automated checks that read correction sizes
+  under simulated latency (the Colyseus playground); many engines on shared scenes with
+  physical checks (Physics Arena). What was not found is anyone publishing the measurements.
+  A minimal lab would therefore be a smaller and less novel piece of work than this item
+  assumed, and part of it could be learned from those projects. Whether that makes it more
+  worth doing early or less is the decision this item asks for.
 - Change: after BC-32, build a minimal lab (one carry scenario, fixed latency and loss, host
   authority only) on an outside engine. This engine joins the lab when it can run the scenario.
   Then the project has a public, useful result early, whatever happens to the engine.
@@ -234,7 +274,9 @@ No formula in section 9 is wrong. Five are incomplete as test definitions.
   a tool. Rust is not installed on this PC today. Phase 2 needs it.
 
 ## 6. Contradictions found, in one list
-1. Performance target against rollback support (BC-02).
+1. Performance target and rollback support (BC-02). Corrected in the fix run: not a
+   contradiction, but a gap. The target alone does not make rollback possible. (Left in this
+   list so the numbering of the first run stays readable.)
 2. "Do not clip in ordinary play" against "never claim penetration-free" (BC-14).
 3. "Everything in the snapshot" against the cost of rollback: the more state, the slower the
    copy; other engines are moving to less state (R6, R11). Resolved by BC-17.
@@ -246,3 +288,111 @@ No formula in section 9 is wrong. Five are incomplete as test definitions.
 ## 7. What I did not find wrong
 Sections 6 (fixed timestep, determinism warnings), 8.1 (simulation and drawing are separate), 10
 (anti-faking rules) and 11 (dependencies) held up against every source I opened.
+
+## 8. Accepted change to a locked config file
+
+### BC-35. `tools/gate/core-clippy.toml`: the exact text (accepted, not applied)
+- The user accepted the extended ban list on 2026-12-01 (DECISIONS.md D-004). The file is
+  locked, so Claude Code did not edit it. To apply: replace the whole file with the text below
+  (or unlock it for one run), then lock again and write down the new lock code.
+- What changes: the `disallowed-types` block is unchanged. The `disallowed-methods` block grows
+  from 18 entries to 74: for each of `f32` and `f64`, the 33 methods Rust documents with
+  unspecified precision, plus `min`, `max`, `clamp` and `mul_add`.
+- NOT TESTED. Rust is not installed on this PC, so nothing was compiled. Two things to check in
+  Phase 2 with the pinned toolchain (gate G2.4):
+  1. Clippy's documentation says a listed path that does not exist is an error unless the entry
+     sets `allow-invalid = true`. `gamma`, `ln_gamma`, `erf` and `erfc` are unstable-only today,
+     so those eight entries set it. If the pinned Clippy does not know that field, remove the
+     field; if it then rejects the paths, remove those eight entries.
+     https://doc.rust-lang.org/clippy/lint_configuration.html#disallowed-methods
+  2. That a call such as `a.min(b)` on an `f32` is really reported, including when the method is
+     passed as a value (for example to `fold`).
+- The core will need its own `min`, `max` and `clamp` with one fixed rule for zeros. They must be
+  written with comparisons, not by calling the banned methods.
+
+```toml
+# Copy this file, unchanged, to every core crate as clippy.toml.
+# The gate fails if a copy is missing or different.
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "iteration order is not deterministic; use an ordered or index-based structure" },
+  { path = "std::collections::HashSet", reason = "iteration order is not deterministic; use an ordered or index-based structure" },
+  { path = "std::time::Instant", reason = "simulation must not read the clock" },
+  { path = "std::time::SystemTime", reason = "simulation must not read the clock" },
+]
+disallowed-methods = [
+  { path = "f32::powi", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::powf", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::exp", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::exp2", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::ln", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::log", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::log2", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::log10", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::abs_sub", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::cbrt", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::hypot", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::sin", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::cos", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::tan", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::asin", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::acos", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::atan", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::atan2", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::sin_cos", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::exp_m1", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::ln_1p", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::sinh", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::cosh", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::tanh", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::asinh", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::acosh", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::atanh", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::gamma", reason = "route math through the deterministic math module in phys_math", allow-invalid = true },
+  { path = "f32::ln_gamma", reason = "route math through the deterministic math module in phys_math", allow-invalid = true },
+  { path = "f32::erf", reason = "route math through the deterministic math module in phys_math", allow-invalid = true },
+  { path = "f32::erfc", reason = "route math through the deterministic math module in phys_math", allow-invalid = true },
+  { path = "f32::to_degrees", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::to_radians", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f32::min", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
+  { path = "f32::max", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
+  { path = "f32::clamp", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
+  { path = "f32::mul_add", reason = "gives a different result from a separate multiply and add; the core uses one form only" },
+  { path = "f64::powi", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::powf", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::exp", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::exp2", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::ln", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::log", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::log2", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::log10", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::abs_sub", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::cbrt", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::hypot", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::sin", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::cos", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::tan", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::asin", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::acos", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::atan", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::atan2", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::sin_cos", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::exp_m1", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::ln_1p", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::sinh", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::cosh", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::tanh", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::asinh", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::acosh", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::atanh", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::gamma", reason = "route math through the deterministic math module in phys_math", allow-invalid = true },
+  { path = "f64::ln_gamma", reason = "route math through the deterministic math module in phys_math", allow-invalid = true },
+  { path = "f64::erf", reason = "route math through the deterministic math module in phys_math", allow-invalid = true },
+  { path = "f64::erfc", reason = "route math through the deterministic math module in phys_math", allow-invalid = true },
+  { path = "f64::to_degrees", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::to_radians", reason = "route math through the deterministic math module in phys_math" },
+  { path = "f64::min", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
+  { path = "f64::max", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
+  { path = "f64::clamp", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
+  { path = "f64::mul_add", reason = "gives a different result from a separate multiply and add; the core uses one form only" },
+]
+```

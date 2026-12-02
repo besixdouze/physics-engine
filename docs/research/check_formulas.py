@@ -242,7 +242,60 @@ def handedness():
 def tunneling():
     for r, wall, hz in ((0.05, 0.02, 60), (0.05, 0.02, 120), (0.25, 0.10, 60)):
         print("[arithmetic] tunneling: radius %.2f m, wall %.2f m, %d Hz -> can skip above "
-              "(w + 2r) x Hz = %.1f m/s" % (r, wall, hz, (wall + 2 * r) * hz))
+              "(w + 2r) x Hz = %.1f m/s; can leave by the far side above (r + w/2) x Hz = %.1f m/s"
+              % (r, wall, hz, (wall + 2 * r) * hz, (r + wall / 2) * hz))
+
+
+def wall_wrong_side():
+    # Independent check of the two tunneling speeds. A sphere is stepped in whole ticks toward
+    # a slab (faces at x = 0 and x = w). An overlap is resolved the plain discrete way: the
+    # sphere is pushed out through the NEAREST face, with no memory of where it came from.
+    # The speeds are found by bisection on the simulated outcome; no threshold formula is used.
+    def outcome(r, w, hz, v, start_gap):
+        h = 1.0 / hz
+        x = -r - start_gap                  # centre; x = -r means touching the front face
+        for _ in range(4):
+            x += v * h
+            if x <= -r:
+                continue                    # not at the wall yet
+            if x >= w + r:
+                return "missed"             # no tick ever saw an overlap
+            return "front" if x < w / 2 else "far"
+        return "front"
+
+    def lowest_speed(r, w, hz, bad):
+        # lowest speed at which SOME starting gap (0 to one tick of travel) ends in `bad`
+        def any_bad(v):
+            step = v / hz
+            return any(outcome(r, w, hz, v, step * i / 500.0) in bad for i in range(501))
+        lo, hi = 0.0, 4.0 * (w + 2 * r) * hz
+        for _ in range(40):
+            mid = (lo + hi) / 2
+            if any_bad(mid):
+                hi = mid
+            else:
+                lo = mid
+        return hi
+
+    worst_far = worst_miss = 0.0
+    for _ in range(30):
+        r = random.uniform(0.02, 0.5)
+        w = random.uniform(0.01, 0.3)
+        hz = random.choice([30, 60, 120, 240])
+        v_far = lowest_speed(r, w, hz, ("far", "missed"))
+        v_miss = lowest_speed(r, w, hz, ("missed",))
+        worst_far = max(worst_far, abs(v_far - (r + w / 2) * hz) / v_far)
+        worst_miss = max(worst_miss, abs(v_miss - (w + 2 * r) * hz) / v_miss)
+    print("[independent] wall, plain discrete check, pushed out through the nearest face "
+          "(30 random cases: radius 0.02-0.5 m, wall 0.01-0.3 m, 30-240 Hz):")
+    print("  lowest speed that ends on the FAR side, against (r + w/2) x Hz: "
+          "worst relative difference %.1e" % worst_far)
+    print("  lowest speed that misses the wall completely, against (w + 2r) x Hz: "
+          "worst relative difference %.1e" % worst_miss)
+    print("  example: radius 0.05 m, wall 0.02 m, 60 Hz -> far side from %.2f m/s, "
+          "complete miss from %.2f m/s"
+          % (lowest_speed(0.05, 0.02, 60, ("far", "missed")),
+             lowest_speed(0.05, 0.02, 60, ("missed",))))
 
 
 def friction_cone():
@@ -279,6 +332,6 @@ def instancing():
 
 
 for fn in (free_fall, sliding_sphere, rolling_incline, box_incline, bounce, head_on,
-           intermediate_axis, capsule_inertia, handedness, tunneling, friction_cone,
-           rollback_budget, instancing):
+           intermediate_axis, capsule_inertia, handedness, tunneling, wall_wrong_side,
+           friction_cone, rollback_budget, instancing):
     fn()
