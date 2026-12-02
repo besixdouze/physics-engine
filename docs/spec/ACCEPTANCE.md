@@ -1,8 +1,9 @@
 # Acceptance tests
 
 Phase 1, written 2026-12-02. **Status: proposed. Nothing here is final until you lock this file.**
-**Do not lock it yet.** The fresh-context review found a blocker in section 2 (KT-3 part C)
-and 69 tests without all required fields: `docs/phases/phase-01/P01-fresh-context-REVIEW.md`.
+**Do not lock it yet.** A fix run is changing this file for the 22 findings of
+`docs/phases/phase-01/P01-fresh-context-REVIEW.md`. What is done so far is in the table of
+`docs/phases/phase-01/NOTES.md`. Text changed in the fix run has not been reviewed.
 After the lock, a change to a test, range or tolerance needs your approval (BRIEF section 10).
 
 No engine code exists. No test in this file has been run on any engine, this one or another.
@@ -123,6 +124,20 @@ These are the numbers D-002 left [PROPOSED]. They are fixed here, **before any r
   stacking, each point runs with it on, and the result names the option and links its page.
 - **What it cannot show.** Passing means the engine tolerates rounded corrections on a
   stack. It says nothing about a real network.
+- **Catches.** An engine that wakes or re-settles the stack at every correction (a pop:
+  rule 1 or 3). Stored contact state that a state write throws away, so that the stack
+  sinks a little at each correction (creep: rule 2). A correction fought by the velocity
+  left from before it (rule 3). On this engine also forced sleep, because sleeping is
+  disabled here.
+- **Negative check** (N-oracle; added in the fix run, review finding R8). The pass rule is
+  code in `tools/comparison`. Before any engine is run it is given made-up traces, built
+  on a made-up reference: the stack at rest with each centre off its place by up to 0.5 mm
+  per axis. It must reject the reference with one cube moved 3 mm to the side for ten
+  ticks (rule 1); with one cube drifting 0.002 mm per tick (rule 2 alone: 0.2 mm in the
+  first window, 1.2 mm in the last); with one cube at 0.06 m/s for one tick (rule 3); with
+  one NaN (rule 4). It must accept the reference with every centre rounded to 1 mm and
+  nothing else changed. If it does not, the rule's code is wrong and no result is
+  recorded with it. The rule as written here does this (check script, section P).
 
 ### KT-3. Several players carrying one object (D-002 test 3)
 
@@ -210,6 +225,20 @@ Anchor points, in the cube's own frame:
 - **Settings grid for outside engines:** solver iterations or substeps (default, x2, x4);
   allowed penetration or contact slop (default, 1 mm); continuous collision (off, on).
   Twelve points. **One** point must pass A, B, C and D together.
+- **Catches.** Part A: a step that depends on the frame length. Part B: a grab that is a
+  position snap or a spring with no limit, or a limit applied to each axis on its own.
+  Part C: grabbers that feed energy into the body when they pull against each other.
+  Part D: a grab that drives the body into geometry.
+- **Negative check** (N-oracle; added in the fix run, review finding R8). The pass rules
+  are code in `tools/comparison`. Before any engine is run they are given traces that
+  must be rejected. Part A: two runs that differ in one bit at one tick. Part B: the scene
+  model of the check script with no force limit, and with the limit applied per axis
+  (section P: 90 times and 1.414 times the limit). Part C: the model with the first
+  text's anchors (43 J and 10 J) and the model whose limited force does not point at the
+  target (459 J; section O). Part D: a trace that rests 6 mm inside the wall, and one
+  whose centre crosses the plane x = 1.0. They must accept the model with the carry
+  anchors in parts B and C (section O). If they do not, the rules' code is wrong and no
+  result is recorded with it.
 
 ## 3. Tests by phase
 
@@ -219,20 +248,21 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 
 **AT-03-01. Free fall matches the integrator** (G3.3)
 - Setup: one dynamic sphere, no contacts, damping 0, gravity (0, -g, 0).
-- Ranges: g 1 to 20; v0 -10 to 10 m/s; y0 -10 to 10 m; tick 1/30, 1/60, 1/120, 1/240;
-  total time up to 4 s.
+- Step and platforms: ticks 1/30, 1/60, 1/120 and 1/240 with the default substeps; all four.
+- Ranges: g 1 to 20; v0 -10 to 10 m/s; y0 -10 to 10 m; total time up to 4 s.
 - Expected: `y_N = y0 + v0 N h - g h^2 N (N+1) / 2` with `N` and `h` counting substeps
-  (`MATH.md` 3.1; check script section A).
+  (`MATH.md` 3.1; check script section A). Convergence: at t = 2 s the gap to
+  `y0 + v0 t - g t^2 / 2` equals `g h t / 2` within the same tolerance, so it halves when
+  `h` halves.
 - Tolerance: `(N + 1) ulp(Ymax) + h N^2 ulp(Vmax)`, where `Ymax` and `Vmax` are the largest
   sizes on the path. Reason: one rounding per addition, worst case.
-- Convergence: at t = 2 s the gap to `y0 + v0 t - g t^2 / 2` equals `g h t / 2` within the
-  same tolerance, so it halves when `h` halves.
 - Catches: explicit Euler (gap 0 or `g h t`), position updated before velocity, hidden
   damping, a hard-coded 1/60.
 - Negative check: N-oracle with an explicit-Euler model; N-mutation: swap the two updates.
 
 **AT-03-02. Mass properties** (G3.2)
 - Setup: sphere, box, capsule, convex hull, compound of 2 to 6 children.
+- Step and platforms: no stepping (values at creation); all four.
 - Ranges: sizes 0.02 to 5 m; aspect ratios up to 50; density 100 to 5000; hulls of 4 to 64
   random points, rotated and moved up to 100 m from the origin; compound children overlap
   nowhere.
@@ -248,40 +278,44 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
   winding must be refused with an error, not accepted with negative mass.
 
 **AT-03-03. Deterministic math module against an oracle** (G3.1)
-- Functions: `sin, cos, sin_cos, tan, asin, acos, atan, atan2, exp, ln, sqrt` and the
-  engine's own `min, max, clamp`, plus quaternion and matrix helpers.
+- Setup: the functions `sin, cos, sin_cos, tan, asin, acos, atan, atan2, exp, ln, sqrt`, the
+  engine's own `min, max, clamp`, and the quaternion and matrix helpers, called directly.
+- Step and platforms: no stepping; all four.
 - Ranges: 1e5 seeded inputs per function over its whole domain, plus the special points
   (0, -0, the ends of the domain, multiples of pi/2, subnormals).
 - Expected: the correctly rounded value, computed in the support folder with `f64` and
-  rounded to `f32`.
+  rounded to `f32`. Also: rotating a vector by `q` gives `R(q) v`; `q` and `-q` give the
+  same rotation; a rotation about a non-principal axis moves a body point at `w x r`
+  (`MATH.md` 2.3; check script section B).
 - Tolerance: at most 2 ulp. `sqrt`: 0 ulp (IEEE). `min, max, clamp`: exact, with the fixed
   rule for zeros (`DETERMINISM.md` rule 9). Quaternion products: 4 ulp of the largest term.
-- Also: rotating a vector by `q` gives `R(q) v`; `q` then `-q` give the same rotation; a
-  rotation about a non-principal axis moves a body point at `w x r` (`MATH.md` 2.3; check
-  script section B).
+  Reason: 2 ulp is what a short polynomial in `f32` can keep without extended precision.
 - Catches: body-frame and world-frame conventions mixed up; std math called directly.
 - Negative check: N-oracle with the right-multiplied quaternion derivative.
 
 **AT-03-04. Intermediate-axis flip** (G3.4)
 - Setup: one free body, no gravity, principal inertias `I1 < I2 < I3`, spun about axis 2.
+- Step and platforms: ticks 1/60, 1/120 and 1/240 with one substep; all four.
 - Ranges: `I2/I1` and `I3/I2` 1.3 to 2.5; spin 2 to 10 rad/s; starting spin on the other two
-  axes 10% to 30% of it; tick 1/60, 1/120, 1/240 with one substep; random body orientation.
+  axes 10% to 30% of it; random body orientation. The perturbation is 10% or more because
+  the interval grows like the logarithm of one over the perturbation, so smaller ones
+  magnify any error without limit.
 - Expected: the middle-axis angular velocity changes sign. The time between sign changes is
   the closed form of `MATH.md` 3.4 (an elliptic integral, checked against RK4 to 3e-12 in
   the check script, section C).
-- Tolerance [PROPOSED]: 2% at 60 Hz, 1% at 120 Hz, 0.5% at 240 Hz, over the first four
+- Tolerance: [PROPOSED] 2% at 60 Hz, 1% at 120 Hz, 0.5% at 240 Hz, over the first four
   intervals. Reason: a timing error of 2% of a 1.5 to 4 s flip is under 0.1 s. The Python
   model of the proposed rule gives at most 0.46%, 0.11% and 0.023%.
-- Why the perturbation is 10% or more: the interval grows like the logarithm of one over
-  the perturbation, so smaller ones magnify any error without limit.
 - Catches: no gyroscopic term (no flip at all), scalar inertia, wrong frame.
 - Negative check: N-oracle with a constant-angular-velocity model (0 flips).
 
 **AT-03-05. Free rotation keeps energy and angular momentum** (G3.4)
-- Setup and ranges: as AT-03-04, plus symmetric tops and spheres; run 4.2 flip intervals,
-  or 10 s where there is no flip.
-- Expected: rotational energy `w . I w / 2` and the world angular momentum vector constant.
-- Tolerance [PROPOSED]: energy within 0.5% of its start at every tick; momentum size within
+- Setup: as AT-03-04, plus symmetric tops and spheres.
+- Step and platforms: as AT-03-04.
+- Ranges: as AT-03-04; each case runs 4.2 flip intervals, or 10 s where there is no flip.
+- Expected: rotational energy `w . I w / 2` and the world angular momentum vector constant
+  (no torque acts: a conservation law, not a model result).
+- Tolerance: [PROPOSED] energy within 0.5% of its start at every tick; momentum size within
   0.1%; momentum direction within 0.1 degree. Reason: the proposed rule keeps the momentum
   vector exactly (rounding only) and its energy error is bounded, not growing. The model
   gives 0.093% and 8e-14. The limits leave room for `f32` over about 2,500 steps.
@@ -292,9 +326,10 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - **If the implicit rule is chosen after all** (`MATH.md` 3.3 says what would cause that),
   this test cannot pass, and its limits have to be set again by you before Phase 3's plan.
 
-**AT-03-06. Orientation update accuracy** (G3.1, G3.3)
-- Setup: a sphere and a body with equal inertias, constant angular velocity.
-- Ranges: |w| 0.1 to 50 rad/s, any axis; `h` from 1/60 to 1/480; 1 s.
+**AT-03-06. Orientation update accuracy** (G3.1, G3.3; found missing)
+- Setup: a sphere and a body with equal inertias, constant angular velocity, no torque.
+- Step and platforms: `h` from 1/60 to 1/480; all four.
+- Ranges: |w| 0.1 to 50 rad/s, any axis; 1 s.
 - Expected: the rotation `exp(w t)`.
 - Tolerance: angle error at most `(w h)^2 / 10` of the angle turned, plus 1e-4 rad. Reason:
   the rule's rational sub-rotations turn `2 atan(a/2)` for an intended `a` (`MATH.md` 3.3);
@@ -304,117 +339,187 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 
 **AT-03-07. Fixed-step accumulator** (G3.5)
 - Setup: 50 bodies in free flight with scripted forces indexed by tick number.
-- Host loops: exactly those of KT-3 part A.
+- Step and platforms: 60 Hz ticks driven by five host loops; all four.
+- Ranges: the host loops of KT-3 part A (1/30 s, 1/60 s, 1/144 s, the irregular sequence,
+  and plain stepping); 3 seeds for the forces.
 - Expected: the state hash at every tick number is identical across all loops. A backlog
   beyond 4 ticks per frame is dropped: later frames run fewer ticks, never different ones.
-- Tolerance: none. Bit equality.
+- Tolerance: none. Bit equality. Reason: the tick is fixed, so nothing may depend on the
+  frame length.
 - Catches: `dt` taken from the frame time, frame-rate dependent substeps.
 - Negative check: N-oracle: a variable-`dt` loop in the support folder must give different
   hashes.
 
 **AT-03-08. State hash and first snapshot** (G3.6, E4)
-- Setup: random worlds of 1 to 200 bodies with forces, sleeping flags, changed properties.
-- Expected: save at tick T, run K ticks (K 1 to 300), hash; restore, replay the same
-  inputs, hash; equal. The same through the portable image and the in-process snapshot.
-- Hash coverage: for every field of the state listed in `NETCODE.md` 3, changing only that
-  field changes the hash. The list of fields is read from the snapshot schema, so a new
-  field without hash coverage fails the test.
-- Tolerance: none.
+- Setup: random worlds with forces, sleeping flags and changed properties.
+- Step and platforms: defaults (section 1); all four.
+- Ranges: 1 to 200 bodies; save tick T up to 300; K from 1 to 300 ticks after it.
+- Expected: save at tick T, run K ticks, hash; restore, replay the same inputs, hash; equal.
+  The same through the portable image and the in-process snapshot. Hash coverage: for
+  every field of the state listed in `NETCODE.md` 3, changing only that field changes the
+  hash. The list of fields is read from the snapshot schema, so a new field without hash
+  coverage fails the test.
+- Tolerance: none. Reason: restore must give the same bits, or replay diverges.
 - Catches: state left out of the snapshot or the hash; raw memory hashed with padding.
 - Negative check: N-mutation: drop one field from the snapshot writer.
 
 **AT-03-09. One deterministic math module; same hashes everywhere** (G3.7, E5)
 - Setup: the scenes of AT-03-01, 04, 05 and 08 run for 600 ticks; each platform writes its
   hashes to a file; a CI job compares the files.
+- Step and platforms: 60 Hz; all four, each in debug and in release.
+- Ranges: those of the named tests, 3 seeds each.
 - Expected: identical on all four platforms, and identical between debug and release
   builds. Missing platforms are listed by name in the job's output.
+- Tolerance: none. Reason: this is the determinism claim itself. Hashes are compared run
+  against run and never against a stored value.
 - Catches: std math, fused multiply-add, platform differences.
 - Negative check: N-mutation: call `f32::sin` once (the lint must also refuse it: G2.4).
 
 **AT-03-10. No heap allocation in `World::step()`** (E6)
-- Setup: a counting global allocator in the test binary; worlds from every scene of this
-  phase; 10 warm-up ticks, then 1,000 measured.
+- Setup: a counting global allocator in the test binary; 10 warm-up ticks, then 1,000
+  measured.
+- Step and platforms: defaults; the three native platforms (wasm32 has its own allocator
+  and is counted the same way where the test harness allows; otherwise listed as not run).
+- Ranges: worlds from every scene of this phase. Each later phase adds its scenes.
 - Expected: 0 allocations, 0 frees, 0 reallocations inside `step`.
-- Catches: a hidden `Vec` growth. Negative check: N-oracle: a step wrapper that allocates
-  once must be counted.
+- Tolerance: none. Reason: the requirement is zero (BRIEF section 8).
+- Catches: a hidden `Vec` growth.
+- Negative check: N-oracle: a step wrapper that allocates once must be counted.
 
 **AT-03-11. Forces and impulses** (G3.1)
-- Ranges: mass 0.01 to 1e4 kg; any inertia from AT-03-02; impulse at a random point.
+- Setup: one free body, no contacts; gravity on only for the gravity-scale case.
+- Step and platforms: defaults; all four.
+- Ranges: mass 0.01 to 1e4 kg; any inertia from AT-03-02; impulse at a random point;
+  gravity scale -2 to 2.
 - Expected: `dv = P / m`, `dw = I_world^-1 (r x P)`; a force `F` for `N` steps gives
-  `v0 + N h F / m`; gravity scale `s` gives `g s`.
-- Tolerance: 8 ulp of the largest term.
+  `v0 + N h F / m`; gravity scale `s` gives `g s` (Newton's second law for a rigid body).
+- Tolerance: 8 ulp of the largest term. Reason: a handful of multiplications and one
+  matrix product per result.
 - Catches: local and world inertia mixed up, impulse applied at the centre only.
 - Negative check: N-oracle with `dw = (r x P) / I_scalar`.
 
 **AT-03-12. Bad numbers are refused** (BC-16; found missing)
-- Every public setter is called with NaN, +-infinity and out-of-range values (negative
-  mass, zero quaternion). Expected: an error code, state unchanged, hash unchanged.
-- A world forced into a non-finite state (a test-only snapshot image with a huge velocity,
-  loaded through the normal loader) reports `NonFinite` on the next step and refuses
-  further steps until restored. No NaN ever reaches the hash.
+- Setup: a world from AT-03-08; every public setter and create call.
+- Step and platforms: defaults; all four.
+- Ranges: each argument in turn set to NaN, +infinity, -infinity and its out-of-range
+  values (negative mass, zero quaternion, negative friction, `mu_k > mu_s`).
+- Expected: an error code; state unchanged; hash unchanged. A world forced into a
+  non-finite state (a test-only snapshot image with a huge velocity, loaded through the
+  normal loader) reports `NonFinite` on the next step and refuses further steps until
+  restored. No NaN ever reaches the hash.
+- Tolerance: none. Reason: an invalid value is either refused or it is not.
+- Catches: a NaN stored silently; a setter that validates after it has written.
+- Negative check: N-mutation: remove the validation from one setter; the test must fail
+  for that setter.
 
 **AT-03-13. Damping is what the document says** (found missing; BRIEF rule 10.2)
-- Default damping is 0: AT-03-01 and AT-03-05 already fail if it is not.
-- With damping `c` set: `v_N = v0 / (1 + h c)^N` within 8 ulp per step, c from 0 to 10.
+- Setup: one free body, no gravity, no contacts.
+- Step and platforms: defaults; all four.
+- Ranges: damping `c` 0 to 10 per second; v0 0.1 to 10 m/s; up to 600 steps.
+- Expected: default damping is 0 (AT-03-01 and AT-03-05 already fail if it is not). With
+  `c` set: `v_N = v0 / (1 + h c)^N` (`MATH.md` 3.5).
+- Tolerance: 8 ulp of `v0` per step taken. Reason: one division per step.
+- Catches: hidden damping; a different damping formula from the documented one.
+- Negative check: N-oracle with `v0 (1 - h c)^N` must be rejected for `c h >= 0.01`.
 
 ### Phase 4. Broad-phase, queries, viewer
 
 **AT-04-01. Pairs equal brute force** (G4.1)
-- Setup: 10 to 2,000 moving shapes; sizes from 0.01 to 100 m in one scene (ratio 1e4);
-  bodies teleported, created and removed during the run; 300 ticks.
+- Setup: moving shapes of mixed kinds; bodies teleported, created and removed during the
+  run; 300 ticks.
+- Step and platforms: defaults; all four.
+- Ranges: 10 to 2,000 shapes; sizes from 0.01 to 100 m in one scene (ratio 1e4).
 - Expected: at every tick the engine's pair list, as a set, contains every pair whose exact
   AABBs overlap (brute-force oracle) and nothing whose enlarged AABBs do not.
+- Tolerance: none. Reason: it is a comparison of sets.
 - Catches: a missed pair after a fast move, a stale enlarged box, a tree that loses leaves.
 - Negative check: N-mutation: skip the refit of moved shapes.
 
 **AT-04-02. Pair order is deterministic** (G4.2)
-- The list is in ascending key order (`MATH.md` 5.3) at every tick.
-- Restore at tick T (both snapshot kinds) and continue: the lists and hashes equal the
-  uninterrupted run.
-- Rebuild the tree from scratch at a random tick (a public `rebuild_broadphase()` call):
-  hashes for the next 300 ticks do not change.
+- Setup: the scenes of AT-04-01.
+- Step and platforms: defaults; all four.
+- Ranges: restore tick and rebuild tick random in 1 to 300; 3 seeds.
+- Expected: the list is in ascending key order (`MATH.md` 5.3) at every tick. Restore at
+  tick T (both snapshot kinds) and continue: the lists and hashes equal the uninterrupted
+  run. Rebuild the tree from scratch at a random tick (a public `rebuild_broadphase()`
+  call; this part was found missing): hashes for the next 300 ticks do not change.
+- Tolerance: none. Reason: order is part of the determinism rule.
 - Catches: results that depend on tree history or insertion order.
+- Negative check: N-mutation: emit pairs in tree order (skip the sort); the rebuild part
+  must fail.
 
 **AT-04-03. Ray and overlap queries equal brute force** (G4.3)
-- 1e4 random rays and 1e4 random query boxes and spheres per scene of AT-04-01.
-- Expected: the same hit shape, distance within 1e-4 relative + 1e-5 m, the same set for
-  overlap queries; results in the documented order (distance, then shape index).
+- Setup: the scenes of AT-04-01, queried between ticks.
+- Step and platforms: defaults; all four.
+- Ranges: 1e4 random rays and 1e4 random query boxes and spheres per scene.
+- Expected: the same hit shape and distance as a brute-force test of every shape; the same
+  set for overlap queries; results in the documented order (distance, then shape index).
+- Tolerance: distance within 1e-4 relative + 1e-5 m. Reason: the engine works in `f32` and
+  the oracle in `f64`.
 - Catches: early exit that skips the nearest hit; order from tree layout.
+- Negative check: N-oracle: a query that returns the first hit it finds must be rejected.
 
 **AT-04-04. Body and pair capacity** (G4.5)
-- Create bodies one past the capacity: the call returns `CapacityExceeded`, nothing changes.
-- Fill a scene until the pair buffer is one short, then step: the step returns
-  `CapacityExceeded` with the kind and the number needed; the state hash is unchanged;
-  after `reserve` with that number the same step succeeds and equals a run that had the
-  larger capacity from the start.
-- Catches: silent dropping; a partial step. Negative check: N-mutation: truncate the pair
-  list instead of refusing.
+- Setup: a world with small capacities.
+- Step and platforms: defaults; all four.
+- Ranges: body capacity 16 to 4,096 and pair capacity 16 to 65,536; 3 seeds.
+- Expected: creating one body past the capacity returns `CapacityExceeded` and changes
+  nothing. With the pair buffer one short, the step returns `CapacityExceeded` with the
+  kind and the number needed; the state hash is unchanged; after `reserve` with that
+  number the same step succeeds and equals a run that had the larger capacity from the
+  start.
+- Tolerance: none. Reason: refused means unchanged, bit for bit.
+- Catches: silent dropping; a partial step.
+- Negative check: N-mutation: truncate the pair list instead of refusing.
 
 ### Phase 5. Early Unity checks (your machine, Unity 6000.3)
 
 **AT-05-01. Coordinate round trips** (G5.1)
-- Pure Rust part (CI): for 1e4 random rotations, vectors and angular velocities the Unity
-  mapping of `FFI.md` 9 satisfies "convert, then rotate in Unity's convention = rotate, then
-  convert", and converting there and back is the identity bit for bit.
-- Unity part: a scene driven by the library; a body with a known tilted spin; the C#
-  test compares `Transform.position`, `rotation` and the reported angular velocity with
-  values computed by Unity's own `Quaternion` maths. Tolerance 1e-5.
-- Catches: the naive `(x, y, -z, w)` rotation rule (wrong by up to the full vector, check
-  script section K); angular velocity treated as an ordinary vector.
+- Setup: a pure Rust part (CI) that calls the conversion functions of `FFI.md` 9, and a
+  Unity part: a scene driven by the library with a body in a known tilted spin, compared
+  by a C# test with values computed by Unity's own `Quaternion` maths.
+- Step and platforms: Rust part: no stepping, all four. Unity part: 60 Hz, your machine
+  (Windows x86_64, Unity 6000.3).
+- Ranges: 1e4 random rotations, vectors and angular velocities.
+- Expected: "convert, then rotate in Unity's convention" equals "rotate, then convert";
+  converting there and back is the identity. In Unity: `Transform.position`, `rotation`
+  and the reported angular velocity equal the computed ones (check script section K).
+- Tolerance: there and back: bit for bit. Commuting rule: 4 ulp. Unity part: 1e-5. Reason:
+  the mapping only changes signs and order; Unity's own maths is `f32`.
+- Catches: the naive `(x, y, -z, w)` rotation rule (wrong by up to the full vector); angular
+  velocity treated as an ordinary vector.
+- Negative check: N-oracle with the naive rule must be rejected.
 
 **AT-05-02. Panic and bad handles** (G5.2)
-- `phys_debug_force_panic` returns the `Panic` code; the editor is still running; the world
-  reports `WorldPoisoned` afterwards and another world still works.
-- Null, stale, wrong-kind and random handles return `InvalidHandle`. Never a crash.
+- Setup: two worlds in one process, called through the C interface.
+- Step and platforms: your machine in the Unity editor; the same as a C program in CI on
+  the three native platforms.
+- Ranges: handles that are null, stale (destroyed), of the wrong kind, from the other
+  world, and 1e4 random 64-bit values.
+- Expected: `phys_debug_force_panic` returns the `Panic` code; the editor is still running;
+  that world reports `WorldPoisoned` afterwards and the other world still works. Every bad
+  handle returns `InvalidHandle`. Never a crash.
+- Tolerance: none. Reason: a crash or a wrong code is a failure outright.
+- Catches: a panic that crosses the C boundary; an index used without a check.
+- Negative check: N-mutation: remove the panic guard from one export in a throwaway copy;
+  the test process then aborts, which the harness records as a failure.
 
 **AT-05-03. Floating-point environment probe** (found missing)
-- The library is called from a thread with flush-to-zero set and with another rounding
-  mode: the step returns `FpEnvironment` (`DETERMINISM.md` rule 12). CI, native only.
+- Setup: a thread that changes its float settings, then calls the library.
+- Step and platforms: 60 Hz; the three native platforms (wasm32 has no such settings).
+- Ranges: flush-to-zero on; denormals-are-zero on; each of the three other rounding modes.
+- Expected: the step returns `FpEnvironment` (`DETERMINISM.md` rule 12) and the state hash
+  is unchanged.
+- Tolerance: none.
+- Catches: results that silently differ under a host's float settings.
+- Negative check: with the default settings the probe must not fire in 10,000 steps;
+  N-mutation: remove the probe, and the test fails because the step runs.
 
 ### Phase 6. Narrow-phase for convex shapes
 
 **AT-06-01. Every shape pair against the oracle** (G6.1)
-- Pairs: all 10 of sphere, box, capsule, hull.
+- Setup: all 10 pairs of sphere, box, capsule and hull, called as pure functions.
+- Step and platforms: no stepping; all four.
 - Ranges: sizes 0.02 to 5 m; relative poses from clearly apart to deeply overlapping; the
   special cases of BRIEF section 9 are generated on purpose: just touching, one inside the
   other, parallel edges, needles and flat plates (aspect 50), size ratio up to 1e3.
@@ -422,216 +527,443 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
   checker.
 - Tolerance: distance and depth within 1e-4 relative + 2e-5 m; normal within 0.5 degree
   where the minimum is unique (the oracle says when it is not; then any minimising normal
-  is accepted and the depth must still match).
+  is accepted and the depth must still match). Reason: `f32` against `f64` at these sizes.
 - Catches: bounding spheres or AABBs used as the shape; a normal pointing the wrong way.
 - Negative check: N-oracle with a bounding-sphere model.
 
 **AT-06-02. Manifolds and feature IDs** (G6.2)
-- Face on face, edge on face, edge on edge, for boxes and hulls, in random poses.
+- Setup: face on face, edge on face and edge on edge, for boxes and hulls.
+- Step and platforms: no stepping; all four.
+- Ranges: sizes as AT-06-01; random poses; for the stability part, the pair is moved by
+  less than 1 mm and 0.1 degree.
 - Expected: face contacts give 3 or 4 points whose convex hull covers at least 90% of the
   true contact polygon's area (the oracle clips in `f64`); every point is within 1e-4 m of
-  both surfaces' contact region; point count never above 4.
-- Stability: move the pair by less than 1 mm and 0.1 degree: the same feature IDs come back
-  for at least 95% of the points.
+  both surfaces' contact region; point count never above 4. Stability: after the small
+  move the same feature IDs come back for at least 95% of the points.
+- Tolerance: the 90%, 1e-4 m and 95% above [PROPOSED]. Reason: four points cannot cover
+  every polygon exactly; 1e-4 m is `f32` rounding at these sizes; an ID may change when a
+  clip edge is crossed.
 - Catches: one point where four are needed (CLAUDE.md rule 1); IDs from array position.
 - Negative check: N-mutation: keep only the deepest point: this test and AT-09-01 fail.
 
 **AT-06-03. Non-convergence is detected** (G6.3)
-- 1e6 random and adversarial pairs (near-degenerate, huge ratios, subnormal sizes).
+- Setup: the narrow-phase functions called directly, under a wall-clock guard.
+- Step and platforms: no stepping; all four.
+- Ranges: 1e6 random and adversarial pairs (near-degenerate, huge size ratios, subnormal
+  sizes).
 - Expected: every call returns within the documented iteration limit; a result that did
-  not converge is flagged and counted; no panic; no endless loop (wall-clock guard).
+  not converge is flagged and counted; no panic; no endless loop.
+- Tolerance: none. The limits are counts.
 - Catches: `loop {}` without a limit; a silent "no contact" on failure.
+- Negative check: the set must contain cases that reach the limit (the engine's own counter
+  is above zero), or the test fails as too easy. N-mutation: return "no contact" at the
+  limit; the count check must fail.
 
 **AT-06-04. Far from the origin and large ratios** (G6.4)
-- The scenes of AT-06-01 moved to 1, 100, 1,000 and 4,000 m from the origin.
-- Expected: the same results within `4 ulp(distance from origin)` + the AT-06-01 tolerance.
-- The limit is stated, not hidden: at 4,000 m one `f32` step is 0.24 mm.
+- Setup: the scenes of AT-06-01, moved away from the origin.
+- Step and platforms: no stepping; all four.
+- Ranges: 1, 100, 1,000 and 4,000 m from the origin.
+- Expected: the same results as at the origin.
+- Tolerance: `4 ulp(distance from origin)` + the AT-06-01 tolerance. Reason: the limit is
+  stated, not hidden: at 4,000 m one `f32` step is 0.24 mm.
+- Catches: contact maths done in world coordinates, which loses the small digits far out.
+- Negative check: N-oracle: a model that subtracts world coordinates in `f32` must fail at
+  4,000 m.
 
 **AT-06-05. Shape casts and closest points** (G6.5)
-- 1e4 random casts and closest-point queries per shape pair.
-- Expected: time of first touch from the oracle (bisection on the overlap checker in `f64`)
-  within 1e-3 of the cast length; closest points within 1e-4 relative + 2e-5 m.
+- Setup: every shape pair, queried as pure functions.
+- Step and platforms: no stepping; all four.
+- Ranges: 1e4 random casts and closest-point queries per pair; sizes as AT-06-01; cast
+  lengths 0.01 to 100 m.
+- Expected: time of first touch from the oracle (bisection on the overlap checker in
+  `f64`); closest points from the oracle.
+- Tolerance: first touch within 1e-3 of the cast length; closest points within 1e-4
+  relative + 2e-5 m. Reason: the cast stops at a small target gap, not at exact contact.
+- Catches: a cast that steps in fixed increments and jumps over thin shapes.
+- Negative check: N-oracle: a cast model with 20 fixed steps must be rejected.
 
 **AT-06-06. Symmetry and frame independence** (found missing)
-- For every pair: swapping A and B gives the opposite normal and the same depth and points;
-  moving both shapes by the same rigid motion changes nothing beyond rounding.
+- Setup: every pair of AT-06-01, evaluated twice.
+- Step and platforms: no stepping; all four.
+- Ranges: as AT-06-01; the common rigid motion is a random rotation and a shift up to 10 m.
+- Expected: swapping A and B gives the opposite normal and the same depth and points;
+  moving both shapes by the same rigid motion changes nothing.
+- Tolerance: 4 ulp of the largest coordinate, plus the AT-06-01 tolerance. Reason: only
+  rounding may differ.
+- Catches: a code path for (A, B) that differs from (B, A); dependence on world axes.
+- Negative check: N-mutation: flip the normal in one pair kind's swapped path.
 
 ### Phase 7. Static meshes and compounds
 
 **AT-07-01. Mesh collision against the oracle** (G7.1)
-- Meshes: flat grid, ramp, stairs, a room with a corridor, random terrain of 2 to 20k
-  triangles. Shapes: sphere, box, capsule, hull.
+- Setup: meshes: a flat grid, a ramp, stairs, a room with a corridor, random terrain.
+  Shapes: sphere, box, capsule, hull.
+- Step and platforms: no stepping; all four.
+- Ranges: 2 to 20,000 triangles; triangle size 0.05 to 5 m; shape sizes as AT-06-01.
 - Expected: per-triangle results equal the convex oracle on that triangle.
+- Tolerance: as AT-06-01. Reason: a triangle is a convex shape like the others.
+- Catches: a mesh replaced by its bounding box or by a height field; missed triangles in
+  the mesh's tree.
+- Negative check: N-oracle: a model that tests only the triangle nearest the shape's
+  centre must be rejected.
 
 **AT-07-02. No bump on a seam** (G7.2)
 - Setup: a flat floor of triangles with seams in every direction; a box, a sphere and a
-  capsule slide or roll over it. Ranges: speed 0.5 to 20 m/s; direction any; friction 0 to
-  1; triangle size 0.05 to 5 m.
+  capsule slide or roll over it.
+- Step and platforms: defaults; all four.
+- Ranges: speed 0.5 to 20 m/s; direction any; friction 0 to 1; triangle size 0.05 to 5 m.
 - Expected: the motion on one large flat box (the same engine, the same step), and for the
   sliding box the oracle `v(t) = v0 - mu g t`.
-- Tolerance [PROPOSED]: height of the centre never differs by more than 1 mm; speed along
+- Tolerance: [PROPOSED] height of the centre never differs by more than 1 mm; speed along
   the path never differs by more than 1% of `v0`; no spin appears on the sliding box
-  (below 0.01 rad/s).
-- Catches: per-triangle normals at inner edges. Negative check: N-mutation: turn the edge
-  rule off.
+  (below 0.01 rad/s). Reason: a bump that a player could see or feel is larger than this.
+- Catches: per-triangle normals at inner edges.
+- Negative check: N-mutation: turn the edge rule off.
 
-**AT-07-03. Compounds** (G7.3): contacts of a compound equal the union of its children's
-(oracle per child); mass properties as AT-03-02.
+**AT-07-03. Compounds** (G7.3)
+- Setup: a body with 2 to 6 child shapes against every shape kind.
+- Step and platforms: no stepping for the contact part; defaults for a 300-tick drop; all
+  four.
+- Ranges: children as AT-03-02; poses as AT-06-01.
+- Expected: the contacts of the compound equal the union of its children's (oracle per
+  child); mass properties as AT-03-02.
+- Tolerance: as AT-06-01 and AT-03-02.
+- Catches: a compound collided as its convex hull or bounding box; a child left out.
+- Negative check: N-oracle: the convex hull of the children in place of the compound must
+  be rejected (an L-shaped compound has an empty corner).
 
 **AT-07-04. Assets by ID and content hash** (G7.4)
-- A snapshot that references a mesh loads only when the same ID and hash are registered.
-  Missing: `AssetMissing`. Same ID, one vertex changed: `AssetMismatch`. World unchanged in
+- Setup: a world that references a mesh asset; its portable image.
+- Step and platforms: no stepping; all four.
+- Ranges: meshes of 2 to 100,000 triangles; the changed copy differs in one vertex by one
+  `f32` step.
+- Expected: the image loads only when the same ID and hash are registered. Missing:
+  `AssetMissing`. Same ID, one vertex changed: `AssetMismatch`. The world is unchanged in
   both cases.
+- Tolerance: none.
+- Catches: a snapshot that silently binds to different geometry.
+- Negative check: N-mutation: compare the ID only; the changed-vertex case must fail.
 
 ### Phase 8. Solver, friction, bouncing
 
 Gate G8.1 (choose the solver from prototypes) is in section 4.
 
 **AT-08-01. Sliding sphere starts to roll** (G8.2)
+- Setup: a sphere set sliding on flat static ground with no spin; gravity 9.81.
+- Step and platforms: defaults (section 1); all four.
 - Ranges: v0 1 to 10 m/s; mu 0.1 to 0.9; r 0.05 to 0.5 m; direction any; restitution 0;
   rolling resistance off.
 - Expected: rolls without slipping at `v = 5 v0 / 7`, at `t = 2 v0 / (7 mu g)`, after
   `d = 12 v0^2 / (49 mu g)` (check script section E).
 - Tolerance: v within 1% + `mu g h`; t within 2 ticks; d within 2%. Reason: friction acts
   in whole steps.
-- Catches: scalar or missing inertia, friction with no torque.
+- Catches: a wrong or missing inertia, friction with no torque.
+- Negative check: N-oracle with a hoop's inertia `m r^2` (it gives `v = v0 / 2`) and with a
+  friction model that applies no torque (the sphere stops). Both must be rejected.
 
 **AT-08-02. Sphere on an incline** (G8.2; BC-06)
-- Ranges: slope 5 to 50 degrees; r 0.05 to 0.5 m.
-- No slip (static mu at least 1.3 times `2 tan(theta) / 7`): `a = 5 g sin(theta) / 7`.
-- Slipping (kinetic mu 0.2 to 0.8 times that): `a = g (sin - mu_k cos)` and angular
-  acceleration `5 mu_k g cos / (2 r)`.
-- Tolerance: 1%, measured between 0.5 s and 2 s.
+- Setup: a sphere released at rest on a static incline; gravity 9.81.
+- Step and platforms: defaults; all four.
+- Ranges: slope `theta` 5 to 50 degrees; r 0.05 to 0.5 m. No-slip cases: static mu at least
+  1.3 times `2 tan(theta) / 7`. Slipping cases: kinetic mu 0.2 to 0.8 times
+  `2 tan(theta) / 7`, and static mu equal to the kinetic value.
+- Expected: no slip: `a = 5 g sin(theta) / 7`. Slipping: `a = g (sin - mu_k cos)` and
+  angular acceleration `5 mu_k g cos / (2 r)` (`MATH.md` 9.8).
+- Tolerance: 1%, measured between 0.5 s and 2 s. Reason: for a constant force the speed
+  gained per step is exact, so what is left is the solver's own error; the window skips
+  the first 0.5 s, while the contact settles.
+- Catches: friction with no torque (`a = g sin`, 40% high); a hoop's inertia (`a = g sin / 2`,
+  30% low); a sphere that slips when it should grip.
+- Negative check: N-oracle with `a = g sin / 2` and with `a = g sin`. Both must be rejected.
 
 **AT-08-03. Box on an incline** (G8.2; BC-07)
+- Setup: a box placed at rest, face down, on a static incline; gravity 9.81. Three kinds of
+  case: it stays, it slides, it tips.
+- Step and platforms: defaults; all four.
 - Ranges: slope 5 to 50 degrees; base `b` 0.2 to 2 m, height `c` with `b / c` at least 1.5
-  times both `tan(theta)` and `mu_k` (so it does not tip).
-- Stays when `tan(theta) < 0.9 mu_s`: moves less than 1 mm in 5 s.
-- Slides when `tan(theta) > 1.1 mu_s`: `a = g (sin - mu_k cos)` within 2%.
-- Tipping (found missing): with `b / c < 0.8 tan(theta)` and high friction the box tips
-  over: its angular speed passes 0.5 rad/s within 2 s.
+  times both `tan(theta)` and `mu_k` (so it does not tip). Stay cases: `tan(theta) < 0.9
+  mu_s`. Slide cases: `tan(theta) > 1.1 mu_s`. `mu_k` is 0.5 to 1 times `mu_s`.
+  Tipping cases (found missing): `b / c < 0.8 tan(theta)` and high friction.
+- Expected: stays: moves less than 1 mm in 5 s. Slides: `a = g (sin - mu_k cos)`. Tips: the
+  box tips over: its angular speed passes 0.5 rad/s within 2 s.
+- Tolerance: the 1 mm above; `a` within 2%. Reason: settling into the soft contact moves a
+  box by a fraction of a millimetre (`MATH.md` 8.3), and a box that creeps moves far more
+  in 5 s; 2% as in AT-08-02, with one more percent for the four contact points.
+- Catches: no static friction (the box creeps); one coefficient used for both; a box that
+  cannot tip because its normal force always acts at the centre.
+- Negative check: N-oracle with a kinetic-only friction model (the stay cases with
+  `mu_k < tan(theta)` then slide) and with a point-mass model (it never tips). Both must be
+  rejected.
 
 **AT-08-04. Friction is the same in every direction** (G8.2; BC-11)
-- A box slides on flat ground. Ranges: v0 1 to 10; mu 0.1 to 0.9; direction 0 to 360
-  degrees in 15 degree steps and random; ground and box rotated by random yaw.
+- Setup: a box slides on flat ground from speed v0 until it stops; ground and box are
+  rotated by a random yaw.
+- Step and platforms: defaults; all four.
+- Ranges: v0 1 to 10 m/s; mu 0.1 to 0.9; direction 0 to 360 degrees in 15 degree steps and
+  random.
 - Expected: `d = v0^2 / (2 mu g)`, a straight path.
-- Tolerance: d within 1% + `v0 h`; sideways drift under 0.5% of d.
+- Tolerance: d within 1% + `v0 h`; sideways drift under 0.5% of d. Reason: the stop is
+  noticed in whole steps, which is up to `v0 h` of travel; friction opposes the velocity,
+  so a steady drift to one side is an error.
 - Catches: per-axis clamping (stops 29% short at 45 degrees; check script section E).
 - Negative check: N-oracle with a per-axis friction model.
 
 **AT-08-05. Friction stays inside the cone** (G8.3)
-- Every scene of this phase, every contact point, every tick: `|j_t| <= mu j_n (1 + 1e-5)`,
-  read through the debug contact view.
+- Setup: every scene of this phase; every contact point at every tick, read through the
+  debug contact view.
+- Step and platforms: those of each scene; all four.
+- Ranges: those of each scene.
+- Expected: `|j_t| <= mu j_n` at every point (`MATH.md` 9.1).
+- Tolerance: a factor `(1 + 1e-5)` on the right-hand side. Reason: the clamp scales a
+  vector in `f32`; 1e-5 is about 100 ulp.
+- Catches: a box clamp (up to 1.414 times the limit on a diagonal); no clamp.
+- Negative check: N-oracle: contact records from a per-axis clamp model must be rejected.
+  The run must also contain points at the edge of the cone (within 1% of it), or the test
+  fails as too easy.
 
 **AT-08-06. Bounce** (G8.2; BC-08)
-- A sphere, no spin, dropped from H. Ranges: H 0.5 to 10 m; e 0.2 to 1; tick 1/60 to 1/240.
+- Setup: a sphere, no spin, dropped from height H onto static ground.
+- Step and platforms: tick 1/60 to 1/240; all four.
+- Ranges: H 0.5 to 10 m; e 0.2 to 1; 500 heights per tick rate for the convergence part.
 - Expected: energy per unit mass just after the bounce (`v^2 / 2 + g y`) is `e^2 g H`.
+  The mean error over 500 heights must halve when `h` halves (ratio 0.35 to 0.65).
 - Tolerance: `e^2 (1.5 g h sqrt(2 g H) + (g h)^2) + g * 0.025 m`. Reason: the impact is
   noticed up to one step early or late, which changes the impact speed by up to `g h`; the
   last term covers contact slop and speculative margin (2 mm + 20 mm proposed). In the
   check script two models of impact timing stay inside the first part in 6,000 runs
-  (largest ratio 0.994), and a rebound of `sqrt(e) v` falls outside it 6 to 28 times over.
-- The mean error over 500 heights must halve when `h` halves (ratio 0.35 to 0.65).
+  (largest ratio 0.994).
+- Catches: restitution taken from the speed after the solve; a wrong power of `e`.
+- Negative check: N-oracle with a rebound of `sqrt(e) v`. In the check script it falls
+  outside the first part of the tolerance 6 to 28 times over.
 
 **AT-08-07. Head-on collision, any masses** (G8.2; BC-09)
-- Ranges: masses 0.1 to 100 kg; speeds 0 to 20 m/s; e 0 to 1; no gravity; equal and
-  unequal radii.
+- Setup: two spheres approach each other on one line; no gravity.
+- Step and platforms: defaults; all four.
+- Ranges: masses 0.1 to 100 kg; speeds 0 to 20 m/s; e 0 to 1; equal and unequal radii.
 - Expected: the two formulas of `MATH.md` 9.7; with equal masses and e = 1 the spheres
   exchange velocities.
-- Tolerance: 1e-3 of the closing speed (one solver pass leaves a residual; restitution uses
-  the speed before the solve).
+- Tolerance: 1e-3 of the closing speed. Reason: one solver pass leaves a residual;
+  restitution uses the speed before the solve.
+- Catches: restitution applied to each body's own speed; a response that ignores the
+  masses; momentum not kept.
+- Negative check: N-oracle with the equal-mass rule used for unequal masses. It must be
+  rejected whenever the masses differ by more than 1%.
 
 **AT-08-08. Momentum** (G8.2; BC-13)
 - Setup: 2 to 50 bodies of all shapes collide; no gravity, no static or kinematic body, no
-  user force.
-- Expected: linear momentum constant within 16 ulp of the largest term per tick.
-  Angular momentum about the origin constant within 1e-3 of its largest size over 600
-  ticks. Reason: contact impulses are equal and opposite at one point, so they add no
-  angular momentum; what remains is position correction and rounding.
+  user force. The test adds up the momentum itself, from the public state and from the
+  mass properties of AT-03-02's oracle.
+- Step and platforms: defaults; all four.
+- Ranges: 2 to 50 bodies; masses 0.1 to 100 kg; speeds up to 10 m/s; 600 ticks.
+- Expected: linear momentum constant; angular momentum about the origin constant.
+- Tolerance: linear: within 16 ulp of the largest term per tick. Angular: within 1e-3 of
+  its largest size over 600 ticks. Reason: contact impulses are equal and opposite at one
+  point, so they add no angular momentum; what remains is position correction and rounding.
+- Catches: an impulse applied at two different points; a correction that adds momentum; an
+  inertia that is not the body's own.
+- Negative check: N-oracle: the same sums over a trace in which one body of each pair
+  received 0.1% more impulse than the other. It must be rejected.
 
 **AT-08-09. Rolling and spinning resistance** (G8.4)
-- Off (default): a sphere rolling on flat ground at 0.5 to 5 m/s loses less than 0.1% of
-  its speed in 10 s.
-- On: it stops after `7 v0^2 / (10 mu_r g)` within 3% (needs static mu at least
-  `5 mu_r / 7`); a sphere spinning in place stops after `I w0 / (mu_s rho m g)` within 3%.
+- Setup: a sphere on flat ground. (a) It rolls without slipping at v0. (b) It spins in
+  place about the vertical at w0.
+- Step and platforms: defaults; all four.
+- Ranges: v0 0.5 to 5 m/s; r 0.05 to 0.5 m; `mu_r` 0.02 to 0.2 with static mu at least
+  `5 mu_r / 7`; w0 1 to 50 rad/s; `rho` 0.005 to 0.05 m.
+- Expected: off (default): the rolling sphere loses less than 0.1% of its speed in 10 s.
+  On: it stops after `7 v0^2 / (10 mu_r g)`; the spinning sphere stops after
+  `I w0 / (mu_s rho m g)` (`MATH.md` 9.5).
+- Tolerance: the 0.1% above; both stopping values within 3%. Reason: nothing takes energy
+  from a sphere rolling on a flat plane, so 0.1% is room for rounding only; the resistance
+  is an impulse limit applied in whole steps, and the stop is noticed up to a step late.
+- Catches: hidden damping (the off case); resistance that is on by default; resistance
+  modelled as damping in proportion to speed.
+- Negative check: N-oracle: a model with velocity damping of 0.001 per second fails the
+  off case (it loses 1% in 10 s); a model that decays in proportion to speed fails the on
+  case.
 
 **AT-08-10. Negative checks for this phase** (G8.5)
-- N-mutations, each in a throwaway copy, each must fail the named test: tangent 2 removed
-  (AT-08-04); cone clamp replaced by a box (AT-08-04, 05); scalar inertia (AT-08-01, 02);
-  manifold cut to one point (AT-06-02, AT-09-01); restitution applied to resting contacts
+- Setup: a throwaway copy of the engine at the gate review; one change at a time
+  (N-mutations).
+- Step and platforms: those of each named test; one native platform is enough.
+- Ranges: those of each named test.
+- Expected: each change must fail the named test: tangent 2 removed (AT-08-04); cone clamp
+  replaced by a box (AT-08-04, 05); the sphere's inertia replaced by `m r^2`
+  (AT-08-01, 02) and a box's tensor replaced by one number (AT-03-04, AT-08-08); manifold
+  cut to one point (AT-06-02, AT-09-01); restitution applied to resting contacts
   (AT-08-14).
+- Tolerance: none. A test fails or it does not.
+- Catches: tests that cannot fail.
+- Negative check: this test is the negative check of the others. Its own control: the
+  unchanged copy passes every named test in the same session, or a failure shows nothing.
 
-**AT-08-11. Contact capacity** (G8.6): as AT-04-04 for the manifold buffer, with a pile
-that grows until it overflows.
+**AT-08-11. Contact capacity** (G8.6)
+- Setup: a world with a small manifold buffer and a pile that grows until it overflows.
+- Step and platforms: defaults; all four.
+- Ranges: manifold capacity 16 to 65,536; 3 seeds.
+- Expected: as AT-04-04 for the manifold buffer: the step that would overflow returns
+  `CapacityExceeded` with the kind and the number needed; the state hash is unchanged;
+  after `reserve` with that number the same step succeeds and equals a run that had the
+  larger capacity from the start.
+- Tolerance: none. Reason: refused means unchanged, bit for bit.
+- Catches: contacts dropped silently (PROBLEMS.md P23); a partial step.
+- Negative check: N-mutation: drop the manifolds that do not fit.
 
 **AT-08-12. Material combine rules** (found missing)
-- Every pair of the four combine modes, values 0 to 1.5: the pair value is the documented
-  one (`MATH.md` 9.4), checked through the slide distance of AT-08-04 and the bounce of
-  AT-08-06.
+- Setup: the slide of AT-08-04 and the bounce of AT-08-06, with a different material on
+  each of the two bodies.
+- Step and platforms: defaults; all four.
+- Ranges: every pair of the four combine modes, in both orders; values 0 to 1.5
+  (restitution at most 1). A friction pair value of 0 is checked as "no speed lost in 2 s".
+- Expected: the pair value is the documented one (`MATH.md` 9.4), checked through the slide
+  distance of AT-08-04 and the bounce of AT-08-06.
+- Tolerance: those of AT-08-04 and AT-08-06.
+- Catches: one combine rule for everything; the priority order reversed; a result that
+  depends on which body is A.
+- Negative check: N-oracle with "always average". It must be rejected in every case where
+  the documented value differs from the average by more than 5%, and there must be at
+  least 100 such cases.
 
 **AT-08-13. Overlap is pushed apart at a bounded speed** (BRIEF 8.1; found missing)
-- Two bodies are created overlapping by 1% to 90% of their size; shapes of all kinds.
+- Setup: two bodies are created overlapping; gravity on.
+- Step and platforms: defaults; all four.
+- Ranges: overlap 1% to 90% of their size; shapes of all kinds.
 - Expected: they separate; no body ever moves faster than the documented push-out speed
   (3 m/s proposed) + `g t`; kinetic energy after separation below `m (3 m/s)^2 / 2`.
+- Tolerance: none beyond the limits above. Reason: the push-out speed is a documented
+  solver setting (`MATH.md` 8.4), so the limit is the setting itself.
 - Catches: unbounded position correction ("launch").
+- Negative check: N-oracle: a model that removes the whole overlap in one tick must be
+  rejected for every overlap above 5 cm (3 m/s for one tick at 60 Hz).
 
 **AT-08-14. Resting contact does not bounce** (found missing)
-- A box with e = 1 at rest on the ground for 600 ticks never moves faster than 0.02 m/s.
+- Setup: a box with e = 1 at rest on the ground.
+- Step and platforms: defaults; all four.
+- Ranges: 600 ticks. The case is fixed: the smallest approach speed is the hard one.
+- Expected: the box stays at rest.
+- Tolerance: it never moves faster than 0.02 m/s. Reason: a resting contact approaches at
+  about `g h`, far below `RESTITUTION_SPEED` (1 m/s), so no bounce may be applied; what
+  remains is the soft contact settling.
+- Catches: restitution applied to resting contacts.
+- Negative check: N-mutation (AT-08-10): apply restitution at every approach speed.
+  N-oracle: a model that reflects the `g h` approach each tick must be rejected.
 
 **AT-08-15. Contact events** (BRIEF 5.2; BC-22; found missing)
-- Begin, stay and end arrive in the documented order (`MATH.md` 13.1), once each. An end
-  event is sent when a contact ends for any reason: separation, body removed, body
-  disabled, filter changed. Two runs give byte-identical event lists.
+- Setup: scenes in which contacts begin, last and end for each reason: separation, body
+  removed, body disabled, filter changed.
+- Step and platforms: defaults; all four.
+- Ranges: 2 to 50 bodies; 600 ticks; 3 seeds.
+- Expected: begin, stay and end arrive in the documented order (`MATH.md` 13.1), once
+  each. An end event is sent when a contact ends for any reason. Two runs give
+  byte-identical event lists.
+- Tolerance: none. Counts and order are exact.
+- Catches: a missing end event when a body is removed; a second begin without an end
+  between; order taken from a hash map.
+- Negative check: N-oracle: event lists with one end event removed, and with two events
+  swapped, must be rejected. N-mutation: send no end event on body removal.
 
 **AT-08-16. Filters, triggers and kinematic bodies** (found missing)
-- Filtered pairs produce no contact and no event. Triggers report overlap and apply no
-  impulse. A kinematic body pushes dynamic bodies and is not moved by them.
+- Setup: three small scenes: a filtered pair that crosses; a body that falls through a
+  trigger; a kinematic body that moves into dynamic bodies.
+- Step and platforms: defaults; all four.
+- Ranges: speeds 0.5 to 10 m/s; sizes 0.1 to 1 m; all shape kinds.
+- Expected: filtered pairs produce no contact and no event. Triggers report overlap and
+  apply no impulse. A kinematic body pushes dynamic bodies and is not moved by them.
+- Tolerance: the filtered and the trigger body follow the free-flight formula within
+  AT-03-01's tolerance; the kinematic body is at `x0 + v t` within 4 ulp per tick. Reason:
+  nothing may act on them.
+- Catches: a trigger that pushes; a filter that stops the impulse and still sends events;
+  a kinematic body slowed by what it hits.
+- Negative check: N-mutation: treat a trigger as a solid shape. N-oracle: a kinematic body
+  given a finite mass must be rejected.
 
 ### Phase 9. Islands, sleeping, stacks, piles
 
 **AT-09-01. 15-box stack** (G9.1)
-- Setup: as KT-2 with n = 15. Settle 600 ticks. Then 1,000 ticks.
-- Expected [PROPOSED]: no box centre moves more than 2 mm during the 1,000 ticks; overlap
-  never above 10 mm (overlap checker); no NaN. With sleeping off and on. With sleeping on,
-  the stack is asleep by tick 600 and then does not move at all.
-- Why 10 mm: 2% of the box. `MATH.md` 8.3 shows a soft contact under the weight of 14 boxes
-  rests about `28 g / w^2` deep: 7.7 mm at 30 Hz softness, 1.9 mm at 60 Hz. The solver
-  defaults have to be chosen to meet 10 mm. It is not derived from them.
+- Setup: as KT-2 with n = 15. Settle 600 ticks. Then 1,000 ticks. With sleeping off and on.
+- Step and platforms: defaults; all four.
+- Ranges: the scene is fixed by the brief; the varied runs of section 7 are added to it.
+- Expected: [PROPOSED] no box centre moves more than 2 mm during the 1,000 ticks; overlap
+  never above 10 mm (overlap checker); no NaN. With sleeping on, the stack is asleep by
+  tick 600 and then does not move at all.
+- Tolerance: the 2 mm and 10 mm above. Why 10 mm: 2% of the box. `MATH.md` 8.3 shows a soft
+  contact under the weight of 14 boxes rests about `28 g / w^2` deep: 7.7 mm at 30 Hz
+  softness, 1.9 mm at 60 Hz. The solver defaults have to be chosen to meet 10 mm. It is
+  not derived from them. Why 2 mm: a settled stack has no reason to move; 2 mm is under
+  what a player sees as drift.
 - Catches: one-point manifolds, no warm starting, forced sleep (sleeping off must pass too).
+- Negative check: N-mutation: manifold cut to one point (AT-08-10). N-oracle: a trace that
+  creeps 3 mm in the 1,000 ticks and a trace that rests 12 mm deep must be rejected.
 
 **AT-09-02. High mass ratio stacks** (G9.2)
-- A heavy box on a light one; ratios 1, 10, 100, 1,000; and a 10-box stack with the
-  heaviest on top.
-- Must pass [PROPOSED]: at 10:1, the limits of AT-09-01. At 100:1: no NaN, speeds below
-  0.05 m/s after 600 ticks, overlap at most 50 mm (10% of the light box).
-- Reported: the first ratio at which each limit is broken, and the overlap at every ratio.
+- Setup: a heavy box on a light one, on the ground of KT-2; and a 10-box stack with the
+  heaviest on top. 600 ticks.
+- Step and platforms: defaults; all four.
+- Ranges: mass ratios 1, 10, 100, 1,000.
+- Expected: [PROPOSED] must pass at 10:1: the limits of AT-09-01. At 100:1: no NaN, speeds
+  below 0.05 m/s after 600 ticks, overlap at most 50 mm (10% of the light box).
+  Reported: the first ratio at which each limit is broken, and the overlap at every ratio.
+- Tolerance: the limits above. Reason: a soft contact rests deeper in proportion to its
+  load (`MATH.md` 8.3), so the limit at 100:1 is wider, and 1,000:1 is reported and not
+  required.
+- Catches: a solver that explodes, sinks without limit or returns NaN at large ratios.
+- Negative check: N-oracle: traces with one NaN, with a speed of 0.1 m/s left at the end,
+  and with 60 mm of overlap. Each must be rejected.
 
 **AT-09-03. Wake rules** (G9.3)
-- A sleeping stack of 2 to 15 boxes. Remove the bottom box, or move it, or shrink it, or
-  change its filter: every box above is awake within one tick and falls (after 30 ticks
-  each has dropped by `g t^2 / 2` within 10%).
-- Also: an awake body touching a sleeping one wakes its whole island; a force, impulse or
-  velocity set by the user wakes; a joint removed wakes both sides; a moving kinematic
-  body wakes what it touches.
+- Setup: a sleeping stack of boxes. Remove the bottom box, or move it, or shrink it, or
+  change its filter. Also: an awake body touches a sleeping one; the user applies a force,
+  an impulse or a velocity; a joint is removed; a moving kinematic body touches a sleeper.
+- Step and platforms: defaults; all four.
+- Ranges: 2 to 15 boxes.
+- Expected: every box above is awake within one tick and falls (after 30 ticks each has
+  dropped by `g t^2 / 2`, or it has landed again). An awake body touching a sleeping one
+  wakes its whole island; a force, impulse or velocity set by the user wakes; a joint
+  removed wakes both sides; a moving kinematic body wakes what it touches.
+- Tolerance: the drop within 10%. Reason: the integrator's own gap from `g t^2 / 2` is one
+  part in 30 after 30 ticks, and waking one tick late is two parts in 30.
 - Catches: Jolt's documented rule (removal does not wake neighbours).
+- Negative check: N-mutation: do not wake the neighbours of a removed body. The stack then
+  hangs in the air and the drop rule fails.
 
 **AT-09-04. 5,000-body pile** (G9.4)
-- 5,000 mixed bodies (spheres, boxes, capsules, hulls; 0.1 to 0.5 m) dropped into a box
-  container over 10 s; run until asleep or 60 s.
-- Expected: no NaN; no body outside the container; no body faster than 30 m/s at any tick
-  (free fall from the spawn height gives 14 m/s); once settled, overlap at most 20 mm
-  [PROPOSED]; the pile is asleep at the end.
-- Measured and reported separately: step time while awake, step time asleep, memory.
-  No pass limit on time here (that is G15.4).
+- Setup: 5,000 mixed bodies dropped into a box container over 10 s; run until asleep or
+  60 s.
+- Step and platforms: 60 Hz; all four.
+- Ranges: spheres, boxes, capsules, hulls; 0.1 to 0.5 m; 3 seeds, one pile each.
+- Expected: no NaN; no body outside the container; the pile is asleep at the end.
+  Measured and reported separately: step time while awake, step time asleep, memory. No
+  pass limit on time here (that is G15.4).
+- Tolerance: [PROPOSED] no body faster than 30 m/s at any tick; once settled, overlap at
+  most 20 mm. Reason: free fall from the spawn height gives 14 m/s, so 30 m/s is twice
+  what gravity can give; 20 mm is a product judgement (section 10).
+- Catches: a pile that explodes, leaks through the container or never comes to rest.
+- Negative check: N-oracle: traces with one body at 40 m/s, with one body outside the
+  container, and with 25 mm of overlap after settling. Each must be rejected.
 
 **AT-09-05. Sleep and warm-start state survive save and restore** (G9.5)
-- Save while part of a pile is asleep and part awake; restore; replay: hashes equal. Wake
-  the restored sleeping stack: its first-tick speeds equal the uninterrupted run's.
+- Setup: a pile with one part asleep and one part awake. Save; restore; replay.
+- Step and platforms: defaults; all four.
+- Ranges: 50 to 500 bodies; save tick random; both snapshot kinds; 3 seeds.
+- Expected: hashes equal. Wake the restored sleeping stack: its first-tick speeds equal
+  the uninterrupted run's.
+- Tolerance: none. Bit equality.
+- Catches: sleep timers, manifolds or stored impulses left out of the snapshot.
+- Negative check: N-mutation: leave the stored contact impulses out of the snapshot
+  writer. The first-tick speeds then differ.
 
 **AT-09-06. Soak and fuzz** (BRIEF section 9; found missing as a named test)
-- Random create, destroy, set-state, force and query calls for 1e6 ticks in total on small
-  worlds, with capacity errors answered by `reserve`: no panic, no NaN, no endless loop,
-  memory in use does not grow after warm-up.
+- Setup: random create, destroy, set-state, force and query calls on small worlds, with
+  capacity errors answered by `reserve`. The fuzzer keeps its own list of live handles
+  and checks every returned code against it.
+- Step and platforms: defaults; all four.
+- Ranges: 1e6 ticks in total; worlds of 1 to 200 bodies; the call mix comes from the seed.
+- Expected: no panic, no NaN, no endless loop, memory in use does not grow after warm-up.
+- Tolerance: none.
+- Catches: crashes on call orders no other test uses; leaks; use of a stale handle.
+- Negative check: the run must reach every kind of call and every error code at least
+  once, or it fails as too easy. N-mutation: accept stale handles; the fuzzer's own list
+  must then disagree.
 
 ### Phase 10. Continuous collision
 
@@ -644,179 +976,459 @@ against dynamic bodies only when one of the two is marked as a bullet.
 surface it started in front of, or its overlap with a static shape exceeds 20 mm.
 
 **AT-10-01. Matrix against static shapes and meshes** (G10.1)
+- Setup: one body is launched at a static wall or mesh.
+- Step and platforms: 60 and 120 Hz; all four.
 - Ranges: speed 1 to 100 m/s; body size 0.05 to 1 m (spheres, boxes, capsules, hulls);
   wall thickness 0 (triangle) to 0.5 m; angle 0 to 85 degrees from the normal; spin 0 to
-  50 rad/s; start distance random within one tick of travel; 60 and 120 Hz.
-- Expected: 0 pass-throughs in at least 1e5 cases.
-- Catches: speed capping (the body must also arrive at the wall when physics says:
-  arrival tick within 1 of `distance / speed`), discrete-only detection.
+  50 rad/s; start distance random within one tick of travel; at least 1e5 cases.
+- Expected: 0 pass-throughs. The body also arrives at the wall when physics says: arrival
+  tick within 1 of `distance / speed`.
+- Tolerance: none on pass-throughs. One tick on arrival. Reason: a swept body can lose up
+  to one tick of travel at a hit (`MATH.md` 10.5).
+- Catches: speed capping (the arrival rule), discrete-only detection.
 - Negative check: N-oracle: a discrete-only model must tunnel in the same matrix (the
   check script gives 3.6 m/s as the first failing speed for a 5 cm ball and a 2 cm wall).
 
-**AT-10-02. Fast dynamic against dynamic** (G10.2): a bullet body at 10 to 100 m/s against
-a free box of 0.1 to 1 m: it hits (the box's momentum changes by the oracle's amount within
-5%) in every case.
+**AT-10-02. Fast dynamic against dynamic** (G10.2)
+- Setup: a bullet body is fired at a free box; no gravity.
+- Step and platforms: 60 and 120 Hz; all four.
+- Ranges: bullet speed 10 to 100 m/s; box 0.1 to 1 m.
+- Expected: it hits in every case: the box's momentum changes by the oracle's amount.
+- Tolerance: within 5%.
+- Catches: a bullet flag that does nothing (the bullet passes through and the box's
+  momentum does not change).
+- Negative check: N-oracle: a discrete-only model, in which the bullet passes through the
+  small boxes, must be rejected.
 
 **AT-10-03. Ghost-contact side effects** (G10.3)
-- A body flies past a corner or over a ledge with a clearance of 1 to 50 mm, never
-  touching. Expected: its speed changes by less than 1% and its path bends by less than
+- Setup: a body flies past a corner or over a ledge, never touching.
+- Step and platforms: 60 and 120 Hz; all four.
+- Ranges: clearance 1 to 50 mm; the bodies and speeds of AT-10-01.
+- Expected: the body's free path (a straight line, or the free-fall formula).
+- Tolerance: [PROPOSED] its speed changes by less than 1% and its path bends by less than
   0.5 degree when the clearance is above the speculative margin (20 mm); below it, the
-  deviation is measured and reported with a bound of 5% [PROPOSED].
+  deviation is measured and reported with a bound of 5%. Reason: a speculative row may
+  act only when the approach in one step would close the gap, which cannot happen on a
+  path that clears the corner by more than the margin.
+- Catches: speculative rows that act like touching contacts; an oversized margin.
+- Negative check: N-mutation: remove the gap term from the speculative row, so that it
+  stops any approach inside the margin. The body is then deflected at the corner.
 
-**AT-10-04. The envelope is documented** (G10.4): the README section exists and each number
-in it is the range limit of AT-10-01. Cases outside it (speed 200 m/s, 1 cm bodies) are
-run and their pass-through rate is reported, with no pass limit.
+**AT-10-04. The envelope is documented** (G10.4)
+- Setup: a script reads the README's section on continuous collision and the range limits
+  in AT-10-01's test file. Cases outside the envelope are also run.
+- Step and platforms: 60 and 120 Hz; all four.
+- Ranges: outside cases: speed 200 m/s, 1 cm bodies.
+- Expected: the README section exists and each number in it is the range limit of
+  AT-10-01. The outside cases are run and their pass-through rate is reported, with no
+  pass limit.
+- Tolerance: none. The numbers are compared as written.
+- Catches: a README that promises more than is tested (CLAUDE.md rule 18).
+- Negative check: N-mutation: change one number in a copy of the README. The comparison
+  must fail.
 
-**AT-10-05. Nothing depends on frame rate** (G10.5): AT-10-01's scenes under the host loops
-of KT-3 part A: identical hashes.
+**AT-10-05. Nothing depends on frame rate** (G10.5)
+- Setup: AT-10-01's scenes under the host loops of KT-3 part A.
+- Step and platforms: 60 Hz ticks; all four.
+- Ranges: 100 cases of AT-10-01 per seed; the five host loops.
+- Expected: identical hashes at every tick number.
+- Tolerance: none. Bit equality.
+- Catches: a sweep or a substep count that depends on the frame length.
+- Negative check: N-oracle: a variable-`dt` loop in the support folder must give different
+  hashes (as AT-03-07).
 
 **AT-10-06. Speed gained inside a tick** (G10.6)
-- A resting 0.1 to 0.5 m body sits 1 to 20 mm from a 1 cm static wall. A body 10 to 100
-  times heavier hits it at 5 to 50 m/s toward the wall.
+- Setup: a resting body sits next to a thin static wall. A heavier body hits it toward
+  the wall.
+- Step and platforms: 60 and 120 Hz; all four.
+- Ranges: resting body 0.1 to 0.5 m, 1 to 20 mm from a 1 cm wall; the other body 10 to 100
+  times heavier, at 5 to 50 m/s.
 - Expected: 0 pass-throughs.
+- Tolerance: none.
+- Catches: a sweep decided from the speed at the start of the tick, when the body was
+  still at rest.
+- Negative check: N-mutation: decide the sweep from the start-of-tick velocity. The
+  resting body must then pass through the wall in some cases.
 
 **AT-10-07. Fast rotation** (BRIEF section 9)
-- A 2 m by 5 cm bar spinning at 10 to 50 rad/s is moved slowly toward a thin wall and
-  toward a 5 cm post. Expected: it never ends a tick with the post or wall on the other
-  side of the bar (the checker tracks which side each end is on); contact begins within
-  one tick of the oracle's first-touch time.
+- Setup: a spinning bar is moved slowly toward a thin wall and toward a post.
+- Step and platforms: 60 and 120 Hz; all four.
+- Ranges: bar 2 m by 5 cm; spin 10 to 50 rad/s; post 5 cm.
+- Expected: it never ends a tick with the post or wall on the other side of the bar (the
+  checker tracks which side each end is on); contact begins at the oracle's first-touch
+  time.
+- Tolerance: within one tick of the first-touch time. Reason: `MATH.md` 10.5 (a).
 - Catches: a straight-line cast that ignores rotation.
+- Negative check: N-oracle: a sweep model that uses the linear motion only. The bar's end
+  moves up to 0.83 m per tick, so it must be seen to pass the post.
 
 ### Phase 11. Unity alpha (your machine)
 
-**AT-11-01. ABI version and header** (G11.1): `phys_abi_version()` equals the constant in
-the generated C header; a host compiled against another version gets `VersionMismatch`
-from `phys_world_create`.
+**AT-11-01. ABI version and header** (G11.1)
+- Setup: the built library and the generated C header; and a host compiled against a
+  header whose version constant differs.
+- Step and platforms: no stepping; the three native platforms in CI, and Unity on your
+  machine.
+- Ranges: the other version is one lower, one higher, 0 and the largest value.
+- Expected: `phys_abi_version()` equals the constant in the generated C header; a host
+  compiled against another version gets `VersionMismatch` from `phys_world_create`.
+- Tolerance: none.
+- Catches: a header and a library that have drifted apart; a create call that does not
+  compare versions.
+- Negative check: N-mutation: remove the version comparison from `phys_world_create`.
 
-**AT-11-02. Batched transforms, no per-frame garbage** (G11.4): a C# test steps 1,000
-bodies for 600 frames and reads all transforms with one call per frame;
-`GC.GetAllocatedBytesForCurrentThread()` does not change after warm-up. You confirm the
-same in the Unity profiler.
+**AT-11-02. Batched transforms, no per-frame garbage** (G11.4)
+- Setup: a C# test steps 1,000 bodies for 600 frames and reads all transforms with one call
+  per frame.
+- Step and platforms: 60 Hz; your machine (Windows x86_64, Unity 6000.3).
+- Ranges: the case is fixed (1,000 bodies, 600 frames); the bodies' start states are
+  random.
+- Expected: `GC.GetAllocatedBytesForCurrentThread()` does not change after warm-up. You
+  confirm the same in the Unity profiler.
+- Tolerance: none. 0 bytes.
+- Catches: one call across the boundary per body; arrays allocated every frame.
+- Negative check: N-oracle: a C# loop that allocates one array per frame must move the
+  counter.
 
 ### Phase 12. Joints
 
 **AT-12-01. Joint behaviour** (G12.1)
-- Ball-socket and hinge pendulums: period `4 sqrt(L_eff / g) K(sin^2(theta0 / 2))`,
-  `L_eff = I_pivot / (m d)` (`MATH.md` 11.6; check script section M). Ranges: length 0.2 to
-  3 m; start angle 5 to 150 degrees; rod, box and sphere bobs. Tolerance: 1% at 60 Hz with
-  default substeps, and the error shrinks with the step; amplitude loss under 2% per swing.
-- Distance joint: length error under 1 mm while a 1 to 50 kg body swings.
-- Cone and twist limits: the angle never passes the limit by more than 1 degree.
-- Motor: reaches the target speed; torque never above its limit (measured from angular
-  acceleration, as in KT-3 part B).
-- Break force: the joint breaks in the tick after the reaction first exceeds the limit,
-  not before; a break event is sent once.
+- Setup: five parts. (a) Ball-socket and hinge pendulums. (b) A distance joint with a
+  swinging body. (c) Cone and twist limits driven against the limit. (d) A motor. (e) A
+  joint loaded past its break force.
+- Step and platforms: 60 Hz with default substeps, and 120 Hz for the convergence part;
+  all four.
+- Ranges: length 0.2 to 3 m; start angle 5 to 150 degrees; rod, box and sphere bobs; the
+  distance joint's body 1 to 50 kg.
+- Expected: (a) period `4 sqrt(L_eff / g) K(sin^2(theta0 / 2))`, `L_eff = I_pivot / (m d)`
+  (`MATH.md` 11.6; check script section M). (b) The length is kept. (c) The angle stays
+  inside the limit. (d) The motor reaches the target speed; its torque is never above its
+  limit (measured from angular acceleration, as in KT-3 part B). (e) The joint breaks in
+  the tick after the reaction first exceeds the limit, not before; a break event is sent
+  once.
+- Tolerance: (a) 1% at 60 Hz with default substeps, and the error shrinks with the step;
+  amplitude loss under 2% per swing. (b) Length error under 1 mm. (c) The angle never
+  passes the limit by more than 1 degree. Reason: joint rows are soft and then relaxed
+  (`MATH.md` 11.1), so a small error is expected and a growing one is not.
+- Catches: a joint that drifts apart; stabilisation that eats the swing; a motor above its
+  torque limit; a break that fires early or twice.
+- Negative check: N-oracle: the small-angle period `2 pi sqrt(L / g)` must be rejected
+  above 30 degrees (at 150 degrees the true period is 1.762 times it), and a point-mass
+  length in place of `L_eff` must be rejected for rod and box bobs.
 
 **AT-12-02. Joint error under load** (G12.2)
-- A chain of 10 bodies with a heavy last body; ratios 1, 10, 100, 1,000.
-- Must pass [PROPOSED]: anchor separation at most 5 mm at 10:1 and 20 mm at 100:1 after
-  2 s, with no growth over the next 10 s. Reported: every ratio, and the first that fails.
+- Setup: a chain of 10 bodies hanging from a fixed point, with a heavy last body.
+- Step and platforms: defaults; all four.
+- Ranges: mass ratios 1, 10, 100, 1,000.
+- Expected: [PROPOSED] must pass: anchor separation at most 5 mm at 10:1 and 20 mm at
+  100:1 after 2 s, with no growth over the next 10 s. Reported: every ratio, and the
+  first that fails.
+- Tolerance: the limits above. They are product judgements (section 10).
+- Catches: joints that stretch without limit under load.
+- Negative check: N-oracle: a trace that stretches by 1 mm per second must be rejected by
+  the no-growth rule.
 
 **AT-12-03. Ragdoll spawned overlapping a wall** (G12.3)
-- A 15-body ragdoll created with 10% to 80% of its volume inside a static wall, in 200
-  random poses.
-- Expected [PROPOSED]: no body faster than 5 m/s at any tick (push-out 3 m/s + fall); joint
-  error back under 5 mm within 2 s; ends on one side of the wall, at rest.
+- Setup: a 15-body ragdoll is created partly inside a static wall.
+- Step and platforms: defaults; all four.
+- Ranges: 10% to 80% of its volume inside the wall; 200 random poses.
+- Expected: [PROPOSED] it ends on one side of the wall, at rest; joint error back under
+  5 mm within 2 s.
+- Tolerance: [PROPOSED] no body faster than 5 m/s at any tick. Reason: push-out 3 m/s +
+  fall.
+- Catches: unbounded push-out; a ragdoll that explodes or is left across the wall.
+- Negative check: N-oracle: a model that removes the whole overlap in one tick must be
+  rejected in the deep cases (it moves a body at more than 5 m/s).
 
-**AT-12-04. Joint state survives save and restore** (G12.4): as AT-03-08 with every joint
-type, mid-swing, at a limit, with a motor running, and one tick before a break.
+**AT-12-04. Joint state survives save and restore** (G12.4)
+- Setup: as AT-03-08 with every joint type, saved mid-swing, at a limit, with a motor
+  running, and one tick before a break.
+- Step and platforms: defaults; all four.
+- Ranges: those of AT-03-08; the pendulums of AT-12-01.
+- Expected: after restore and replay the hashes equal the uninterrupted run's.
+- Tolerance: none. Bit equality.
+- Catches: stored joint impulses, motor state or break bookkeeping left out of the
+  snapshot.
+- Negative check: N-mutation: leave the joints' stored impulses out of the snapshot
+  writer.
 
-**AT-12-05. Joint yank next to a thin wall** (G12.5): a 0.1 to 0.5 m body 1 to 20 mm from
-a 1 cm wall is jointed to a body that is thrown at 5 to 30 m/s toward the wall's far side.
-Expected: 0 pass-throughs.
+**AT-12-05. Joint yank next to a thin wall** (G12.5)
+- Setup: a body next to a thin static wall is jointed to a second body, which is thrown
+  toward the wall's far side.
+- Step and platforms: 60 and 120 Hz; all four.
+- Ranges: a 0.1 to 0.5 m body 1 to 20 mm from a 1 cm wall; throw speed 5 to 30 m/s.
+- Expected: 0 pass-throughs.
+- Tolerance: none.
+- Catches: speed that a joint adds inside a tick, with the sweep decided at its start.
+- Negative check: N-mutation: decide the sweep from the start-of-tick velocity (as
+  AT-10-06).
 
 ### Phase 13. Co-op toolkit
 
-**AT-13-01** (G13.1): KT-3 part A on this engine at shipped defaults.
-**AT-13-02** (G13.2): KT-3 parts B and C on this engine at shipped defaults. The engine's
-own reported joint force must also stay within the limit in the opposing cases.
-**AT-13-03** (G13.3): KT-3 part D on this engine at shipped defaults, plus: the overlap in
-ticks 0 to 119 never exceeds 20 mm [PROPOSED].
+**AT-13-01. Carry: same state at any frame rate** (G13.1)
+- Setup: KT-3 part A on this engine at shipped defaults, built through `phys_toolkit`.
+- Step and platforms: 60 Hz ticks under the five host loops; all four.
+- Ranges: the scene is fixed by D-002; the varied runs of section 7 are added to it.
+- Expected: KT-3 part A's pass rule.
+- Tolerance: none. Bit equality.
+- Catches: as KT-3 part A (section 2).
+- Negative check: as KT-3 (section 2).
 
-**AT-13-04. Ragdoll dragged through a doorway** (G13.4): the AT-12-03 ragdoll is pulled by
-one hand through a 0.8 m doorway at 1 to 4 m/s with a 400 N grab. Expected [PROPOSED]:
-joint error never above 20 mm, back under 5 mm within 1 s of stopping; no pass-through of
-the wall.
+**AT-13-02. Carry: force limit and no energy blow-up** (G13.2)
+- Setup: KT-3 parts B and C on this engine at shipped defaults.
+- Step and platforms: 60 Hz; all four.
+- Ranges: the scenes are fixed by D-002; the varied runs of section 7 are added to them.
+- Expected: the pass rules of KT-3 parts B and C. The engine's own reported joint force
+  must also stay within the limit in the opposing cases.
+- Tolerance: those of KT-3 parts B and C.
+- Catches: as KT-3 parts B and C (section 2).
+- Negative check: as KT-3 (section 2).
 
-**AT-13-05. Rope** (G13.5): two bodies joined by a rope of length L (0.5 to 10 m). The
-distance never exceeds L by more than 5 mm at mass ratios up to 10:1; a slack rope applies
-no force (free-fall oracle); limits beyond 10:1 are measured and stated.
+**AT-13-03. Carry: pressed into a wall** (G13.3)
+- Setup: KT-3 part D on this engine at shipped defaults.
+- Step and platforms: 60 Hz; all four.
+- Ranges: the scene is fixed by D-002; the varied runs of section 7 are added to it.
+- Expected: KT-3 part D's pass rule.
+- Tolerance: that of KT-3 part D, plus: [PROPOSED] the overlap in ticks 0 to 119 never
+  exceeds 20 mm. Reason: the impact is not judged by the kill test; a product needs a
+  limit there too (section 10).
+- Catches: as KT-3 part D (section 2).
+- Negative check: as KT-3 (section 2).
+
+**AT-13-04. Ragdoll dragged through a doorway** (G13.4)
+- Setup: the AT-12-03 ragdoll is pulled by one hand through a doorway in a static wall.
+- Step and platforms: defaults; all four.
+- Ranges: a 0.8 m doorway; pull speed 1 to 4 m/s; a 400 N grab; start poses random.
+- Expected: [PROPOSED] no pass-through of the wall; joint error back under 5 mm within 1 s
+  of stopping.
+- Tolerance: [PROPOSED] joint error never above 20 mm. It is a product judgement
+  (section 10).
+- Catches: ragdolls that stretch (PROBLEMS.md P08); limbs pulled through the door frame.
+- Negative check: N-oracle: a trace with a joint error of 25 mm, and a trace with one
+  limb's centre on the far side of the wall, must be rejected.
+
+**AT-13-05. Rope** (G13.5)
+- Setup: two bodies joined by a rope of length L (one distance limit, `MATH.md` 11.4).
+- Step and platforms: defaults; all four.
+- Ranges: L 0.5 to 10 m; mass ratios up to 10:1 must pass; limits beyond 10:1 are measured
+  and stated.
+- Expected: the distance never exceeds L; a slack rope applies no force (free-fall
+  oracle).
+- Tolerance: the distance exceeds L by no more than 5 mm; the slack part within AT-03-01's
+  tolerance. Reason: a rope is one soft row (`MATH.md` 11.1).
+- Catches: a rope that pushes like a rod; a rope that stretches.
+- Negative check: N-oracle: a rod model (a distance held from both sides) must be rejected
+  by the slack part.
 
 **AT-13-06. Character move-and-slide, with moving platforms** (G13.6; BC-24 proposes
 "specified", and this file specifies it)
-- Walking into a wall at any angle slides along it with the tangential speed kept within
-  1%; slopes up to the limit are climbed, steeper ones are not; the capsule never overlaps
-  static geometry by more than 1 mm (overlap checker).
-- On a platform moving at up to 5 m/s or turning at up to 1 rad/s the character keeps its
-  place on the platform within 1 mm per tick with no input, in the one update order of
-  `MATH.md` 15.
+- Setup: a character capsule driven by `character_move`. (a) Walls and slopes. (b) Moving
+  and turning platforms, with no input.
+- Step and platforms: defaults; all four.
+- Ranges: walking into a wall at any angle; slopes on both sides of the limit; a platform
+  moving at up to 5 m/s or turning at up to 1 rad/s.
+- Expected: (a) the character slides along the wall with its tangential speed kept; slopes
+  up to the limit are climbed, steeper ones are not. (b) The character keeps its place on
+  the platform, in the one update order of `MATH.md` 15.
+- Tolerance: tangential speed within 1%; the capsule never overlaps static geometry by
+  more than 1 mm (overlap checker); its place on the platform within 1 mm per tick.
+  Reason: 1 mm is the helper's skin (`MATH.md` 15).
+- Catches: a character that sticks to walls; one that slides off a platform
+  (PROBLEMS.md P19); an update order that changes.
+- Negative check: N-oracle: a model that takes the platform's motion one tick late must be
+  rejected (it lags by 83 mm at 5 m/s); a model that stops at a wall must be rejected by
+  the tangential-speed rule.
 
-**AT-13-07. Impact events** (G13.7): dropping bodies from 0.1 to 10 m gives one impact
-event per impact, with the impulse within 2% of `m (1 + e) v` and the approach speed within
-`g h`; a body at rest for 600 ticks produces none; two runs give the same list in the same
-order.
+**AT-13-07. Impact events** (G13.7)
+- Setup: bodies are dropped on the ground; one body lies at rest.
+- Step and platforms: defaults; all four.
+- Ranges: drop height 0.1 to 10 m.
+- Expected: one impact event per impact, with the impulse `m (1 + e) v` and the approach
+  speed; a body at rest for 600 ticks produces none; two runs give the same list in the
+  same order.
+- Tolerance: impulse within 2%; approach speed within `g h`.
+- Catches: events from resting contacts; two events for one impact; an impulse that
+  leaves out the bounce.
+- Negative check: N-oracle: a model that reports `m v` as the impulse must be rejected for
+  every e above 0.05; a model that sends an event on every tick of a resting contact must
+  be rejected.
 
 **AT-13-08. The toolkit keeps no state** (G13.8)
-- Every toolkit feature is driven for 300 ticks; then the world is saved, **all toolkit
-  objects are dropped and rebuilt from the handles**, the world is restored, and the run
-  continues: hashes equal the uninterrupted run. A source check also confirms that
+- Setup: every toolkit feature is driven for 300 ticks; then the world is saved, **all
+  toolkit objects are dropped and rebuilt from the handles**, the world is restored, and
+  the run continues.
+- Step and platforms: defaults; all four.
+- Ranges: every toolkit feature; save tick random in 1 to 300; 3 seeds.
+- Expected: hashes equal the uninterrupted run. A source check also confirms that
   `phys_toolkit` has no `static`, no interior mutability and no field that is not a handle
   or a constant setting.
+- Tolerance: none. Bit equality.
+- Catches: state hidden in the toolkit, which a snapshot would miss.
+- Negative check: N-mutation: keep the last grab target in a field of the toolkit object.
+  Both the hash part and the source check must fail.
 
 ### Phase 14. Netcode readiness
 
-**AT-14-01. Save, restore, replay over random histories** (G14.1): as AT-03-08 with every
-feature; bodies, shapes and joints added and removed; properties changed; 1,000 histories
-of up to 2,000 ticks.
+**AT-14-01. Save, restore, replay over random histories** (G14.1)
+- Setup: as AT-03-08 with every feature; bodies, shapes and joints added and removed;
+  properties changed.
+- Step and platforms: defaults; all four.
+- Ranges: 1,000 histories of up to 2,000 ticks.
+- Expected: after restore and replay the hashes equal the uninterrupted run's.
+- Tolerance: none. Bit equality.
+- Catches: any state outside the snapshot; a restore that depends on what the world held
+  before.
+- Negative check: N-mutation: drop one field from the snapshot writer (as AT-03-08).
 
-**AT-14-02. Static assets are not copied** (G14.2): a world with a 100k-triangle mesh and
-1,000 bodies: the snapshot's size does not change when the mesh grows tenfold. Sizes of
-both snapshot kinds are measured and recorded for the benchmark scenes.
+**AT-14-02. Static assets are not copied** (G14.2)
+- Setup: a world with a 100k-triangle mesh and 1,000 bodies.
+- Step and platforms: no stepping for the size part; all four.
+- Ranges: the mesh at 100k triangles and at ten times that; both snapshot kinds.
+- Expected: the snapshot's size does not change when the mesh grows tenfold. Sizes of both
+  snapshot kinds are measured and recorded for the benchmark scenes.
+- Tolerance: none. The two sizes are equal to the byte.
+- Catches: mesh data copied into every snapshot (PROBLEMS.md P12).
+- Negative check: N-oracle: a snapshot writer in the support folder that appends the mesh
+  must be rejected.
 
 **AT-14-03. Hostile bytes** (G14.3)
-- Fuzzing of the portable loader (`NETCODE.md` 6): random bytes; valid images with 1 to 64
-  bytes flipped, truncated, extended, and with every count and length field set to its
-  extremes. Expected: an error or a valid world. Never a panic, a hang, or an allocation
-  larger than the stated bound. After an error the old world is unchanged (hash).
-- At least 1e7 cases per gate; the in-tree seeded fuzzer runs 1e5 in normal CI.
+- Setup: fuzzing of the portable loader (`NETCODE.md` 6).
+- Step and platforms: no stepping; all four.
+- Ranges: random bytes; valid images with 1 to 64 bytes flipped, truncated, extended, and
+  with every count and length field set to its extremes. At least 1e7 cases per gate; the
+  in-tree seeded fuzzer runs 1e5 in normal CI.
+- Expected: an error or a valid world. Never a panic, a hang, or an allocation larger than
+  the stated bound. After an error the old world is unchanged (hash).
+- Tolerance: none.
+- Catches: a loader that trusts a count or a length; a half-loaded world left behind.
+- Negative check: N-mutation: remove the bound check on one count field. The fuzzer must
+  find it within the gate's cases.
 
 **AT-14-04. Corrections** (G14.4)
-- KT-2 on this engine at shipped defaults.
-- A sleeping stack set to its own state with `WakeMode::Keep` stays asleep and its hash
-  does not change; the same with rounded states: it stays asleep, and every body is within
-  0.866 mm of where it was.
-- A changed-bodies list names exactly the bodies whose state was set or that woke.
+- Setup: KT-2 on this engine at shipped defaults. Also a sleeping stack whose states are
+  set to themselves, and then to their rounded values, with `WakeMode::Keep`.
+- Step and platforms: 60 Hz; all four.
+- Ranges: KT-2's scenes; sleeping stacks of 2 to 15 boxes.
+- Expected: KT-2's pass rule. The sleeping stack set to its own state stays asleep and its
+  hash does not change; with rounded states it stays asleep. A changed-bodies list names
+  exactly the bodies whose state was set or that woke.
+- Tolerance: those of KT-2. With rounded states every body is within 0.866 mm of where it
+  was. Reason: that is the largest move rounding to 1 mm can make (check script,
+  section H).
+- Catches: as KT-2; a correction that wakes a resting stack (PROBLEMS.md P06).
+- Negative check: as KT-2 (section 2). N-mutation: wake on every state write. The sleeping
+  part must fail.
 
-**AT-14-05. The network lab re-runs** (G14.5): `tools/netlab` is run twice with one
-command; every deterministic output (D-002: correction distances, counts, snapshot bytes)
-is byte-identical between the runs. Bad results are in the output too. No pass limit on the
-values.
+**AT-14-05. The network lab re-runs** (G14.5)
+- Setup: `tools/netlab` is run twice with one command.
+- Step and platforms: 60 Hz; one native platform.
+- Ranges: the lab's own scenes and network settings (D-002).
+- Expected: every deterministic output (D-002: correction distances, counts, snapshot
+  bytes) is byte-identical between the runs. Bad results are in the output too. No pass
+  limit on the values.
+- Tolerance: none. Byte equality.
+- Catches: results that cannot be repeated; a report that leaves out the bad runs.
+- Negative check: N-mutation: seed the lab's latency model from the clock. The two runs
+  must then differ.
 
-**AT-14-06. Cost of re-simulating** (G14.6): measured for 5, 10 and 25 ticks at the body
-counts of `BENCHMARKS.md`. Reported. If it does not fit a 60 Hz frame, the report says so.
+**AT-14-06. Cost of re-simulating** (G14.6)
+- Setup: restore and re-run a number of ticks, timed as `BENCHMARKS.md` says.
+- Step and platforms: 60 Hz; the benchmark machine.
+- Ranges: 5, 10 and 25 ticks at the body counts of `BENCHMARKS.md`.
+- Expected: measured and reported. If it does not fit a 60 Hz frame, the report says so.
+- Tolerance: none. There is no pass limit; the test fails only if a number is missing.
+- Catches: a rollback claim with no measurement behind it (CLAUDE.md rule 18).
+- Negative check: the same run with a sleep of 5 ms added to each step in the harness
+  must report at least 5 ms more per tick, which shows the timer measures the step.
 
-**AT-14-07. The two snapshot kinds agree** (found missing): restoring from the portable
-image (tree rebuilt) and from the in-process snapshot (tree copied) gives the same hashes
-for 600 ticks.
+**AT-14-07. The two snapshot kinds agree** (found missing)
+- Setup: one world restored twice: from the portable image (tree rebuilt) and from the
+  in-process snapshot (tree copied).
+- Step and platforms: defaults; all four.
+- Ranges: the worlds of AT-14-01; 3 seeds.
+- Expected: the same hashes for 600 ticks.
+- Tolerance: none. Bit equality.
+- Catches: results that depend on the shape of the broad-phase tree.
+- Negative check: N-mutation: emit pairs in tree order (as AT-04-02).
 
 ### Phases 15 to 18
 
-**AT-15-01** (G15.2): the hash files of AT-03-09 and of every later scene are unchanged by
-each optimisation commit, or the change carries a new determinism version that you approved.
-**AT-15-02** (G15.3): 1, 2, 4, 8 and 16 threads give identical hashes on the scenes of
-AT-09-04 and AT-14-01.
-**AT-16-01** (G16.1): every exported function is called with null pointers, short buffers,
-wrong strides, stale handles and from two threads at once: an error code each time. A C++
-program that includes the header is built and run in CI on the three native platforms.
-**AT-16-02** (G16.2): a recorded session of every sample scene replays bit-exact from the
-file, on another platform too.
-**AT-16-03** (G16.4): every error code has a message and a README entry; every capacity in
-`ARCHITECTURE.md` 8 is reported by `phys_world_get_capacity`.
-**AT-17-01** (G17.2): one shared scene gives the same hash natively and in wasm32, run in
-a headless browser in CI.
-**AT-17-02** (G17.3): no file under `crates/phys_math`, `phys_collision`, `phys_dynamics`,
-`phys_world`, `phys_toolkit` or `phys_ffi` contains `target_arch = "wasm32"` or a web
-feature flag; the ABI header is unchanged by the web work (diff).
+**AT-15-01. Optimisation keeps the hashes** (G15.2)
+- Setup: the hash files of AT-03-09 and of every later scene, before and after each
+  optimisation commit.
+- Step and platforms: 60 Hz; all four.
+- Ranges: every hashed scene.
+- Expected: the files are unchanged by each optimisation commit, or the change carries a
+  new determinism version that you approved.
+- Tolerance: none.
+- Catches: an optimisation that changes results without saying so.
+- Negative check: N-mutation: reorder one sum in the solver. The files must differ.
+
+**AT-15-02. Any thread count** (G15.3)
+- Setup: the scenes of AT-09-04 and AT-14-01.
+- Step and platforms: 60 Hz; the three native platforms.
+- Ranges: 1, 2, 4, 8 and 16 threads.
+- Expected: identical hashes.
+- Tolerance: none.
+- Catches: results that depend on thread timing or on how work is split.
+- Negative check: N-mutation: add up the islands' results in the order the threads
+  finish.
+
+**AT-16-01. Misuse of the C interface** (G16.1)
+- Setup: every exported function is called wrongly. A C++ program that includes the header
+  is built and run in CI.
+- Step and platforms: no stepping; the three native platforms.
+- Ranges: null pointers, short buffers, wrong strides, stale handles, and calls from two
+  threads at once.
+- Expected: an error code each time.
+- Tolerance: none.
+- Catches: an export that trusts its caller; a header that C++ cannot include.
+- Negative check: N-mutation: remove the null check from one export. The run must crash
+  or report it.
+
+**AT-16-02. Record and replay** (G16.2)
+- Setup: a recorded session of every sample scene is replayed from the file.
+- Step and platforms: 60 Hz; all four, and a file recorded on one platform is replayed on
+  another.
+- Ranges: every sample scene; 600 ticks each.
+- Expected: the replay is bit-exact.
+- Tolerance: none.
+- Catches: input left out of the recording; a replay that depends on the machine.
+- Negative check: N-oracle: a recording with one input removed must give different
+  hashes.
+
+**AT-16-03. Errors and capacities are documented** (G16.4)
+- Setup: a script reads the error codes from the header, the messages from the library,
+  the README, and the capacities from `phys_world_get_capacity`.
+- Step and platforms: no stepping; one native platform.
+- Ranges: every error code; every capacity in `ARCHITECTURE.md` 8.
+- Expected: every error code has a message and a README entry; every capacity in
+  `ARCHITECTURE.md` 8 is reported by `phys_world_get_capacity`.
+- Tolerance: none.
+- Catches: an error code nobody explained; a limit the host cannot read.
+- Negative check: N-mutation: add an error code with no README entry. The script must
+  fail.
+
+**AT-17-01. Native and web agree** (G17.2)
+- Setup: one shared scene, run natively and in wasm32 in a headless browser in CI.
+- Step and platforms: 60 Hz; one native platform and wasm32.
+- Ranges: the scenes of AT-03-09; 600 ticks.
+- Expected: the same hash.
+- Tolerance: none.
+- Catches: a web build that takes another code path.
+- Negative check: N-mutation: call the browser's `Math.sin` in the web build.
+
+**AT-17-02. The web work does not touch the core** (G17.3)
+- Setup: a source check over the core crates, and a diff of the ABI header.
+- Step and platforms: no stepping; CI.
+- Ranges: every file under `crates/phys_math`, `phys_collision`, `phys_dynamics`,
+  `phys_world`, `phys_toolkit` and `phys_ffi`.
+- Expected: no file contains `target_arch = "wasm32"` or a web feature flag; the ABI
+  header is unchanged by the web work (diff).
+- Tolerance: none.
+- Catches: browser limits that weaken the core or the C ABI (CLAUDE.md rule 12).
+- Negative check: N-mutation: add one `cfg(target_arch = "wasm32")` line to a core crate.
+  The check must fail.
 
 ## 4. Gate items that are not automated tests
 

@@ -1,0 +1,20 @@
+check_spec_docs.py: text checks for the Phase 1 fix run
+
+R1
+    ok   KT-3 defines carry anchors for parts B and C
+    ok   part B and part C use them
+    ok   KT-3 says where the model evidence is
+
+R8
+    tests in section 3: 88
+    ok   every test has a 'Setup:' line: 0 of 88 without it
+    ok   every test has a 'Step and platforms:' line: 0 of 88 without it
+    ok   every test has a 'Ranges:' line: 0 of 88 without it
+    ok   every test has a 'Expected:' line: 0 of 88 without it
+    ok   every test has a 'Tolerance:' line: 0 of 88 without it
+    ok   every test has a 'Catches:' line: 0 of 88 without it
+    ok   every test has a 'Negative check:' line: 0 of 88 without it
+    ok   KT-2 says what it catches and has a negative check
+    ok   KT-3 says what it catches and has a negative check
+
+ALL TEXT CHECKS PASSED

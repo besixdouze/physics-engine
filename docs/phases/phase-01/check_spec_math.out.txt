@@ -191,4 +191,46 @@ N. Snapshot record sizes from the field lists in NETCODE.md section 3 (layout ar
     5,000 body states copied out for drawing (position and rotation, 28 bytes each): 140 kB
     (three manifolds per body is an assumption for a pile, not a measurement; G14.2 measures the real sizes)
 
+O. Kill test KT-3 parts B and C: can a correct model of the scene pass? (ACCEPTANCE 2; MATH 11.5)
+  [independent] the scene as a rigid cube with force-limited spring-damper grabbers, RK4 at 480 Hz
+  First text (review finding R1): every grabber on a top corner, in mid-air. Cooperating case:
+    n=1: largest kinetic energy from T+120 to T+720 = 42.94 J (limit 0.1 J)
+    n=2: largest kinetic energy from T+120 to T+720 = 10.24 J (limit 0.1 J)
+    ok   with top-corner anchors, n=1 and n=2 keep swinging: the first text could not be passed by correct physics: a point grabber does not damp a swing about itself, or about the line through two of them
+  Fixed text: n=1 at the centre; n=2 on a line through the centre; n=3 and n=4 on top corners.
+    cooperating n=1: window KE 6.27e-26 J (continuous), 2.17e-26 J (60 Hz x 4, MATH 11.5 rule); top speed 1.00 m/s
+    cooperating n=2: window KE 2.40e-25 J (continuous), 7.85e-26 J (60 Hz x 4, MATH 11.5 rule); top speed 1.00 m/s
+    cooperating n=3: window KE 5.24e-25 J (continuous), 6.81e-26 J (60 Hz x 4, MATH 11.5 rule); top speed 1.00 m/s
+    cooperating n=4: window KE 3.61e-25 J (continuous), 1.08e-25 J (60 Hz x 4, MATH 11.5 rule); top speed 1.00 m/s
+    opposing    n=2: window KE 3.62e-03 J (continuous), 2.49e-03 J (60 Hz x 4, MATH 11.5 rule); top speed 0.25 m/s
+    opposing    n=4: window KE 1.39e-06 J (continuous), 1.58e-06 J (60 Hz x 4, MATH 11.5 rule); top speed 0.12 m/s
+    ok   with the fixed anchors every part C case settles below 0.1 J in the continuous model: largest 3.62e-03 J
+    ok   and with the discrete rule of MATH 11.5 at 60 Hz with 4 substeps: largest 2.49e-03 J
+    ok   no case comes near the 25 m/s guard: top speed 1.00 m/s
+  Part B (the force limit), fixed anchors, target jump of (3, 1, 0) m at tick 60, measured as m |dv/tick - g|:
+    n=1: largest measured force / (n * 400 N) = 1.0000 (continuous), 1.0000 (discrete rule)
+    n=2: largest measured force / (n * 400 N) = 1.0000 (continuous), 1.0000 (discrete rule)
+    n=3: largest measured force / (n * 400 N) = 0.9999 (continuous), 0.9999 (discrete rule)
+    n=4: largest measured force / (n * 400 N) = 0.9997 (continuous), 0.9997 (discrete rule)
+    ok   part B: the measured force reaches 90% of n * 400 N (the run is valid) and never passes 101%: smallest 0.9997, largest 1.0000
+  Review finding R2: what the first text of MATH 11.5 allowed. Two opposing grabbers on top corners, 60 Hz x 4:
+    (a) soft row solved with the 3x3 matrix, accumulated impulse clamped as a vector: window KE 459.0 J
+    (b) implicit spring-damper impulse, scaled down to the limit (my first fix; withdrawn): 8.95 J
+    (c) implicit spring-damper; when over the limit, the full force along the error (the rule): 0.0166 J
+    the continuous model of the same scene: 0.0036 J
+    ok   (a) pumps energy when two grabbers oppose, (b) feeds a swing, (c) does neither: in (a) and (b) the limited force does not point at the target, so it is not a force that conserves energy
+
+P. The kill tests' pass rules, tried on made-up traces (ACCEPTANCE 2, 'Negative check')
+  [independent] KT-2: a made-up reference (10 cubes at rest, each centre off its place by up to 0.5 mm per axis)
+    every centre rounded to 1 mm, nothing else: passes
+    one cube 3 mm to the side for ten ticks: rejected by rule 1
+    one cube drifting 0.002 mm per tick: rejected by rule 2
+    one cube at 0.06 m/s for one tick: rejected by rule 3
+    one NaN: rejected by rule 4
+    ok   KT-2's rule accepts rounding alone and rejects a pop, a creep, a fast cube and a NaN, each by its own rule
+  [independent] KT-3 part B: the scene model of section O with two WRONG grabbers, one grabber at the centre
+    largest measured force / 400 N: no limit 90.3; limit per axis 1.414; limit on the size 1.0000
+    ok   part B's rule (at most 1.01) rejects a grab with no limit and a limit per axis, and accepts a limit on the size
+    part C's rule on wrong models is in section O: 42.94 J and 10.24 J (first anchors), 459 J (force not along the error)
+
 ALL CHECKS PASSED

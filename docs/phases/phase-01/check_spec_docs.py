@@ -62,11 +62,38 @@ def r8():
         check(f"{kt} says what it catches and has a negative check", "**Catches" in body and "**Negative check" in body)
 
 
-CHECKS = {"R1": r1, "R8": r8}
+def numbers(rev="2ebaf62"):
+    """A report, not a check: for every test, the numbers it had at git revision `rev` and no longer has,
+    and the numbers it has now and did not have then. Used in the fix run to see that no range or limit
+    was dropped without a finding, and to list every number that is new.
+    Run:  python -I docs/phases/phase-01/check_spec_docs.py NUMBERS"""
+    import subprocess
+    old = subprocess.run(["git", "-C", ROOT, "show", rev + ":docs/spec/ACCEPTANCE.md"], capture_output=True, check=True).stdout.decode("utf-8")
+    new = read("docs/spec/ACCEPTANCE.md")
+    token = re.compile(r"(?<![A-Za-z0-9-])\d[\d,]*(?:\.\d+)?(?:e-?\d+)?")
+
+    def nums(text):
+        text = re.sub(r"AT-\d\d-\d\d|G\d+\.\d+|BC-\d+|KT-\d|D-\d+|P\d\d|section \d+|`MATH.md` [\d.]+", " ", text)
+        return {t.rstrip(".,") for t in token.findall(text)}
+    newb = dict(at_blocks(new))
+    dropped = added = 0
+    for tid, body in at_blocks(old):
+        gone = sorted(nums(body) - nums(newb.get(tid, "")))
+        came = sorted(nums(newb.get(tid, "")) - nums(body))
+        dropped += bool(gone)
+        added += bool(came)
+        if gone:
+            print(f"    {tid}: GONE since {rev}: {' '.join(gone)}")
+        if came:
+            print(f"    {tid}: new since {rev}: {' '.join(came)}")
+    print(f"    tests that lost a number since {rev}: {dropped} of {len(newb)}; tests with a new number: {added}")
+
+
+CHECKS = {"R1": r1, "R8": r8, "NUMBERS": numbers}
 
 
 def main():
-    wanted = [a.upper() for a in sys.argv[1:]] or list(CHECKS)
+    wanted = [a.upper() for a in sys.argv[1:]] or [k for k in CHECKS if k != "NUMBERS"]
     print("check_spec_docs.py: text checks for the Phase 1 fix run")
     for key in wanted:
         print(f"\n{key}")
@@ -75,7 +102,8 @@ def main():
     if FAILS:
         print(f"{len(FAILS)} CHECK(S) FAILED")
         sys.exit(1)
-    print("ALL TEXT CHECKS PASSED" if len(wanted) == len(CHECKS) else "TEXT CHECKS OF " + " ".join(wanted) + " PASSED")
+    if wanted != ["NUMBERS"]:
+        print("ALL TEXT CHECKS PASSED" if not sys.argv[1:] else "TEXT CHECKS OF " + " ".join(wanted) + " PASSED")
 
 
 if __name__ == "__main__":
