@@ -1,0 +1,24 @@
+{
+  "verdict": "RED",
+  "red": [
+    "Locked files were modified: docs/ROADMAP.md, tools/gate/core-clippy.toml"
+  ],
+  "approval": [],
+  "warn": [],
+  "lock_code": "3e932715ef82",
+  "saved_code": "3e932715ef82",
+  "script_matches": true,
+  "locked_test_count": 0,
+  "new_tests": [],
+  "modified": [
+    "docs/ROADMAP.md",
+    "tools/gate/core-clippy.toml"
+  ],
+  "deleted": [],
+  "added": [],
+  "forbidden": [],
+  "core": [],
+  "markers": [],
+  "notes_hash": "ebeaca20514ae874cf8e7d05a0e4e184ce9ef6f1aca9181959f02519b9257c1a",
+  "commands": []
+}
