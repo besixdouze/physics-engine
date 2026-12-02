@@ -4,17 +4,32 @@ P00 locked-file changes: BC-35 (lint list) and G2.7 (kill tests in Phase 2)
 Written by Claude Code on 2026-12-02 for the user to apply. NOT APPLIED: both files are locked
 and Claude Code did not touch them. Git ignores everything above the first "diff" line.
 
+Second version, written the same day. The first version (commit 0f30684) had 74 lint entries.
+The user then decided that the entries for gamma, ln_gamma, erf and erfc come out. This version
+has 66. The roadmap part is the same as in the first version.
+
 What it changes
   1. docs/ROADMAP.md: one new line, [G2.7], after [G2.6] in Phase 2.
      Decision: BC-32, accepted and placed inside Phase 2 (DECISIONS.md D-005).
      The wording is BC-32's, with `tools/comparison` in backticks like other paths in the roadmap.
-  2. tools/gate/core-clippy.toml: the list of banned methods grows from 18 entries to 74.
-     Decision: BC-35 (DECISIONS.md D-004). For f32 and for f64: the 33 methods that Rust
-     documents with unspecified precision, plus min, max, clamp and mul_add.
-     No entry has an "allow-invalid" field (your decision of 2026-12-02: out until Phase 2).
+  2. tools/gate/core-clippy.toml: the list of banned methods grows from 18 entries to 66.
+     Decision: BC-35 (DECISIONS.md D-004). 33 entries for f32 and the same 33 for f64. Each 33 is:
+       29 of the 33 methods that Rust documents with unspecified precision,
+       plus min, max, clamp and mul_add.
+     No entry has an "allow-invalid" field.
      The four banned types and the two comment lines are unchanged.
-     The 8 lines that start with "-" are entries that move to a new place in the list.
-     No ban is removed: all 18 old entries are among the 74.
+     Some lines start with "-" (f32: sin_cos, exp, ln, powf, powi; f64: atan2, powf, powi).
+     Those entries only move to a new place in the list, and each comes back as a "+" line.
+     No ban is removed: all 18 old entries are among the 66.
+
+Deferred to Phase 2, when the pinned toolchain exists (your decision of 2026-12-02)
+  The entries for gamma, ln_gamma, erf and erfc, for f32 and for f64: 8 entries.
+  They are NOT in this patch.
+  These four names exist only in unstable Rust today. Clippy's documentation says a listed path
+  that does not exist is an error unless the entry sets "allow-invalid". Whether the pinned
+  Clippy takes these names, with or without that field, can be tested only when the pinned
+  toolchain exists. Adding them then is one more change to this locked file, so it comes back
+  to you. The reminder is in docs/STATUS.md under "Before Phase 2".
 
 How to apply (you, in your own terminal, in the project folder)
   git apply --check docs/phases/phase-00/P00-locked-files.patch    (prints nothing if it fits)
@@ -41,21 +56,21 @@ When
 
 After applying and locking, tools/gate/protected.lock.json should show these hashes
   docs/ROADMAP.md              940f2f0f99fa54e6117c5cfab222a736379d2398da6c5e3be7c3761b0317eb0b
-  tools/gate/core-clippy.toml  e292579f898817788be7e798a9c20c40d132e3af51db627d8ae2d872092decdf
+  tools/gate/core-clippy.toml  45cc81a4a1064ab6967bed12a451e07726638805e7fb6a6c7c5478f93fca98d2
 
 Checked on 2026-12-02 (commands and output: docs/phases/phase-00/NOTES.md, "Evidence")
-  - The patch fits the files as locked today (git apply --check, commit 5ca752f).
-  - Applied in a throwaway copy outside the project: only these two files change, and the
-    results have the two hashes above.
-  - The new list parses as TOML: 4 types; 74 methods, 37 for f32 and the same 37 for f64, no
-    duplicates, each with a reason, none with "allow-invalid".
-  - The list is the text of BRIEF_CHANGES.md BC-35, produced from it by a script.
+  - The patch fits the files as locked today (lock code 3e932715ef82): git apply --check in a
+    fresh copy of the repository, and the same check against the project, which changes nothing.
+  - Applied in that copy, outside the project: only these two files change, and the results
+    have the two hashes above.
+  - The new list parses as TOML: 4 types; 66 methods, 33 for f32 and the same 33 for f64, no
+    duplicates, each with a reason, none with "allow-invalid", none of the four deferred names.
+  - The list is the text of BRIEF_CHANGES.md BC-35, produced from it by a script. Compared with
+    the first version, exactly the 8 deferred entries are gone and nothing else changed.
 
 NOT TESTED
   Whether Clippy accepts the list. Rust is not installed on this PC. Phase 2 tests it with the
-  pinned toolchain (gate G2.4). Four of the names exist only in unstable Rust (gamma, ln_gamma,
-  erf, erfc: eight entries). If the pinned Clippy rejects them, this locked file has to change
-  again: either those eight entries get the "allow-invalid" field or they are removed.
+  pinned toolchain (gate G2.4), and tests the 8 deferred entries at the same time.
 
 diff --git a/docs/ROADMAP.md b/docs/ROADMAP.md
 index 575ca41..468f37b 100644
@@ -70,10 +85,10 @@ index 575ca41..468f37b 100644
  ## Phase 3 — Math, mass properties, bodies, integration, state
  Goal: single bodies move correctly and identically everywhere.
 diff --git a/tools/gate/core-clippy.toml b/tools/gate/core-clippy.toml
-index 010443f..81e8d8a 100644
+index 010443f..86827d0 100644
 --- a/tools/gate/core-clippy.toml
 +++ b/tools/gate/core-clippy.toml
-@@ -7,22 +7,78 @@ disallowed-types = [
+@@ -7,22 +7,70 @@ disallowed-types = [
    { path = "std::time::SystemTime", reason = "simulation must not read the clock" },
  ]
  disallowed-methods = [
@@ -109,10 +124,6 @@ index 010443f..81e8d8a 100644
 +  { path = "f32::asinh", reason = "route math through the deterministic math module in phys_math" },
 +  { path = "f32::acosh", reason = "route math through the deterministic math module in phys_math" },
 +  { path = "f32::atanh", reason = "route math through the deterministic math module in phys_math" },
-+  { path = "f32::gamma", reason = "route math through the deterministic math module in phys_math" },
-+  { path = "f32::ln_gamma", reason = "route math through the deterministic math module in phys_math" },
-+  { path = "f32::erf", reason = "route math through the deterministic math module in phys_math" },
-+  { path = "f32::erfc", reason = "route math through the deterministic math module in phys_math" },
 +  { path = "f32::to_degrees", reason = "route math through the deterministic math module in phys_math" },
 +  { path = "f32::to_radians", reason = "route math through the deterministic math module in phys_math" },
 +  { path = "f32::min", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
@@ -149,10 +160,6 @@ index 010443f..81e8d8a 100644
 +  { path = "f64::asinh", reason = "route math through the deterministic math module in phys_math" },
 +  { path = "f64::acosh", reason = "route math through the deterministic math module in phys_math" },
 +  { path = "f64::atanh", reason = "route math through the deterministic math module in phys_math" },
-+  { path = "f64::gamma", reason = "route math through the deterministic math module in phys_math" },
-+  { path = "f64::ln_gamma", reason = "route math through the deterministic math module in phys_math" },
-+  { path = "f64::erf", reason = "route math through the deterministic math module in phys_math" },
-+  { path = "f64::erfc", reason = "route math through the deterministic math module in phys_math" },
 +  { path = "f64::to_degrees", reason = "route math through the deterministic math module in phys_math" },
 +  { path = "f64::to_radians", reason = "route math through the deterministic math module in phys_math" },
 +  { path = "f64::min", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },

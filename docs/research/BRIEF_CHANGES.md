@@ -6,18 +6,21 @@ wrong or missing, the evidence, and the exact change I propose. You decide.
 **Status after the user's decisions of 2026-12-02** (recorded in `docs/DECISIONS.md`, D-004 and
 D-005):
 - BC-01 to BC-04: **accepted.** Not applied: BRIEF.md is locked. Their exact wording for the
-  brief is not written yet. Section 9 says what is missing for each.
+  brief is not written yet. Section 9 says what is missing for each. The wording goes in a
+  second patch at the start of Phase 1 (the user, 2026-12-02).
 - BC-32: **accepted**, placed inside Phase 2 as G2.7. Not applied: ROADMAP.md is locked. The
   exact change is in `docs/phases/phase-00/P00-locked-files.patch`.
 - BC-33: **on hold** by the user until the BC-32 results and the first developer answers are
   in. Read the note under BC-33 first: the lab is no longer "the one differentiator that
   survives".
 - BC-34: **not decided.** The user will post the five questions.
-- BC-35 (section 8): **accepted**, without the `allow-invalid` fields until Phase 2. Not
-  applied: the file is locked. The exact change is in the same patch file, for the user to
-  apply.
+- BC-35 (section 8): **accepted**, with 66 entries. The 8 entries for `gamma`, `ln_gamma`,
+  `erf` and `erfc` are deferred to Phase 2, when the pinned toolchain exists. Not applied: the
+  file is locked. The exact change is in the same patch file, for the user to apply.
 - BC-36 (new, section 9): the brief still calls the project a resume project, and the user's
-  priorities say that is not a goal. **Proposed, not decided.**
+  priorities say that is not a goal. **Proposed.** On 2026-12-02 the user sent its wording to
+  the same second patch as BC-01 to BC-04 and confirmed that "I must be able to explain every
+  part" stays a requirement. Not applied.
 - BC-05 to BC-31: not decided.
 - Wording corrected in the fix run of 2026-12-01: BC-01, BC-02, BC-07 and item 1 of section 6.
 
@@ -305,22 +308,41 @@ Sections 6 (fixed timestep, determinism warnings), 8.1 (simulation and drawing a
   write down the new lock code. (The first version of this item said "or unlock it for one
   run". That does not work for this file: the guard blocks Claude Code's file tools on
   everything under `tools/gate/`, whether or not the file is in the lock.)
-- Decided by the user on 2026-12-02: the `allow-invalid` fields stay out until Phase 2. The
-  text below was changed to match that day: the field was removed from eight entries, and
-  nothing else. It is the same text the patch file produces (checked by script;
-  `docs/phases/phase-00/NOTES.md`, "Evidence").
+- Decided by the user on 2026-12-02, in two steps:
+  1. "The allow-invalid fields stay out until Phase 2." Claude Code read this as "keep every
+     entry and drop only the field", wrote a text with 74 entries (commit 0f30684) and asked
+     whether that reading was right.
+  2. It was not. The user's answer: remove the entries for `gamma`, `ln_gamma`, `erf` and
+     `erfc`, for both `f32` and `f64`. Those 8 entries are **deferred to Phase 2, when the
+     pinned toolchain exists.** The list becomes 66 entries.
+  The text below has 66 entries. It is the same text the patch file produces (checked by
+  script; `docs/phases/phase-00/NOTES.md`, "Evidence").
 - What changes: the `disallowed-types` block is unchanged. The `disallowed-methods` block grows
-  from 18 entries to 74: for each of `f32` and `f64`, the 33 methods Rust documents with
-  unspecified precision, plus `min`, `max`, `clamp` and `mul_add`.
-- NOT TESTED. Rust is not installed on this PC, so nothing was compiled. Two things to check in
-  Phase 2 with the pinned toolchain (gate G2.4):
-  1. Clippy's documentation says a listed path that does not exist is an error unless the entry
-     sets `allow-invalid = true`. `gamma`, `ln_gamma`, `erf` and `erfc` are unstable-only today.
-     The text below does not set the field on those eight entries (the user's decision). If
-     the pinned Clippy rejects them, this locked file has to change again: add the field to
-     those eight entries, or remove them. Either one needs the user.
-     https://doc.rust-lang.org/clippy/lint_configuration.html#disallowed-methods
-  2. That a call such as `a.min(b)` on an `f32` is really reported, including when the method is
+  from 18 entries to 66: 33 for `f32` and the same 33 for `f64`. Each 33 is made of:
+  - 29 of the 33 methods Rust documents with unspecified precision (the other 4 are the
+    deferred ones);
+  - `min`, `max`, `clamp` and `mul_add`.
+  The number 33 appears twice by coincidence: 33 methods carry Rust's note, and 29 + 4 is
+  also 33.
+- Deferred to Phase 2: `gamma`, `ln_gamma`, `erf` and `erfc`, for both types (8 entries).
+  - Why they wait: the four exist only in unstable Rust today. Clippy's documentation says a
+    listed path that does not exist is an error unless the entry sets `allow-invalid = true`.
+    Whether the pinned Clippy takes these names, with or without that field, can be tested
+    only when the pinned toolchain exists.
+    https://doc.rust-lang.org/clippy/lint_configuration.html#disallowed-methods
+  - What Phase 2 has to do: test the 8 entries with the pinned toolchain and bring the result
+    to the user. Adding them is one more change to this locked file, so it needs the user.
+    Nothing in the roadmap or in Prompt 2 says this yet. STATUS.md carries it under "Before
+    Phase 2".
+  - What is unprotected until then. INFERENCE, not tested: nothing, as long as the pinned
+    toolchain is a stable release, because stable Rust refuses to compile a call to an
+    unstable method. A gap opens if the pin is a nightly build, or when Rust makes one of the
+    four stable and the pin moves to that version. The entries must be in before either.
+- NOT TESTED. Rust is not installed on this PC, so nothing was compiled. To check in Phase 2
+  with the pinned toolchain (gate G2.4):
+  1. That Clippy accepts the 66 entries below.
+  2. The 8 deferred entries, as described above.
+  3. That a call such as `a.min(b)` on an `f32` is really reported, including when the method is
      passed as a value (for example to `fold`).
 - The core will need its own `min`, `max` and `clamp` with one fixed rule for zeros. They must be
   written with comparisons, not by calling the banned methods.
@@ -362,10 +384,6 @@ disallowed-methods = [
   { path = "f32::asinh", reason = "route math through the deterministic math module in phys_math" },
   { path = "f32::acosh", reason = "route math through the deterministic math module in phys_math" },
   { path = "f32::atanh", reason = "route math through the deterministic math module in phys_math" },
-  { path = "f32::gamma", reason = "route math through the deterministic math module in phys_math" },
-  { path = "f32::ln_gamma", reason = "route math through the deterministic math module in phys_math" },
-  { path = "f32::erf", reason = "route math through the deterministic math module in phys_math" },
-  { path = "f32::erfc", reason = "route math through the deterministic math module in phys_math" },
   { path = "f32::to_degrees", reason = "route math through the deterministic math module in phys_math" },
   { path = "f32::to_radians", reason = "route math through the deterministic math module in phys_math" },
   { path = "f32::min", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
@@ -399,10 +417,6 @@ disallowed-methods = [
   { path = "f64::asinh", reason = "route math through the deterministic math module in phys_math" },
   { path = "f64::acosh", reason = "route math through the deterministic math module in phys_math" },
   { path = "f64::atanh", reason = "route math through the deterministic math module in phys_math" },
-  { path = "f64::gamma", reason = "route math through the deterministic math module in phys_math" },
-  { path = "f64::ln_gamma", reason = "route math through the deterministic math module in phys_math" },
-  { path = "f64::erf", reason = "route math through the deterministic math module in phys_math" },
-  { path = "f64::erfc", reason = "route math through the deterministic math module in phys_math" },
   { path = "f64::to_degrees", reason = "route math through the deterministic math module in phys_math" },
   { path = "f64::to_radians", reason = "route math through the deterministic math module in phys_math" },
   { path = "f64::min", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
@@ -425,6 +439,10 @@ opened again that day.
 None of the four is applied, and no patch was written for them: the user asked for a patch for
 BC-35 and G2.7. Before they can be applied, each needs exact wording for the brief.
 
+**Decided by the user on 2026-12-02:** the brief wording for BC-01 to BC-04 and BC-36 goes in a
+second patch at the start of Phase 1. The table below is the list of what that patch still has
+to settle.
+
 | Item | Exact brief text exists? | What reading it in full turned up |
 |---|---|---|
 | BC-01 | Yes: a phrase to replace and a sentence to add | Replaced word for word, the brief's "Not proven:" would introduce a project that does run. The lead-in needs a new word |
@@ -432,7 +450,7 @@ BC-35 and G2.7. Before they can be applied, each needs exact wording for the bri
 | BC-03 | No: a list of eight things, without bullet text or links | Two phrases are looser than the corrected facts in COMPARISON.md. "box3d-unity is at 0.8.4": the newest tag is v0.8.4, its README says 0.8.x, and it has no releases. "Havok for Unity is being withdrawn": it is dropped from Unity's plans from 6.3 on, it is a package for ECS projects, and the Havok backend for GameObject projects is off the roadmap. The brief text should take its wording and links from COMPARISON.md sections 2 and 4 |
 | BC-04 | No: it points to DECISIONS.md D-001, point 2 of "What changes if you accept" | That position sentence was accepted with D-001. Path A or Path B is decided after the BC-32 results (D-001), so this part of the brief may change again then |
 
-### BC-36. Section 1: the resume goal and the order of priorities (new; proposed, not decided)
+### BC-36. Section 1: the resume goal and the order of priorities (new; proposed, not applied)
 - What is wrong: section 1 of the brief has "[REQ] It is a resume project. I must be able to
   explain how every part works." On 2026-12-02 the user set priorities (DECISIONS.md D-006):
   developer adoption first, written from scratch second, and "my resume is not a goal".
@@ -442,8 +460,11 @@ BC-35 and G2.7. Before they can be applied, each needs exact wording for the bri
   `- [REQ] I must be able to explain how every part works.`
   And add one line directly under the heading `## 1. Goals`, followed by an empty line:
   `Priorities when goals compete (DECISIONS.md D-006): first, developer adoption (usable and fully functional for big indie co-op games, Unity first); second, written from scratch.`
-- Why the second half of the old line stays: the user did not withdraw it, and CLAUDE.md states
-  it on its own ("The user must be able to explain every part of it"). That is Claude Code's
-  reading. If it should go too, say so.
+- Why the second half of the old line stays: CLAUDE.md states it on its own ("The user must be
+  able to explain every part of it"), and the user confirmed it on 2026-12-02: "The
+  requirement that I can explain every part stays."
+- Where it goes: into the second patch at the start of Phase 1, with BC-01 to BC-04 (the user,
+  2026-12-02). The user did not say "accepted" for this item in so many words. The patch is
+  where the user sees the exact text and approves it or not.
 - `docs/CHAT_HANDOFF.md` had the same clause ("It is also a resume project, so ..."). That file
   is not locked. It was changed on 2026-12-02.
