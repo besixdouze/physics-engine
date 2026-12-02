@@ -5,6 +5,14 @@ R1
     ok   part B and part C use them
     ok   KT-3 says where the model evidence is
 
+R2
+    ok   MATH 11.5 no longer clamps an accumulated impulse 'as a vector' with no direction given
+    ok   MATH 11.5 gives the direction of the limited grab force (along rhs, the spring-damper force)
+    ok   MATH 11.5 says the grab row takes no part in the relax pass
+    ok   MATH 11.1 names the grab joint as the exception to 'soft, then relaxed'
+    ok   KT-3 says what counts as a grabber on an outside engine
+    ok   KT-3 says force code written by the tester is not a grabber
+
 R8
     tests in section 3: 88
     ok   every test has a 'Setup:' line: 0 of 88 without it
@@ -16,5 +24,17 @@ R8
     ok   every test has a 'Negative check:' line: 0 of 88 without it
     ok   KT-2 says what it catches and has a negative check
     ok   KT-3 says what it catches and has a negative check
+
+R11
+    ok   section 2 names D-015
+    ok   section 2 lists every difference from D-002 (at least the seven of D-015): 12 listed
+    ok   the kill tests are the fixed scenes only: section 7 no longer adds 'n 12 to 18' runs to KT-2 and KT-3
+    ok   section 2 says the kill tests have no varied runs
+    ok   AT-09-01's varied runs are defined in the test and do not go above 15 boxes
+    ok   KT-2 grid says which solver setting is multiplied
+    ok   KT-2 says when a centre is read
+    ok   KT-3 part A defines both target paths by formulas
+    ok   KT-3 part B has an opposing case that an outside measurement can see
+    ok   the grids say what happens when an engine lacks a setting
 
 ALL TEXT CHECKS PASSED

@@ -137,6 +137,8 @@ G. Soft constraint coefficients and rest depth (MATH 8.2, 8.3)
     bottom of a 15-box stack, effective mass m: 30 Hz -> 4.14 mm, 60 Hz -> 1.04 mm, 120 Hz -> 0.26 mm
     box pair under 14 boxes, effective mass m/2: 30 Hz -> 7.73 mm, 60 Hz -> 1.93 mm, 120 Hz -> 0.48 mm
     grab press, 1600 N on 20 kg: 30 Hz -> 2.25 mm, 60 Hz -> 0.56 mm, 120 Hz -> 0.14 mm
+  [arithmetic] lowest box-on-box contact of an n-box stack at the proposed defaults (30 Hz, slop 2 mm): n=8: 5.87 mm, n=15: 9.73 mm, n=18: 11.39 mm
+    ok   AT-09-01's 10 mm can be met with 15 boxes and not with 18, so its varied runs stop at 15 (review finding R11)
 
 H. Wire rounding for kill test KT-2 (ACCEPTANCE 2)
   [independent] 200,000 random states rounded to 1 mm and to 0.001 per quaternion component (then normalised)
@@ -213,6 +215,19 @@ O. Kill test KT-3 parts B and C: can a correct model of the scene pass? (ACCEPTA
     n=3: largest measured force / (n * 400 N) = 0.9999 (continuous), 0.9999 (discrete rule)
     n=4: largest measured force / (n * 400 N) = 0.9997 (continuous), 0.9997 (discrete rule)
     ok   part B: the measured force reaches 90% of n * 400 N (the run is valid) and never passes 101%: smallest 0.9997, largest 1.0000
+  Part B, opposing case (review finding R11): two grabbers pull apart with 3 m jumps; at tick 180 grabber 2 is removed.
+  While both pull, their forces cancel and cannot be seen from outside. The tick after one lets go shows the other's force.
+    limit on the size, continuous: largest net force while both pull (ticks 61 to 179) 325 N; after the release (ticks 180 to 239) 1.0000 of 400 N
+    limit on the size, discrete rule: largest net force while both pull (ticks 61 to 179) 322 N; after the release (ticks 180 to 239) 1.0000 of 400 N
+    limit 10% too high (wrong on purpose): largest net force while both pull (ticks 61 to 179) 324 N; after the release (ticks 180 to 239) 1.1000 of 400 N
+    ok   opposing case: a correct grab shows 90% to 101% of 400 N after the release
+    ok   a grab whose limit is 10% too high passes the total-force rule while both pull (under 1.01 * 2 * 400 N) and is caught after the release: while both pull 0.405 of 800 N; after the release 1.100 of 400 N
+  Varied runs of this engine's tests AT-13-02 (side 0.3 to 0.8 m, mass 5 to 40 kg, limit 20 N per kg), discrete rule:
+    side 0.3 m, 5 kg: part C window KE at most 0.030 of its limit (1% of m (1 m/s)^2 / 2); part B force 0.9997 to 1.0000 of n * limit
+    side 0.3 m, 40 kg: part C window KE at most 0.030 of its limit (1% of m (1 m/s)^2 / 2); part B force 0.9997 to 1.0000 of n * limit
+    side 0.8 m, 5 kg: part C window KE at most 0.032 of its limit (1% of m (1 m/s)^2 / 2); part B force 0.9997 to 1.0000 of n * limit
+    side 0.8 m, 40 kg: part C window KE at most 0.032 of its limit (1% of m (1 m/s)^2 / 2); part B force 0.9997 to 1.0000 of n * limit
+    ok   the varied carry scenes can be passed too: part C under its limit, part B between 90% and 101%: part C at most 0.032 of the limit
   Review finding R2: what the first text of MATH 11.5 allowed. Two opposing grabbers on top corners, 60 Hz x 4:
     (a) soft row solved with the 3x3 matrix, accumulated impulse clamped as a vector: window KE 459.0 J
     (b) implicit spring-damper impulse, scaled down to the limit (my first fix; withdrawn): 8.95 J

@@ -743,20 +743,47 @@ is about the lab, not the engine.**
      impact under 20 mm (AT-13-03).
   7. Outside engines get a fixed settings grid, and one grid point must pass every part.
      This engine must pass at its shipped defaults.
+  **Added in the fix run of 2026-12-02 (unreviewed (fix run)); before any engine result:**
+  8. KT-3 parts B and C: where the grabbers hold the cube. One grabber at the centre, two
+     on a line through the centre, three or four on top corners. D-002 does not say. With
+     the first text (top corners always) one or two grabbers could not pass part C on a
+     correct engine: a point grabber does not damp a swing about itself (review R1).
+  9. What counts as a grabber on an outside engine: a position-only constraint of the
+     engine's own API with a force limit. Every such constraint may be tried. Force code
+     written by the tester does not count (review R2, R11).
+  10. KT-3 part B has an opposing case: two grabbers pull apart, one is removed, and the
+      other's force is measured in the ticks after. D-002 asks for the limit "cooperating
+      and opposing"; item 4 above measured the cooperating case only (review R11).
+  11. KT-3 part A: both target paths are given by formulas (review R11).
+  12. KT-2: a centre is read after the step and after that tick's correction; the grid
+      multiplies every solver count the engine has; a setting an engine lacks drops out
+      of its grid and is recorded (review R11).
+  Also in the fix run: the kill tests have no varied runs (the first text's section 7
+  said they had, without defining them); this engine's own tests carry the varied scenes.
+  KT-2 and KT-3 each state what they catch and how the pass rules are checked on made-up
+  traces before any engine is run (review R8).
 - Options considered: keep D-002's wording exactly (several values were missing, so the
-  test could not be built the same way twice).
+  test could not be built the same way twice). In the fix run, for item 8: add a ground
+  with friction; drop the one- and two-grabber cases; change the rule to "no growth".
+  Moving the anchors keeps D-002's rule and numbers and keeps all four grabber counts.
 - Why: G2.7's results decide Path A or B. Tests that can be tuned afterwards decide
   nothing.
 - Evidence: `docs/spec/ACCEPTANCE.md` section 2; `docs/spec/check_spec_math.py` sections
-  H and I for the arithmetic behind the numbers.
+  H and I for the arithmetic behind the numbers; sections O and P (fix run) for models of
+  the carry scenes and for the pass rules tried on made-up traces. Models in Python, not
+  an engine.
 - What would make us change it: you. After the lock, only by a new, separately labeled
   run.
 - Risk stated: with soft contacts, this engine's own defaults may not meet KT-3 part D's
   5 mm or the 15-box stack's 10 mm (`docs/spec/MATH.md` 8.3). That would be reported.
-- Approved by user: not yet. **Read the seven differences before you lock the file.**
-  **Do not lock yet:** review finding R1 (KT-3 part C with one or two grabbers cannot pass
-  on a correct engine) and R11 are not fixed
-  (`docs/phases/phase-01/P01-fresh-context-REVIEW.md`).
+- Risk stated (fix run): KT-3 part C's opposing case with two grabbers depends on how a
+  joint behaves at its force limit. In the model, a joint that keeps the solved impulse's
+  direction settles far more slowly than one that pulls along the error. An outside
+  engine could fail there for that reason. That would be a true result of the rule as
+  D-002 wrote it, and it is reported as such.
+- Approved by user: not yet. **Read the twelve differences before you lock the file.**
+  Review findings R1, R2, R8 and R11 are fixed in the text, and the fixes are
+  unreviewed (fix run). The file's own first lines say whether it is ready to lock.
 
 ### D-016: Tools and smaller choices of Phase 1 (proposed)
 - Phase: 1

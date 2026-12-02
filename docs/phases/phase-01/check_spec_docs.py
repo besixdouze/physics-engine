@@ -62,6 +62,44 @@ def r8():
         check(f"{kt} says what it catches and has a negative check", "**Catches" in body and "**Negative check" in body)
 
 
+def flat(text):
+    """Text with every run of white space as one blank, so a phrase is found across a line break."""
+    return re.sub(r"\s+", " ", text)
+
+
+def r2():
+    math_ = read("docs/spec/MATH.md")
+    grab = flat(between(math_, "**11.5 Limits, motors, breaking, grab.**", "**11.6 Pendulum oracle**"))
+    check("MATH 11.5 no longer clamps an accumulated impulse 'as a vector' with no direction given",
+          "accumulated impulse is clamped as a vector" not in grab)
+    check("MATH 11.5 gives the direction of the limited grab force (along rhs, the spring-damper force)",
+          "rhs / |rhs|" in grab and "along `rhs`" in grab)
+    check("MATH 11.5 says the grab row takes no part in the relax pass", "no part in the relax pass" in grab)
+    check("MATH 11.1 names the grab joint as the exception to 'soft, then relaxed'", "except the grab joint" in flat(between(math_, "**11.1 General.**", "**11.2 Ball-socket.**")))
+    kt3 = flat(between(read("docs/spec/ACCEPTANCE.md"), "### KT-3.", "## 3. Tests by phase"))
+    check("KT-3 says what counts as a grabber on an outside engine", "What counts as a grabber on an outside engine" in kt3)
+    check("KT-3 says force code written by the tester is not a grabber", "is not a grabber" in kt3)
+
+
+def r11():
+    acc = read("docs/spec/ACCEPTANCE.md")
+    sec2 = flat(between(acc, "## 2. The two kill tests", "## 3. Tests by phase"))
+    kt2 = flat(between(acc, "### KT-2.", "### KT-3."))
+    kt3 = flat(between(acc, "### KT-3.", "## 3. Tests by phase"))
+    check("section 2 names D-015", "D-015" in sec2)
+    diffs = re.findall(r"\bDiff-(\d+)\b", between(acc, "**Where this section differs from D-002", "### KT-2."))  if "**Where this section differs from D-002" in acc else []
+    check("section 2 lists every difference from D-002 (at least the seven of D-015)", len(set(diffs)) >= 7, f"{len(set(diffs))} listed")
+    check("the kill tests are the fixed scenes only: section 7 no longer adds 'n 12 to 18' runs to KT-2 and KT-3", "n 12 to 18" not in acc)
+    check("section 2 says the kill tests have no varied runs", "no varied runs" in sec2)
+    at0901 = dict(at_blocks(acc))["AT-09-01"]
+    check("AT-09-01's varied runs are defined in the test and do not go above 15 boxes", "n 8 to 15" in flat(at0901))
+    check("KT-2 grid says which solver setting is multiplied", "every solver count" in kt2)
+    check("KT-2 says when a centre is read", "after that tick's correction" in kt2)
+    check("KT-3 part A defines both target paths by formulas", "p1(k)" in kt3 and "p2(k)" in kt3)
+    check("KT-3 part B has an opposing case that an outside measurement can see", "Opposing case" in kt3 and "is removed" in kt3)
+    check("the grids say what happens when an engine lacks a setting", "has no such setting" in kt3)
+
+
 def numbers(rev="2ebaf62"):
     """A report, not a check: for every test, the numbers it had at git revision `rev` and no longer has,
     and the numbers it has now and did not have then. Used in the fix run to see that no range or limit
@@ -89,7 +127,7 @@ def numbers(rev="2ebaf62"):
     print(f"    tests that lost a number since {rev}: {dropped} of {len(newb)}; tests with a new number: {added}")
 
 
-CHECKS = {"R1": r1, "R8": r8, "NUMBERS": numbers}
+CHECKS = {"R1": r1, "R2": r2, "R8": r8, "R11": r11, "NUMBERS": numbers}
 
 
 def main():

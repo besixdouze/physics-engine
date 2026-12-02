@@ -872,6 +872,11 @@ def section_g():
     for label, a_load in (("one box on the ground", g), ("bottom of a 15-box stack, effective mass m", 15 * g),
                           ("box pair under 14 boxes, effective mass m/2", 28 * g), ("grab press, 1600 N on 20 kg", 80.0)):
         print(f"    {label}: " + ", ".join(f"{f} Hz -> {1000 * a_load / (2 * math.pi * f) ** 2:.2f} mm" for f in (30, 60, 120)))
+    depth = {n: 1000 * 2 * (n - 1) * g / (2 * math.pi * 30) ** 2 + 2.0 for n in (8, 15, 18)}
+    print("  [arithmetic] lowest box-on-box contact of an n-box stack at the proposed defaults (30 Hz, slop 2 mm): "
+          + ", ".join(f"n={n}: {d:.2f} mm" for n, d in depth.items()))
+    check("AT-09-01's 10 mm can be met with 15 boxes and not with 18, so its varied runs stop at 15 (review finding R11)",
+          depth[15] < 10.0 < depth[18])
 
 
 # ================================================================= H. wire rounding (kill test 2)
@@ -1100,6 +1105,17 @@ KT3_CARRY = {1: ((0.0, 0.0, 0.0),), 2: ((0.25, 0.0, 0.25), (-0.25, 0.0, -0.25)),
 KT3_DIRS = ((1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, -1.0), (0.0, 0.0, 1.0))
 
 
+def kt3_scene(side, mass):
+    """Sets the model's cube: side (m), mass (kg), force limit 20 N per kg (the fixed scene's ratio), anchors scaled
+    with the side. kt3_scene(0.5, 20.0) is the kill test's own scene."""
+    global KT3_M, KT3_S, KT3_I, KT3_FMAX, KT3_KS, KT3_CS, KT3_TOP, KT3_CARRY
+    q = side / 2
+    KT3_M, KT3_S, KT3_I, KT3_FMAX = mass, side, mass * side ** 2 / 6, 20.0 * mass
+    KT3_KS, KT3_CS = KT3_M * KT3_W ** 2, 2 * KT3_M * KT3_Z * KT3_W
+    KT3_TOP = ((q, q, q), (-q, q, -q), (q, q, -q), (-q, q, q))
+    KT3_CARRY = {1: ((0.0, 0.0, 0.0),), 2: ((q, 0.0, q), (-q, 0.0, -q)), 3: KT3_TOP[:3], 4: KT3_TOP}
+
+
 def kt3_targets(kind, anchors, t):
     base = [add((0.0, 5.0, 0.0), a) for a in anchors]
     if kind == "coop":                               # hold 60 ticks, +x at 1 m/s for 120 ticks, stop
@@ -1110,26 +1126,33 @@ def kt3_targets(kind, anchors, t):
         out = [add(p, mul(KT3_DIRS[i], d)) for i, p in enumerate(base)]
         out[1] = add(out[1], (0.0, 0.0, 0.001))      # 1 mm off, so exact symmetry cannot hide a swing
         return out
+    if kind == "tug":                                # part B, opposing case: the two targets jump apart at tick 60
+        return [add(p, mul(KT3_DIRS[i], 3.0)) if t >= 1.0 - 1e-9 else p for i, p in enumerate(base)]
     return [add(p, (3.0, 1.0, 0.0)) if t >= 1.0 - 1e-9 else p for p in base]    # "jump": part B
 
 
 def kt3_ke(v, w): return 0.5 * KT3_M * dot(v, v) + 0.5 * KT3_I * dot(w, w)
 
 
-def kt3_run_continuous(kind, anchors, last_tick, nrk=8, limit="size"):
+def kt3_run_continuous(kind, anchors, last_tick, nrk=8, limit="size", release=None):
     """Spring-damper along the error, force clamped in size; RK4 at 60 * nrk Hz. Returns (KE, v) per tick.
-    limit "none" and "axis" are WRONG grabbers on purpose (no limit; each axis limited on its own): section P."""
+    limit "none", "axis" and "high" are WRONG grabbers on purpose (no limit; each axis limited on its own; a limit
+    10% too high): section P and part B's opposing case.
+    release = (grabber index, tick): that grabber is removed from that tick on."""
     dt = (1.0 / 60) / nrk
 
     def deriv(s, t):
         x, v, q, w = s
         force, torque = (0.0, -KT3_M * KT3_G, 0.0), (0.0, 0.0, 0.0)
-        for a, tg in zip(anchors, kt3_targets(kind, anchors, t)):
+        for i, (a, tg) in enumerate(zip(anchors, kt3_targets(kind, anchors, t))):
+            if release and i == release[0] and t >= release[1] / 60.0 - 1e-9:
+                continue
             r = qrot(q, a)
             f = add(mul(sub(add(x, r), tg), -KT3_KS), mul(add(v, cross(w, r)), -KT3_CS))
             n = norm(f)
-            if limit == "size" and n > KT3_FMAX:
-                f = mul(f, KT3_FMAX / n)
+            cap = KT3_FMAX * (1.1 if limit == "high" else 1.0)
+            if limit in ("size", "high") and n > cap:
+                f = mul(f, cap / n)
             elif limit == "axis":
                 f = tuple(max(-KT3_FMAX, min(KT3_FMAX, c)) for c in f)
             force, torque = add(force, f), add(torque, cross(r, f))
@@ -1153,7 +1176,7 @@ def kt3_run_continuous(kind, anchors, last_tick, nrk=8, limit="size"):
     return out
 
 
-def kt3_run_discrete(kind, anchors, last_tick, rule, nsub=4):
+def kt3_run_discrete(kind, anchors, last_tick, rule, nsub=4, release=None):
     """60 Hz ticks, nsub substeps. rule 'spring': MATH 11.5 as fixed in the fix run (an implicit spring-damper
     impulse along the error, once per substep, clamped in size). rule 'matrix': the reading the review found
     possible in the first text (a soft point row solved with the 3x3 matrix, accumulated, clamped as a vector).
@@ -1184,7 +1207,9 @@ def kt3_run_discrete(kind, anchors, last_tick, rule, nsub=4):
                     d, lam[i] = sub(new, lam[i]), new
                     v, w = add(v, mul(d, 1 / KT3_M)), add(w, mul(cross(r, d), 1 / KT3_I))
             else:
-                for a, tg in zip(anchors, tgs):
+                for i, (a, tg) in enumerate(zip(anchors, tgs)):
+                    if release and i == release[0] and tick >= release[1]:
+                        continue
                     r = qrot(q, a)
                     c, va = sub(add(x, r), tg), add(v, cross(w, r))
                     rhs = mul(add(mul(c, KT3_KS), mul(va, h * KT3_KS + KT3_CS)), -h)
@@ -1206,9 +1231,10 @@ def kt3_window(samples, stop_tick):
     return max(k for k, _ in samples[stop_tick + 120:stop_tick + 721]), max(norm(v) for _, v in samples)
 
 
-def kt3_part_b(samples, n):
+def kt3_part_b(samples, n, first=0, last=None):
+    """Largest outside-measured grab force, m |dv/tick - g|, over the ticks first..last, as a share of n * 400 N."""
     f = [KT3_M * norm(sub(mul(sub(samples[i + 1][1], samples[i][1]), 60.0), (0.0, -KT3_G, 0.0))) for i in range(len(samples) - 1)]
-    return max(f) / (n * KT3_FMAX)
+    return max(f[first:last]) / (n * KT3_FMAX)
 
 
 def section_o():
@@ -1242,6 +1268,35 @@ def section_o():
         print(f"    n={n}: largest measured force / (n * 400 N) = {rc:.4f} (continuous), {rd:.4f} (discrete rule)")
     check("part B: the measured force reaches 90% of n * 400 N (the run is valid) and never passes 101%", lo >= 0.90 and hi <= 1.01,
           f"smallest {lo:.4f}, largest {hi:.4f}")
+    print("  Part B, opposing case (review finding R11): two grabbers pull apart with 3 m jumps; at tick 180 grabber 2 is removed.")
+    print("  While both pull, their forces cancel and cannot be seen from outside. The tick after one lets go shows the other's force.")
+    tug_c = kt3_run_continuous("tug", KT3_CARRY[2], 240, release=(1, 180))
+    tug_d = kt3_run_discrete("tug", KT3_CARRY[2], 240, "spring", release=(1, 180))
+    tug_n = kt3_run_continuous("tug", KT3_CARRY[2], 240, limit="high", release=(1, 180))
+    for name, run in (("limit on the size, continuous", tug_c), ("limit on the size, discrete rule", tug_d), ("limit 10% too high (wrong on purpose)", tug_n)):
+        print(f"    {name}: largest net force while both pull (ticks 61 to 179) {kt3_part_b(run, 1, 61, 180) * KT3_FMAX:.0f} N; "
+              f"after the release (ticks 180 to 239) {kt3_part_b(run, 1, 180, 240):.4f} of 400 N")
+    check("opposing case: a correct grab shows 90% to 101% of 400 N after the release",
+          all(0.90 <= kt3_part_b(run, 1, 180, 240) <= 1.01 for run in (tug_c, tug_d)))
+    check("a grab whose limit is 10% too high passes the total-force rule while both pull (under 1.01 * 2 * 400 N) and is caught after the release",
+          kt3_part_b(tug_n, 2, 61, 180) <= 1.01 and kt3_part_b(tug_n, 1, 180, 240) > 1.01,
+          f"while both pull {kt3_part_b(tug_n, 2, 61, 180):.3f} of 800 N; after the release {kt3_part_b(tug_n, 1, 180, 240):.3f} of 400 N")
+    print("  Varied runs of this engine's tests AT-13-02 (side 0.3 to 0.8 m, mass 5 to 40 kg, limit 20 N per kg), discrete rule:")
+    worst_share, lo, hi = 0.0, 9.0, 0.0
+    for side, mass in ((0.3, 5.0), (0.3, 40.0), (0.8, 5.0), (0.8, 40.0)):
+        kt3_scene(side, mass)
+        share = 0.0
+        for kind, stop, ns in (("coop", 180, (1, 2, 3, 4)), ("opp", 120, (2, 4))):
+            for n in ns:
+                kd, _ = kt3_window(kt3_run_discrete(kind, KT3_CARRY[n], stop + 720, "spring"), stop)
+                share = max(share, kd / (0.01 * 0.5 * mass))
+        ratios = [kt3_part_b(kt3_run_discrete("jump", KT3_CARRY[n], 180, "spring"), n) for n in (1, 2, 3, 4)]
+        worst_share, lo, hi = max(worst_share, share), min([lo] + ratios), max([hi] + ratios)
+        print(f"    side {side} m, {mass:.0f} kg: part C window KE at most {share:.3f} of its limit (1% of m (1 m/s)^2 / 2); "
+              f"part B force {min(ratios):.4f} to {max(ratios):.4f} of n * limit")
+    kt3_scene(0.5, 20.0)
+    check("the varied carry scenes can be passed too: part C under its limit, part B between 90% and 101%",
+          worst_share < 1.0 and lo >= 0.90 and hi <= 1.01, f"part C at most {worst_share:.3f} of the limit")
     print("  Review finding R2: what the first text of MATH 11.5 allowed. Two opposing grabbers on top corners, 60 Hz x 4:")
     km, _ = kt3_window(kt3_run_discrete("opp", KT3_TOP[:2], 840, "matrix"), 120)
     kx, _ = kt3_window(kt3_run_discrete("opp", KT3_TOP[:2], 840, "spring-scaled"), 120)
