@@ -131,10 +131,10 @@ def section_a():
         t = n * h
         exact = y0 + v0 * t - g * t * t / 2
         worst = max(worst, abs(y - closed) / max(1.0, abs(closed)))
-        worst_gap = max(worst_gap, abs((exact - closed) - g * h * t / 2) / max(1e-9, g * h * t / 2))
-    print(f"  [independent] 200 random cases (g 1-30, h 1/30-1/240, 1-600 steps, any v0)")
+        worst_gap = max(worst_gap, abs((exact - y) - g * h * t / 2))
+    print(f"  [independent] 200 random cases (g 1-30, h 1/30-1/240, 1-600 steps, any v0), stepped one step at a time")
     check("recurrence equals y0 + v0 N h - g h^2 N (N+1)/2", worst < 1e-12, f"worst relative difference {worst:.1e}")
-    check("gap to the exact parabola equals g h t / 2 for any v0", worst_gap < 1e-9, f"worst relative difference {worst_gap:.1e}")
+    check("the stepped result is g h t / 2 above the exact parabola for any v0", worst_gap < 1e-9, f"worst difference {worst_gap:.1e} m")
     for sub in (1, 4):
         h = 1.0 / 60 / sub
         print(f"  [arithmetic] g=9.81, tick 1/60, {sub} substep(s): gap after 1 s = {9.81 * h * 1.0 / 2:.5f} m")
@@ -824,6 +824,66 @@ def section_e():
     print("    tan(theta) < b/c (rest) and mu_k < b/c (sliding)")
     for th, mk in ((20, 0.2), (35, 0.5), (50, 0.9)):
         print(f"    theta={th} mu_k={mk}: a = {g * (math.sin(math.radians(th)) - mk * math.cos(math.radians(th))):.4f} m/s^2")
+    # review finding R15: the tipping rule was only printed. Test it: the box as 40 x 40 point masses, gravity torque about its lower edge.
+    rng = random.Random(606)
+    wrong = 0
+    for _ in range(400):
+        th = math.radians(rng.uniform(5, 50))
+        b = rng.uniform(0.2, 2.0)
+        c = b / (math.tan(th) * rng.uniform(0.5, 1.5))
+        gx, gy = math.sin(th), -math.cos(th)        # slope frame: x down the slope, y out of it; the pivot is the lower edge
+        torque = 0.0
+        for i in range(40):
+            for j in range(40):
+                px, py = -b * (i + 0.5) / 40, c * (j + 0.5) / 40
+                torque += px * gy - py * gx           # negative turns the top of the box down the slope
+        wrong += (torque < 0) != (math.tan(th) > b / c)
+    print("  [model] review finding R15: a box as 1,600 point masses on a slope, 400 random cases on both sides of the rule")
+    check("gravity turns it over its lower edge exactly when tan(theta) > b/c", wrong == 0, f"{wrong} of 400 disagree")
+    slow, kept, cases, slowest = 0, 0, 0, float("inf")
+    for i in range(12):
+        for j in range(10):
+            for k in range(6):
+                th = math.radians(5 + 45 * i / 11)
+                b = 0.2 + 1.8 * j / 9
+                c = b / (math.tan(th) * (0.3 + 0.5 * k / 5))
+                t_half, w2 = tip_time(th, b, c)
+                cases += 1
+                slow += t_half > 2.0
+                kept += t_half <= 1.0
+                slowest = min(slowest, w2)
+    _, w_corner = tip_time(math.radians(5), 2.0, 2.0 / (0.8 * math.tan(math.radians(5))))
+    print("  [model] the same box pivoting about its lower edge without slipping (RK4), over the tipping ranges of AT-08-03 as first written")
+    print(f"          (slope 5 to 50 degrees, base 0.2 to 2 m, b/c from 0.3 to 0.8 of tan(theta)), {cases} cases on a grid")
+    check("first text: in part of its own ranges a correct box cannot reach 0.5 rad/s in 2 s (found under R8, checked for R15)", slow > 0,
+          f"{slow} of {cases}; slowest {slowest:.3f} rad/s; 5 degrees with a 2 m base is a {2.0 / (0.8 * math.tan(math.radians(5))):.1f} m box at {w_corner:.3f} rad/s")
+    check("fixed text: cases are drawn only where this model reaches 0.5 rad/s within 1 s, which leaves a factor of two to the 2 s limit",
+          0 < kept < cases, f"{kept} of {cases} cases qualify")
+
+
+def tip_time(theta, b, c, g=9.81, target=0.5, dt=1e-3):
+    """A rigid box of base b and height c on a slope, pivoting about its lower edge without slipping:
+    phi'' = (3 g / (2 sqrt(b^2 + c^2))) sin(theta - atan(b/c) + phi). The model ends when the box lies on its side
+    (phi = 90 degrees) or after 20 s. Returns (time at which the angular speed first reaches `target`, or infinity;
+    the angular speed at 2 s, or when it landed if that was earlier)."""
+    k, a0 = 3 * g / (2 * math.sqrt(b * b + c * c)), theta - math.atan2(b, c)
+    if a0 <= 0:
+        return float("inf"), 0.0
+    phi, w, t, t_hit, w2 = 0.0, 0.0, 0.0, float("inf"), None
+    acc = lambda p: k * math.sin(a0 + p)
+    while t < 20.0 and phi < 0.5 * math.pi:
+        k1p, k1w = w, acc(phi)
+        k2p, k2w = w + 0.5 * dt * k1w, acc(phi + 0.5 * dt * k1p)
+        k3p, k3w = w + 0.5 * dt * k2w, acc(phi + 0.5 * dt * k2p)
+        k4p, k4w = w + dt * k3w, acc(phi + dt * k3p)
+        phi += dt * (k1p + 2 * k2p + 2 * k3p + k4p) / 6
+        w += dt * (k1w + 2 * k2w + 2 * k3w + k4w) / 6
+        t += dt
+        if w >= target and t_hit == float("inf"):
+            t_hit = t
+        if w2 is None and t >= 2.0:
+            w2 = w
+    return t_hit, (w if w2 is None else w2)
 
 
 # ================================================================= F. collisions and restitution
@@ -1037,6 +1097,97 @@ def section_g():
           + ", ".join(f"n={n}: {d:.2f} mm" for n, d in depth.items()))
     check("AT-09-01's 10 mm can be met with 15 boxes and not with 18, so its varied runs stop at 15 (review finding R11)",
           depth[15] < 10.0 < depth[18])
+    # review finding R15: the per-corner k of MATH 8.3 from the formula of 8.1, and four rows that share one body
+    a_half, m_box = 0.25, 20.0
+    inertia = m_box * (2 * a_half) ** 2 / 6.0
+    corners = [(sx * a_half, -a_half, sz * a_half) for sx in (-1, 1) for sz in (-1, 1)]
+    k_corner = 1 / m_box + dot(cross(corners[0], (0.0, 1.0, 0.0)), cross(corners[0], (0.0, 1.0, 0.0))) / inertia
+    print("  [arithmetic] review finding R15: k = 1/m + (r x n) . I^-1 (r x n) for the corner of a cube resting on a face")
+    check("it is 4/m against the ground, so 8/m between two equal cubes (the values MATH 8.3 uses)", abs(k_corner * m_box - 4.0) < 1e-12,
+          f"k m = {k_corner * m_box:.6f}")
+    br, ms, isc = soft(30.0, 10.0, 1.0 / 240)
+    worst = 0.0
+    for load in (1.0, 15.0):
+        v, w = (0.0, 0.0, 0.0), (0.3, 0.0, -0.2)             # it starts with a small rocking motion, which must die out
+        lam, depth = [0.0] * 4, [0.0] * 4
+        for _ in range(40000):
+            v = (v[0], v[1] - load * g / 240, v[2])
+            for i, r in enumerate(corners):
+                rxn = cross(r, (0.0, 1.0, 0.0))
+                v, w = (v[0], v[1] + lam[i] / m_box, v[2]), add(w, mul(rxn, lam[i] / inertia))     # warm start
+            for i, r in enumerate(corners):
+                rxn = cross(r, (0.0, 1.0, 0.0))
+                dl = -(ms / k_corner) * ((v[1] + dot(w, rxn)) + br * depth[i]) - isc * lam[i]
+                new = max(0.0, lam[i] + dl)
+                v, w = (v[0], v[1] + (new - lam[i]) / m_box, v[2]), add(w, mul(rxn, (new - lam[i]) / inertia))
+                lam[i] = new
+            for i, r in enumerate(corners):
+                depth[i] += (v[1] + dot(w, cross(r, (0.0, 1.0, 0.0)))) / 240
+        want = -load * g / (2 * math.pi * 30) ** 2
+        worst = max(worst, max(abs(d - want) / abs(want) for d in depth))
+    print("  [model] a cube on four corner rows that share its velocity and spin (rows solved one after the other, warm start), 30 Hz")
+    check("each corner rests N g / w^2 deep under N cubes' weight, as 8.3 says for coupled rows", worst < 2e-2, f"worst relative difference {worst:.1e}")
+
+    # review finding R12: joints are soft rows too (MATH 11.1: 60 Hz, damping ratio 2, then the rigid relax pass)
+    print("  [arithmetic] review finding R12: a 10-body chain hanging from the world, joint softness 60 Hz. Joint i carries the weight below it;")
+    print("          k is 1/m for the joint to the world and 1/m_a + 1/m_b otherwise; sag = F k / w^2")
+    w2j = (2 * math.pi * 60) ** 2
+    sag = {}
+    for ratio in (1, 10, 100, 1000):
+        masses = [1.0] * 9 + [float(ratio)]
+        sags = []
+        for i in range(10):
+            k = 1.0 / masses[i] + (1.0 / masses[i - 1] if i > 0 else 0.0)
+            sags.append(1000 * sum(masses[i:]) * g * k / w2j)
+        sag[ratio] = sags
+        print(f"    last body {ratio} times heavier: largest sag {max(sags):.2f} mm (joint {sags.index(max(sags)) + 1} from the top), "
+              f"joint to the world {sags[0]:.2f} mm, last joint {sags[-1]:.2f} mm")
+    check("at 100:1 the sag alone uses three quarters of AT-12-02's 20 mm; at 10:1 half of its 5 mm; at 1,000:1 it is far over",
+          14.5 < max(sag[100]) < 15.5 and 2.0 < max(sag[10]) < 3.0 and max(sag[1000]) > 100.0)
+    br, ms, isc = soft(60.0, 2.0, 1.0 / 240)
+    masses = [1.0] * 9 + [100.0]
+    x, v, lam = [0.0] * 10, [0.0] * 10, [0.0] * 10          # x[i]: how far body i hangs below its place; joint i is above body i
+    kk = [1.0 / masses[i] + (1.0 / masses[i - 1] if i > 0 else 0.0) for i in range(10)]
+    def apply(i, dj):
+        v[i] -= dj / masses[i]
+        if i > 0:
+            v[i - 1] += dj / masses[i - 1]
+    for _ in range(40000):
+        for i in range(10):
+            v[i] += g / 240
+        for i in range(10):
+            apply(i, lam[i])                                   # warm start
+        for i in range(10):                                    # solve with bias; stretch C = x[i] - x[i-1]
+            c = x[i] - (x[i - 1] if i > 0 else 0.0)
+            vc = v[i] - (v[i - 1] if i > 0 else 0.0)
+            dj = (ms / kk[i]) * (vc + br * c) - isc * lam[i]
+            lam[i] += dj
+            apply(i, dj)
+        for i in range(10):
+            x[i] += v[i] / 240
+        for i in range(10):                                    # relax: rigid, no bias
+            vc = v[i] - (v[i - 1] if i > 0 else 0.0)
+            dj = vc / kk[i]
+            lam[i] += dj
+            apply(i, dj)
+    model = [1000 * (x[i] - (x[i - 1] if i > 0 else 0.0)) for i in range(10)]
+    worst = max(abs(a - b) / b for a, b in zip(model, sag[100]))
+    print("  [model] the same chain at 100:1 in one dimension: ten soft rows, warm start, solve, move, rigid relax, 4 substeps of a 60 Hz tick")
+    check("every joint settles at the sag the formula gives", worst < 2e-2, f"worst relative difference {worst:.1e}; largest {max(model):.2f} mm")
+    print(f"    KT-3 part D at the proposed defaults: 1,600 N on 20 kg at 30 Hz is {1000 * 80.0 / (2 * math.pi * 30) ** 2:.2f} mm, plus 2 mm of slop = "
+          f"{1000 * 80.0 / (2 * math.pi * 30) ** 2 + 2:.2f} mm of its 5 mm, before any motion")
+
+    # review finding R13: a contact anchor fixed in the body of a rolling ball turns away from the contact
+    print("  [arithmetic] review finding R13: a ball of radius 0.1 m rolls at 3 m/s (30 rad/s), 4 substeps of a 60 Hz tick. With the anchor")
+    r_ball, w_ball = 0.1, 30.0
+    errs = [1000 * r_ball * (1 - math.cos(w_ball * k / 240)) for k in (1, 2, 3, 4)]
+    print("          fixed in the body, the row reads a gap that is not there: " + ", ".join(f"{e:.2f} mm" for e in errs) + " after substeps 1 to 4")
+    check("it is r (1 - cos(w h k)) and passes six times the slop inside one tick", errs[3] > 6 * 2.0 and abs(errs[0] - 0.78) < 0.01,
+          f"the review prints 0.78, 3.1, 7.0 and 12.4 mm; the formula gives {errs[3]:.2f} mm for the fourth")
+    print("          with the anchor at the ball's centre and the radius added along the normal (MATH 8.4, round shapes) the error is zero:")
+    print("          a ball's centre does not move when the ball turns")
+    for hz_w in (143.0, 214.0):
+        print(f"          AT-08-01/02 reach {hz_w:.0f} rad/s: {hz_w / 240:.2f} rad per substep")
     grid = {f: 1000 * 28 * g / (2 * math.pi * f) ** 2 + 2.0 for f in (20, 30, 45, 60)}
     print("  [arithmetic] review finding R10: the same contact in a 15-box stack at Soft Step's four declared contact frequencies (MATH 8.7): "
           + ", ".join(f"{f} Hz: {d:.2f} mm" for f, d in grid.items()))

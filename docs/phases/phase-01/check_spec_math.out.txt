@@ -2,9 +2,9 @@ check_spec_math.py: numeric checks for the Phase 1 specifications
 Python 3.15.2
 
 A. Semi-implicit Euler free fall (MATH 3.1, AT-03-01)
-  [independent] 200 random cases (g 1-30, h 1/30-1/240, 1-600 steps, any v0)
+  [independent] 200 random cases (g 1-30, h 1/30-1/240, 1-600 steps, any v0), stepped one step at a time
     ok   recurrence equals y0 + v0 N h - g h^2 N (N+1)/2: worst relative difference 5.0e-13
-    ok   gap to the exact parabola equals g h t / 2 for any v0: worst relative difference 3.3e-12
+    ok   the stepped result is g h t / 2 above the exact parabola for any v0: worst difference 1.4e-11 m
   [arithmetic] g=9.81, tick 1/60, 1 substep(s): gap after 1 s = 0.08175 m
   [arithmetic] g=9.81, tick 1/60, 4 substep(s): gap after 1 s = 0.02044 m
 
@@ -134,6 +134,12 @@ E. Sliding, rolling and friction oracles (MATH 9, AT-08-01 to AT-08-09)
     theta=20 mu_k=0.2: a = 1.5115 m/s^2
     theta=35 mu_k=0.5: a = 1.6088 m/s^2
     theta=50 mu_k=0.9: a = 1.8397 m/s^2
+  [model] review finding R15: a box as 1,600 point masses on a slope, 400 random cases on both sides of the rule
+    ok   gravity turns it over its lower edge exactly when tan(theta) > b/c: 0 of 400 disagree
+  [model] the same box pivoting about its lower edge without slipping (RK4), over the tipping ranges of AT-08-03 as first written
+          (slope 5 to 50 degrees, base 0.2 to 2 m, b/c from 0.3 to 0.8 of tan(theta)), 720 cases on a grid
+    ok   first text: in part of its own ranges a correct box cannot reach 0.5 rad/s in 2 s (found under R8, checked for R15): 116 of 720; slowest 0.025 rad/s; 5 degrees with a 2 m base is a 28.6 m box at 0.025 rad/s
+    ok   fixed text: cases are drawn only where this model reaches 0.5 rad/s within 1 s, which leaves a factor of two to the 2 s limit: 482 of 720 cases qualify
 
 F. Restitution and two-body collisions (MATH 9.6, 9.7; AT-08-06, AT-08-07)
   [model] 1D ball dropped from H onto a plane, two ways of noticing the impact, 3000 random (H 0.5-10 m, e 0.2-1, 60-240 Hz)
@@ -174,6 +180,27 @@ G. Soft constraint coefficients and rest depth (MATH 8.2, 8.3)
     grab press, 1600 N on 20 kg: 30 Hz -> 2.25 mm, 60 Hz -> 0.56 mm, 120 Hz -> 0.14 mm
   [arithmetic] lowest box-on-box contact of an n-box stack at the proposed defaults (30 Hz, slop 2 mm): n=8: 5.87 mm, n=15: 9.73 mm, n=18: 11.39 mm
     ok   AT-09-01's 10 mm can be met with 15 boxes and not with 18, so its varied runs stop at 15 (review finding R11)
+  [arithmetic] review finding R15: k = 1/m + (r x n) . I^-1 (r x n) for the corner of a cube resting on a face
+    ok   it is 4/m against the ground, so 8/m between two equal cubes (the values MATH 8.3 uses): k m = 4.000000
+  [model] a cube on four corner rows that share its velocity and spin (rows solved one after the other, warm start), 30 Hz
+    ok   each corner rests N g / w^2 deep under N cubes' weight, as 8.3 says for coupled rows: worst relative difference 2.4e-15
+  [arithmetic] review finding R12: a 10-body chain hanging from the world, joint softness 60 Hz. Joint i carries the weight below it;
+          k is 1/m for the joint to the world and 1/m_a + 1/m_b otherwise; sag = F k / w^2
+    last body 1 times heavier: largest sag 1.24 mm (joint 2 from the top), joint to the world 0.69 mm, last joint 0.14 mm
+    last body 10 times heavier: largest sag 2.48 mm (joint 2 from the top), joint to the world 1.31 mm, last joint 0.76 mm
+    last body 100 times heavier: largest sag 14.91 mm (joint 2 from the top), joint to the world 7.52 mm, last joint 6.97 mm
+    last body 1000 times heavier: largest sag 139.15 mm (joint 2 from the top), joint to the world 69.65 mm, last joint 69.09 mm
+    ok   at 100:1 the sag alone uses three quarters of AT-12-02's 20 mm; at 10:1 half of its 5 mm; at 1,000:1 it is far over
+  [model] the same chain at 100:1 in one dimension: ten soft rows, warm start, solve, move, rigid relax, 4 substeps of a 60 Hz tick
+    ok   every joint settles at the sag the formula gives: worst relative difference 1.8e-15; largest 14.91 mm
+    KT-3 part D at the proposed defaults: 1,600 N on 20 kg at 30 Hz is 2.25 mm, plus 2 mm of slop = 4.25 mm of its 5 mm, before any motion
+  [arithmetic] review finding R13: a ball of radius 0.1 m rolls at 3 m/s (30 rad/s), 4 substeps of a 60 Hz tick. With the anchor
+          fixed in the body, the row reads a gap that is not there: 0.78 mm, 3.11 mm, 6.95 mm, 12.24 mm after substeps 1 to 4
+    ok   it is r (1 - cos(w h k)) and passes six times the slop inside one tick: the review prints 0.78, 3.1, 7.0 and 12.4 mm; the formula gives 12.24 mm for the fourth
+          with the anchor at the ball's centre and the radius added along the normal (MATH 8.4, round shapes) the error is zero:
+          a ball's centre does not move when the ball turns
+          AT-08-01/02 reach 143 rad/s: 0.60 rad per substep
+          AT-08-01/02 reach 214 rad/s: 0.89 rad per substep
   [arithmetic] review finding R10: the same contact in a 15-box stack at Soft Step's four declared contact frequencies (MATH 8.7): 20 Hz: 19.39 mm, 30 Hz: 9.73 mm, 45 Hz: 5.44 mm, 60 Hz: 3.93 mm
     ok   on paper Soft Step clears the 10 mm hurdle of scene 1 at 30, 45 and 60 Hz and fails it at 20 Hz; at 30 Hz the room is under 0.3 mm
 

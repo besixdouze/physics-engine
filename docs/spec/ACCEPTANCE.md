@@ -770,13 +770,22 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
   1.3 times `2 tan(theta) / 7`. Slipping cases: kinetic mu 0.2 to 0.8 times
   `2 tan(theta) / 7`, and static mu equal to the kinetic value.
 - Expected: no slip: `a = 5 g sin(theta) / 7`. Slipping: `a = g (sin - mu_k cos)` and
-  angular acceleration `5 mu_k g cos / (2 r)` (`MATH.md` 9.8).
+  angular acceleration `5 mu_k g cos / (2 r)` (`MATH.md` 9.8). Added in the fix run
+  (review finding R13; unreviewed): in the same window the distance of the sphere's centre
+  from the incline stays constant.
 - Tolerance: 1%, measured between 0.5 s and 2 s. Reason: for a constant force the speed
   gained per step is exact, so what is left is the solver's own error; the window skips
-  the first 0.5 s, while the contact settles.
+  the first 0.5 s, while the contact settles. [PROPOSED] The distance varies by less than
+  0.5 mm. Reason: nothing changes the load on a rolling ball, so its rest depth is
+  constant; a contact anchor fixed on the ball's surface reads a gap of up to 12 mm in
+  one tick at 3 m/s (`MATH.md` 8.4), and a ball that carries no load for a tick falls
+  `g h_tick^2 / 2` = 1.4 mm.
 - Catches: friction with no torque (`a = g sin`, 40% high); a hoop's inertia (`a = g sin / 2`,
-  30% low); a sphere that slips when it should grip.
+  30% low); a sphere that slips when it should grip; a rolling ball that hops because its
+  contact anchor turned away with it.
 - Negative check: N-oracle with `a = g sin / 2` and with `a = g sin`. Both must be rejected.
+  N-mutation: store a sphere's contact anchor as a point of its surface fixed in the body.
+  The distance rule must then fail for the faster cases.
 
 **AT-08-03. Box on an incline** (G8.2; BC-07)
 - Setup: a box placed at rest, face down, on a static incline; gravity 9.81. Three kinds of
@@ -785,7 +794,12 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
 - Ranges: slope 5 to 50 degrees; base `b` 0.2 to 2 m, height `c` with `b / c` at least 1.5
   times both `tan(theta)` and `mu_k` (so it does not tip). Stay cases: `tan(theta) < 0.9
   mu_s`. Slide cases: `tan(theta) > 1.1 mu_s`. `mu_k` is 0.5 to 1 times `mu_s`.
-  Tipping cases (found missing): `b / c < 0.8 tan(theta)` and high friction.
+  Tipping cases (found missing): `b / c` from 0.3 to 0.8 times `tan(theta)` and high
+  friction, drawn only where the pivot equation of `MATH.md` 9.8 reaches 0.5 rad/s within
+  1 s. (Changed in the fix run, review finding R15, unreviewed: as first written a
+  correct box could not pass in part of the ranges. At 5 degrees with a 2 m base the box
+  is 28.6 m tall and reaches 0.025 rad/s in 2 s; 116 of 720 grid cases were like that.
+  482 of the 720 qualify under the new rule. The 0.5 rad/s and the 2 s are unchanged.)
 - Expected: stays: moves less than 1 mm in 5 s. Slides: `a = g (sin - mu_k cos)`. Tips: the
   box tips over: its angular speed passes 0.5 rad/s within 2 s.
 - Tolerance: the 1 mm above; `a` within 2%. Reason: settling into the soft contact moves a
@@ -1302,7 +1316,10 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 - Expected: [PROPOSED] must pass: anchor separation at most 5 mm at 10:1 and 20 mm at
   100:1 after 2 s, with no growth over the next 10 s. Reported: every ratio, and the
   first that fails.
-- Tolerance: the limits above. They are product judgements (section 10).
+- Tolerance: the limits above. They are product judgements (section 10). What they leave
+  (fix run, review finding R12): at the proposed joint softness of 60 Hz the sag alone is
+  2.48 mm at 10:1 and 14.91 mm at 100:1, before motion and lever arms; at 1,000:1 it is
+  139 mm (`MATH.md` 8.3; check script G). The limits are not changed.
 - Catches: joints that stretch without limit under load.
 - Negative check: N-oracle: a trace that stretches by 1 mm per second must be rejected by
   the no-growth rule.

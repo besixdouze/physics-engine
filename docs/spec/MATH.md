@@ -80,7 +80,8 @@ principal frame (BRIEF 5.6.1). A static or kinematic body has inverse mass 0 and
 
 **3.1 Linear motion: semi-implicit Euler.** `v' = v + h (g s + F / m)`, then `x' = x + h v'`
 (`s` is the body's gravity scale). Source: [Catto 2015] recommends it (VERIFIED).
-With constant `g` and `N` steps (DERIVED, check script A, 200 random cases to 4e-12):
+With constant `g` and `N` steps (DERIVED, check script A, 200 random cases stepped one step
+at a time: the formula to 5.0e-13, the gap below to 1.4e-11 m):
 
     y_N = y0 + v0 N h - g h^2 N (N + 1) / 2
 
@@ -161,8 +162,9 @@ and 24% at 240 Hz.
   `J = I + h (skew(w_b) I - skew(I w_b))`, `w_b <- w_b - J^-1 f` (VERIFIED, [Catto 2015]).
   A fully solved implicit step never raises energy or the size of L (DERIVED: `|L2|^2 =
   |L1|^2 - h^2 |w2 x L2|^2`, check script C). The one-Newton-step version can raise them
-  slightly in one step (up to 2% at 60 rad/s), though over 20 s it never climbed above its
-  start in 40 random bodies.
+  slightly in one step (by up to 2.2% in energy and 2.6% in `|L|` over the script's 4,000
+  states, spin up to 60 rad/s), though over 20 s it never climbed above its start in 40
+  random bodies.
 - **Cost.** Five turns per body per substep: about 5 divisions, 5 square roots and 100
   multiplications. Bodies with `w = 0` skip the step. Bodies with three equal moments
   take one turn (above).
@@ -426,6 +428,16 @@ VERIFIED: these are the lines of `b2MakeSoft` in Box2D v3 (`src/solver.h`, opene
 
 For cubes: a cube on the ground with `N` cubes' weight on its four corner points rests
 `N g / w^2` deep. A cube on another cube under `N` cubes' weight rests `2 N g / w^2` deep.
+(Check script G computes a corner's `k` from 8.1, `4 / m` against the ground and so `8 / m`
+between two cubes, and runs four coupled corner rows to `N g / w^2` within 2.4e-15. The
+first text cited the script for these cases when it held only a one-row model: review
+finding R15.)
+
+Joints are soft rows too (11.1), so they sag by the same formula (review finding R12; the
+first text applied it to contacts only). In a hanging chain, joint `i` carries the weight
+below it, with `k = 1 / m_a + 1 / m_b`, or `1 / m` for the joint to the world. Check
+script G gives the numbers and a one-dimensional chain model that settles at them
+(1.8e-15).
 
 | Case | 30 Hz | 60 Hz | 120 Hz |
 |---|---|---|---|
@@ -433,8 +445,19 @@ For cubes: a cube on the ground with `N` cubes' weight on its four corner points
 | ground contact under a 15-box stack | 4.14 mm | 1.04 mm | 0.26 mm |
 | lowest box-on-box contact in that stack | 7.73 mm | 1.93 mm | 0.48 mm |
 | 1,600 N grab press on a 20 kg box | 2.25 mm | 0.56 mm | 0.14 mm |
+| second joint of a 10-body chain, last body 10 times heavier | 9.94 mm | 2.48 mm | 0.62 mm |
+| the same, last body 100 times heavier | 59.64 mm | 14.91 mm | 3.73 mm |
+| the same, last body 1,000 times heavier | 556.6 mm | 139.15 mm | 34.79 mm |
 
-`LINEAR_SLOP` adds to these. **Consequence:** AT-09-01 (10 mm) and KT-3 part D (5 mm) can
+The column is the frequency of the row in question: `CONTACT_HERTZ` for the contact rows
+(proposed default 30 Hz), the joint frequency of 11.1 for the joint rows (proposed default
+60 Hz). `LINEAR_SLOP` adds to the contact rows only. **For joints:** AT-12-02 allows 5 mm
+at 10:1 and 20 mm at 100:1, so at 60 Hz the sag alone uses 2.48 mm and 14.91 mm of them
+before any motion and before lever arms, which add more; at 1,000:1 it is 139 mm, so that
+ratio is expected to be the first that fails. KT-3 part D at the defaults is
+2.25 + 2 = 4.25 mm of its 5 mm before anything moves.
+
+**Consequence:** AT-09-01 (10 mm) and KT-3 part D (5 mm) can
 be met only if slop plus this depth stays under the limit. With 30 Hz softness and 2 mm
 slop the stack is at 9.7 mm: no margin. So either the contact frequency rises toward
 60 Hz (which needs substeps of 240 Hz or faster to stay stable: INFERENCE; Box2D limits
@@ -448,6 +471,26 @@ substep the separation is recomputed from the current poses,
   substep and no more. This is the speculative contact (10.1).
 - `s <= 0`: `bias = max(bias_rate (s + LINEAR_SLOP), -PUSH_OUT_SPEED)`, soft.
 - `j_n >= 0` always.
+
+**Round shapes (fix run, review finding R13; unreviewed).** For a sphere, and for the
+round side and ends of a capsule, the anchor stored in the body's frame is the **centre of
+the round part** (the sphere's centre; the nearest point of the capsule's axis), and the
+radius is added along the normal:
+
+    s = n . (c_B - c_A) - rad_A - rad_B + s_adjust        (rad = 0 for a flat or sharp feature)
+
+The lever arm of the impulse is still the contact point, the centre moved by the radius
+along the normal. Reason: the point of a ball's surface that touched at the start of the
+tick is not where the ball touches after it has turned. With the anchor fixed on the
+surface, a ball of radius 0.1 m rolling at 3 m/s would read a gap of 0.78, 3.1, 7.0 and
+12.2 mm over the four substeps (`r (1 - cos(w h k))`; check script G), carry no load, and
+fall until the gap closes. AT-08-01 and AT-08-02 reach 143 to 214 rad/s, which is 0.6 to
+0.9 rad per substep. With the centre as the anchor the error is zero: a ball's centre does
+not move when the ball turns. Boxes and hulls keep anchors fixed in the body, because
+their contact features do turn with them. This rule is my own [PROPOSED]; the review says
+Box2D stores anchors fixed in the body for every shape (UNVERIFIED by me). **Risk kept:**
+the size of the fall was the review's estimate, not a result of mine; AT-08-02 now bounds
+the height of a rolling ball, so a wrong anchor fails a test.
 
 **8.5 Order of one tick's solve** (after [Solver2D]'s Soft Step, VERIFIED in Phase 0):
 prepare joints and contacts; then for each of `n_sub` substeps: integrate velocities
@@ -616,7 +659,15 @@ wrote this with the substep, and with 4 substeps the same model was outside it i
 `a = 5 g sin / 7` when `mu_s >= 2 tan / 7`, else `a = g (sin - mu_k cos)` with angular
 acceleration `5 mu_k g cos / (2 r)`; a box of base `b` and height `c` stays flat while
 `tan(theta) < b / c` at rest and `mu_k < b / c` while sliding (the normal force acts
-`c tan(theta) / 2`, or `mu_k c / 2`, from the centre).
+`c tan(theta) / 2`, or `mu_k c / 2`, from the centre). Past that it turns over its lower
+edge, without slipping if friction is high, by the **pivot equation**
+
+    phi'' = (3 g / (2 sqrt(b^2 + c^2))) sin(theta - atan(b / c) + phi)
+
+(Fix run, review finding R15: the script only printed the tipping rule. It now tests the
+rule with the box as 1,600 point masses, 0 of 400 cases wrong, and integrates the pivot
+equation. A tall box tips slowly: at 5 degrees with a 2 m base it is 28.6 m tall and
+reaches 0.025 rad/s in 2 s.)
 
 ## 10. Continuous collision
 
@@ -953,7 +1004,9 @@ value, and everything the next tick needs is recomputed from the world.
 1. **3.3 inside a contact solver.** The rule is well supported for free bodies. Its
    interaction with contacts and joints is untested, and I found it in this run, so it has
    had less scrutiny than the rest.
-2. **8.3's trade.** Soft contacts rest deeper under load. The limits in ACCEPTANCE were
+2. **8.3's trade.** Soft contacts rest deeper under load, and joints sag by the same
+   formula: at the proposed 60 Hz a 10-body chain with a 100 times heavier end uses
+   14.91 mm of AT-12-02's 20 mm before anything moves. The limits in ACCEPTANCE were
    chosen as product requirements; the defaults that meet them are not known yet.
 3. **6.4's 5% face preference and 7.2's edge rule.** Standard ideas, my own numbers.
 4. **10.2's sweep rules (fix run).** Three parts are my own design and have only a model
@@ -967,3 +1020,6 @@ value, and everything the next tick needs is recomputed from the world.
 5. **Sources marked UNVERIFIED** (the splitting literature, two Box2D details, Jolt's
    gyroscopic rule). None of them carries a derivation here; each is context.
 6. **The default numbers in section 1** that are "own choice".
+7. **8.4's anchor rule for round shapes (fix run).** My own rule, with arithmetic behind
+   the fault it removes and nothing yet behind the rule itself. A capsule that rolls and
+   yaws at once is the case I have thought about least.
