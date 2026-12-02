@@ -1038,11 +1038,22 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
   dropped by `g t^2 / 2`, or it has landed again). An awake body touching a sleeping one
   wakes its whole island; a force, impulse or velocity set by the user wakes; a joint
   removed wakes both sides; a moving kinematic body wakes what it touches.
+  Added in the fix run (review finding R5; unreviewed): when the stack falls asleep no
+  contact end event is sent and `touching_pairs` lists the same pairs as before. A
+  sleeping stack woken by the user's wake call and stepped once has every box's speed
+  under 0.02 m/s at the end of that tick.
 - Tolerance: the drop within 10%. Reason: the integrator's own gap from `g t^2 / 2` is one
-  part in 30 after 30 ticks, and waking one tick late is two parts in 30.
-- Catches: Jolt's documented rule (removal does not wake neighbours).
+  part in 30 after 30 ticks, and waking one tick late is two parts in 30. [PROPOSED] The
+  0.02 m/s. Reason: a box that has no contact in its first awake tick gains
+  `g h_tick` = 0.16 m/s, eight times the limit. Whether the limit also catches lost
+  stored impulses is not known; AT-09-05 covers those bit for bit.
+- Catches: Jolt's documented rule (removal does not wake neighbours); manifolds of
+  sleeping pairs that are dropped, so that sleep sends end events and a woken island is
+  solved for one tick without its contacts (review R5).
 - Negative check: N-mutation: do not wake the neighbours of a removed body. The stack then
-  hangs in the air and the drop rule fails.
+  hangs in the air and the drop rule fails. N-mutation: drop the manifolds of pairs that
+  are not in the pair list. Falling asleep must then send end events, and the woken
+  boxes must reach about 0.16 m/s in their first tick.
 
 **AT-09-04. 5,000-body pile** (G9.4)
 - Setup: 5,000 mixed bodies dropped into a box container over 10 s; run until asleep or
@@ -1492,13 +1503,18 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
   under the same limits; sleeping stacks of 2 to 15 boxes.
 - Expected: KT-2's pass rule. The sleeping stack set to its own state stays asleep and its
   hash does not change; with rounded states it stays asleep. A changed-bodies list names
-  exactly the bodies whose state was set or that woke.
+  exactly the bodies whose state was set or that woke. Added in the fix run (review
+  finding R7; unreviewed): two runs of the same input stream, one that reads the
+  changed-bodies list every tick and one that never reads it, have equal hashes at every
+  tick; after a restore the list names every body in use.
 - Tolerance: those of KT-2. With rounded states every body is within 0.866 mm of where it
   was. Reason: that is the largest move rounding to 1 mm can make (check script,
   section H).
-- Catches: as KT-2; a correction that wakes a resting stack (PROBLEMS.md P06).
+- Catches: as KT-2; a correction that wakes a resting stack (PROBLEMS.md P06); a hash that
+  depends on when the host reads the changed-bodies list (review R7).
 - Negative check: as KT-2 (section 2). N-mutation: wake on every state write. The sleeping
-  part must fail.
+  part must fail. N-mutation: put the changed-body bits into the hashed bytes. The two
+  runs' hashes must then differ.
 
 **AT-14-05. The network lab re-runs** (G14.5)
 - Setup: `tools/netlab` is run twice with one command.

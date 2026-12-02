@@ -139,10 +139,10 @@ that moves a shape updates its broad-phase entry in the same call.
 |---|---|---|---|
 | 0 | Checks: world not poisoned; floating-point environment as expected (FFI only) | | |
 | 1 | **Find pairs** from the enlarged boxes, and from the motion boxes of moving kinematic shapes, which are built here as scratch (`MATH.md` 5.3) | trees, shapes, kinematic poses and velocities | pair scratch, motion-box scratch |
-| 2 | **Narrow-phase** for each pair, in key order; copy impulses from last tick's manifold with the same key and feature ID | shapes, poses, last manifolds | **next** manifold buffer |
+| 2 | **Narrow-phase** for each pair, in key order; copy impulses from last tick's manifold with the same key and feature ID. In the same walk, carry over unchanged the manifolds of pairs that are not in the pair list because their bodies sleep (`MATH.md` 12) | shapes, poses, last manifolds | **next** manifold buffer |
 | | *If the pair scratch or the manifold buffer is too small: stop here. Nothing that is state has been written. Return `CapacityExceeded` with the kind and the count needed (section 8).* | | |
 | 3 | **Commit:** swap manifold buffers | | manifolds |
-| 4 | **Islands and waking** (`MATH.md` 12) | manifolds, joints | awake list, sleep flags |
+| 4 | **Islands and waking** (`MATH.md` 12). A wake adds no pairs: the woken bodies' carried manifolds are solved in this tick | manifolds, joints | awake list, sleep flags |
 | 5 | **Solve** (`MATH.md` 8.5): prepare; substeps of velocities, warm start, joints, contacts, positions, relax; restitution; store impulses | | bodies, manifolds, joints |
 | 6 | **Refit, then sweep:** give every awake dynamic shape the box of its motion in this tick (`MATH.md` 5.2), in ascending shape index; then sweep (`MATH.md` 10.2) | start-of-tick and end-of-tick poses, this tick's manifolds, stage 1's motion boxes | shapes, trees, body poses |
 | 7 | **Sleep** timers and decisions | bodies | sleep state |
@@ -196,7 +196,7 @@ world.destroy_joint(h);  world.set_joint_target(h, target: &JointTarget);  world
 
 // Batches (no per-object calls per frame)
 world.copy_body_states(out: &mut [BodyStateOut]) -> Result<u32, PhysError>   // ascending index
-world.copy_changed_bodies(out: &mut [BodyHandle]) -> Result<u32, PhysError>  // moved, woke, slept or set since last call
+world.copy_changed_bodies(out: &mut [BodyHandle]) -> Result<u32, PhysError>  // moved, woke, slept or set since last call; clears the list. The list is not state (NETCODE.md 3)
 world.events() -> &[Event]                                 // this tick's, in the documented order
 world.touching_pairs() -> impl Iterator                    // "stay", in key order
 
