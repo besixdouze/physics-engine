@@ -36,8 +36,7 @@ def at_blocks(acc):
     sec3 = between(acc, "## 3. Tests by phase", "## 4. Gate items that are not automated tests")
     blocks = re.split(r"\n(?=\*\*AT-\d\d-\d\d)", sec3)[1:]
     # a block ends at the next phase heading, so a heading's number is not counted as the test's
-    return [(re.match(r"\*\*(AT-\d\d-\d\d)", b).group(1), b.split("
-### ")[0]) for b in blocks]
+    return [(re.match(r"\*\*(AT-\d\d-\d\d)", b).group(1), b.split("\n### ")[0]) for b in blocks]
 
 
 FIELDS = ("Setup", "Step and platforms", "Ranges", "Expected", "Tolerance", "Catches", "Negative check")
