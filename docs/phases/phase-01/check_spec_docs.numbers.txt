@@ -1,6 +1,8 @@
 check_spec_docs.py: text checks for the Phase 1 fix run
 
 NUMBERS
+    AT-03-05: new since 2ebaf62: 140
+    AT-03-06: new since 2ebaf62: 122 1e-6
     AT-03-07: new since 2ebaf62: 1 144 3 30 60
     AT-03-09: new since 2ebaf62: 3 60
     AT-03-11: new since 2ebaf62: 2
@@ -20,6 +22,9 @@ NUMBERS
     AT-08-02: new since 2ebaf62: 30 40 9.81
     AT-08-03: new since 2ebaf62: 9.81
     AT-08-05: new since 2ebaf62: 1.414 100
+    AT-08-06: GONE since 2ebaf62: 0.025 0.994 20 6,000
+    AT-08-06: new since 2ebaf62: 0.989 25 3.8 4 4,000 8
+    AT-08-07: new since 2ebaf62: 0.05 0.4 2
     AT-08-08: new since 2ebaf62: 0.1 10 100
     AT-08-09: new since 2ebaf62: 0.001 0.005 0.02 0.05 0.2 1 50
     AT-08-11: new since 2ebaf62: 16 3 65,536
@@ -47,7 +52,7 @@ NUMBERS
     AT-13-03: new since 2ebaf62: 0.25 0.3 0.8 40 5 60
     AT-13-04: new since 2ebaf62: 25
     AT-13-06: new since 2ebaf62: 83
-    AT-13-07: new since 2ebaf62: 0.05
+    AT-13-07: new since 2ebaf62: 0.05 0.2 1.498 1.5 1.94 60 9.6
     AT-13-08: new since 2ebaf62: 1 3
     AT-14-04: new since 2ebaf62: 0.3 0.8 1 15 2 20 5 60
     AT-14-05: new since 2ebaf62: 60
@@ -58,5 +63,5 @@ NUMBERS
     AT-16-02: new since 2ebaf62: 60 600
     AT-17-01: new since 2ebaf62: 60 600
     AT-17-02: new since 2ebaf62: 12
-    tests that lost a number since 2ebaf62: 1 of 88; tests with a new number: 56
+    tests that lost a number since 2ebaf62: 2 of 88; tests with a new number: 60
 

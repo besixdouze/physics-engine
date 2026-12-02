@@ -110,10 +110,25 @@ axis 1 for `h/2`, axis 2 for `h/2`, axis 3 for `h`, axis 2 for `h/2`, axis 1 for
 
     cos = (1 - t^2) / (1 + t^2),   sin = 2 t / (1 + t^2)     (a turn by 2 atan(a / 2))
     P  <- turn of P about e_i by the angle with (cos, -sin)
-    q  <- q * (t e_i, 1) / sqrt(1 + t^2)                     (the body turns by +angle about its own axis i)
+    q  <- q * q_p * (t e_i, 1) * q_p^-1 / sqrt(1 + t^2)      (the body turns by +angle about its own PRINCIPAL axis i)
 
 then `q` is normalised and `w = R(q) R(q_p) (P1/I1, P2/I2, P3/I3)`.
 Only `+ - * /` and `sqrt` are used: no sine or cosine in the step.
+`q_p` is the fixed rotation from the principal frame to the body frame (4.5). The same
+thing, cheaper: carry `q_w = q * q_p` through the five turns with
+`q_w <- q_w * (t e_i, 1) / sqrt(1 + t^2)`, and set `q = q_w * q_p^-1` at the end.
+**Fixed in the fix run (review finding R9; unreviewed).** The first text had
+`q <- q * (t e_i, 1)`, which turns the body about its body axis `i`. For a body whose
+principal axes are tilted against its body frame (hulls, compounds) that loses the world
+angular momentum: by up to 1.88 times its size in 10 s in the model, against 3e-14 with
+the line above (check script C, 20 random bodies).
+
+**Three equal moments** (fix run, review finding R14; unreviewed). If the three stored
+moments are equal (spheres, cubes), the free step is one rational turn about `w`, in
+world axes: with `t = h w / 2`, `q <- (t, 1) * q / sqrt(1 + |t|^2)`, and `w` does not
+change. Five turns would keep `w` too, but their error would depend on how `w` lies to
+axes that 4.5 picked arbitrarily: 0.23% to 0.91% of the angle at 20 rad/s and 60 Hz in
+the model. One turn gives 0.91% about every axis.
 
 Why it is good (DERIVED, check script C):
 - `R P`, the angular momentum in world axes, is **exactly** unchanged by every turn, because
@@ -148,12 +163,15 @@ and 24% at 240 Hz.
   slightly in one step (up to 2% at 60 rad/s), though over 20 s it never climbed above its
   start in 40 random bodies.
 - **Cost.** Five turns per body per substep: about 5 divisions, 5 square roots and 100
-  multiplications. Bodies with `w = 0` or three equal moments take a shorter path with the
-  same result.
-- **Accuracy of the angle.** A turn intended as `a` is `2 atan(a / 2)`, so a spinning sphere
-  turns too little by about `(w h)^2 / 12` of its angle: 0.056% at 20 rad/s with 240 Hz
-  substeps, 0.88% at 60 Hz (DERIVED, check script C). The world angular velocity stays
-  exact.
+  multiplications. Bodies with `w = 0` skip the step. Bodies with three equal moments
+  take one turn (above).
+- **Accuracy of the angle.** A turn intended as `a` is `2 atan(a / 2)`, so a body with
+  three equal moments turns too little by about `(w h)^2 / 12` of its angle, about any
+  axis: 0.058% at 20 rad/s with 240 Hz substeps, 0.91% at 60 Hz (DERIVED, check script
+  C). The world angular velocity stays exact. For other bodies the five turns have an
+  error of the same order, which depends on the axes; the tests bound it through the
+  flip interval (AT-03-04). A first-order update with normalisation turns the same
+  `2 atan(a / 2)`, so the angle alone does not tell the two apart (fix run, R14).
 - **Sources.** Splitting the free rigid body into three axis turns is a known method in
   the numerical literature (McLachlan 1993; Reich 1994; Hairer, Lubich and Wanner,
   "Geometric Numerical Integration"). **UNVERIFIED: I did not open these in this run.** The
@@ -220,7 +238,10 @@ of axes 1 and 2 is positive; set axis 3 = axis 1 x axis 2.
 
 **4.6 Limits.** Moments below 1e-9 of `m r_max^2` are refused at creation (a needle with no
 thickness has no usable inertia). Equal moments make the axes arbitrary; the rule in 4.5
-still gives one answer, and the physics does not depend on which.
+still gives one answer, so every machine uses the same axes. The exact motion does not
+depend on the choice. The computed motion of a body with two equal moments does, at
+second order in `w h` (the five turns of 3.3). A body with three equal moments takes
+one turn about `w`, which uses no axes (fix run, review finding R14).
 
 ## 5. Broad-phase
 
@@ -498,10 +519,16 @@ material. BC-30 notes that neither traces to a problem ID; they are in BRIEF 5.2
 of the tick was above `RESTITUTION_SPEED` and whose impulse was positive: set the target
 normal speed to `-e` times that approach speed and solve once more. Using the speed from
 before the solve is what makes a bounce independent of solver softness.
-A 1D model of two ways of noticing the impact stays within
-`e^2 (1.5 g h sqrt(2 g H) + (g h)^2)` of `e^2 g H` in 6,000 runs (check script F; the
-largest ratio is 0.994, so the factor 1.5 has almost no slack). That tolerance is up to
-16% of the rebound energy for a 0.5 m drop at 60 Hz and 0.9% for 10 m at 240 Hz.
+The approach speed is read once per tick, so the tolerance of a bounce is written with
+the **tick** `h_tick`, not with the substep (fix run, review finding R6; unreviewed).
+A 1D model of the rule with 1, 2, 4 and 8 substeps stays within
+`e^2 (1.5 g h_tick sqrt(2 g H) + (g h_tick)^2)` of `e^2 g H` in 4,000 runs (check script
+F; the largest ratio is 0.989, so the factor 1.5 has almost no slack). The first text
+wrote this with the substep, and with 4 substeps the same model was outside it in 732 of
+971 runs. The tolerance is up to 16% of the rebound energy for a 0.5 m drop at 60 Hz and
+0.9% for 10 m at 240 Hz. For the same reason an impact event's approach speed is up to
+`1.5 g h_tick` below `sqrt(2 g H)`, and its impulse is within `2 m g h_tick` of
+`m (1 + e) sqrt(2 g H)` (13.2; check script F).
 
 **9.7 Two bodies head-on** (DERIVED, check script F, 1,000 random cases to 3e-14):
 

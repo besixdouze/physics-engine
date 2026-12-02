@@ -164,6 +164,7 @@ def section_b():
     check("right form q_dot = 1/2 q (w,0) does NOT (it is the body-frame form)", worst_right > 0.1, f"worst relative error {worst_right:.2f}")
     # exponential map against first order + normalize
     print("  [independent] constant w, N steps: rotation angle reached against |w| N h")
+    worst_first = 0.0
     for wmag, hz in ((10.0, 60), (50.0, 60), (50.0, 240), (100.0, 60), (100.0, 240)):
         h = 1.0 / hz
         w = mul(unit((0.3, -0.8, 0.52)), wmag)
@@ -175,12 +176,16 @@ def section_b():
             qf = qnorm(tuple(qf[i] + 0.5 * h * d[i] for i in range(4)))
         th = wmag * h
         per_step_first = 2 * math.atan(th / 2)
+        one = qmul((w[0], w[1], w[2], 0.0), (0.0, 0.0, 0.0, 1.0))             # one first-order step from the identity,
+        one = qnorm(tuple((0.0, 0.0, 0.0, 1.0)[i] + 0.5 * h * one[i] for i in range(4)))   # then normalised
+        worst_first = max(worst_first, abs(2 * math.atan2(norm(one[:3]), one[3]) - per_step_first))
         # compare accumulated angle (unwrapped) through the per-step angle
         exp_err = abs(2 * math.atan2(norm(qexp(w, h)[:3]), qexp(w, h)[3]) - th) / th
         first_err = (th - per_step_first) / th
         print(f"    |w|={wmag:5.1f} rad/s at {hz:3d} Hz: step angle {th:.4f} rad; exponential map error {exp_err:.1e}; "
               f"first-order+normalize turns {first_err * 100:.3f}% too little (theta^2/12 = {th * th / 12 * 100:.3f}%)")
-    check("first-order + normalize gives 2 atan(theta/2) per step", True)
+    check("first-order + normalize turns 2 atan(theta/2) per step (the angle is read from the step's own quaternion)",
+          worst_first < 1e-12, f"largest difference {worst_first:.1e} rad")
 
 
 # ================================================================= C. free rotation
@@ -502,7 +507,7 @@ def section_c():
           + "; ".join(f"{hz} Hz: energy change up to {v[0] * 100:.1f}%, flip-interval error up to {v[1] * 100:.2f}%" for hz, v in imp.items()))
     # orientation accuracy of the proposed rule where the exact answer is known: a sphere, whose
     # world angular velocity is constant, so after time t it has turned by |w| t about w.
-    print("    proposed rule, orientation of a sphere after 1 s against the exact rotation (angle between them, as a share of |w| t):")
+    print("    five turns on a sphere, orientation after 1 s against the exact rotation (angle between them, as a share of |w| t):")
     for wmag in (5.0, 20.0, 50.0):
         row = []
         for hz in (60, 240):
@@ -511,7 +516,7 @@ def section_c():
             w_world = mul(unit((0.3, -0.8, 0.52)), wmag)
             q, pi = q0, qrot(qconj(q0), w_world)          # inertia 1: body momentum = body angular velocity
             for _ in range(hz):
-                pi, q = split_flow((1.0, 1.0, 1.0), pi, q, h, True)
+                pi, q = split_flow((1.0, 1.0, 1.0), pi, q, h, True)   # five turns; the rule for equal moments is one turn: see R14 below
             exact = qnorm(qmul(qexp(w_world, 1.0), q0))
             d = abs(sum(q[i] * exact[i] for i in range(4)))
             row.append(f"{hz} Hz {2 * math.acos(min(1.0, d)) / wmag * 100:.3f}%")
@@ -522,6 +527,89 @@ def section_c():
     for inertia, name in (((1.0, 1.0, 1.0), "sphere"), ((1.0, 1.0, 2.5), "symmetric top")):
         e, dl, ang, _ = run_rule("split-cayley", inertia, (1.0, 3.0, 7.0), 60, seconds=5.0)
         print(f"    proposed rule on a {name}, 5 s at 60 Hz: energy change {e:.1e}, |L| change {abs(dl):.1e}, direction change {ang:.1e} deg")
+
+    # ---- review finding R9: a body whose principal axes are turned against its body frame (q_p is not the identity)
+    def split_flow_qp(inertia, pi, q, qp, h, with_qp):
+        """MATH 3.3 for a principal frame turned by q_p. with_qp False: the first text, q <- q * (t e_i, 1), which
+        turns the body about its BODY axis i. with_qp True: the fixed text, q <- q * q_p * (t e_i, 1) * q_p^-1."""
+        for i, frac in ((0, 0.5), (1, 0.5), (2, 1.0), (1, 0.5), (0, 0.5)):
+            dq = axis_quat(i, frac * h * pi[i] / inertia[i], True)
+            pi = qrot(qconj(dq), pi)
+            q = qnorm(qmul(q, qmul(qmul(qp, dq), qconj(qp)) if with_qp else dq))
+        return pi, q
+
+    print("  [model] review finding R9: 20 random bodies whose principal axes are tilted against the body frame, 10 s at 60 Hz")
+    rngp = random.Random(306)
+    drift = {False: [0.0, 0.0], True: [0.0, 0.0]}
+    frame_diff = 0.0
+    for _ in range(20):
+        i1 = rngp.uniform(0.2, 2.0)
+        i2 = i1 * rngp.uniform(1.3, 2.5)
+        inertia = (i1, i2, i2 * rngp.uniform(1.3, 2.5))
+        w2, eps = rngp.uniform(2.0, 10.0), rngp.uniform(0.10, 0.30)
+        pi0 = (inertia[0] * eps * w2, inertia[1] * w2, inertia[2] * eps * w2)
+        qp, q0 = rand_quat(rngp), rand_quat(rngp)
+        for with_qp in (False, True):
+            pi, q = pi0, q0
+            l0 = qrot(q, qrot(qp, pi))                    # world L = R(q) R(q_p) P
+            for _ in range(600):
+                pi, q = split_flow_qp(inertia, pi, q, qp, 1.0 / 60, with_qp)
+            l1 = qrot(q, qrot(qp, pi))
+            drift[with_qp][0] = max(drift[with_qp][0], norm(sub(l1, l0)) / norm(l0))
+            drift[with_qp][1] = max(drift[with_qp][1], math.degrees(math.acos(max(-1.0, min(1.0, dot(l0, l1) / (norm(l0) * norm(l1)))))))
+        pa, qa, pb, qb = pi0, qnorm(qmul(q0, qp)), pi0, q0      # a: the same body with its body frame ON its principal frame
+        for _ in range(600):
+            pa, qa = split_flow(inertia, pa, qa, 1.0 / 60, True)
+            pb, qb = split_flow_qp(inertia, pb, qb, qp, 1.0 / 60, True)
+        frame_diff = max(frame_diff, 1.0 - abs(sum(qa[k] * qnorm(qmul(qb, qp))[k] for k in range(4))))
+    print(f"    first text, q <- q * (t e_i, 1): world L changes by up to {drift[False][0]:.3f} of its size, direction by {drift[False][1]:.1f} degrees")
+    print(f"    fixed text, q <- q * q_p * (t e_i, 1) * q_p^-1: {drift[True][0]:.1e} of its size, {drift[True][1]:.1e} degrees")
+    check("R9: the first text's update loses the world angular momentum when the principal axes are tilted", drift[False][0] > 0.1)
+    check("with q_p in the update the world angular momentum is kept to rounding", drift[True][0] < 1e-10, f"largest change {drift[True][0]:.1e}")
+    check("and the motion is the same whatever q_p is (compared with the body frame put on the principal frame)", frame_diff < 1e-10,
+          f"largest difference {frame_diff:.1e}")
+
+    # ---- review finding R14: three equal moments
+    def one_turn(q, w_world, h):
+        """Three equal moments (MATH 3.3, fix run): ONE rational turn about w, by 2 atan(|w| h / 2)."""
+        t = mul(w_world, 0.5 * h)
+        k = 1.0 / math.sqrt(1.0 + dot(t, t))
+        return qnorm(qmul((t[0] * k, t[1] * k, t[2] * k, k), q))
+
+    print("  [model] review finding R14: a body with three equal moments, |w| = 20 rad/s, 60 Hz, 1 s.")
+    print("          Angle between the result and the exact rotation, as a share of |w| t:")
+    five, single = [], []
+    for axis, name in (((1.0, 0.0, 0.0), "axis 1"), ((0.0, 0.0, 1.0), "axis 3"), (unit((1.0, 1.0, 1.0)), "(1,1,1)"), (unit((0.3, -0.8, 0.52)), "(0.3,-0.8,0.52)")):
+        q0 = (0.0, 0.0, 0.0, 1.0)
+        w_world = mul(axis, 20.0)
+        q5, pi, q1 = q0, w_world, q0
+        for _ in range(60):
+            pi, q5 = split_flow((1.0, 1.0, 1.0), pi, q5, 1.0 / 60, True)
+            q1 = one_turn(q1, w_world, 1.0 / 60)
+        exact = qnorm(qmul(qexp(w_world, 1.0), q0))
+        e5 = 2 * math.acos(min(1.0, abs(sum(q5[k] * exact[k] for k in range(4))))) / 20.0
+        e1 = 2 * math.acos(min(1.0, abs(sum(q1[k] * exact[k] for k in range(4))))) / 20.0
+        five.append(e5)
+        single.append(e1)
+        print(f"      spin about {name:<16s}: five turns {e5 * 100:.4f}%, one turn about w {e1 * 100:.4f}%")
+    th = 20.0 / 60
+    print(f"      (w h)^2 / 12 = {th * th / 12 * 100:.4f}%; one turn at 240 Hz: {(1.0 - 2 * math.atan(20.0 / 480) / (20.0 / 240)) * 100:.4f}%")
+    check("R14: with five turns the error of an equal-moment body depends on the axis (so the first text's claims were wrong)",
+          max(five) > 2 * min(five), f"from {min(five) * 100:.4f}% to {max(five) * 100:.4f}%")
+    check("one rational turn about w gives the same error for every axis, (w h)^2 / 12 to within 2%",
+          max(single) - min(single) < 1e-9 and abs(single[0] / (th * th / 12) - 1.0) < 0.02)
+    th50 = 50.0 / 60
+    first_order = 1.0 - 2 * math.atan(th50 / 2) / th50
+    print(f"    AT-03-06 at 50 rad/s and 60 Hz: a first-order update with normalisation is off by {first_order * 100:.4f}% of the angle; "
+          f"the tolerance is (w h)^2 / 10 = {th50 * th50 / 10 * 100:.4f}%")
+    check("so AT-03-06 cannot catch a first-order update with normalisation: it turns the same angle as the rule", first_order < th50 * th50 / 10)
+    grow, qn = 1.0, (0.0, 0.0, 0.0, 1.0)
+    for _ in range(60):
+        d = qmul((0.0, 50.0, 0.0, 0.0), qn)
+        qn = tuple(qn[i] + 0.5 / 60 * d[i] for i in range(4))
+    grow = math.sqrt(sum(c * c for c in qn))
+    check("AT-03-06's negative check: a first-order update with NO normalisation breaks the unit-length rule (1e-6)", abs(grow - 1.0) > 1e-6,
+          f"|q| after 1 s at 50 rad/s and 60 Hz: {grow:.3g}")
 
 
 # ================================================================= D. mass properties
@@ -763,6 +851,29 @@ def bounce_model(height, e, h, g, variant, threshold=1.0):
     return float("nan")
 
 
+def bounce_ticks(height, e, h_tick, nsub, g, threshold=1.0):
+    """1D ball with substeps, MATH 8.4 and 9.6 (added for review finding R6). Each tick: remember the approach speed at
+    its START. Each substep: gravity; the speculative row (the ball may close the gap and no more; impulse >= 0); move.
+    After the substeps: if the row gave an impulse and the approach speed at the start of the TICK was above the
+    threshold, the speed becomes e times that approach speed.
+    Returns (energy per unit mass after the bounce, approach speed used, contact impulse per unit mass over the tick)."""
+    y, v, h = height, 0.0, h_tick / nsub
+    for _ in range(100000):
+        v_start, impulse = v, 0.0
+        for _ in range(nsub):
+            v -= g * h
+            if v < -y / h:
+                impulse += -y / h - v
+                v = -y / h
+            y += v * h
+        if impulse > 0.0:
+            if -v_start > threshold:
+                impulse += e * (-v_start) - v
+                v = e * (-v_start)
+            return 0.5 * v * v + g * y, -v_start, impulse
+    return float("nan"), 0.0, 0.0
+
+
 def section_f():
     print("\nF. Restitution and two-body collisions (MATH 9.6, 9.7; AT-08-06, AT-08-07)")
     rng = random.Random(606)
@@ -800,6 +911,55 @@ def section_f():
              for hh in (0.5, 2.0, 10.0)]
     check("negative check: rebound speed sqrt(e) v (energy e, not e^2) falls outside the tolerance for e = 0.5", min(wrong) > 1.0,
           f"error/tolerance {min(wrong):.1f} to {max(wrong):.1f}")
+    # ---- review finding R6: the engine has substeps, and 9.6 reads the approach speed once per TICK
+    print("  [model] review finding R6: the same ball with substeps (MATH 8.4, 9.6). 4,000 random (H 0.5-10 m, e 0.2-1, tick 1/60-1/240)")
+    rng6 = random.Random(607)
+    out_sub = out_sub_add = out_tick = n4 = 0
+    worst_tick = worst_imp = worst_v_lo = worst_v_hi = worst_imp_rule = 0.0
+    for _ in range(4000):
+        height, e, ht, nsub = rng6.uniform(0.5, 10.0), rng6.uniform(0.2, 1.0), 1.0 / rng6.choice([60, 120, 240]), rng6.choice([1, 2, 4, 8])
+        vimp = math.sqrt(2 * g * height)
+        got, v_used, imp = bounce_ticks(height, e, ht, nsub, g)
+        err = abs(got - e * e * g * height)
+        hs = ht / nsub
+        if nsub == 4:
+            n4 += 1
+            out_sub += err > e * e * (1.5 * g * hs * vimp + (g * hs) ** 2)
+            out_sub_add += err > e * e * (1.5 * g * hs * vimp + (g * hs) ** 2) + g * 0.025
+        tol = e * e * (1.5 * g * ht * vimp + (g * ht) ** 2)
+        out_tick += err > tol
+        worst_tick = max(worst_tick, err / tol)
+        worst_v_lo, worst_v_hi = max(worst_v_lo, (vimp - v_used) / (g * ht)), max(worst_v_hi, (v_used - vimp) / (g * ht))
+        worst_imp = max(worst_imp, abs(imp - (1 + e) * vimp) / (g * ht))
+        worst_imp_rule = max(worst_imp_rule, abs(imp - (1 + e) * vimp) / (0.02 * (1 + e) * vimp + 2 * g * ht))
+    print(f"    first text (tolerance written with the SUBSTEP h), the {n4} cases with 4 substeps: {out_sub} outside; "
+          f"with its extra g * 0.025 m: {out_sub_add} outside")
+    check("R6: with substeps the spec'd engine fails the first text's tolerance", out_sub > n4 // 2)
+    print(f"    fixed text (tolerance written with the TICK): {out_tick} of 4000 outside; largest error/tolerance {worst_tick:.3f}")
+    check("the bounce stays inside e^2 (1.5 g h_tick sqrt(2 g H) + (g h_tick)^2) for 1, 2, 4 and 8 substeps", out_tick == 0 and worst_tick <= 1.0)
+    corner_old = 0.04 * (1.5 * g / 240 * math.sqrt(2 * g * 0.5) + (g / 240) ** 2) + g * 0.025
+    corner_new = 0.04 * (1.5 * g / 60 * math.sqrt(2 * g * 0.5) + (g / 60) ** 2) + g * 0.002
+    print(f"    corner e = 0.2, H = 0.5 m, 60 Hz: expected {0.04 * g * 0.5:.4f} J/kg. A ball that does not bounce is off by all of it.")
+    print(f"      first text's tolerance (4 substeps, + g * 0.025 m): {corner_old:.4f} J/kg; fixed (tick, + g * LINEAR_SLOP): {corner_new:.4f} J/kg")
+    check("a ball that does not bounce passed the first text's tolerance in that corner and fails the fixed one",
+          0.04 * g * 0.5 < corner_old and 0.04 * g * 0.5 > corner_new)
+    dead = min(e * e * g * hh / (e * e * (1.5 * g * ht * math.sqrt(2 * g * hh) + (g * ht) ** 2) + g * 0.002)
+               for e in (0.2, 0.5, 1.0) for hh in (0.5, 2.0, 10.0) for ht in (1 / 60, 1 / 120, 1 / 240))
+    check("negative check: no bounce at all is outside the fixed tolerance at every corner of the ranges", dead > 1.0, f"smallest error/tolerance {dead:.1f}")
+    halves6 = []
+    for hz in (60, 120, 240, 480):
+        errs = [abs(bounce_ticks(hh, 0.7, 1.0 / hz, 4, g)[0] - 0.49 * g * hh) / (0.49 * g * hh) for hh in [0.5 + 0.019 * k for k in range(500)]]
+        halves6.append(sum(errs) / len(errs))
+    print("    mean relative error over 500 heights, e = 0.7, 4 substeps: " + ", ".join(f"{hz} Hz tick {v * 100:.2f}%" for hz, v in zip((60, 120, 240, 480), halves6)))
+    check("with substeps the mean error still falls by about half when the TICK is halved", all(0.35 < halves6[i + 1] / halves6[i] < 0.65 for i in range(3)))
+    print(f"    approach speed read at the start of the impact tick against sqrt(2 g H): lower by up to {worst_v_lo:.3f} g h_tick, higher by up to {max(worst_v_hi, 0.0):.3f} g h_tick")
+    check("AT-13-07: the reported approach speed is within 1.5 g h_tick below sqrt(2 g H) and never above it", worst_v_lo <= 1.5 and worst_v_hi <= 1e-9)
+    print(f"    contact impulse of the impact tick against m (1 + e) sqrt(2 g H): off by up to {worst_imp:.3f} m g h_tick")
+    check("AT-13-07: the impulse is within 2% + 2 m g h_tick of m (1 + e) sqrt(2 g H)", worst_imp_rule <= 1.0, f"largest error/bound {worst_imp_rule:.3f}")
+    low = max(abs(bounce_ticks(hh, e, 1.0 / 60, 4, g)[2] / ((1 + e) * math.sqrt(2 * g * hh)) - 1.0)
+              for hh in [0.1 + 0.0005 * k for k in range(200)] for e in (0.0, 0.5, 1.0))
+    print(f"    drops of 0.1 to 0.2 m at 60 Hz: the impulse is off by up to {low * 100:.1f}% of m (1 + e) v")
+    check("R6: the first text's flat 2% on the impulse could not hold for low drops", low > 0.02)
     # head-on, general masses
     worst = 0.0
     for _ in range(1000):

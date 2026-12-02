@@ -81,6 +81,39 @@ def r2():
     check("KT-3 says force code written by the tester is not a grabber", "is not a grabber" in kt3)
 
 
+def r6():
+    acc = read("docs/spec/ACCEPTANCE.md")
+    tests = {k: flat(v) for k, v in at_blocks(acc)}
+    check("section 1 defines h_tick next to h", "`h_tick` is the tick itself" in flat(between(acc, "## 1. Rules for every test", "## 2. The two kill tests")))
+    check("AT-08-06's tolerance is written with the tick, not the substep", "1.5 g h_tick sqrt(2 g H)" in tests["AT-08-06"])
+    check("AT-08-06 no longer adds 'g * 0.025 m'", "g * 0.025 m" not in tests["AT-08-06"] and "g * LINEAR_SLOP" in tests["AT-08-06"])
+    check("AT-08-06 has 'no bounce at all' as a negative check", "does not bounce" in tests["AT-08-06"])
+    check("AT-08-07 keeps the closing speed above the restitution threshold", "closing speed at least 2 m/s" in tests["AT-08-07"])
+    check("AT-08-07 keeps each sphere's travel per tick under 0.4 r", "0.4 r" in tests["AT-08-07"])
+    check("AT-13-07's impulse bound is derived", "2% + `2 m g h_tick`" in tests["AT-13-07"])
+    check("MATH 9.6 says the tolerance is in ticks", "h_tick" in between(read("docs/spec/MATH.md"), "**9.6 Restitution.**", "**9.7 Two bodies head-on**"))
+
+
+def r9():
+    math_ = read("docs/spec/MATH.md")
+    rot = flat(between(math_, "**3.3 Free rotation", "**3.4 The flip interval"))
+    tests = {k: flat(v) for k, v in at_blocks(read("docs/spec/ACCEPTANCE.md"))}
+    check("MATH 3.3 turns the body about its principal axis: q * q_p * (t e_i, 1) * q_p^-1", "q * q_p * (t e_i, 1) * q_p^-1" in rot)
+    check("AT-03-04 uses bodies whose principal axes are tilted against the body frame", "`q_p` is not the identity" in tests["AT-03-04"])
+    check("AT-03-05's negative check includes the first text's update", "tilted principal axes" in tests["AT-03-05"])
+
+
+def r14():
+    math_ = read("docs/spec/MATH.md")
+    rot = flat(between(math_, "**3.3 Free rotation", "**3.4 The flip interval"))
+    tests = {k: flat(v) for k, v in at_blocks(read("docs/spec/ACCEPTANCE.md"))}
+    check("MATH 3.3 no longer says equal moments 'take a shorter path with the same result'", "shorter path with the same result" not in rot)
+    check("MATH 3.3 gives the rule for three equal moments (one rational turn about w)", "Three equal moments" in rot and "one rational turn about `w`" in rot)
+    check("MATH 4.6 no longer says the physics does not depend on the axes chosen", "and the physics does not depend on which" not in flat(between(math_, "**4.6 Limits.**", "## 5. Broad-phase")))
+    check("AT-03-06 no longer claims to catch a first-order update", "a first-order update presented as exact" not in tests["AT-03-06"] and "does **not** catch a first-order update" in tests["AT-03-06"])
+    check("AT-03-06 checks the quaternion's length", "length within 1e-6" in tests["AT-03-06"])
+
+
 def r11():
     acc = read("docs/spec/ACCEPTANCE.md")
     sec2 = flat(between(acc, "## 2. The two kill tests", "## 3. Tests by phase"))
@@ -127,7 +160,7 @@ def numbers(rev="2ebaf62"):
     print(f"    tests that lost a number since {rev}: {dropped} of {len(newb)}; tests with a new number: {added}")
 
 
-CHECKS = {"R1": r1, "R2": r2, "R8": r8, "R11": r11, "NUMBERS": numbers}
+CHECKS = {"R1": r1, "R2": r2, "R6": r6, "R8": r8, "R9": r9, "R11": r11, "R14": r14, "NUMBERS": numbers}
 
 
 def main():

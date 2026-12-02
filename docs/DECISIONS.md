@@ -662,6 +662,19 @@ is about the lab, not the engine.**
 - What would make us change it: jitter or energy gain at spinning contacts in Phase 3 or
   in the Phase 8 prototypes that the implicit rule does not show. The fallback is the
   implicit rule, and tests AT-03-04 and AT-03-05 would then need new limits from you.
+- **Changed in the fix run of 2026-12-02 (unreviewed (fix run)):**
+  - The update of the orientation was wrong for bodies whose principal axes are tilted
+    against their body frame (review R9). `MATH.md` 3.3 had `q <- q * (t e_i, 1)`; it is
+    now `q <- q * q_p * (t e_i, 1) * q_p^-1`. In the model the first form lost the world
+    angular momentum (up to 1.88 times its size in 10 s); the fixed form keeps it to
+    3e-14. The docs run's model had no tilted body, so it did not see this. AT-03-04 and
+    AT-03-05 now use tilted bodies.
+  - A body with three equal moments takes **one** rational turn about `w`, not five
+    (review R14). Five turns gave an error that depended on the axis (0.23% to 0.91% of
+    the angle at 20 rad/s and 60 Hz); one turn gives 0.91% about every axis. The claims
+    "the same result" and "the physics does not depend on which axes" were wrong at
+    second order and are corrected in `MATH.md` 3.3 and 4.6.
+  - The decision itself (splitting, rational turns) is unchanged.
 - Under Path B: unused.
 - Approved by user: not yet.
 

@@ -13,6 +13,16 @@ R2
     ok   KT-3 says what counts as a grabber on an outside engine
     ok   KT-3 says force code written by the tester is not a grabber
 
+R6
+    ok   section 1 defines h_tick next to h
+    ok   AT-08-06's tolerance is written with the tick, not the substep
+    ok   AT-08-06 no longer adds 'g * 0.025 m'
+    ok   AT-08-06 has 'no bounce at all' as a negative check
+    ok   AT-08-07 keeps the closing speed above the restitution threshold
+    ok   AT-08-07 keeps each sphere's travel per tick under 0.4 r
+    ok   AT-13-07's impulse bound is derived
+    ok   MATH 9.6 says the tolerance is in ticks
+
 R8
     tests in section 3: 88
     ok   every test has a 'Setup:' line: 0 of 88 without it
@@ -25,6 +35,11 @@ R8
     ok   KT-2 says what it catches and has a negative check
     ok   KT-3 says what it catches and has a negative check
 
+R9
+    ok   MATH 3.3 turns the body about its principal axis: q * q_p * (t e_i, 1) * q_p^-1
+    ok   AT-03-04 uses bodies whose principal axes are tilted against the body frame
+    ok   AT-03-05's negative check includes the first text's update
+
 R11
     ok   section 2 names D-015
     ok   section 2 lists every difference from D-002 (at least the seven of D-015): 12 listed
@@ -36,5 +51,12 @@ R11
     ok   KT-3 part A defines both target paths by formulas
     ok   KT-3 part B has an opposing case that an outside measurement can see
     ok   the grids say what happens when an engine lacks a setting
+
+R14
+    ok   MATH 3.3 no longer says equal moments 'take a shorter path with the same result'
+    ok   MATH 3.3 gives the rule for three equal moments (one rational turn about w)
+    ok   MATH 4.6 no longer says the physics does not depend on the axes chosen
+    ok   AT-03-06 no longer claims to catch a first-order update
+    ok   AT-03-06 checks the quaternion's length
 
 ALL TEXT CHECKS PASSED
