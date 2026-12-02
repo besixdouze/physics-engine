@@ -245,6 +245,70 @@ def r15():
     check("AT-08-03 draws its tipping cases where a correct box can pass", "pivot equation" in tests["AT-08-03"])
 
 
+def r16():
+    acc = read("docs/spec/ACCEPTANCE.md")
+    tests = {k: flat(v) for k, v in at_blocks(acc)}
+    p10 = flat(between(acc, "### Phase 10. Continuous collision", "**AT-10-01."))
+    check("AT-10-02 no longer says 'the oracle's amount'", "the oracle's amount" not in tests["AT-10-02"])
+    check("AT-10-02 gives the momentum formula", "m1 m2 (1 + e)" in tests["AT-10-02"])
+    check("AT-10-02 lets the box move (-5 to 5 m/s along the line)", "from -5 to 5 m/s" in tests["AT-10-02"])
+    check("AT-10-06's heavy body is a bullet", "bullet" in tests["AT-10-06"])
+    check("AT-10-06 requires that the hit happens (a twin run without the wall)", "twin run without the wall" in tests["AT-10-06"])
+    check("AT-10-06 also keeps the heavy body from passing the resting one", "never passes the resting body's centre" in tests["AT-10-06"])
+    check("the Phase 10 envelope has the bullet line of MATH 10.4", "a bullet against a dynamic body moving up to 5 m/s" in p10)
+    check("AT-10-04 also reads the limits of AT-10-02 and AT-10-08", "AT-10-02" in tests["AT-10-04"] and "AT-10-08" in tests["AT-10-04"])
+    check("a kinematic test at up to 20 m/s exists (AT-10-08)", "AT-10-08" in tests and "20 m/s" in tests["AT-10-08"])
+    grab = [k for k, v in tests.items() if "thin" in v and "wall" in v and "grab" in v.split("- Setup:")[1].split("- Step and platforms:")[0]]
+    check("a test yanks a body with a grab next to a thin wall", bool(grab), " ".join(grab))
+    script = read("docs/spec/check_spec_math.py")
+    check("the check script counts how often AT-10-06's first text never makes the hit", "at1006_first_text" in script)
+
+
+def r17():
+    acc = read("docs/spec/ACCEPTANCE.md")
+    tests = {k: flat(v) for k, v in at_blocks(acc)}
+    sec1 = flat(between(acc, "## 1. Rules for every test", "## 2. The two kill tests"))
+    sec7 = flat(between(acc, "## 7. Tests that special casing could pass", "## 8. Every item in PROBLEMS.md"))
+    check("section 1 defines a distance oracle", "- **Distance oracle**" in between(acc, "## 1. Rules for every test", "## 2. The two kill tests"))
+    check("it covers vertex against face and edge against edge", "vertex" in sec1 and "edge of one to every edge of the other" in sec1)
+    check("it covers a sphere or capsule against a hull", "segment to every face" in sec1)
+    check("AT-06-01 takes separation from the distance oracle", "distance oracle" in tests["AT-06-01"])
+    check("AT-06-05 takes closest points and first touch from the distance oracle",
+          "distance oracle" in tests["AT-06-05"] and "bisection on the overlap checker" not in tests["AT-06-05"])
+    check("section 7 no longer says the checker shares no algorithm with the engine", "shares no algorithm" not in sec7)
+    exp = tests["AT-07-02"].split("- Expected:")[1].split("- Tolerance:")[0]
+    check("AT-07-02's expected value for the sphere and the capsule is a formula", "v0" in exp and "sphere" in exp and "capsule" in exp and "constant" in exp)
+    script = read("docs/spec/check_spec_math.py")
+    check("the check script builds the distance oracle and tests it another way", "def section_q" in script and "alternating" in script)
+
+
+def r18():
+    acc = read("docs/spec/ACCEPTANCE.md")
+    tests = {k: flat(v) for k, v in at_blocks(acc)}
+    t = tests["AT-03-01"]
+    check("AT-03-01 says in which cases explicit Euler can be told apart", "resolving" in t)
+    check("AT-03-01 compares after every tick, not only at the end", "after every tick" in t)
+    check("AT-03-01 requires resolving cases at every tick rate", "at least 100 resolving cases at every tick rate" in t)
+    script = read("docs/spec/check_spec_math.py")
+    check("the check script models AT-03-01's rounding bound", "def at0301_tol" in script)
+
+
+def r20():
+    acc = read("docs/spec/ACCEPTANCE.md")
+    tests = {k: flat(v) for k, v in at_blocks(acc)}
+    def has(words):
+        return [k for k, v in tests.items() if "CapacityExceeded" in v + "" and all(w in v for w in words)]
+    for label, words in (("shapes", ["shape capacity"]), ("joints", ["joint capacity"]), ("assets", ["asset capacity"])):
+        found = has(words)
+        check(f"a capacity test covers {label}", bool(found), " ".join(found))
+    hull = [k for k, v in tests.items() if "65 vertices" in v]
+    check("a test builds a hull one vertex past the limit of 64", bool(hull), " ".join(hull))
+    big = [k for k, v in tests.items() if "2^24" in v and "InvalidArgument" in v]
+    check("a test asks for more than 2^24 bodies, shapes and mesh triangles", bool(big), " ".join(big))
+    sec7 = flat(between(acc, "## 7. Tests that special casing could pass", "## 8. Every item in PROBLEMS.md"))
+    check("section 7's capacity row names the new tests", "AT-07-05" in sec7 and "AT-12-06" in sec7)
+
+
 def numbers(rev="2ebaf62"):
     """A report, not a check: for every test, the numbers it had at git revision `rev` and no longer has,
     and the numbers it has now and did not have then. Used in the fix run to see that no range or limit
@@ -272,7 +336,7 @@ def numbers(rev="2ebaf62"):
     print(f"    tests that lost a number since {rev}: {dropped} of {len(newb)}; tests with a new number: {added}")
 
 
-CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "NUMBERS": numbers}
+CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R20": r20, "NUMBERS": numbers}
 
 
 def main():

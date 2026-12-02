@@ -58,14 +58,14 @@ R7
     ok   a test compares the hashes of a run that reads the list with one that never does (AT-14-04)
 
 R8
-    tests in section 3: 90
-    ok   every test has a 'Setup:' line: 0 of 90 without it
-    ok   every test has a 'Step and platforms:' line: 0 of 90 without it
-    ok   every test has a 'Ranges:' line: 0 of 90 without it
-    ok   every test has a 'Expected:' line: 0 of 90 without it
-    ok   every test has a 'Tolerance:' line: 0 of 90 without it
-    ok   every test has a 'Catches:' line: 0 of 90 without it
-    ok   every test has a 'Negative check:' line: 0 of 90 without it
+    tests in section 3: 93
+    ok   every test has a 'Setup:' line: 0 of 93 without it
+    ok   every test has a 'Step and platforms:' line: 0 of 93 without it
+    ok   every test has a 'Ranges:' line: 0 of 93 without it
+    ok   every test has a 'Expected:' line: 0 of 93 without it
+    ok   every test has a 'Tolerance:' line: 0 of 93 without it
+    ok   every test has a 'Catches:' line: 0 of 93 without it
+    ok   every test has a 'Negative check:' line: 0 of 93 without it
     ok   KT-2 says what it catches and has a negative check
     ok   KT-3 says what it catches and has a negative check
 
@@ -123,5 +123,42 @@ R15
     ok   MATH 3.1 no longer quotes 'to 4e-12'
     ok   MATH 3.3 no longer quotes 'up to 2% at 60 rad/s'
     ok   AT-08-03 draws its tipping cases where a correct box can pass
+
+R16
+    ok   AT-10-02 no longer says 'the oracle's amount'
+    ok   AT-10-02 gives the momentum formula
+    ok   AT-10-02 lets the box move (-5 to 5 m/s along the line)
+    ok   AT-10-06's heavy body is a bullet
+    ok   AT-10-06 requires that the hit happens (a twin run without the wall)
+    ok   AT-10-06 also keeps the heavy body from passing the resting one
+    ok   the Phase 10 envelope has the bullet line of MATH 10.4
+    ok   AT-10-04 also reads the limits of AT-10-02 and AT-10-08
+    ok   a kinematic test at up to 20 m/s exists (AT-10-08)
+    ok   a test yanks a body with a grab next to a thin wall: AT-13-09
+    ok   the check script counts how often AT-10-06's first text never makes the hit
+
+R17
+    ok   section 1 defines a distance oracle
+    ok   it covers vertex against face and edge against edge
+    ok   it covers a sphere or capsule against a hull
+    ok   AT-06-01 takes separation from the distance oracle
+    ok   AT-06-05 takes closest points and first touch from the distance oracle
+    ok   section 7 no longer says the checker shares no algorithm with the engine
+    ok   AT-07-02's expected value for the sphere and the capsule is a formula
+    ok   the check script builds the distance oracle and tests it another way
+
+R18
+    ok   AT-03-01 says in which cases explicit Euler can be told apart
+    ok   AT-03-01 compares after every tick, not only at the end
+    ok   AT-03-01 requires resolving cases at every tick rate
+    ok   the check script models AT-03-01's rounding bound
+
+R20
+    ok   a capacity test covers shapes: AT-04-04
+    ok   a capacity test covers joints: AT-12-06
+    ok   a capacity test covers assets: AT-07-05
+    ok   a test builds a hull one vertex past the limit of 64: AT-07-05
+    ok   a test asks for more than 2^24 bodies, shapes and mesh triangles: AT-04-04 AT-07-05
+    ok   section 7's capacity row names the new tests
 
 ALL TEXT CHECKS PASSED

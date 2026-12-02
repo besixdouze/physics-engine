@@ -797,8 +797,11 @@ no contact row acting. That is the sweep alone, not an engine.
 | a bullet and a dynamic body | 10.4 | none: not modelled; see section 18 |
 
 **Where only the centre rule holds, inside the envelope (stated limits):** (i) a pair that
-starts a tick about 10 mm deep or more (the sweep cannot produce that by itself; being
-crushed between a kinematic body and a wall can); (ii) a sharp corner pressed into a
+starts a tick about 10 mm deep or more. The sweep cannot produce that by itself. Two
+things can: being crushed between a kinematic body and a wall; and a force that lasts and
+is larger than about 640 N per kg of the body, which presses it more than 20 mm deep by
+the rest depth of 8.3 alone (added in the fix run with test AT-13-09, review finding R16;
+unreviewed; check script J); (ii) a sharp corner pressed into a
 concave seam between two mesh triangles, where the two moved-back triangles leave a slit
 (INFERENCE); (iii) two dynamic bodies when neither is a bullet: no promise at all, as
 before.
