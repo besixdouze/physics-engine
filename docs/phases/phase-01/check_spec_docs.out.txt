@@ -74,6 +74,17 @@ R9
     ok   AT-03-04 uses bodies whose principal axes are tilted against the body frame
     ok   AT-03-05's negative check includes the first text's update
 
+R10
+    ok   8.7 fixes each candidate's own settings: a table with one tuned setting and its values
+    ok   8.7 says nothing else may change after a prototype has produced a number
+    ok   the cost budget is an absolute time, not Soft Step's own time
+    ok   8.7 states the direction of every ranked measure
+    ok   scene 6 is ranked on a lower-is-better measure
+    ok   scene 8 has one ranked measure
+    ok   the tie rule no longer gives Soft Step a 10% margin
+    ok   8.7 says what happens when Soft Step itself fails a hurdle
+    ok   D-014 is updated, marked unreviewed (fix run), and still not approved
+
 R11
     ok   section 2 names D-015
     ok   section 2 lists every difference from D-002 (at least the seven of D-015): 12 listed
