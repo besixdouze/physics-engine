@@ -140,6 +140,15 @@ E. Sliding, rolling and friction oracles (MATH 9, AT-08-01 to AT-08-09)
   [arithmetic] friction clamp. Deceleration along the motion, in units of mu g, at 0/30/45 degrees to a tangent axis:
     cone clamp (specified): 1.000 / 1.000 / 1.000    per-axis clamp (forbidden): 1.000 / 1.366 / 1.414
     so the per-axis version stops 29.3% short at 45 degrees and bends the path at 30 degrees
+  [model] review finding R19: friction impulse at one contact point of a box (random arm, inertia, normal), no clamp,
+          solved in the basis of MATH 9.2 and in the same basis turned by 15 to 75 degrees; 1000 cases
+    two rows one after the other (first text): largest change of the impulse with the basis: 1 pass 783.7%; 4 passes 154.7%; 16 passes 14.8%
+    those are the worst cases (thin boxes, long arms). One pass, per case: median 18.7%, 9 cases in 10 below 66.9%
+    ok   first text: before the clamp the result depends on the basis (the finding)
+    ok   one 2x2 solve gives the same impulse in every basis: largest change 7.3e-15
+    stored friction impulse when the normal crosses |n.x| = 0.57735 (two normals 0.00014 degrees apart, 1000 cases):
+    ok   first text (two stored numbers): the impulse points somewhere else after the switch (the finding): turned by up to 179.1 degrees
+    ok   stored as a world vector and projected on the new tangents: it turns no more than the normal did: at most 0.00014 degrees
   [arithmetic] box on an incline, base b along the slope, height c: the normal force acts
     c tan(theta)/2 from the centre at rest and mu_k c/2 while sliding, so it stays flat while
     tan(theta) < b/c (rest) and mu_k < b/c (sliding)
@@ -307,10 +316,10 @@ M. Pendulum oracle for joint tests (MATH 11.6, AT-12-01)
     a rigid body on a hinge: replace L by I_pivot/(m d). Example, 150 degrees is 1.762 times the small-angle period
 
 N. Snapshot record sizes from the field lists in NETCODE.md section 3 (layout arithmetic, not a measurement)
-  [arithmetic] body record 156 bytes; shape record 128 bytes; manifold record with 4 points 248 bytes
-    200 bodies with one shape each and 3 manifolds per body: 0.21 MB before joints, events and headers
-    1000 bodies with one shape each and 3 manifolds per body: 1.03 MB before joints, events and headers
-    5000 bodies with one shape each and 3 manifolds per body: 5.14 MB before joints, events and headers
+  [arithmetic] body record 156 bytes; shape record 128 bytes; manifold record with 4 points 264 bytes
+    200 bodies with one shape each and 3 manifolds per body: 0.22 MB before joints, events and headers
+    1000 bodies with one shape each and 3 manifolds per body: 1.08 MB before joints, events and headers
+    5000 bodies with one shape each and 3 manifolds per body: 5.38 MB before joints, events and headers
     5,000 body states copied out for drawing (position and rotation, 28 bytes each): 140 kB
     (three manifolds per body is an assumption for a pile, not a measurement; G14.2 measures the real sizes)
 

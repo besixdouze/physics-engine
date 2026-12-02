@@ -794,6 +794,42 @@ def section_d():
 
 
 # ================================================================= E. friction and rolling oracles
+def tangent_basis(n):
+    """MATH 9.2."""
+    t1 = unit((n[1], -n[0], 0.0)) if abs(n[0]) >= 0.57735 else unit((0.0, n[2], -n[1]))
+    return t1, cross(n, t1)
+
+
+def point_k(m, inertia, q, r):
+    """K of MATH 11.2 for one body against a fixed one: an impulse j at arm r changes the point's velocity by K j.
+    Returned as rows."""
+    rot = qmat(q)
+
+    def inv_inertia(v):
+        local = mat_vec(mat_t(rot), v)
+        return mat_vec(rot, tuple(local[i] / inertia[i] for i in range(3)))
+    cols = [add(mul(e, 1.0 / m), cross(inv_inertia(cross(r, e)), r)) for e in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))]
+    return tuple(tuple(cols[j][i] for j in range(3)) for i in range(3))
+
+
+def friction_rows(k, v, t1, t2, passes):
+    """The first text of MATH 9.1: the two tangents one after the other, each with its own 1 / k_t. No clamp.
+    Returns the world impulse."""
+    total = (0.0, 0.0, 0.0)
+    for _ in range(passes):
+        for t in (t1, t2):
+            total = add(total, mul(t, -dot(add(v, mat_vec(k, total)), t) / dot(t, mat_vec(k, t))))
+    return total
+
+
+def friction_block(k, v, t1, t2):
+    """The fixed rule: one 2x2 solve in the tangent plane. No clamp. Returns the world impulse."""
+    a, b, c = dot(t1, mat_vec(k, t1)), dot(t1, mat_vec(k, t2)), dot(t2, mat_vec(k, t2))
+    r1, r2 = -dot(v, t1), -dot(v, t2)
+    det = a * c - b * b
+    return add(mul(t1, (c * r1 - b * r2) / det), mul(t2, (a * r2 - b * r1) / det))
+
+
 def section_e():
     print("\nE. Sliding, rolling and friction oracles (MATH 9, AT-08-01 to AT-08-09)")
     rng = random.Random(505)
@@ -869,6 +905,62 @@ def section_e():
     print("    cone clamp (specified): 1.000 / 1.000 / 1.000    per-axis clamp (forbidden): "
           + " / ".join(f"{abs(math.cos(math.radians(d))) + abs(math.sin(math.radians(d))):.3f}" for d in (0, 30, 45)))
     print(f"    so the per-axis version stops {100 * (1 - 1 / math.sqrt(2)):.1f}% short at 45 degrees and bends the path at 30 degrees")
+    # review finding R19: does the friction solve depend on the tangent basis, and what does a stored impulse mean after a switch?
+    rng = random.Random(1919)
+    worst_rows = {1: 0.0, 4: 0.0, 16: 0.0}
+    per_case = []
+    worst_block = 0.0
+    cases = 1000
+    for _ in range(cases):
+        m = rng.uniform(1.0, 10.0)
+        hx = [rng.uniform(0.05, 1.0) for _ in range(3)]
+        inertia = (m / 3 * (hx[1] ** 2 + hx[2] ** 2), m / 3 * (hx[0] ** 2 + hx[2] ** 2), m / 3 * (hx[0] ** 2 + hx[1] ** 2))
+        k = point_k(m, inertia, rand_quat(rng), mul(rand_unit(rng), rng.uniform(0.05, 1.0)))
+        n, v = rand_unit(rng), rand_unit(rng)
+        t1, t2 = tangent_basis(n)
+        base_block = friction_block(k, v, t1, t2)
+        base_rows = {p: friction_rows(k, v, t1, t2, p) for p in worst_rows}
+        per_case.append(0.0)
+        for deg in (15, 30, 45, 60, 75):
+            c, s_ = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+            u1 = add(mul(t1, c), mul(t2, s_))
+            u2 = cross(n, u1)
+            worst_block = max(worst_block, norm(sub(friction_block(k, v, u1, u2), base_block)) / norm(base_block))
+            for p in worst_rows:
+                change = norm(sub(friction_rows(k, v, u1, u2, p), base_rows[p])) / norm(base_rows[p])
+                worst_rows[p] = max(worst_rows[p], change)
+                if p == 1:
+                    per_case[-1] = max(per_case[-1], change)
+    print(f"  [model] review finding R19: friction impulse at one contact point of a box (random arm, inertia, normal), no clamp,")
+    print(f"          solved in the basis of MATH 9.2 and in the same basis turned by 15 to 75 degrees; {cases} cases")
+    print("    two rows one after the other (first text): largest change of the impulse with the basis: "
+          + "; ".join(f"{p} pass{'es' if p > 1 else ''} {100 * worst_rows[p]:.1f}%" for p in sorted(worst_rows)))
+    per_case.sort()
+    print(f"    those are the worst cases (thin boxes, long arms). One pass, per case: median {100 * per_case[len(per_case) // 2]:.1f}%, "
+          f"9 cases in 10 below {100 * per_case[9 * len(per_case) // 10]:.1f}%")
+    check("first text: before the clamp the result depends on the basis (the finding)", worst_rows[1] > 0.01)
+    check("one 2x2 solve gives the same impulse in every basis", worst_block < 1e-9, f"largest change {worst_block:.1e}")
+    turned = kept = between_normals = 0.0
+    for _ in range(1000):
+        ang = rng.uniform(0.0, 2 * math.pi)
+        pair = []
+        for x in (0.57735 - 1e-6, 0.57735 + 1e-6):
+            rad = math.sqrt(1.0 - x * x)
+            pair.append((x, rad * math.cos(ang), rad * math.sin(ang)))
+        (a1, a2), (b1, b2) = tangent_basis(pair[0]), tangent_basis(pair[1])
+        th = rng.uniform(0.0, 2 * math.pi)
+        j1, j2 = math.cos(th), math.sin(th)
+        before = add(mul(a1, j1), mul(a2, j2))
+        as_pair = add(mul(b1, j1), mul(b2, j2))                      # the two stored numbers used in the new basis
+        as_vector = add(mul(b1, dot(before, b1)), mul(b2, dot(before, b2)))   # the stored world vector, projected
+        turned = max(turned, math.degrees(math.acos(max(-1.0, min(1.0, dot(before, as_pair))))))
+        kept = max(kept, math.degrees(math.acos(max(-1.0, min(1.0, dot(before, unit(as_vector)))))))
+        between_normals = max(between_normals, math.degrees(math.acos(max(-1.0, min(1.0, dot(pair[0], pair[1]))))))
+    print(f"    stored friction impulse when the normal crosses |n.x| = 0.57735 (two normals {between_normals:.5f} degrees apart, 1000 cases):")
+    check("first text (two stored numbers): the impulse points somewhere else after the switch (the finding)", turned > 10.0,
+          f"turned by up to {turned:.1f} degrees")
+    check("stored as a world vector and projected on the new tangents: it turns no more than the normal did", kept <= between_normals + 1e-6,
+          f"at most {kept:.5f} degrees")
     # box on incline, tipping
     print("  [arithmetic] box on an incline, base b along the slope, height c: the normal force acts")
     print("    c tan(theta)/2 from the centre at rest and mu_k c/2 while sliding, so it stays flat while")
@@ -1752,7 +1844,7 @@ def section_n():
     manifold_fixed = [("key (A, B, child)", 12), ("normal", 12), ("pair material values", 16),
                       ("point count", 4), ("rolling and spinning impulses", 12)]
     point = [("anchor on A (local)", 12), ("anchor on B (local)", 12), ("separation", 4), ("feature id", 4),
-             ("normal impulse", 4), ("tangent impulses", 8), ("approach speed at tick start", 4)]
+             ("normal impulse", 4), ("tangent impulse (world vector, MATH 9.2)", 12), ("approach speed at tick start", 4)]
     b = sum(n for _, n in body)
     m = sum(n for _, n in manifold_fixed) + 4 * sum(n for _, n in point)
     p = sum(n for _, n in shape)

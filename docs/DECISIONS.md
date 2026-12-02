@@ -841,6 +841,12 @@ is about the lab, not the engine.**
 - Evidence: the spec documents. VERIFIED on 2026-12-02 from their own pages: proptest's
   license, cargo-fuzz's nightly requirement, the `libm` crate's default feature, Unity's
   combine priority.
+- Added in the fix run (review finding R21; unreviewed (fix run)): the licenses of the
+  four tools are now listed in `docs/spec/ARCHITECTURE.md` section 1. VERIFIED from the
+  crates.io registry on 2026-12-02: `proptest` MIT OR Apache-2.0, `criterion` Apache-2.0
+  OR MIT, `cargo-fuzz` MIT OR Apache-2.0, `cbindgen` MPL-2.0. `cbindgen` is the only one
+  that is not MIT or Apache-2.0; whether a build tool under MPL-2.0 is acceptable is your
+  decision (the alternative is a header written by hand).
 - What would make us change it: a schedule that cannot afford an own maths module; a
   target game with a map larger than the range.
 - Approved by user: not yet.
@@ -889,6 +895,40 @@ is about the lab, not the engine.**
   bound.
 - Under Path B: unused; the outside engine's own continuous collision is what AT-10-01 to
   AT-10-09 would test.
+- Approved by user: not yet.
+
+### D-018: Friction: one 2x2 solve per point; the stored tangent impulse is a world vector (proposed; unreviewed (fix run))
+- Phase: 1 (fix run of 2026-12-02, review finding R19). All of it is unreviewed.
+- Decision (proposed), `docs/spec/MATH.md` 9.1 and 9.2:
+  1. The two tangent directions of a contact point are solved together, with the 2x2
+     matrix `K_t` of that point, and then clamped as one vector to the friction circle.
+     The first text solved them one after the other.
+  2. The friction impulse kept for the warm start is a world vector (three numbers per
+     point). Each tick it is projected on that tick's tangents. The first text kept the
+     two tangent numbers.
+  3. The snapshot's manifold record grows by 4 bytes per point: 264 bytes for four points
+     in the layout arithmetic, 248 before (`NETCODE.md` 3, `ARCHITECTURE.md` 4.1).
+- Options considered:
+  - Keep two single rows and only withdraw the sentence "the physics does not depend on
+    which basis is picked" (the review offered this). Cheaper by one 2x2 inverse per
+    point. Not taken: the result of friction would then depend on the world axes, by
+    18.7% in the median case after one pass in the model. It is the fallback if the
+    phase 8 prototype shows a cost or a stability problem with the 2x2 solve.
+  - Keep the two stored numbers and turn them when the basis changes. Not taken: the
+    world vector does the same with no special case.
+- Why: the first text claimed something its rule did not deliver, and its stored
+  impulse pointed in another direction after a basis switch.
+- Evidence: `python -I docs/spec/check_spec_math.py e`, 1,000 random contact points of a
+  box. Two rows in turn: the impulse changes with the basis by 18.7% (median) after one
+  pass; the worst case still differs by 14.8% after 16 passes. The 2x2 solve: the same
+  vector to 7e-15. Stored pair across the switch at `|n.x| = 0.57735`: turned by up to
+  179 degrees; the projected world vector: by no more than the normal turned. This is a
+  model of one point with no clamp. No engine, no stack, no solver comparison.
+- Not checked: how the 2x2 solve behaves inside the substep loop with several points per
+  manifold; its cost. No acceptance test was added for it: AT-08-04 and AT-08-05 test
+  the clamp, and no test today moves a normal across the switch.
+- What would make us change it: the phase 8 prototype (G8.1); a measured cost.
+- Under Path B: unused.
 - Approved by user: not yet.
 
 ---

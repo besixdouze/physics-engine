@@ -6,7 +6,8 @@ in this file is a measurement.
 **The engine does no networking.** This document says what the engine provides so that a
 game's netcode, of either kind, can be built on it, and what the engine never does.
 
-Path A or B is not decided (D-005). Section 10 says what would be unused under Path B.
+Path A or B is not decided (D-001, D-006). Section 10 says what would be unused under
+Path B.
 
 ## 1. Two networking models, both supported (BRIEF 5.4)
 
@@ -26,12 +27,26 @@ ones (RESEARCH.md section 11; BC-02).
 | Made by | `world.save_rollback(&mut snap)` | `world.write_image(&mut bytes)` |
 | Form | copies of the world's arrays into buffers the snapshot owns and reuses | one versioned, little-endian byte stream, the same on every platform |
 | Includes derived data | yes (the broad-phase tree is copied to save a rebuild) | no (rebuilt on load) |
-| Accepted from outside | **never**. It is a Rust value, not bytes. It can only be restored into the world it came from, or one with the same layout signature | **yes, and never trusted**: section 6 |
+| Accepted from outside | **never**. It is a Rust value, not bytes. It can only be restored into the world it came from, or one with the same layout signature (defined below the table) | **yes, and never trusted**: section 6 |
 | Allocation | none after its buffers reach size | caller's buffer |
 | Cost | proportional to its size. **Not O(1).** Measured in phase 14 | the same, plus validation on load |
 
 - Both hold the same state (section 3). AT-14-07 checks that restoring from either gives
   the same hashes afterwards.
+- **Layout signature** (the first text used the words and did not define them; defined in
+  the fix run for review finding R21; unreviewed, [PROPOSED]). A `u64` that every world
+  and every rollback snapshot carries: a hash of the engine version and the determinism
+  version, which fix the record layouts. `restore_rollback` compares it first and returns
+  `VersionMismatch` if it differs. Capacities are not part of it, so `reserve` does not
+  change it: a snapshot holds slot counts and the entries in use, not capacities, and a
+  snapshot saved before a `reserve` restores into the same world after it. A restore
+  never changes a capacity. If a snapshot's counts are above the target world's
+  capacities, `restore_rollback` returns `CapacityExceeded` with the kind and the count,
+  and the world is unchanged. Assets: every asset the snapshot refers to (section 3) must
+  be registered in the target world with the same ID and hash, as for an image (section
+  4); assets registered after the save stay registered. Not yet covered by a test of its
+  own: AT-14-01 and AT-14-07 restore into the same world without a `reserve` in between.
+  Listed in NOTES.md as an open point.
 - "Only what changed" snapshots (Photon Quantum 3.1 has such a mode, RESEARCH.md section
   11) are **not in version 1**. They are an optimisation to consider with phase 14's
   numbers.
@@ -54,7 +69,7 @@ come in this order. The state hash runs over sections 2 to 10 (`DETERMINISM.md` 
 | 6 | Shapes | per slot: generation and in-use flag; kind; size data or asset slot; local pose; material (static and kinetic friction, restitution, rolling and spinning terms, combine modes, material ID); filter; trigger flag; body index; next shape of the body; **enlarged AABB** |
 | 7 | Shape free list | as 5 |
 | 8 | Joints, then the joint free list | per slot: generation; kind; bodies; local anchors and axes; limits, spring settings, motor target and limit, grab target and force limit, break limit; **accumulated impulses**; flags (enabled, bodies collide, broken) |
-| 9 | Manifolds | every manifold in the buffer, those carried over for sleeping pairs included (`MATH.md` 12). Count; in ascending key order: key, normal, pair material values, point count; per point: both local anchors, separation, feature ID, **accumulated normal and tangent impulses**, approach speed at tick start; rolling and spinning impulses |
+| 9 | Manifolds | every manifold in the buffer, those carried over for sleeping pairs included (`MATH.md` 12). Count; in ascending key order: key, normal, pair material values, point count; per point: both local anchors, separation, feature ID, **accumulated normal impulse and tangent impulse as a world vector** (`MATH.md` 9.2; the first text stored two tangent numbers: fix run, review finding R19), approach speed at tick start; rolling and spinning impulses |
 | 10 | Events | the last tick's event list, in order (the game can still read it, so it is state) |
 | 11 | End marker | length check |
 
@@ -90,8 +105,9 @@ it to this table, to both snapshot kinds and to the hash in the same run. AT-03-
 the field list from the snapshot schema, so a field that is saved and not hashed fails.
 
 Size, as arithmetic on these field lists only (check script N): 156 bytes per body, 128
-per shape, 248 per four-point manifold; 1,000 bodies with one shape and three manifolds
-each is about 1.0 MB. G14.2 measures the real size.
+per shape, 264 per four-point manifold (248 before the fix run: the tangent impulse grew
+from two numbers to three); 1,000 bodies with one shape and three manifolds each is about
+1.1 MB. G14.2 measures the real size.
 
 ## 4. Static assets: by reference
 

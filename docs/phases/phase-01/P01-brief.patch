@@ -77,9 +77,16 @@ How to apply (you, in your own terminal, in the project folder)
   gate working, not a fault.
 
 After applying and locking, tools/gate/protected.lock.json should show for docs/BRIEF.md
-  with all four blocks      758ad815b7b4052330e7abc9314d5763c329133d6b01d9541b80c85f67d36a57
-  without block 1 (BC-36)   793041e5e567de08e9d4d09fcc39cb12dbf73f664095efc13108bc9a5f33db49
+  with all four blocks      43db1838c3664a70e989d80801831446b6bd932b8c1d6f8c86bd7590af80ff7d
+  without block 1 (BC-36)   9dbff858634f6ba4ff36d3850e3a8595b72945ee7800ea75648034bc5dafca7e
   Today, before applying    f1adf336f8846cba993510bdd97c9acf154a4ba2912eb29d50c61c4c4d3c6258
+
+Changed in the fix run of 2026-12-02 (review finding R21; unreviewed)
+  The new position line in block 2 began "[PROPOSED] Position (DECISIONS.md D-001, accepted
+  2026-12-02)". A position you accepted is not [PROPOSED] by the brief's own legend, so the tag
+  was removed from that one line. Nothing else in the diff changed. Both hashes above were
+  computed again; before this change they were 758ad815...6a57 and 793041e5...db49. If you want
+  the tag kept, say so and the line and the hashes go back.
 
 Checked on 2026-12-02 (commands and output: docs/phases/phase-01/NOTES.md, "Evidence")
   - Built in a throwaway clone of the repository, outside the project, by a script that makes
@@ -178,7 +185,7 @@ index 2f6c151..75c1d7e 100644
 +Determinism, rollback, replay, Unity bindings, a C ABI from Rust and validated snapshots are NOT
 +unique.
 +
-+[PROPOSED] Position (DECISIONS.md D-001, accepted 2026-12-02): **a from-scratch co-op physics
++Position (DECISIONS.md D-001, accepted 2026-12-02): **a from-scratch co-op physics
 +engine built in the open, and a public lab that measures how any engine, this one included, behaves
 +for carrying, ropes and ragdolls under stated network conditions.** It replaces the earlier
 +candidate, "co-op physics that is proven to behave under bad networks": Phase 0 found that others

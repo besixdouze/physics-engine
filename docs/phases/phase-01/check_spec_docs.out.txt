@@ -153,6 +153,15 @@ R18
     ok   AT-03-01 requires resolving cases at every tick rate
     ok   the check script models AT-03-01's rounding bound
 
+R19
+    ok   MATH 9.1 solves the two tangents together (one 2x2 solve)
+    ok   MATH 9.1 no longer updates 'per tangent, then' clamps
+    ok   MATH 9.2 stores the tangent impulse as a world vector
+    ok   MATH 9.2 says what happened at the basis switch in the first text
+    ok   ARCHITECTURE 4.1 and NETCODE 3 store the tangent impulse as a world vector
+    ok   the check script compares the two solves in turned bases
+    ok   the change is recorded as a decision that is not approved (D-018)
+
 R20
     ok   a capacity test covers shapes: AT-04-04
     ok   a capacity test covers joints: AT-12-06
@@ -161,4 +170,20 @@ R20
     ok   a test asks for more than 2^24 bodies, shapes and mesh triangles: AT-04-04 AT-07-05
     ok   section 7's capacity row names the new tests
 
-ALL TEXT CHECKS PASSED
+R21
+    ok   ACCEPTANCE.md cites D-001 for Path A or B being open, not D-005 alone: 1 line(s)
+    ok   ARCHITECTURE.md cites D-001 for Path A or B being open, not D-005 alone: 1 line(s)
+    ok   FFI.md cites D-001 for Path A or B being open, not D-005 alone: 1 line(s)
+    ok   MATH.md cites D-001 for Path A or B being open, not D-005 alone: 1 line(s)
+    ok   NETCODE.md cites D-001 for Path A or B being open, not D-005 alone: 1 line(s)
+    ok   BENCHMARKS.md agrees with BC-02: at most one tick of rollback at 8 ms
+    ok   ARCHITECTURE 8 describes the helper as FFI 6 does (plus 50%)
+    ok   ARCHITECTURE 4.1 lists the approach speed that NETCODE 3 stores per point
+    ok   NETCODE defines 'layout signature' and says what reserve does to it
+    ok   ARCHITECTURE 1 gives the license of criterion
+    ok   ARCHITECTURE 1 gives the license of cargo-fuzz
+    ok   ARCHITECTURE 1 gives the license of cbindgen
+    ok   ARCHITECTURE 1 gives the license of proptest
+    ok   P01-brief.patch does not label the accepted position [PROPOSED]
+
+TEXT CHECKS OF R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 PASSED
