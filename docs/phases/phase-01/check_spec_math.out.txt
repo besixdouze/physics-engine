@@ -18,7 +18,7 @@ B. Orientation convention and a first-order update (MATH 2.3; AT-03-03)
     |w|= 50.0 rad/s at 240 Hz: step angle 0.2083 rad; exponential map error 4.0e-16; first-order+normalize turns 0.359% too little (theta^2/12 = 0.362%)
     |w|=100.0 rad/s at  60 Hz: step angle 1.6667 rad; exponential map error 1.3e-16; first-order+normalize turns 16.631% too little (theta^2/12 = 23.148%)
     |w|=100.0 rad/s at 240 Hz: step angle 0.4167 rad; exponential map error 2.7e-16; first-order+normalize turns 1.410% too little (theta^2/12 = 1.447%)
-    ok   first-order + normalize gives 2 atan(theta/2) per step
+    ok   first-order + normalize turns 2 atan(theta/2) per step (the angle is read from the step's own quaternion): largest difference 2.2e-16 rad
 
 C. Free rotation: the flip interval and four candidate rules (MATH 3.3, 3.4; AT-03-04, AT-03-05, AT-03-06)
   [independent] closed-form flip interval (elliptic integral by AGM) against RK4 at dt = 1e-4 s
@@ -79,12 +79,30 @@ C. Free rotation: the flip interval and four candidate rules (MATH 3.3, 3.4; AT-
     ok   AT-03-04 bounds hold in the model: flip interval within 2% at 60 Hz, 1% at 120 Hz, 0.5% at 240 Hz
     ok   AT-03-05 bounds hold in the model: energy within 0.5% at every rate, |L| within 1e-9
     implicit rule, 40 random bodies from the same ranges: 60 Hz: energy change up to 56.4%, flip-interval error up to 1.00%; 240 Hz: energy change up to 24.2%, flip-interval error up to 0.50%
-    proposed rule, orientation of a sphere after 1 s against the exact rotation (angle between them, as a share of |w| t):
+    five turns on a sphere, orientation after 1 s against the exact rotation (angle between them, as a share of |w| t):
       |w| =  5.0 rad/s: 60 Hz 0.056%, 240 Hz 0.004%   ((w h)^2/12 at 60 Hz = 0.058%)
       |w| = 20.0 rad/s: 60 Hz 0.882%, 240 Hz 0.056%   ((w h)^2/12 at 60 Hz = 0.926%)
       |w| = 50.0 rad/s: 60 Hz 5.014%, 240 Hz 0.348%   ((w h)^2/12 at 60 Hz = 5.787%)
     proposed rule on a sphere, 5 s at 60 Hz: energy change 2.5e-14, |L| change 1.2e-14, direction change 0.0e+00 deg
     proposed rule on a symmetric top, 5 s at 60 Hz: energy change 2.9e-04, |L| change 3.0e-14, direction change 1.2e-06 deg
+  [model] review finding R9: 20 random bodies whose principal axes are tilted against the body frame, 10 s at 60 Hz
+    first text, q <- q * (t e_i, 1): world L changes by up to 1.880 of its size, direction by 140.0 degrees
+    fixed text, q <- q * q_p * (t e_i, 1) * q_p^-1: 2.9e-14 of its size, 1.2e-06 degrees
+    ok   R9: the first text's update loses the world angular momentum when the principal axes are tilted
+    ok   with q_p in the update the world angular momentum is kept to rounding: largest change 2.9e-14
+    ok   and the motion is the same whatever q_p is (compared with the body frame put on the principal frame): largest difference 1.1e-16
+  [model] review finding R14: a body with three equal moments, |w| = 20 rad/s, 60 Hz, 1 s.
+          Angle between the result and the exact rotation, as a share of |w| t:
+      spin about axis 1          : five turns 0.2305%, one turn about w 0.9108%
+      spin about axis 3          : five turns 0.9108%, one turn about w 0.9108%
+      spin about (1,1,1)         : five turns 0.4113%, one turn about w 0.9108%
+      spin about (0.3,-0.8,0.52) : five turns 0.5169%, one turn about w 0.9108%
+      (w h)^2 / 12 = 0.9259%; one turn at 240 Hz: 0.0578%
+    ok   R14: with five turns the error of an equal-moment body depends on the axis (so the first text's claims were wrong): from 0.2305% to 0.9108%
+    ok   one rational turn about w gives the same error for every axis, (w h)^2 / 12 to within 2%
+    AT-03-06 at 50 rad/s and 60 Hz: a first-order update with normalisation is off by 5.2501% of the angle; the tolerance is (w h)^2 / 10 = 6.9444%
+    ok   so AT-03-06 cannot catch a first-order update with normalisation: it turns the same angle as the rule
+    ok   AT-03-06's negative check: a first-order update with NO normalisation breaks the unit-length rule (1e-6): |q| after 1 s at 50 rad/s and 60 Hz: 122
 
 D. Mass properties (MATH 4, AT-03-02)
   [independent] capsule formulas against 20,000-slice integration, 20 random capsules (length 0 allowed)
@@ -125,6 +143,23 @@ F. Restitution and two-body collisions (MATH 9.6, 9.7; AT-08-06, AT-08-07)
     mean relative error over 500 heights, e = 0.7: 60 Hz 3.77%, 120 Hz 1.88%, 240 Hz 0.94%, 480 Hz 0.49%
     ok   mean error falls by about half when h is halved
     ok   negative check: rebound speed sqrt(e) v (energy e, not e^2) falls outside the tolerance for e = 0.5: error/tolerance 6.2 to 28.3
+  [model] review finding R6: the same ball with substeps (MATH 8.4, 9.6). 4,000 random (H 0.5-10 m, e 0.2-1, tick 1/60-1/240)
+    first text (tolerance written with the SUBSTEP h), the 971 cases with 4 substeps: 732 outside; with its extra g * 0.025 m: 108 outside
+    ok   R6: with substeps the spec'd engine fails the first text's tolerance
+    fixed text (tolerance written with the TICK): 0 of 4000 outside; largest error/tolerance 0.989
+    ok   the bounce stays inside e^2 (1.5 g h_tick sqrt(2 g H) + (g h_tick)^2) for 1, 2, 4 and 8 substeps
+    corner e = 0.2, H = 0.5 m, 60 Hz: expected 0.1962 J/kg. A ball that does not bounce is off by all of it.
+      first text's tolerance (4 substeps, + g * 0.025 m): 0.2530 J/kg; fixed (tick, + g * LINEAR_SLOP): 0.0514 J/kg
+    ok   a ball that does not bounce passed the first text's tolerance in that corner and fails the fixed one
+    ok   negative check: no bounce at all is outside the fixed tolerance at every corner of the ranges: smallest error/tolerance 3.8
+    mean relative error over 500 heights, e = 0.7, 4 substeps: 60 Hz tick 2.35%, 120 Hz tick 1.21%, 240 Hz tick 0.61%, 480 Hz tick 0.29%
+    ok   with substeps the mean error still falls by about half when the TICK is halved
+    approach speed read at the start of the impact tick against sqrt(2 g H): lower by up to 1.498 g h_tick, higher by up to 0.000 g h_tick
+    ok   AT-13-07: the reported approach speed is within 1.5 g h_tick below sqrt(2 g H) and never above it
+    contact impulse of the impact tick against m (1 + e) sqrt(2 g H): off by up to 1.942 m g h_tick
+    ok   AT-13-07: the impulse is within 2% + 2 m g h_tick of m (1 + e) sqrt(2 g H): largest error/bound 0.631
+    drops of 0.1 to 0.2 m at 60 Hz: the impulse is off by up to 9.6% of m (1 + e) v
+    ok   R6: the first text's flat 2% on the impulse could not hold for low drops
   [independent] head-on formulas for any masses and e (1000 random cases): momentum, v2 - v1 = e (u1 - u2),
     ok   and kinetic energy lost = 1/2 m_red (1 - e^2) (u1 - u2)^2 (the impact-energy definition in MATH 13.2): worst residual 3.3e-14
 

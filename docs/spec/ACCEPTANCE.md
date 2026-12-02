@@ -30,7 +30,9 @@ section 6) unless they list other rates. `h` is the step the integrator really u
 divided by the number of substeps. The substep count is the engine default at the time (4 is
 the proposal in `MATH.md` 8.6; the solver is chosen at gate G8.1). A test that depends on `h`
 reads the substep count from the world configuration and puts it in the formula. It never
-assumes one.
+assumes one. `h_tick` is the tick itself. A value that the engine reads once per tick (the
+approach speed for a bounce or an impact event, `MATH.md` 9.6 and 13.2) has `h_tick` in its
+tolerance, not `h` (fix run, review finding R6).
 
 **Ranges.** Every analytic test draws its cases from the stated ranges with a seeded generator
 in `acceptance/tests/support/` (the acceptance crate's own generator, not the engine's). Each
@@ -374,6 +376,8 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 
 **AT-03-04. Intermediate-axis flip** (G3.4)
 - Setup: one free body, no gravity, principal inertias `I1 < I2 < I3`, spun about axis 2.
+  Its principal axes are turned against its body frame by a random rotation (the shape is
+  attached with a rotated local pose), so `q_p` is not the identity (fix run, R9).
 - Step and platforms: ticks 1/60, 1/120 and 1/240 with one substep; all four.
 - Ranges: `I2/I1` and `I3/I2` 1.3 to 2.5; spin 2 to 10 rad/s; starting spin on the other two
   axes 10% to 30% of it; random body orientation. The perturbation is 10% or more because
@@ -399,9 +403,12 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
   vector exactly (rounding only) and its energy error is bounded, not growing. The model
   gives 0.093% and 8e-14. The limits leave room for `f32` over about 2,500 steps.
 - Catches: explicit integration of the gyroscopic term (energy doubles in 15 s in the
-  model); the implicit rule (loses up to 56% of the energy in this range in the model).
-- Negative check: N-oracle with the explicit-Euler model and with the implicit model. Both
-  must be rejected.
+  model); the implicit rule (loses up to 56% of the energy in this range in the model);
+  an update that turns the body about its body axes when its principal axes are tilted
+  (the momentum's direction moves by up to 140 degrees in the model).
+- Negative check: N-oracle with the explicit-Euler model, with the implicit model, and
+  with the first text's update for tilted principal axes (fix run, R9). All three must be
+  rejected.
 - **If the implicit rule is chosen after all** (`MATH.md` 3.3 says what would cause that),
   this test cannot pass, and its limits have to be set again by you before Phase 3's plan.
 
@@ -409,12 +416,19 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Setup: a sphere and a body with equal inertias, constant angular velocity, no torque.
 - Step and platforms: `h` from 1/60 to 1/480; all four.
 - Ranges: |w| 0.1 to 50 rad/s, any axis; 1 s.
-- Expected: the rotation `exp(w t)`.
-- Tolerance: angle error at most `(w h)^2 / 10` of the angle turned, plus 1e-4 rad. Reason:
-  the rule's rational sub-rotations turn `2 atan(a/2)` for an intended `a` (`MATH.md` 3.3);
-  the model gives `(w h)^2 / 12`.
-- Catches: unnormalised quaternions, a first-order update presented as exact.
-- Negative check: N-mutation: remove the normalisation.
+- Expected: the rotation `exp(w t)`; the stored quaternion has length 1.
+- Tolerance: angle error at most `(w h)^2 / 10` of the angle turned, plus 1e-4 rad; length
+  within 1e-6. Reason: a body with three equal moments takes one rational turn per step,
+  `2 atan(a/2)` for an intended `a` (`MATH.md` 3.3); the model gives `(w h)^2 / 12` about
+  every axis.
+- Catches: a quaternion that is not kept at length 1; an angle wrong by a factor (a lost
+  1/2); a turn about a body axis in place of `w`. It does **not** catch a first-order
+  update with normalisation: that turns the same angle as the rule (check script B and C;
+  fix run, R14). Nothing in this file asks for the exact exponential.
+- Negative check: N-oracle with a first-order update that is not normalised (the length
+  rule rejects it: the length reaches 122 after 1 s at 50 rad/s in the model) and with a
+  turn of half the angle (the angle rule rejects it). The first text's check, "remove the
+  normalisation", could not fail this test: the rule's turn has length 1 by construction.
 
 **AT-03-07. Fixed-step accumulator** (G3.5)
 - Setup: 50 bodies in free flight with scripted forces indexed by tick number.
@@ -802,23 +816,34 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
 
 **AT-08-06. Bounce** (G8.2; BC-08)
 - Setup: a sphere, no spin, dropped from height H onto static ground.
-- Step and platforms: tick 1/60 to 1/240; all four.
+- Step and platforms: tick 1/60 to 1/240, default substeps; all four.
 - Ranges: H 0.5 to 10 m; e 0.2 to 1; 500 heights per tick rate for the convergence part.
 - Expected: energy per unit mass just after the bounce (`v^2 / 2 + g y`) is `e^2 g H`.
-  The mean error over 500 heights must halve when `h` halves (ratio 0.35 to 0.65).
-- Tolerance: `e^2 (1.5 g h sqrt(2 g H) + (g h)^2) + g * 0.025 m`. Reason: the impact is
-  noticed up to one step early or late, which changes the impact speed by up to `g h`; the
-  last term covers contact slop and speculative margin (2 mm + 20 mm proposed). In the
-  check script two models of impact timing stay inside the first part in 6,000 runs
-  (largest ratio 0.994).
-- Catches: restitution taken from the speed after the solve; a wrong power of `e`.
-- Negative check: N-oracle with a rebound of `sqrt(e) v`. In the check script it falls
-  outside the first part of the tolerance 6 to 28 times over.
+  The mean error over 500 heights must halve when the tick halves (ratio 0.35 to 0.65).
+- Tolerance: `e^2 (1.5 g h_tick sqrt(2 g H) + (g h_tick)^2) + g * LINEAR_SLOP`
+  (changed in the fix run, review finding R6). Reason: the engine reads the approach
+  speed at the start of the tick in which the ball lands (`MATH.md` 9.6), up to
+  `1.5 h_tick` before the true impact, so that speed is up to `1.5 g h_tick` too low.
+  The last term is the height error of a ball resting inside the contact slop (2 mm
+  proposed). In the check script a model of the rule with 1, 2, 4 and 8 substeps stays
+  inside the first part in 4,000 runs (largest ratio 0.989). The first text wrote the
+  tolerance with the substep, which the spec'd engine fails, and added `g` times 25 mm,
+  which let a ball that does not bounce pass at e = 0.2 and H = 0.5 m.
+- Catches: restitution taken from the speed after the solve; a wrong power of `e`; no
+  bounce at all.
+- Negative check: N-oracle with a rebound of `sqrt(e) v` (in the check script it falls
+  outside the first part of the tolerance 6 to 28 times over), and with a ball that does
+  not bounce (outside the whole tolerance at least 3.8 times over at every corner of the
+  ranges).
 
 **AT-08-07. Head-on collision, any masses** (G8.2; BC-09)
 - Setup: two spheres approach each other on one line; no gravity.
 - Step and platforms: defaults; all four.
-- Ranges: masses 0.1 to 100 kg; speeds 0 to 20 m/s; e 0 to 1; equal and unequal radii.
+- Ranges: masses 0.1 to 100 kg; speeds 0 to 20 m/s; e 0 to 1; equal and unequal radii,
+  0.05 to 1 m. Two limits on the draw (fix run, review finding R6): the closing speed at
+  least 2 m/s, twice `RESTITUTION_SPEED`, because slower impacts do not bounce by design
+  (AT-08-14); and each sphere's travel per tick at most `0.4 r`, so that the pair meets
+  inside the discrete envelope without being marked as bullets.
 - Expected: the two formulas of `MATH.md` 9.7; with equal masses and e = 1 the spheres
   exchange velocities.
 - Tolerance: 1e-3 of the closing speed. Reason: one solver pass leaves a residual;
@@ -1336,9 +1361,14 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 - Step and platforms: defaults; all four.
 - Ranges: drop height 0.1 to 10 m.
 - Expected: one impact event per impact, with the impulse `m (1 + e) v` and the approach
-  speed; a body at rest for 600 ticks produces none; two runs give the same list in the
-  same order.
-- Tolerance: impulse within 2%; approach speed within `g h`.
+  speed `v = sqrt(2 g H)`; a body at rest for 600 ticks produces none; two runs give the
+  same list in the same order.
+- Tolerance: impulse within 2% + `2 m g h_tick`; approach speed between `v - 1.5 g h_tick`
+  and `v` (changed in the fix run, review finding R6). Reason: both are read for the
+  tick in which the body lands, and the speed at that tick's start is up to
+  `1.5 g h_tick` below `v`; in the check script the impulse is off by up to
+  `1.94 m g h_tick` and the speed by up to `1.498 g h_tick`. The first text's flat 2%
+  cannot hold for low drops: 9.6% off at 0.1 to 0.2 m and 60 Hz in the model.
 - Catches: events from resting contacts; two events for one impact; an impulse that
   leaves out the bounce.
 - Negative check: N-oracle: a model that reports `m v` as the impulse must be rejected for
