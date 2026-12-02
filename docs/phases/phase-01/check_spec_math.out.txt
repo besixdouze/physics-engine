@@ -7,6 +7,18 @@ A. Semi-implicit Euler free fall (MATH 3.1, AT-03-01)
     ok   the stepped result is g h t / 2 above the exact parabola for any v0: worst difference 1.4e-11 m
   [arithmetic] g=9.81, tick 1/60, 1 substep(s): gap after 1 s = 0.08175 m
   [arithmetic] g=9.81, tick 1/60, 4 substep(s): gap after 1 s = 0.02044 m
+  [arithmetic] review finding R18: AT-03-01's rounding bound against the difference to explicit Euler, g h^2 N
+    the review's case (tick 1/240, 4 substeps, t = 4 s, g = 20, v0 = 10, y0 = 10): bound 0.1465 m; g h t / 2 = 0.0417 m; explicit Euler differs by 0.0833 m
+    ok   at the end of that case the bound is larger than the difference to explicit Euler (the finding)
+    share of cases in which explicit Euler can be told apart (difference > 2 x bound), 2000 cases per tick rate,
+    g 1-20, v0 and y0 -10 to 10, 0.5 to 4 s, 4 substeps:
+      tick      only at the end of the run    after some tick (the fix)   first tick alone
+      1/30      100.0%                        100.0%                      100.0%
+      1/60      100.0%                        100.0%                      100.0%
+      1/120      94.0%                        100.0%                      100.0%
+      1/240      41.5%                         99.0%                       98.4%
+    ok   at a 1/240 tick fewer than half of the cases resolve at the end of the run (the finding)
+    ok   compared after every tick, at least 90% of the cases resolve at every tick rate (AT-03-01 draws until it has 100): smallest share 99.05%
 
 B. Orientation convention and a first-order update (MATH 2.3; AT-03-03)
   [independent] finite differences, 100 random states: velocity of a body point must be w x r
@@ -256,6 +268,22 @@ J. Continuous collision: conservative advancement and the sweep rules (MATH 10; 
     ok   first text (pair margin 20 mm): the plate ends ticks deep inside the body, and beyond the centre of small ones (the finding): deepest 301 mm; beyond the centre in 201 of 3000
     ok   fixed rule (pair margin 20 mm + the plate's travel in the tick): the overlap stays under 20 mm and no centre is passed: deepest 0.00 mm
     ok   and the body leaves at the plate's speed or faster (it is pushed, not passed): slowest 1.0000 of the plate's speed
+  [model] review finding R16: AT-10-06 as first written, one dimension, 20000 cases over its ranges (resting body 0.1 to 0.5 m,
+          the other 10 to 100 times heavier at the same density, 5 to 50 m/s, 60 and 120 Hz). The heavy body is not a bullet,
+          so nothing sweeps it against the resting body.
+    contact row in time 1844; ends the tick 0 to 20 mm inside 1850; deeper than 20 mm 15554; its centre beyond the resting body's centre 675; never touches it 77
+    ok   first text: in some cases the heavy body's centre passes the resting body's centre, or it never touches it (the finding): 752 of 20000; more than 20 mm deep before any row exists in 81.5%
+    ok   with the bullet flag the sweep of MATH 10.2 stops it short of the resting body in every one of those cases: smallest gap left 2.50 mm
+  [arithmetic] AT-10-02's amount for a hit through both centres: j = m1 m2 (1 + e) (u1 - u2) / (m1 + m2)
+    ok   it leaves the two bodies parting at e times the approach speed, with the total momentum unchanged: worst relative residual 2.6e-15
+  [arithmetic] AT-13-09: a grab at its force limit F on a body of mass m; a = F / m
+    a =    20 N/kg: from rest it moves   3.5 mm in one 60 Hz tick and   0.9 mm in one 120 Hz tick; rest depth of a contact that carries it, a / w^2 at 30 Hz =  0.56 mm, plus 2 mm slop
+    a =   250 N/kg: from rest it moves  43.4 mm in one 60 Hz tick and  10.9 mm in one 120 Hz tick; rest depth of a contact that carries it, a / w^2 at 30 Hz =  7.04 mm, plus 2 mm slop
+    a =   300 N/kg: from rest it moves  52.1 mm in one 60 Hz tick and  13.0 mm in one 120 Hz tick; rest depth of a contact that carries it, a / w^2 at 30 Hz =  8.44 mm, plus 2 mm slop
+    ok   at 300 N/kg the first 60 Hz tick moves the body farther than the 20 mm contact margin, and its rest depth stays under 20 mm: 52.1 mm; 10.4 mm
+    the rest depth plus slop reaches 20 mm at a = 640 N/kg: above that, a lasting pull alone breaks the 20 mm rule
+    ok   a body 21 to 30 mm from the wall under 300 N/kg ends its first unswept 60 Hz tick more than 20 mm inside (AT-13-09's mutation): it ends 22.1 to 31.1 mm past the wall's face
+    at 250 N/kg that would hold only for starts of 21 to 23.4 mm; at 120 Hz the first tick moves 13.0 mm and crosses nothing
 
 K. Coordinate conversion (FFI 9, AT-05-01)
   [independent] 1000 random rotations and angular velocities each
@@ -340,5 +368,25 @@ P. The kill tests' pass rules, tried on made-up traces (ACCEPTANCE 2, 'Negative 
     largest measured force / 400 N: no limit 90.3; limit per axis 1.414; limit on the size 1.0000
     ok   part B's rule (at most 1.01) rejects a grab with no limit and a limit per axis, and accepts a limit on the size
     part C's rule on wrong models is in section O: 42.94 J and 10.24 J (first anchors), 459 J (force not along the error)
+
+Q. Oracles for the narrow-phase tests (ACCEPTANCE section 1, AT-06-01, AT-06-05; review finding R17)
+  [independent] 1500 pairs of boxes that are apart (sides 0.1 to 2 m, any rotation)
+    ok   the distance oracle (vertex-face and edge-edge pairs) agrees with alternating projections: worst difference 6.7e-16 m
+    the overlap checker's largest separation over its axes, against the distance, by closest features:
+      edge - edge        423 cases; separation below the distance by more than AT-06-01's tolerance in     0; smallest separation / distance 1.000
+      edge - vertex      563 cases; separation below the distance by more than AT-06-01's tolerance in   527; smallest separation / distance 0.736
+      face - vertex      356 cases; separation below the distance by more than AT-06-01's tolerance in     0; smallest separation / distance 1.000
+      vertex - vertex    158 cases; separation below the distance by more than AT-06-01's tolerance in   157; smallest separation / distance 0.790
+    ok   the separating-axis value is the distance when the closest features are vertex-face or edge-edge
+    ok   it is NOT the distance when they are vertex-vertex or vertex-edge (the finding): 684 of 1500 pairs fail AT-06-01's tolerance if the checker's separation is used as the expected distance
+  [independent] sphere and capsule against a hull: the centre (1310 points) and the axis (1226 segments) against a box
+    ok   point to every face polygon = the box's own clamp formula: worst difference 6.7e-16 m
+    ok   segment to every face polygon = alternating projections: worst difference 6.7e-16 m
+    274 segments touch or cut the box; the face-polygon distance is 0 for 221 of them. The others lie
+    wholly inside, where no face is crossed: the overlap checker decides 'apart' first, the distance oracle is used only then
+  [independent] first touch: a 5 cm ball cast 100 m past a plate 2 cm thick at 37 m
+    ok   both ends of the cast are apart, so bisection on 'do they overlap' has nothing to start from (the first text's oracle)
+    ok   least distance by golden-section search, then bisection up to it, finds the touch: t = 0.369400000, exact 0.369400000
+    ok   the distance along a straight cast is a convex function of time (what that search relies on): midpoint test, 300 casts: largest d(mid) - (d(t1) + d(t2)) / 2 = 8.9e-16 m
 
 ALL CHECKS PASSED

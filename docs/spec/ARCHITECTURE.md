@@ -263,7 +263,7 @@ Capacities are set in `WorldConfig` and can be raised with `reserve` between tic
 | bodies, shapes, joints, assets | a create call | the call returns `CapacityExceeded`; nothing changes |
 | candidate pairs, manifolds | inside `step()`, stages 1 and 2 | **the step is refused**: `CapacityExceeded` with the kind and the exact count needed; state and hash unchanged |
 | events, solver rows, tree nodes | never at run time | sized for the worst case from the other capacities |
-| hull vertices (64), mesh triangles (2^24), bodies and shapes (2^24) | at creation | `InvalidArgument` or `CapacityExceeded` |
+| hull vertices (64), mesh triangles (2^24), bodies and shapes (2^24) | at creation, in `WorldConfig` and in `reserve` | `InvalidArgument`; nothing changes and nothing is allocated. These are fixed limits of the formats, so no `reserve` can meet such a request. (The first text said "`InvalidArgument` or `CapacityExceeded`"; made exact in the fix run for review finding R20, tests AT-04-04 and AT-07-05; unreviewed) |
 
 **The step is refused, never thinned out [PROPOSED]. This changes Phase 0's suggestion**
 (BC-25 proposed: finish the step, drop contacts in a fixed order, report). Reasons:

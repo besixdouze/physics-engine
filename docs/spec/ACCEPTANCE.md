@@ -42,10 +42,38 @@ it. The gate review sets it to a value that is in no file. Corner values of ever
 always included.
 
 **Independent oracles.** They live in `acceptance/tests/support/`, use `f64`, and may not call
-engine code. Three are used by many tests:
-- **Overlap checker.** Reads shapes and poses through the public API. Spheres and capsules:
-  closed forms. Convex polytopes: brute-force separating-axis test over every face normal and
-  every edge pair. Returns the overlap depth (0 when apart). It is slow on purpose.
+engine code. Four are used by many tests:
+- **Overlap checker.** Reads shapes and poses through the public API. It says whether two
+  shapes overlap and, if they do, gives the depth and the direction of least depth. Two
+  polytopes: a brute-force separating-axis test over every face normal and every edge pair,
+  with nothing pruned. A sphere is a point with a radius and a capsule a segment with a
+  radius. Against a polytope: if the point or the segment is outside it, the depth is the
+  radius minus the distance oracle's distance; if it is inside or cuts in, the depth is the
+  radius plus the least depth over every face normal (for a segment also its direction
+  crossed with every edge). Two spheres or capsules: closed forms. It is slow on purpose.
+  **It gives no distance** (fix run, review finding R17; unreviewed). Its largest
+  separation over those axes is smaller than the distance whenever the closest features
+  are two vertices, or a vertex and an edge. In check script Q, 684 of 1,500 pairs of
+  boxes would fail AT-06-01's tolerance if that value were used as the expected distance.
+- **Distance oracle** (added in the fix run for review finding R17; unreviewed). For two
+  shapes that the overlap checker calls apart: the separation and the two closest points.
+  It uses no separating axis and no support function, so it shares no method with the
+  engine's GJK. A face is a closed flat polygon and an edge a closed segment. Two
+  polytopes: the least of every vertex of one to every face of the other (both ways) and
+  every edge of one to every edge of the other. A sphere or a capsule against a polytope:
+  the centre, or the axis segment to every face (a segment against a polygon is 0 if it
+  crosses it, else the least of its two ends to the polygon and the segment to each
+  side), with the radius taken off at the end. Two spheres or capsules: closed forms. When
+  the closest pair is not unique (parallel faces or edges) the oracle says so, and a test
+  then compares the distance only. Check script Q builds this oracle for boxes and
+  compares it with another method (alternating projections): equal to 1e-15 m on 1,500
+  pairs of boxes and on 1,226 segments against a box.
+  **First touch of a straight cast.** While one convex shape moves along a straight line
+  without turning, its distance to another is a convex function of the time (check script
+  Q: midpoint test on 300 casts). The oracle finds the least distance by golden-section
+  search. If that is 0, bisection between the start and that time gives the first touch.
+  It does not bisect on "do they overlap" over the whole cast, as the first text said: a
+  long cast past a thin shape is apart at both ends.
 - **Brute-force pair finder.** All pairs, exact AABB test.
 - **Reference integrators.** RK4 in `f64` with a small step, for free rotation and pendulums.
 
@@ -331,15 +359,30 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Setup: one dynamic sphere, no contacts, damping 0, gravity (0, -g, 0).
 - Step and platforms: ticks 1/30, 1/60, 1/120 and 1/240 with the default substeps; all four.
 - Ranges: g 1 to 20; v0 -10 to 10 m/s; y0 -10 to 10 m; total time up to 4 s.
-- Expected: `y_N = y0 + v0 N h - g h^2 N (N+1) / 2` with `N` and `h` counting substeps
-  (`MATH.md` 3.1; check script section A). Convergence: at t = 2 s the gap to
-  `y0 + v0 t - g t^2 / 2` equals `g h t / 2` within the same tolerance, so it halves when
-  `h` halves.
+- Expected: after every tick, `y_N = y0 + v0 N h - g h^2 N (N+1) / 2` with `N` and `h`
+  counting substeps (`MATH.md` 3.1; check script section A). `h` is the `f32` value the
+  engine steps with. Said another way: the body is `g h t / 2` below the parabola
+  `y0 + v0 t - g t^2 / 2`, so that gap halves when `h` halves. Explicit Euler is above
+  the parabola by the same amount, so it differs from the formula by `g h^2 N`.
 - Tolerance: `(N + 1) ulp(Ymax) + h N^2 ulp(Vmax)`, where `Ymax` and `Vmax` are the largest
-  sizes on the path. Reason: one rounding per addition, worst case.
-- Catches: explicit Euler (gap 0 or `g h t`), position updated before velocity, hidden
-  damping, a hard-coded 1/60.
-- Negative check: N-oracle with an explicit-Euler model; N-mutation: swap the two updates.
+  sizes on the path up to step `N`. Reason: one rounding per addition, worst case.
+  **Where the test can tell the two integrators apart (fix run, review finding R18;
+  unreviewed).** The bound grows faster than the difference to explicit Euler. At the end
+  of a long run with a fine step it is the larger of the two: tick 1/240, 4 s, g = 20:
+  bound 0.1465 m, difference 0.0833 m. A comparison at the end of the run alone catches
+  nothing there. So the comparison is made after every tick, and a case is called
+  **resolving** if after some tick `g h^2 N` is more than twice the bound at that `N`.
+  Check script A, 2,000 cases per tick rate over these ranges: looking only at the end of
+  the run, 100%, 100%, 94.0% and 41.5% of the cases resolve at ticks 1/30, 1/60, 1/120 and
+  1/240; looking after every tick, 100%, 100%, 100% and 99.0%. Every seed must hold at
+  least 100 resolving cases at every tick rate; the generator draws more cases until it
+  does. The claims about explicit Euler below are made for resolving cases only. The
+  bound itself is unchanged.
+- Catches: in resolving cases: explicit Euler, and position updated before velocity (the
+  same thing). In every case: hidden damping and a hard-coded 1/60, once their effect is
+  larger than the bound.
+- Negative check: N-oracle with an explicit-Euler model: it must be rejected in every
+  resolving case. N-mutation: swap the two updates.
 
 **AT-03-02. Mass properties** (G3.2)
 - Setup: sphere, box, capsule, convex hull, compound of 2 to 6 children.
@@ -561,18 +604,26 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Catches: early exit that skips the nearest hit; order from tree layout.
 - Negative check: N-oracle: a query that returns the first hit it finds must be rejected.
 
-**AT-04-04. Body and pair capacity** (G4.5)
+**AT-04-04. Body, shape and pair capacity** (G4.5)
 - Setup: a world with small capacities.
 - Step and platforms: defaults; all four.
-- Ranges: body capacity 16 to 4,096 and pair capacity 16 to 65,536; 3 seeds.
+- Ranges: body capacity 16 to 4,096, shape capacity 16 to 8,192 and pair capacity 16 to
+  65,536; 3 seeds.
 - Expected: creating one body past the capacity returns `CapacityExceeded` and changes
   nothing. With the pair buffer one short, the step returns `CapacityExceeded` with the
   kind and the number needed; the state hash is unchanged; after `reserve` with that
   number the same step succeeds and equals a run that had the larger capacity from the
-  start.
+  start. Added in the fix run for review finding R20 (unreviewed): adding one shape past
+  the shape capacity returns `CapacityExceeded` with the kind and the number needed, the
+  body it was meant for keeps exactly the shapes it had, and the state hash is unchanged.
+  A `WorldConfig`, or a `reserve`, that asks for more than 2^24 bodies or more than 2^24
+  shapes returns `InvalidArgument`, allocates nothing and changes nothing
+  (`ARCHITECTURE.md` 8: no `reserve` can ever meet such a request).
 - Tolerance: none. Reason: refused means unchanged, bit for bit.
-- Catches: silent dropping; a partial step.
-- Negative check: N-mutation: truncate the pair list instead of refusing.
+- Catches: silent dropping; a partial step; a body left with half of its shapes; an index
+  that wraps at 24 bits.
+- Negative check: N-mutation: truncate the pair list instead of refusing. N-mutation:
+  return success for the shape past the capacity without storing it.
 
 ### Phase 5. Early Unity checks (your machine, Unity 6000.3)
 
@@ -625,11 +676,17 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Ranges: sizes 0.02 to 5 m; relative poses from clearly apart to deeply overlapping; the
   special cases of BRIEF section 9 are generated on purpose: just touching, one inside the
   other, parallel edges, needles and flat plates (aspect 50), size ratio up to 1e3.
-- Expected: separation when apart, depth and normal when overlapping, from the overlap
-  checker.
+- Expected: overlapping: depth and normal from the overlap checker. Apart (fix run, review
+  finding R17; unreviewed; the first text took the separation from the overlap checker,
+  which gives none): the engine's distance function (`MATH.md` 6.3, the one behind
+  closest-point queries and sweeps) returns the distance oracle's separation. The contact
+  function returns no point when that separation is larger than the pair margin
+  (`MATH.md` 10.1), and never a point with a negative gap while the shapes are apart.
 - Tolerance: distance and depth within 1e-4 relative + 2e-5 m; normal within 0.5 degree
   where the minimum is unique (the oracle says when it is not; then any minimising normal
   is accepted and the depth must still match). Reason: `f32` against `f64` at these sizes.
+  A case whose separation is within that tolerance of the pair margin is not used for the
+  "no point" rule.
 - Catches: bounding spheres or AABBs used as the shape; a normal pointing the wrong way.
 - Negative check: N-oracle with a bounding-sphere model.
 
@@ -677,10 +734,14 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Step and platforms: no stepping; all four.
 - Ranges: 1e4 random casts and closest-point queries per pair; sizes as AT-06-01; cast
   lengths 0.01 to 100 m.
-- Expected: time of first touch from the oracle (bisection on the overlap checker in
-  `f64`); closest points from the oracle.
+- Expected: (fix run, review finding R17; unreviewed) closest points and separation from
+  the distance oracle. Time of first touch from the oracle's cast rule (section 1): the
+  least distance along the cast, then the first time the distance is 0.
 - Tolerance: first touch within 1e-3 of the cast length; closest points within 1e-4
-  relative + 2e-5 m. Reason: the cast stops at a small target gap, not at exact contact.
+  relative + 2e-5 m; where the oracle says the closest pair is not unique, only the
+  distance is compared. Reason: the cast stops at a small target gap, not at exact
+  contact. For the same reason a cast that misses by less than that target gap may be
+  reported as a hit or as a miss; the test counts these cases and does not judge them.
 - Catches: a cast that steps in fixed increments and jumps over thin shapes.
 - Negative check: N-oracle: a cast model with 20 fixed steps must be rejected.
 
@@ -714,11 +775,19 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
   capsule slide or roll over it.
 - Step and platforms: defaults; all four.
 - Ranges: speed 0.5 to 20 m/s; direction any; friction 0 to 1; triangle size 0.05 to 5 m.
-- Expected: the motion on one large flat box (the same engine, the same step), and for the
-  sliding box the oracle `v(t) = v0 - mu g t`.
-- Tolerance: [PROPOSED] height of the centre never differs by more than 1 mm; speed along
-  the path never differs by more than 1% of `v0`; no spin appears on the sliding box
-  (below 0.01 rad/s). Reason: a bump that a player could see or feel is larger than this.
+- Expected: (fix run, review finding R17; unreviewed: the first text compared the sphere
+  and the capsule only with the same engine on a flat box) a formula for each body. The
+  sliding box: `v(t) = v0 - mu g t` until it stops. The sphere and the capsule are
+  launched rolling without slipping (spin `v0 / r`; the capsule about its own axis, moving
+  across it), so their speed stays constant at `v0` for any friction. For all three the
+  height of the centre stays constant. The run on one large flat box (the same engine,
+  the same step) is kept as a second comparison.
+- Tolerance: [PROPOSED] after the first 0.5 s the height of the centre varies by less than
+  1 mm over the run, and never differs by more than 1 mm from the flat-box run; speed
+  along the path never differs by more than 1% of `v0` from the formula, nor from the
+  flat-box run; no spin appears on the sliding box (below 0.01 rad/s). Reason: a bump
+  that a player could see or feel is larger than this. The numbers are those of the first
+  text; what they are compared with is new.
 - Catches: per-triangle normals at inner edges.
 - Negative check: N-mutation: turn the edge rule off.
 
@@ -745,6 +814,28 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Tolerance: none.
 - Catches: a snapshot that silently binds to different geometry.
 - Negative check: N-mutation: compare the ID only; the changed-vertex case must fail.
+
+**AT-07-05. Asset capacity and creation limits** (BRIEF section 9, "push each limit";
+`ARCHITECTURE.md` 8; added in the fix run for review finding R20; unreviewed; no gate item
+of its own)
+- Setup: a world with a small asset capacity; hull and mesh data built by the test.
+- Step and platforms: no stepping; all four. The mesh of 2^24 + 1 triangles is built on
+  the three native platforms only (its index list alone is 201 MB); on wasm32 that one
+  case is not run, and the test says so in its output.
+- Ranges: asset capacity 1 to 64; hulls of 4 to 64 points; point sets of 65 to 256 points
+  that are all corners of their hull (points on a sphere); 3 seeds.
+- Expected: registering one asset past the asset capacity returns `CapacityExceeded` with
+  the kind and the number needed and changes nothing: the number of assets in use and the
+  hash of every registered ID are the same. After `reserve` with that number the same
+  call succeeds. A point set whose hull has 65 vertices or more returns `InvalidArgument`;
+  64 is accepted. A mesh of 2^24 + 1 triangles returns `InvalidArgument`. In each refused
+  case nothing is registered.
+- Tolerance: none. Reason: refused means unchanged.
+- Catches: an asset table that grows by itself or drops an entry; a hull cut down to 64
+  vertices without saying so (the shape would not be the one the game gave); a triangle
+  index that wraps at 24 bits.
+- Negative check: N-mutation: keep the first 64 points of a hull instead of refusing. The
+  65-point case must fail.
 
 ### Phase 8. Solver, friction, bouncing
 
@@ -1114,7 +1205,9 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
 The envelope [PROPOSED] (`MATH.md` 10.4): body thickness at least 5 cm in every direction;
 linear speed up to 100 m/s; spin up to 50 rad/s; against static shapes and meshes of any
 thickness, including a single triangle; against kinematic bodies moving up to 20 m/s;
-against dynamic bodies only when one of the two is marked as a bullet.
+against a dynamic body only when one of the two is marked as a bullet: a bullet against a
+dynamic body moving up to 5 m/s (this last limit was missing here; fix run, review finding
+R16).
 
 **Pass-through** means: at the end of some tick the body's centre is on the far side of the
 surface it started in front of, or its overlap with a static shape exceeds 20 mm.
@@ -1138,11 +1231,23 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
   end it 227 mm inside (check script J; the model finds 13 such cases in 5,125).
 
 **AT-10-02. Fast dynamic against dynamic** (G10.2)
-- Setup: a bullet body is fired at a free box; no gravity.
+- Setup: a bullet body (a sphere) is fired at a free box, along the normal of one of its
+  faces and through its centre of mass, so the box does not start to spin; no gravity.
+  The whole scene is turned by a random rotation.
 - Step and platforms: 60 and 120 Hz; all four.
-- Ranges: bullet speed 10 to 100 m/s; box 0.1 to 1 m.
-- Expected: it hits in every case: the box's momentum changes by the oracle's amount.
-- Tolerance: within 5%.
+- Ranges: bullet speed `u1` 10 to 100 m/s; box 0.1 to 1 m. Added in the fix run (review
+  finding R16; unreviewed): bullet 0.05 to 0.3 m; masses `m1` (bullet) 0.1 to 10 kg and
+  `m2` (box) 0.1 to 50 kg; restitution `e` 0 to 1; the box moves along the same line at
+  `u2` from -5 to 5 m/s (toward the bullet or away from it; 5 m/s is the envelope's
+  limit).
+- Expected: it hits in every case. The first text did not define by how much the box's
+  momentum must change. It is the amount for two bodies that meet through their centres:
+  the box's momentum along the line changes by `m1 m2 (1 + e) (u1 - u2) / (m1 + m2)`, and
+  the bullet's by the opposite amount (check script J).
+- Tolerance: within 5%. Reason: [PROPOSED] the hit is spread over two ticks (the sweep
+  stops the bullet 5 mm short, the rows and the bounce act in the next tick) and a soft
+  row leaves a small error; a bullet that passes through changes the box's momentum by
+  nothing, which is an error of 100%.
 - Catches: a bullet flag that does nothing (the bullet passes through and the box's
   momentum does not change).
 - Negative check: N-oracle: a discrete-only model, in which the bullet passes through the
@@ -1164,12 +1269,15 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 
 **AT-10-04. The envelope is documented** (G10.4)
 - Setup: a script reads the README's section on continuous collision and the range limits
-  in AT-10-01's test file. Cases outside the envelope are also run.
+  in the test files of AT-10-01, AT-10-02 and AT-10-08. Cases outside the envelope are
+  also run.
 - Step and platforms: 60 and 120 Hz; all four.
 - Ranges: outside cases: speed 200 m/s, 1 cm bodies.
-- Expected: the README section exists and each number in it is the range limit of
-  AT-10-01. The outside cases are run and their pass-through rate is reported, with no
-  pass limit.
+- Expected: the README section exists and each number in it is a range limit of one of
+  those tests: AT-10-01 for static shapes and meshes (thickness, speed, spin), AT-10-08
+  for kinematic bodies (20 m/s), AT-10-02 for a bullet against a moving dynamic body
+  (5 m/s). The first text read AT-10-01 only (fix run, review finding R16). The outside
+  cases are run and their pass-through rate is reported, with no pass limit.
 - Tolerance: none. The numbers are compared as written.
 - Catches: a README that promises more than is tested (CLAUDE.md rule 18).
 - Negative check: N-mutation: change one number in a copy of the README. The comparison
@@ -1186,13 +1294,21 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
   hashes (as AT-03-07).
 
 **AT-10-06. Speed gained inside a tick** (G10.6)
-- Setup: a resting body sits next to a thin static wall. A heavier body hits it toward
-  the wall.
+- Setup: a resting body sits next to a thin static wall. A heavier body, marked as a
+  bullet, hits it toward the wall, face to face and through both centres. The bullet mark
+  was added in the fix run (review finding R16; unreviewed). Without it nothing sweeps the
+  heavy body against the resting one. In the check script's model of the first text
+  (section J) its centre passes the resting body's centre, or it never touches it, in 752
+  of 20,000 cases, and "0 pass-throughs" is then true without a hit.
 - Step and platforms: 60 and 120 Hz; all four.
 - Ranges: resting body 0.1 to 0.5 m, 1 to 20 mm from a 1 cm wall; the other body 10 to 100
-  times heavier, at 5 to 50 m/s.
-- Expected: 0 pass-throughs.
-- Tolerance: none.
+  times heavier, at 5 to 50 m/s; restitution 0 (the default) to 0.5.
+- Expected: 0 pass-throughs of the resting body through the wall. Added in the fix run
+  (unreviewed): the heavy body's centre never passes the resting body's centre; and the
+  hit happens: in a twin run without the wall the resting body's momentum changes by the
+  amount of AT-10-02's formula.
+- Tolerance: none on the pass-throughs and on the order of the centres. The twin run:
+  AT-10-02's 5%.
 - Catches: a sweep decided from the speed at the start of the tick, when the body was
   still at rest.
 - Negative check: N-mutation: decide the sweep from the start-of-tick velocity. The
@@ -1359,6 +1475,22 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 - Negative check: N-mutation: decide the sweep from the start-of-tick velocity (as
   AT-10-06).
 
+**AT-12-06. Joint capacity** (BRIEF section 9, "push each limit"; `ARCHITECTURE.md` 8;
+added in the fix run for review finding R20; unreviewed; no gate item of its own)
+- Setup: a world with a small joint capacity and bodies to connect.
+- Step and platforms: defaults; all four.
+- Ranges: joint capacity 1 to 1,024; every joint kind of `MATH.md` 11, the grab joint
+  included; 3 seeds.
+- Expected: creating one joint past the capacity returns `CapacityExceeded` with the kind
+  and the number needed and changes nothing: the state hash is the same, and the next 60
+  ticks equal those of a twin world in which the call was never made. After `reserve`
+  with that number the same call succeeds, and the run equals one that had the larger
+  capacity from the start.
+- Tolerance: none. Reason: refused means unchanged, bit for bit.
+- Catches: a joint dropped without a word; a joint written half-way (one body's list has
+  it and the other's does not).
+- Negative check: N-mutation: return success without storing the joint.
+
 ### Phase 13. Co-op toolkit
 
 **AT-13-01. Carry: same state at any frame rate** (G13.1)
@@ -1474,6 +1606,31 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 - Catches: state hidden in the toolkit, which a snapshot would miss.
 - Negative check: N-mutation: keep the last grab target in a field of the toolkit object.
   Both the hash part and the source check must fail.
+
+**AT-13-09. Grab yank next to a thin wall** (BRIEF section 9, "yanked by a joint or
+grab"; added in the fix run for review finding R16; unreviewed; no gate item of its own)
+- Setup: a body held by one grab joint (`MATH.md` 11.5) rests next to a thin static wall.
+  The grab's target jumps to a point on the far side of the wall and stays there.
+- Step and platforms: 60 and 120 Hz, 120 ticks; all four.
+- Ranges: a 0.1 to 0.5 m body (sphere, box, capsule) 1 to 50 mm from a 1 cm wall; the
+  target 0.5 to 3 m beyond the wall; grab frequency and damping at their defaults; force
+  limit 20 to 300 N per kg of the body [PROPOSED]. Reason for the upper end: a grab is
+  limited in force, so it cannot add speed the way a rigid joint can. At 300 N per kg a
+  body at rest moves 52 mm in its first 60 Hz tick (check script J), which is beyond the
+  20 mm contact margin, so the sweep is needed. And a pull that lasts presses the body
+  into the wall by the soft contact's rest depth, `F / (m w^2)` (`MATH.md` 8.3): 8.4 mm
+  at 300 N per kg, plus the 2 mm slop. **Outside the envelope, stated (BRIEF section 9
+  asks for it):** above about 640 N per kg that rest depth alone passes 20 mm. No sweep
+  can change that. It is a property of soft contacts at 30 Hz, and a game that needs
+  stronger grabs must raise the contact frequency or accept the overlap.
+- Expected: 0 pass-throughs (the definition at the head of Phase 10). And the pull is
+  real: in a twin run without the wall the body's centre crosses the wall's plane.
+- Tolerance: none.
+- Catches: speed that a grab adds inside a tick, with the sweep decided at its start; a
+  grab that sets the body's position.
+- Negative check: N-mutation: decide the sweep from the start-of-tick velocity (as
+  AT-10-06). At 60 Hz a body that starts 21 to 30 mm from the wall under a limit of 300 N
+  per kg must then end its first tick 22 to 31 mm past the wall's face (check script J).
 
 ### Phase 14. Netcode readiness
 
@@ -1695,6 +1852,8 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 
 AT-03-06, AT-03-12, AT-03-13, AT-05-03, AT-06-06, the tipping case of AT-08-03, AT-08-12 to
 AT-08-16, AT-09-06 as a named test, AT-14-07, and the tree-rebuild part of AT-04-02.
+Added in the fix run (unreviewed): AT-07-05 and AT-12-06 (review finding R20), AT-13-09
+(R16), AT-10-08 and AT-10-09 (R3).
 Each says "found missing" where it is defined. None has a gate number of its own. If you
 want them enforced by the gate, they need roadmap lines (a locked file).
 
@@ -1708,9 +1867,9 @@ want them enforced by the gate, they need roadmap lines (a locked file).
 | Damp or clamp velocity to pass energy and blow-up tests | AT-13-02, AT-12-03, AT-08-13 | AT-03-01, 05 and AT-08-09 fail with any hidden damping; AT-10-01 checks arrival time, so a speed cap fails |
 | Copy expected values from the engine | all | every expected value above is a formula or a support-folder oracle in `f64`; no golden numbers. Hash tests compare run against run, never against a stored hash |
 | Different code under test | all | acceptance tests link the same crates as the sandbox and FFI (G2.6); no `cfg(test)` in core crates outside unit-test modules (lint in Phase 2) |
-| Weak oracle sharing a bug with the engine | AT-06-01, AT-07-01 | the overlap checker is brute force and shares no algorithm with the engine's narrow-phase |
+| Weak oracle sharing a bug with the engine | AT-06-01, AT-06-05, AT-07-01 | the oracles share no code with the engine: they are written from the definitions, in `f64`, in the support folder. One method is shared (review finding R17): for two overlapping polytopes the overlap checker and the engine both use a separating-axis test. The checker tries every axis and has no pruning, no preferred-axis rule and no clipping, so a mistake in those parts of the engine is caught; a mistake in the idea itself would not be. For shapes that are apart, the distance oracle uses no separating axis and no support function, so the engine's GJK is tested by a different method |
 | Pass determinism by doing nothing | AT-03-09, AT-15-02 | each hashed scene must also pass its physical test in the same run |
-| Capacity test passed by a huge hidden buffer | AT-04-04, AT-08-11 | the tests read the capacity through the API and fill to exactly one past it |
+| Capacity test passed by a huge hidden buffer | AT-04-04, AT-07-05, AT-08-11, AT-12-06 | the tests read the capacity through the API and fill to exactly one past it |
 
 ## 8. Every item in PROBLEMS.md
 
@@ -1734,14 +1893,14 @@ GAME there are not solved by an engine; the engine's part is listed.
 | P13 | No one networking model | rollback and host-authoritative support | AT-14-05 |
 | P14 | Re-simulation too expensive | measured cost; small-scene rollback goal | AT-14-06, `BENCHMARKS.md` |
 | P15 | Networked ropes jitter | rope as one distance limit | AT-13-05. Network part: out of scope |
-| P16 | Held objects clip into walls | force-limited grab, CCD, overlap recovery | AT-13-03, AT-10-06, AT-12-05 |
+| P16 | Held objects clip into walls | force-limited grab, CCD, overlap recovery | AT-13-03, AT-13-09, AT-10-06, AT-12-05 |
 | P17 | Predicted collisions worsen with latency | none can fix it | measured only: AT-14-05 |
 | P18 | Large mass ratios jitter | substeps, soft constraints | AT-09-02, AT-12-02, limits reported |
 | P19 | Characters on moving platforms | character helper, one update order | AT-13-06. Network part: out of scope |
 | P20 | Hard to see why physics misbehaved | record and replay, debug drawing | AT-16-02, G16.3 |
 | P21 | Built-in Unity physics not enough | the Unity package as a whole | G11.2, G11.6, G18.1 (people, not a test) |
 | P22 | Fast bodies pass through geometry | TOI sweep inside a stated envelope | AT-10-01 to AT-10-09. Teleported bodies: overlap recovery, AT-08-13 |
-| P23 | Full capacity drops contacts silently | refuse and report | AT-04-04, AT-08-11 |
+| P23 | Full capacity drops contacts silently | refuse and report | AT-04-04, AT-07-05, AT-08-11, AT-12-06 |
 | P24 | Replacing Unity physics costs components | own components; backend API only if G5.3 says go | G5.3, G11.5. Not solved by a test; stated as a cost in the README |
 
 ## 9. Under Path B (build on Box3D or Rapier)

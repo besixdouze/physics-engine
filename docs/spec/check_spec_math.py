@@ -113,6 +113,26 @@ def f32(x):
 
 
 # ================================================================= A. free fall
+def ulp32(x):
+    """Gap between neighbouring f32 values at size |x| (normal range)."""
+    x = abs(x)
+    if x < 2.0 ** -126:
+        return 2.0 ** -149
+    return 2.0 ** (math.floor(math.log2(x)) - 23)
+
+
+def at0301_tol(g, v0, y0, h, n):
+    """AT-03-01's rounding bound after n steps: (n + 1) ulp(Ymax) + h n^2 ulp(Vmax), with Ymax and Vmax the
+    largest sizes on the path of the recurrence up to step n."""
+    def y_at(k): return y0 + v0 * k * h - g * h * h * k * (k + 1) / 2
+    ys = [abs(y0), abs(y_at(n))]
+    k_top = v0 / (g * h)                       # the step where the velocity changes sign
+    if 0 < k_top < n:
+        ys.append(max(abs(y_at(math.floor(k_top))), abs(y_at(math.ceil(k_top)))))
+    vmax = max(abs(v0), abs(v0 - g * h * n))
+    return (n + 1) * ulp32(max(ys)) + h * n * n * ulp32(vmax)
+
+
 def section_a():
     print("\nA. Semi-implicit Euler free fall (MATH 3.1, AT-03-01)")
     rng = random.Random(101)
@@ -138,6 +158,37 @@ def section_a():
     for sub in (1, 4):
         h = 1.0 / 60 / sub
         print(f"  [arithmetic] g=9.81, tick 1/60, {sub} substep(s): gap after 1 s = {9.81 * h * 1.0 / 2:.5f} m")
+    # review finding R18: is the rounding bound smaller than what the test must tell apart?
+    print("  [arithmetic] review finding R18: AT-03-01's rounding bound against the difference to explicit Euler, g h^2 N")
+    h, n = 1.0 / 960, 3840
+    tol = at0301_tol(20.0, 10.0, 10.0, h, n)
+    print(f"    the review's case (tick 1/240, 4 substeps, t = 4 s, g = 20, v0 = 10, y0 = 10): bound {tol:.4f} m; "
+          f"g h t / 2 = {20 * h * 4 / 2:.4f} m; explicit Euler differs by {20 * h * h * n:.4f} m")
+    check("at the end of that case the bound is larger than the difference to explicit Euler (the finding)", tol > 20 * h * h * n)
+    rng = random.Random(1801)
+    cases = 2000
+    print(f"    share of cases in which explicit Euler can be told apart (difference > 2 x bound), {cases} cases per tick rate,")
+    print("    g 1-20, v0 and y0 -10 to 10, 0.5 to 4 s, 4 substeps:")
+    print("      tick      only at the end of the run    after some tick (the fix)   first tick alone")
+    shares = {}
+    for tick in (30, 60, 120, 240):
+        h = 1.0 / tick / 4
+        end = some = first = 0
+        for _ in range(cases):
+            g, v0, y0 = rng.uniform(1, 20), rng.uniform(-10, 10), rng.uniform(-10, 10)
+            ticks = rng.randint(tick // 2, 4 * tick)
+            if g * h * h * 4 * ticks > 2 * at0301_tol(g, v0, y0, h, 4 * ticks):
+                end += 1
+            if g * h * h * 4 > 2 * at0301_tol(g, v0, y0, h, 4):
+                first += 1
+            if any(g * h * h * 4 * k > 2 * at0301_tol(g, v0, y0, h, 4 * k) for k in range(1, ticks + 1)):
+                some += 1
+        shares[tick] = (end / cases, some / cases, first / cases)
+        print(f"      1/{tick:<4}    {100 * end / cases:5.1f}%                        {100 * some / cases:5.1f}%"
+              f"                      {100 * first / cases:5.1f}%")
+    check("at a 1/240 tick fewer than half of the cases resolve at the end of the run (the finding)", shares[240][0] < 0.5)
+    check("compared after every tick, at least 90% of the cases resolve at every tick rate (AT-03-01 draws until it has 100)",
+          min(v[1] for v in shares.values()) >= 0.90, f"smallest share {min(v[1] for v in shares.values()) * 100:.2f}%")
 
 
 # ================================================================= B. quaternion update
@@ -1335,6 +1386,36 @@ def plate_push(v_k, dist, length, h_tick, nsub, margin, ticks=40):
     return worst, passed, u
 
 
+def at1006_first_text(rng, cases=20000):
+    """AT-10-06 as first written: the heavy body is not a bullet, so against the resting (dynamic) body there is no sweep.
+    One dimension, along the line. The pair has a contact row in a tick only if its gap at the start of that tick is at
+    most the contact margin. Returns the counts (row in time, ends 0 to 20 mm deep, ends deeper, centre past centre,
+    never touched) and the smallest gap that the sweep of MATH 10.2 leaves in the same cases when the body is a bullet."""
+    row = shallow = deep = past = skipped = 0
+    bullet_gap = float("inf")
+    for _ in range(cases):
+        s1 = rng.uniform(0.1, 0.5)
+        s2 = s1 * rng.uniform(10.0, 100.0) ** (1.0 / 3.0)      # same density: the test gives the mass ratio, not the size
+        u, h = rng.uniform(5.0, 50.0), 1.0 / rng.choice([60, 120])
+        travel = u * h
+        gap = rng.uniform(0.0, travel)                          # gap at the start of the tick in which the faces meet
+        if gap <= SPEC_MARGIN:
+            row += 1
+            continue
+        overlap = travel - gap
+        if overlap > s1 + s2:
+            skipped += 1
+        elif overlap > 0.5 * (s1 + s2):
+            past += 1
+        elif overlap > 0.020:
+            deep += 1
+        else:
+            shallow += 1
+        t = advance(lambda x: gap - u * x, u, h)[0]
+        bullet_gap = min(bullet_gap, gap - u * t)
+    return (row, shallow, deep, past, skipped), bullet_gap
+
+
 def section_j():
     print("\nJ. Continuous collision: conservative advancement and the sweep rules (MATH 10; AT-10-01, 08, 09)")
     rng = random.Random(909)
@@ -1510,6 +1591,53 @@ def section_j():
     check("fixed rule (pair margin 20 mm + the plate's travel in the tick): the overlap stays under 20 mm and no centre is passed",
           worst_fixed < 0.020 and passed_fixed == 0, f"deepest {worst_fixed * 1000:.2f} mm")
     check("and the body leaves at the plate's speed or faster (it is pushed, not passed)", slowest >= 0.999, f"slowest {slowest:.4f} of the plate's speed")
+
+    # ---- review finding R16: AT-10-06's heavy body was not a bullet; AT-10-02's amount was not defined
+    rng = random.Random(1016)
+    cases = 20000
+    (row, shallow, deep, past, skipped), bullet_gap = at1006_first_text(rng, cases)
+    print(f"  [model] review finding R16: AT-10-06 as first written, one dimension, {cases} cases over its ranges (resting body 0.1 to 0.5 m,")
+    print("          the other 10 to 100 times heavier at the same density, 5 to 50 m/s, 60 and 120 Hz). The heavy body is not a bullet,")
+    print("          so nothing sweeps it against the resting body.")
+    print(f"    contact row in time {row}; ends the tick 0 to 20 mm inside {shallow}; deeper than 20 mm {deep}; "
+          f"its centre beyond the resting body's centre {past}; never touches it {skipped}")
+    check("first text: in some cases the heavy body's centre passes the resting body's centre, or it never touches it (the finding)",
+          past + skipped > 0, f"{past + skipped} of {cases}; more than 20 mm deep before any row exists in {100.0 * (deep + past + skipped) / cases:.1f}%")
+    check("with the bullet flag the sweep of MATH 10.2 stops it short of the resting body in every one of those cases",
+          bullet_gap > 0.0, f"smallest gap left {bullet_gap * 1000:.2f} mm")
+    worst = 0.0
+    for _ in range(1000):
+        m1, m2, e = rng.uniform(0.1, 50.0), rng.uniform(0.1, 50.0), rng.uniform(0.0, 1.0)
+        u1, u2 = rng.uniform(10.0, 100.0), rng.uniform(-5.0, 5.0)
+        j = m1 * m2 * (1 + e) * (u1 - u2) / (m1 + m2)
+        v1, v2 = u1 - j / m1, u2 + j / m2
+        worst = max(worst, abs((v2 - v1) - e * (u1 - u2)) / (u1 - u2), abs(m1 * v1 + m2 * v2 - m1 * u1 - m2 * u2) / (m1 * u1))
+    print("  [arithmetic] AT-10-02's amount for a hit through both centres: j = m1 m2 (1 + e) (u1 - u2) / (m1 + m2)")
+    check("it leaves the two bodies parting at e times the approach speed, with the total momentum unchanged", worst < 1e-12,
+          f"worst relative residual {worst:.1e}")
+    # AT-13-09 (a grab yank next to a thin wall): what a force-limited grab can do in one tick, and what a lasting pull does
+    w2 = (2 * math.pi * 30) ** 2
+    print("  [arithmetic] AT-13-09: a grab at its force limit F on a body of mass m; a = F / m")
+    for a in (20.0, 250.0, 300.0):
+        moved = {}
+        for rate in (60, 120):
+            hs, x, v = 1.0 / rate / 4, 0.0, 0.0
+            for _ in range(4):
+                v += a * hs
+                x += v * hs
+            moved[rate] = x
+        print(f"    a = {a:5.0f} N/kg: from rest it moves {moved[60] * 1000:5.1f} mm in one 60 Hz tick and {moved[120] * 1000:5.1f} mm in one 120 Hz tick; "
+              f"rest depth of a contact that carries it, a / w^2 at 30 Hz = {a / w2 * 1000:5.2f} mm, plus {SLOP * 1000:.0f} mm slop")
+    a_limit = (0.020 - SLOP) * w2
+    check("at 300 N/kg the first 60 Hz tick moves the body farther than the 20 mm contact margin, and its rest depth stays under 20 mm",
+          10 * 300.0 / 240 ** 2 > SPEC_MARGIN and 300.0 / w2 + SLOP < 0.020,
+          f"{10 * 300.0 / 240 ** 2 * 1000:.1f} mm; {(300.0 / w2 + SLOP) * 1000:.1f} mm")
+    print(f"    the rest depth plus slop reaches 20 mm at a = {a_limit:.0f} N/kg: above that, a lasting pull alone breaks the 20 mm rule")
+    first = 10 * 300.0 / 240 ** 2                              # 4 substeps from rest: a hs^2 (1 + 2 + 3 + 4)
+    check("a body 21 to 30 mm from the wall under 300 N/kg ends its first unswept 60 Hz tick more than 20 mm inside (AT-13-09's mutation)",
+          first - 0.030 > 0.020, f"it ends {(first - 0.030) * 1000:.1f} to {(first - 0.021) * 1000:.1f} mm past the wall's face")
+    print(f"    at 250 N/kg that would hold only for starts of 21 to {(10 * 250.0 / 240 ** 2 - 0.020) * 1000:.1f} mm; at 120 Hz the first tick moves"
+          f" {10 * 300.0 / 480 ** 2 * 1000:.1f} mm and crosses nothing")
 
 
 # ================================================================= K. coordinates
@@ -1910,12 +2038,267 @@ def section_p():
           none > 1.01 and axis > 1.01 and 0.90 <= good <= 1.01)
     print("    part C's rule on wrong models is in section O: 42.94 J and 10.24 J (first anchors), 459 J (force not along the error)")
 
+# ================================================================= Q. oracles for the narrow-phase tests
+def box_shape(hx, q, x):
+    """A box as a convex polytope: 8 vertices, 6 faces (loops of vertex indices), 12 edges."""
+    v = [add(x, qrot(q, (sx * hx[0], sy * hx[1], sz * hx[2]))) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+    faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    edges = [(a, b) for a in range(8) for b in range(a + 1, 8) if bin(a ^ b).count("1") == 1]
+    return v, faces, edges
+
+
+def pt_seg(p, a, b):
+    d = sub(b, a)
+    t = min(1.0, max(0.0, dot(sub(p, a), d) / dot(d, d)))
+    c = add(a, mul(d, t))
+    return norm(sub(p, c)), c
+
+
+def seg_seg(p1, q1, p2, q2):
+    """Closest points of two closed segments. The clamping scheme is the well-known one of Ericson, Real-Time Collision
+    Detection (2005), 5.1.9 (UNVERIFIED: written from memory, the book was not opened; section Q tests it another way).
+    Returns (distance, point on the first, point on the second)."""
+    d1, d2, r = sub(q1, p1), sub(q2, p2), sub(p1, p2)
+    a, e, f = dot(d1, d1), dot(d2, d2), dot(d2, r)
+    c, b = dot(d1, r), dot(d1, d2)
+    den = a * e - b * b
+    s = min(1.0, max(0.0, (b * f - c * e) / den)) if den > 1e-14 * a * e else 0.0
+    t = (b * s + f) / e
+    if t < 0.0:
+        t, s = 0.0, min(1.0, max(0.0, -c / a))
+    elif t > 1.0:
+        t, s = 1.0, min(1.0, max(0.0, (b - c) / a))
+    c1, c2 = add(p1, mul(d1, s)), add(p2, mul(d2, t))
+    return norm(sub(c1, c2)), c1, c2
+
+
+def pt_poly(p, poly):
+    """Distance from a point to a closed convex flat polygon. Returns (distance, closest point)."""
+    n = unit(cross(sub(poly[1], poly[0]), sub(poly[2], poly[0])))
+    for i in range(len(poly)):
+        a, b = poly[i], poly[(i + 1) % len(poly)]
+        if dot(cross(sub(b, a), sub(p, a)), n) < 0.0:
+            return min((pt_seg(p, poly[k], poly[(k + 1) % len(poly)]) for k in range(len(poly))), key=lambda r: r[0])
+    dist = dot(sub(p, poly[0]), n)
+    return abs(dist), sub(p, mul(n, dist))
+
+
+def seg_poly(a, b, poly):
+    """Distance from a closed segment to a closed convex flat polygon: 0 if it crosses the polygon, else the least of its
+    two ends to the polygon and the segment to each side. Returns (distance, point on the segment, point on the polygon)."""
+    n = unit(cross(sub(poly[1], poly[0]), sub(poly[2], poly[0])))
+    da, db = dot(sub(a, poly[0]), n), dot(sub(b, poly[0]), n)
+    if da * db < 0.0:
+        x = add(a, mul(sub(b, a), da / (da - db)))
+        if pt_poly(x, poly)[0] < 1e-12:
+            return 0.0, x, x
+    best = None
+    for p in (a, b):
+        d, c = pt_poly(p, poly)
+        if best is None or d < best[0]:
+            best = (d, p, c)
+    for i in range(len(poly)):
+        d, c1, c2 = seg_seg(a, b, poly[i], poly[(i + 1) % len(poly)])
+        if d < best[0]:
+            best = (d, c1, c2)
+    return best
+
+
+def poly_dist(sa, sb):
+    """THE DISTANCE ORACLE of ACCEPTANCE section 1 for two polytopes that are apart: the least of every vertex of one to
+    every face of the other, and every edge of one to every edge of the other. Returns (distance, point on A, point on B)."""
+    va, fa, ea = sa
+    vb, fb, eb = sb
+    best = (float("inf"), None, None)
+    for p in va:
+        for f in fb:
+            d, c = pt_poly(p, [vb[i] for i in f])
+            if d < best[0]:
+                best = (d, p, c)
+    for p in vb:
+        for f in fa:
+            d, c = pt_poly(p, [va[i] for i in f])
+            if d < best[0]:
+                best = (d, c, p)
+    for i, j in ea:
+        for k, l in eb:
+            d, c1, c2 = seg_seg(va[i], va[j], vb[k], vb[l])
+            if d < best[0]:
+                best = (d, c1, c2)
+    return best
+
+
+def sat_separation(sa, sb):
+    """The overlap checker of ACCEPTANCE section 1: every face normal and every edge pair. Returns the largest separation
+    over those axes. Negative: the shapes overlap and its size is the depth."""
+    va, fa, ea = sa
+    vb, fb, eb = sb
+    axes = []
+    for v, fs in ((va, fa), (vb, fb)):
+        for f in fs:
+            axes.append(unit(cross(sub(v[f[1]], v[f[0]]), sub(v[f[2]], v[f[0]]))))
+    for i, j in ea:
+        for k, l in eb:
+            c = cross(sub(va[j], va[i]), sub(vb[l], vb[k]))
+            if dot(c, c) > 1e-18:
+                axes.append(unit(c))
+    best = -float("inf")
+    for n in axes:
+        pa = [dot(n, p) for p in va]
+        pb = [dot(n, p) for p in vb]
+        best = max(best, min(pb) - max(pa), min(pa) - max(pb))
+    return best
+
+
+def box_project(hx, q, x, p):
+    """Closest point of a box to p: clamp in the box's own frame."""
+    local = qrot(qconj(q), sub(p, x))
+    return add(x, qrot(q, tuple(min(hx[i], max(-hx[i], local[i])) for i in range(3))))
+
+
+def alternating(proj_a, proj_b, start, iters=20000):
+    """[independent] closest points of two convex sets by projecting back and forth between them (alternating
+    projections; for two closed convex sets that are apart the two points converge to a closest pair)."""
+    p = proj_a(start)
+    for _ in range(iters):
+        nxt = proj_a(proj_b(p))
+        done = norm(sub(nxt, p)) < 1e-15
+        p = nxt
+        if done:
+            break
+    other = proj_b(p)
+    return norm(sub(p, other)), p, other
+
+
+def feature_kind(hx, q, x, p):
+    """Which feature of the box the point p lies on: 3 faces meet = vertex, 2 = edge, 1 = face."""
+    local = qrot(qconj(q), sub(p, x))
+    return {3: "vertex", 2: "edge", 1: "face"}.get(sum(1 for i in range(3) if abs(abs(local[i]) - hx[i]) < 1e-7), "inside")
+
+
+def section_q():
+    print("\nQ. Oracles for the narrow-phase tests (ACCEPTANCE section 1, AT-06-01, AT-06-05; review finding R17)")
+    rng = random.Random(1717)
+    kinds = {}
+    worst_oracle = 0.0
+    made = 0
+    while made < 1500:
+        ha = tuple(rng.uniform(0.05, 1.0) for _ in range(3))
+        hb = tuple(rng.uniform(0.05, 1.0) for _ in range(3))
+        qa, qb = rand_quat(rng), rand_quat(rng)
+        xb = mul(rand_unit(rng), rng.uniform(0.2, 3.0))
+        sa, sb = box_shape(ha, qa, (0.0, 0.0, 0.0)), box_shape(hb, qb, xb)
+        sep = sat_separation(sa, sb)
+        if sep < 1e-3:
+            continue
+        made += 1
+        d, pa, pb = poly_dist(sa, sb)
+        d_alt = alternating(lambda p: box_project(ha, qa, (0.0, 0.0, 0.0), p), lambda p: box_project(hb, qb, xb, p), xb)[0]
+        worst_oracle = max(worst_oracle, abs(d - d_alt))
+        kind = " - ".join(sorted((feature_kind(ha, qa, (0.0, 0.0, 0.0), pa), feature_kind(hb, qb, xb, pb))))
+        tol = 1e-4 * d + 2e-5                                   # AT-06-01's tolerance
+        n, bad, ratio = kinds.get(kind, (0, 0, 1.0))
+        kinds[kind] = (n + 1, bad + (1 if d - sep > tol else 0), min(ratio, sep / d))
+    print(f"  [independent] {made} pairs of boxes that are apart (sides 0.1 to 2 m, any rotation)")
+    check("the distance oracle (vertex-face and edge-edge pairs) agrees with alternating projections", worst_oracle < 1e-7,
+          f"worst difference {worst_oracle:.1e} m")
+    print("    the overlap checker's largest separation over its axes, against the distance, by closest features:")
+    for kind in sorted(kinds):
+        n, bad, ratio = kinds[kind]
+        print(f"      {kind:<16} {n:5d} cases; separation below the distance by more than AT-06-01's tolerance in {bad:5d}; "
+              f"smallest separation / distance {ratio:.3f}")
+    exact = sum(kinds.get(k, (0, 0, 1.0))[1] for k in ("face - vertex", "edge - edge"))
+    loose = sum(kinds.get(k, (0, 0, 1.0))[1] for k in ("vertex - vertex", "edge - vertex"))
+    total = sum(v[1] for v in kinds.values())
+    check("the separating-axis value is the distance when the closest features are vertex-face or edge-edge", exact == 0)
+    check("it is NOT the distance when they are vertex-vertex or vertex-edge (the finding)", loose > 0,
+          f"{total} of {made} pairs fail AT-06-01's tolerance if the checker's separation is used as the expected distance")
+
+    # a point (sphere centre) and a segment (capsule axis) against a box
+    worst_pt = worst_seg = 0.0
+    n_pt = n_seg = crossing = crossing_zero = 0
+    for _ in range(1500):
+        hb = tuple(rng.uniform(0.05, 1.0) for _ in range(3))
+        qb = rand_quat(rng)
+        sb = box_shape(hb, qb, (0.0, 0.0, 0.0))
+        faces = [[sb[0][i] for i in f] for f in sb[1]]
+        p = mul(rand_unit(rng), rng.uniform(0.1, 3.0))
+        closed = norm(sub(p, box_project(hb, qb, (0.0, 0.0, 0.0), p)))
+        if closed > 1e-6:
+            n_pt += 1
+            worst_pt = max(worst_pt, abs(min(pt_poly(p, f)[0] for f in faces) - closed))
+        a = mul(rand_unit(rng), rng.uniform(0.1, 3.0))
+        b = add(a, mul(rand_unit(rng), rng.uniform(0.05, 2.0)))
+        brute = min(seg_poly(a, b, f)[0] for f in faces)
+        ab = sub(b, a)
+        d_alt = alternating(lambda x: add(a, mul(ab, min(1.0, max(0.0, dot(sub(x, a), ab) / dot(ab, ab))))),
+                            lambda x: box_project(hb, qb, (0.0, 0.0, 0.0), x), a)[0]
+        if d_alt > 1e-6:
+            n_seg += 1
+            worst_seg = max(worst_seg, abs(brute - d_alt))
+        else:
+            crossing += 1
+            crossing_zero += 1 if brute < 1e-9 else 0
+    print(f"  [independent] sphere and capsule against a hull: the centre ({n_pt} points) and the axis ({n_seg} segments) against a box")
+    check("point to every face polygon = the box's own clamp formula", worst_pt < 1e-12, f"worst difference {worst_pt:.1e} m")
+    check("segment to every face polygon = alternating projections", worst_seg < 1e-7, f"worst difference {worst_seg:.1e} m")
+    print(f"    {crossing} segments touch or cut the box; the face-polygon distance is 0 for {crossing_zero} of them. The others lie")
+    print("    wholly inside, where no face is crossed: the overlap checker decides 'apart' first, the distance oracle is used only then")
+
+    # first touch of a cast
+    r, half, far, length = 0.05, 0.01, 37.0, 100.0
+    plate = box_shape((half, 1.0, 1.0), (0.0, 0.0, 0.0, 1.0), (far, 0.0, 0.0))
+    faces = [[plate[0][i] for i in f] for f in plate[1]]
+
+    def cast_distance(t):
+        c = (length * t, 0.3, -0.2)
+        if abs(c[0] - far) <= half:
+            return 0.0
+        return max(0.0, min(pt_poly(c, f)[0] for f in faces) - r)
+    lo, hi = 0.0, 1.0
+    inv = (math.sqrt(5.0) - 1.0) / 2.0
+    for _ in range(200):                                        # golden-section search for the least distance
+        m1, m2 = hi - inv * (hi - lo), lo + inv * (hi - lo)
+        if cast_distance(m1) <= cast_distance(m2):
+            hi = m2
+        else:
+            lo = m1
+    t_min = 0.5 * (lo + hi)
+    lo, hi = 0.0, t_min
+    for _ in range(200):                                        # bisection for the first time the distance is 0
+        mid = 0.5 * (lo + hi)
+        if cast_distance(mid) > 0.0:
+            lo = mid
+        else:
+            hi = mid
+    exact = (far - half - r) / length
+    print(f"  [independent] first touch: a 5 cm ball cast 100 m past a plate 2 cm thick at 37 m")
+    check("both ends of the cast are apart, so bisection on 'do they overlap' has nothing to start from (the first text's oracle)",
+          cast_distance(0.0) > 0.0 and cast_distance(1.0) > 0.0)
+    check("least distance by golden-section search, then bisection up to it, finds the touch", abs(hi - exact) < 1e-12,
+          f"t = {hi:.9f}, exact {exact:.9f}")
+    worst_convex = -1.0
+    for _ in range(300):
+        ha = tuple(rng.uniform(0.05, 1.0) for _ in range(3))
+        hb = tuple(rng.uniform(0.05, 1.0) for _ in range(3))
+        qa, qb = rand_quat(rng), rand_quat(rng)
+        x0, v = mul(rand_unit(rng), rng.uniform(1.0, 4.0)), mul(rand_unit(rng), rng.uniform(1.0, 8.0))
+        sb = box_shape(hb, qb, (0.0, 0.0, 0.0))
+
+        def dist_at(t):
+            sa = box_shape(ha, qa, add(x0, mul(v, t)))
+            return poly_dist(sa, sb)[0] if sat_separation(sa, sb) > 0.0 else 0.0
+        t1, t2 = sorted((rng.uniform(0.0, 1.0), rng.uniform(0.0, 1.0)))
+        worst_convex = max(worst_convex, dist_at(0.5 * (t1 + t2)) - 0.5 * (dist_at(t1) + dist_at(t2)))
+    check("the distance along a straight cast is a convex function of time (what that search relies on): midpoint test, 300 casts",
+          worst_convex < 1e-9, f"largest d(mid) - (d(t1) + d(t2)) / 2 = {worst_convex:.1e} m")
+
 
 def main():
     print("check_spec_math.py: numeric checks for the Phase 1 specifications")
     print(f"Python {sys.version.split()[0]}")
     sections = (section_a, section_b, section_c, section_d, section_e, section_f, section_g, section_h,
-                section_i, section_j, section_k, section_l, section_m, section_n, section_o, section_p)
+                section_i, section_j, section_k, section_l, section_m, section_n, section_o, section_p, section_q)
     wanted = [a.lower() for a in sys.argv[1:]]          # for example "o" runs section O only
     for section in sections:
         if not wanted or section.__name__[-1] in wanted:
