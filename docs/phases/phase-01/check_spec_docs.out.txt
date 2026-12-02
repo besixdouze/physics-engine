@@ -1,4 +1,81 @@
-  File "D:\dev\physics-engine\docs\phases\phase-01\check_spec_docs.py", line 39
-    return [(re.match(r"\*\*(AT-\d\d-\d\d)", b).group(1), b.split("
-                                                                  ^
-SyntaxError: unterminated string literal (detected at line 39)
+check_spec_docs.py: text checks for the Phase 1 fix run
+
+R1
+    ok   KT-3 defines carry anchors for parts B and C
+    ok   part B and part C use them
+    ok   KT-3 says where the model evidence is
+
+R2
+    ok   MATH 11.5 no longer clamps an accumulated impulse 'as a vector' with no direction given
+    ok   MATH 11.5 gives the direction of the limited grab force (along rhs, the spring-damper force)
+    ok   MATH 11.5 says the grab row takes no part in the relax pass
+    ok   MATH 11.1 names the grab joint as the exception to 'soft, then relaxed'
+    ok   KT-3 says what counts as a grabber on an outside engine
+    ok   KT-3 says force code written by the tester is not a grabber
+
+R3
+    ok   (a) MATH 10 has a rule for a pair already in contact at the start of the tick
+    ok   (a) MATH section 1 names the overlap the sweep allows such a pair (TOI_ALLOWED_OVERLAP)
+    ok   (a) the check script models bodies that start in contact
+    ok   (a) a test fails if a swept body in contact stops moving (AT-10-09)
+    ok   (b) MATH 10 says which boxes the sweep queries
+    ok   (b) ARCHITECTURE stage 6 refits boxes before the sweep: | 6 | **Refit, then sweep:** give every awake dynamic shape 
+    ok   (c) MATH 10 gives a mechanism for a moving kinematic body (its travel is added to the pair margin)
+    ok   (c) MATH 5.3 puts those pairs in the pair set
+    ok   (c) a test covers a kinematic body at up to 20 m/s (AT-10-08)
+    ok   (c) the check script models the kinematic case
+
+R4
+    ok   the sweep threshold alone is no longer `> 0.5 r_min`
+    ok   the sweep threshold is min(SPECULATIVE_MARGIN, 0.5 r_min)
+    ok   MATH 10 says how the 20 mm of the envelope is delivered, case by case
+    ok   the check script reproduces the review's three cubes (227, 102 and 27 mm)
+    ok   AT-10-01 has a negative check for the band between the margin and 0.5 r_min
+
+R6
+    ok   section 1 defines h_tick next to h
+    ok   AT-08-06's tolerance is written with the tick, not the substep
+    ok   AT-08-06 no longer adds 'g * 0.025 m'
+    ok   AT-08-06 has 'no bounce at all' as a negative check
+    ok   AT-08-07 keeps the closing speed above the restitution threshold
+    ok   AT-08-07 keeps each sphere's travel per tick under 0.4 r
+    ok   AT-13-07's impulse bound is derived
+    ok   MATH 9.6 says the tolerance is in ticks
+
+R8
+    tests in section 3: 90
+    ok   every test has a 'Setup:' line: 0 of 90 without it
+    ok   every test has a 'Step and platforms:' line: 0 of 90 without it
+    ok   every test has a 'Ranges:' line: 0 of 90 without it
+    ok   every test has a 'Expected:' line: 0 of 90 without it
+    ok   every test has a 'Tolerance:' line: 0 of 90 without it
+    ok   every test has a 'Catches:' line: 0 of 90 without it
+    ok   every test has a 'Negative check:' line: 0 of 90 without it
+    ok   KT-2 says what it catches and has a negative check
+    ok   KT-3 says what it catches and has a negative check
+
+R9
+    ok   MATH 3.3 turns the body about its principal axis: q * q_p * (t e_i, 1) * q_p^-1
+    ok   AT-03-04 uses bodies whose principal axes are tilted against the body frame
+    ok   AT-03-05's negative check includes the first text's update
+
+R11
+    ok   section 2 names D-015
+    ok   section 2 lists every difference from D-002 (at least the seven of D-015): 12 listed
+    ok   the kill tests are the fixed scenes only: section 7 no longer adds 'n 12 to 18' runs to KT-2 and KT-3
+    ok   section 2 says the kill tests have no varied runs
+    ok   AT-09-01's varied runs are defined in the test and do not go above 15 boxes
+    ok   KT-2 grid says which solver setting is multiplied
+    ok   KT-2 says when a centre is read
+    ok   KT-3 part A defines both target paths by formulas
+    ok   KT-3 part B has an opposing case that an outside measurement can see
+    ok   the grids say what happens when an engine lacks a setting
+
+R14
+    ok   MATH 3.3 no longer says equal moments 'take a shorter path with the same result'
+    ok   MATH 3.3 gives the rule for three equal moments (one rational turn about w)
+    ok   MATH 4.6 no longer says the physics does not depend on the axes chosen
+    ok   AT-03-06 no longer claims to catch a first-order update
+    ok   AT-03-06 checks the quaternion's length
+
+ALL TEXT CHECKS PASSED
