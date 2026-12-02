@@ -288,9 +288,27 @@ budget in section 11.
 of a thin wall at one look and behind it at the next. Nothing "saw" it cross. CCD is any method
 that catches the crossing.
 
-**How fast is too fast?** (DERIVED) A ball of radius `r` can skip a wall of thickness `w` when it
-moves more than `w + 2r` in one tick. At 60 Hz, a 5 cm radius ball and a 2 cm wall: above
-`0.12 m * 60 = 7.2 m/s`. A thrown object easily exceeds that.
+**How fast is too fast?** (DERIVED; corrected in the fix run.) There are two speeds, and the
+lower one is the one that matters.
+- **Leaving by the far side.** A plain once-per-tick check that finds an overlap pushes the ball
+  out the shortest way. Once the ball's center is past the middle of the wall, the shortest way
+  out is the far side. A ball that starts a tick touching the wall gets there when it moves more
+  than `r + w/2` in one tick. At 60 Hz, a 5 cm radius ball and a 2 cm wall:
+  `0.06 m * 60 = 3.6 m/s`.
+- **Missing the wall completely.** It can happen that no tick sees an overlap at all once the
+  ball moves more than `w + 2r` in one tick: `0.12 m * 60 = 7.2 m/s` for the same ball and wall.
+- The first version of this section gave only 7.2 m/s. That number is optimistic by a factor of
+  exactly two, for every radius and thickness, because `w + 2r = 2 (r + w/2)`. Between 3.6 and
+  7.2 m/s the wall is "detected" and the ball can still end up behind it.
+- "Can", not "will": it depends on where in its travel the ball is when a tick starts. Above
+  the first speed, a ball ends on the far side for the starting positions in the last
+  `d - (r + w/2)` of one tick's travel `d`. At 5 m/s in the example that is about 28% of
+  starting positions. (Wording corrected after the fix run's second review.)
+- Both speeds are checked by a simulation in section 17 (30 random cases, found by bisection, no
+  formula used). The model is a ball against a slab with no contact memory and no speculative
+  margin. An engine that keeps last tick's contact normal, or uses a margin, does better; how much
+  better is for Phase 1 to state and Phase 10 to measure.
+- A thrown object easily exceeds both speeds.
 
 **Methods** ([Catto 2013], [Jolt arch], [PhysX CCD], [Box2D docs]; all VERIFIED).
 - **Speculative contacts:** create a contact before the shapes touch and only limit the approach
@@ -372,13 +390,21 @@ on the order of 200 to 300 bytes. A 5,000-body pile with about three manifolds p
 
 **Published numbers from others** (their machines, their scenes, not comparable with each other).
 - box3d-unity: 10,000 raining spheres, 1.84 ms per step with 16 worker threads; a 16,290-box
-  pyramid at about 7 to 9 ms while awake (VERIFIED, its README and forum thread).
-- unified-box3d: 1,000 stacked boxes, about 0.24 ms per step on one thread of an i7-14700KF
-  (VERIFIED, its README).
-- The brief's target, 1,000 awake bodies within 8 ms on a Ryzen 5 5600X, is about 30 times slower
-  than that last figure. Different CPUs and scenes, so the ratio is rough. The point stands:
-  **the brief's performance target cannot be advertised as fast**, and section 11 shows it is too
-  slow for rollback.
+  pyramid at about 7 to 9 ms while awake (VERIFIED, its README and forum thread). Conditions of
+  the 1.84 ms figure, from the README read in full in the fix run: Box3D ran 4 sub-steps, PhysX
+  ran at its defaults (6.70 ms), both in the Unity editor, machine not stated. In the same table
+  PhysX is ahead on a grid of 930 joints (0.54 ms against 0.71 ms).
+- unified-box3d: 1,000 stacked boxes, about 0.24 ms per step with one worker on an i7-14700KF
+  (VERIFIED, its README). **The README does not say whether those boxes are awake during the
+  measurement** (read in full in the fix run; it describes the scene only as boxes stacked on a
+  ground, in the "Performance" section above its rollback table). Section
+  15, row 14 warns about exactly this: a benchmark looks fast when the scene has fallen asleep.
+- The brief's target is 1,000 awake bodies within 8 ms on a Ryzen 5 5600X. If the 1,000 boxes
+  above were awake, the target would be about 30 times slower per body. Because that is not
+  stated, and the CPUs and scenes differ, the ratio is not a finding. What can be said: the 8 ms
+  target is a ceiling to stay under, not a number to advertise, and nothing can be said about
+  "fast" until this engine and another are measured on the same scene with the awake body count
+  reported. Section 11 shows that meeting the target exactly is not enough for rollback.
 
 **The Starfield potatoes.** In the original IGN article the developers quoted work at other
 studios and are reasoning from the clip (VERIFIED,
@@ -464,7 +490,12 @@ engine must save and load the world very fast and very exactly, and one tick mus
 ticks; 250 ms is 15. With `k` re-played ticks plus one new one, a frame costs at least
 `(k + 1) x step time`. That is a lower bound: each re-played tick also needs a save, and the
 rollback starts with a restore. In unified-box3d's own measurement an 8-tick rollback took
-2,647 µs where the stepping alone is 8 x 240 = 1,920 µs, about 38% more.
+2,647 µs where the stepping alone is 8 x 240 = 1,920 µs, about 38% more. (Its README does not
+say whether the boxes were awake. The extra 727 µs is copying, which costs the same whatever
+the bodies do. So if the measured scene was asleep, an awake scene would step more slowly and
+the same copying would be a smaller share than 38%. Corrected after the fix run's second
+review; the fix run first wrote that the 38% depends less on this than the 240 µs does, which
+was wrong.)
 
 | Step time | 5 ticks back | 10 ticks back | 25 ticks back |
 |---|---|---|---|
@@ -473,8 +504,10 @@ rollback starts with a restore. In unified-box3d's own measurement an 8-tick rol
 | 1 ms | 6 ms | 11 ms | 26 ms |
 | 0.25 ms | 1.5 ms | 2.8 ms | 6.5 ms |
 
-A 60 Hz frame is 16.7 ms. **At the brief's performance target, going back even one tick already
-fills the frame (2 x 8 = 16 ms before save and restore), and anything more does not fit.** Glenn
+A 60 Hz frame is 16.7 ms. **For an engine that only just meets the brief's 8 ms target with
+1,000 awake bodies, going back even one tick already fills the frame (2 x 8 = 16 ms before save
+and restore), and anything more does not fit.** The target is a ceiling, so this is not a
+contradiction inside the brief; it means the target alone does not make rollback possible. Glenn
 Fiedler reached the same conclusion for PhysX in 2018 and chose a different
 network model (PROBLEMS.md P14). Rollback suits small active scenes; host authority suits big
 ones. That supports the brief's plan to serve both.
@@ -694,9 +727,13 @@ Command: `python -I docs/research/check_formulas.py`. Output on this PC, 2026-12
   eps 1e-04 -> 7 sign flips in 60 s, full period 16.433 s
 [independent] capsule inertia against disc integration: rel err Ixx 3.3e-10, Iyy 3.4e-12; 2/5 - (3/8)^2 = 0.259375 = 83/320 = 0.259375
 [independent] handedness (mirror Z), 1000 random rotations: quaternion rule (-x,-y,z,w) error 0.0e+00; angular velocity rule (-x,-y,z) error 0.0e+00; naive (x,y,-z,w) error 2.00
-[arithmetic] tunneling: radius 0.05 m, wall 0.02 m, 60 Hz -> can skip above (w + 2r) x Hz = 7.2 m/s
-[arithmetic] tunneling: radius 0.05 m, wall 0.02 m, 120 Hz -> can skip above (w + 2r) x Hz = 14.4 m/s
-[arithmetic] tunneling: radius 0.25 m, wall 0.10 m, 60 Hz -> can skip above (w + 2r) x Hz = 36.0 m/s
+[arithmetic] tunneling: radius 0.05 m, wall 0.02 m, 60 Hz -> can skip above (w + 2r) x Hz = 7.2 m/s; can leave by the far side above (r + w/2) x Hz = 3.6 m/s
+[arithmetic] tunneling: radius 0.05 m, wall 0.02 m, 120 Hz -> can skip above (w + 2r) x Hz = 14.4 m/s; can leave by the far side above (r + w/2) x Hz = 7.2 m/s
+[arithmetic] tunneling: radius 0.25 m, wall 0.10 m, 60 Hz -> can skip above (w + 2r) x Hz = 36.0 m/s; can leave by the far side above (r + w/2) x Hz = 18.0 m/s
+[independent] wall, plain discrete check, pushed out through the nearest face (30 random cases: radius 0.02-0.5 m, wall 0.01-0.3 m, 30-240 Hz):
+  lowest speed that ends on the FAR side, against (r + w/2) x Hz: worst relative difference 7.3e-12
+  lowest speed that misses the wall completely, against (w + 2r) x Hz: worst relative difference 3.6e-12
+  example: radius 0.05 m, wall 0.02 m, 60 Hz -> far side from 3.60 m/s, complete miss from 7.20 m/s
 [arithmetic] friction: clamping two tangents separately allows up to 1.4142 x mu*jn on the diagonal (sqrt 2 = 1.4142)
   sliding distance d = v0^2/(2 mu g) then comes out 29.3% short on the diagonal
 [arithmetic] rollback budget: ticks to re-simulate = latency x tick rate
@@ -723,6 +760,12 @@ How to read it.
   way the period depends on the wobble, which is the point being made.
 - The fresh-context reviewer re-ran the first version of this script and got identical output,
   and separately confirmed the capsule, handedness and tunneling results with its own script.
+- Added in the fix run: the **[independent] wall** lines. They step a ball toward a slab in whole
+  ticks, push it out through the nearest face when it overlaps, and find by bisection the lowest
+  speed at which some starting position ends on the far side, and the lowest at which no tick
+  sees the wall at all. Every other line of the output is unchanged from the first run (checked
+  with a file comparison). Its limits: one dimension, a ball and a flat slab, no contact memory,
+  no speculative margin, no solver.
 
 ## 18. Re-check of `PREWORK.md` (gate G0.7)
 

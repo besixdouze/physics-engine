@@ -51,6 +51,15 @@ alone.** Count for all 24: 12 mainly netcode, game code or integration (P01 to P
 P17, P19, P24); 3 mixed (P14, P16, P21); 9 engine-only (P08 to P12, P18, P20, P22, P23).
 (INFERENCE from the classification above.)
 
+**How far these counts can be trusted** (added in the fix run):
+- The sorting is mine. Before the first run's reviewer had P06 moved, the split was 11, 4 and 9.
+- Four of the 12 "mainly netcode" problems have an engine part stated in their own entry (P03,
+  P06, P15, P19). Counted as mixed, the split is 8 mainly netcode or game code, 7 mixed and 9
+  engine-only.
+- The list is what one day of searching found, starting from a list written before Phase 0. It
+  is not a sample of what developers suffer from. The counts say how this list is made up. They
+  do not say how common any problem is.
+
 ## Sourced problems
 
 ### P01. Making physics smooth for the other players is hard
@@ -238,7 +247,8 @@ P17, P19, P24); 3 mixed (P14, P16, P21); 9 engine-only (P08 to P12, P18, P20, P2
 - DOCS (PhysX 5.4.1 best practices), VERIFIED: for ropes or chains it suggests scaling inverse
   mass and inertia per joint, a workaround for the same weakness.
   https://nvidia-omniverse.github.io/PhysX/physx/5.4.1/docs/BestPractices.html
-- STAFF (Unity, 2025-05-07), VERIFIED: a direct solver is being built for "high mass ratios,
+- STAFF (Unity, posted 2025-05-02 and edited 2025-05-07; the first run gave the edit date),
+  VERIFIED: a direct solver is being built for "high mass ratios,
   stiff joints, and long constraint chains".
   https://discussions.unity.com/t/physics-development-status-and-next-milestones-may-2025/1637988
 - Who: ENGINE. Proof: G9.2, G12.2. Honest expectation: an iterative solver will still have a limit.
@@ -247,7 +257,9 @@ P17, P19, P24); 3 mixed (P14, P16, P21); 9 engine-only (P08 to P12, P18, P20, P2
 - FORUM (Unreal, 2026-02-17), VERIFIED: "Moving platforms and the jitteriness they cause over
   multiplayer is a common problem."
   https://forums.unrealengine.com/t/recommended-fix-for-moving-platforms-in-a-multiplayer-game/2700202
-- FORUM (Unreal, 2025-12-19), VERIFIED, with a cause: each character updates its moving base in
+- FORUM (Unreal; thread opened 2025-11-14, replies up to 2025-11-19. The first run gave
+  2025-12-19, which is the date every post in the thread was last edited), VERIFIED, with a
+  cause: each character updates its moving base in
   its own tick, so another character's capsule can be one update behind.
   https://forums.unrealengine.com/t/characters-jitter-when-moving-into-each-other-on-a-moving-base/2686307
 - FORUM (Unity Netcode, 2024-12-29), VERIFIED.
@@ -316,9 +328,12 @@ P17, P19, P24); 3 mixed (P14, P16, P21); 9 engine-only (P08 to P12, P18, P20, P2
    Unity's built-in physics, which is what that addon networks.
    https://blog.photonengine.com/roadside-research-photon-fusion-co-op-multiplayer/
 3. Half of the sourced problems (12 of 24) are mainly netcode, game-code or integration
-   problems; 9 are engine-only (summary).
+   problems; 9 are engine-only (summary). This is my own sorting of my own list and not a
+   sample; see the note under the summary.
 4. VERIFIED: Epic's tutorial author says that for a co-op or casual game "resimulation is a bit
-   overkill". Co-op games can and do use simpler models (link in P14).
+   overkill" at the moment (post 22, 2025-11-29; the words "at the moment" were dropped in the
+   first version). He is speaking of Unreal's own resimulation, which is built for dedicated
+   servers. Co-op games can and do use simpler models (link in P14).
 5. VERIFIED: an engine by a well-known author (Box3D) already covers the engine-side items and has
    Unity bindings (COMPARISON.md).
 6. NOT FOUND: any statement from the PEAK, Lethal Company or Content Warning developers about
@@ -329,12 +344,35 @@ P17, P19, P24); 3 mixed (P14, P16, P21); 9 engine-only (P08 to P12, P18, P20, P2
    in Netcode for Entities (COMPARISON.md).
 8. VERIFIED: setting a body's state without waking it is an ordinary API in Rapier and Jolt (P06).
 9. VERIFIED: Jolt's maintainer treats unvalidated snapshot loading as acceptable design (P11).
+10. VERIFIED (added in the fix run; DEVELOPER, in an interview hosted by Unity, read in full):
+    the programmers of LEGO Voyagers, a two-player physics co-op game released 2025-09-15, added
+    online play on Unity's Netcode for GameObjects with PhysX (the article names NVIDIA PhysX;
+    that it is Unity's built-in physics is a fair inference). They did this when the game was
+    essentially finished, so the physics engine was never a choice for them, and this account
+    says nothing about whether a studio would adopt another engine. They say they did
+    not chase perfect determinism, let each client simulate locally and nudged objects toward network
+    updates, and replaced physics with fixed trajectories for fast cases such as catapults.
+    They advise others not to force full determinism in a casual co-op game. This is the first
+    source found that names the physics engine of a shipped co-op game. It also counts as
+    evidence FOR a problem: they say the physics-driven design made networking harder, and that
+    physics alone was not reliable for the fast cases.
+    https://unity.com/blog/light-brick-studio-lego-voyagers
+11. VERIFIED (found by the fix run's second review; overview and architecture pages read in
+    full): Photon ships "Quantum Friendslop", a sample game for its Quantum framework. It is a
+    physics-heavy co-op game for up to 6 players with grab, carry and throw of props and of
+    knocked-down characters, ragdolls that can be dragged by any limb, a rope bridge, a
+    wrecking ball on a chain and stacked objects, all deterministic and in sync, playable in a
+    browser and downloadable as a Unity project. It is the planned position of this project,
+    already built as a starting point for developers, on someone else's engine. Limits: one
+    player at a time holds a prop; it is a sample, not a shipped game; nothing was run by me.
+    https://doc.photonengine.com/quantum/v3/game-samples/friendslop/overview
 
 ## The starter list's three questions, after Phase 0
 1. Which of these do co-op developers rank highest? Not answerable from public sources. It is
    what the five questions in `docs/DECISIONS.md` are for.
 2. What do they use today, and what would make them switch? The examples found use Unity with
-   Photon (PUN or Fusion). Nothing found shows a co-op studio wanting to switch physics engines.
+   Photon (PUN or Fusion) or with Unity's own Netcode for GameObjects (LEGO Voyagers, added in
+   the fix run). Nothing found shows a co-op studio wanting to switch physics engines.
 3. Which problems are physics-engine problems? 9 of 24, by the table above.
 
 ## Search log for the NOT FOUND claims
@@ -365,6 +403,54 @@ that the differentiators depend on:
 Result: neighbors of the planned lab were found and are listed in COMPARISON.md section 5a. No
 cross-engine lab with measured co-op scenarios and no packaged multi-player carry system turned
 up. One pass each is still thin; repeat before relying on it.
+
+**Fix run, 2026-12-01 (evening).** Eight more searches, all aimed at the claim that no public
+lab measures physics engines under bad networks. "Extended" is the search tool's thorough mode.
+1. "open source benchmark compare physics engines under network latency packet loss correction
+   error rollback Rapier Jolt Box3D reproducible" (extended)
+2. "networked physics test harness simulated latency jitter packet loss measure misprediction
+   correction distance rigid body github" (extended)
+3. "rollback netcode physics resimulation cost benchmark snapshot restore ticks per frame
+   measured results 3D physics engine"
+4. "Unity netcode libraries comparison benchmark rigidbody physics sync latency packet loss test
+   Fusion FishNet Mirror Netcode for GameObjects"
+5. "lightyear bevy avian physics client prediction rollback link conditioner latency jitter
+   packet loss example"
+6. "evaluation client-side prediction server reconciliation rigid body physics correction
+   magnitude latency packet loss paper measurement study" (extended)
+7. "co-op two players carry object networked physics test scenario latency packet loss measured
+   results rope ragdoll benchmark"
+8. ""networked physics" benchmark OR "test suite" OR "lab" deterministic physics engines
+   determinism cross-platform comparison rollback open source 2026"
+
+Opened and read in full because of these searches (described in COMPARISON.md sections 2 and
+5a): the Jolt prediction and rollback showcase (discussion 1057); js-headless-physics-benchmarks;
+unity-netcode-benchmark; the LEGO Voyagers interview; Klotho; Lightyear.
+
+Listed by the searches and NOT opened: two gamedev.net threads on rollback and replay cost; a
+write-up of the Mortal Kombat rollback talk; a Godot netfox discussion; a student report hosted
+by WPI; a Scientific Reports paper on latency in a three-user VR task (about people, not
+engines); three small Rust crates with rollback or determinism features (oxiphysics,
+alice-physics, amari); pull requests in one game-engine project that time Rapier, Jolt and PhysX;
+the Godot Rapier team's speed comparison of Rapier, Jolt, Box3D and Godot Physics; several
+general network impairment tools. From their titles and search summaries none measures a
+physics engine under network conditions, but that is a judgment from summaries (UNVERIFIED).
+
+Result of the fix run: still NOT FOUND, now after ten searches aimed at the lab (two in the
+first run, eight in the fix run). The neighbors are closer than the first run said, and closer
+again than the fix run first wrote (COMPARISON.md section 5a). The searches are in English only
+and one pass each. Repeat them when the lab work starts.
+
+Corrections after the fix run's own second review:
+- The count. The fix run first wrote "eleven searches". Of the first run's three later
+  searches only two were aimed at the lab; the third was aimed at a Unity carry package.
+- The carry package has had one search aimed at it, not two. Fix-run query 7 was about measured
+  carry scenarios, not about a package.
+- Query 5 named Lightyear's simulated link. The fix run then described Lightyear from its README
+  alone and left that out. Its carry demo and link presets are now read (COMPARISON.md 5a).
+- Not found by any search, but by the second reviewer looking at Photon's documentation menu:
+  the Quantum Friendslop sample ("Evidence against" item 11). A search for the genre name in
+  vendors' sample lists would have found it. That kind of search was not run for other vendors.
 
 Pages seen and set aside: a Lethal Company mod named RagdollDesyncFix (its description is about
 bodies that cannot be interacted with, a game-logic bug:
