@@ -97,11 +97,31 @@ R11
     ok   KT-3 part B has an opposing case that an outside measurement can see
     ok   the grids say what happens when an engine lacks a setting
 
+R12
+    ok   MATH 8.3's table has joint rows
+    ok   MATH 8.3 says what that leaves of AT-12-02's 20 mm and of KT-3 part D's 5 mm
+    ok   MATH 18 lists the sag of joints among the least sure points
+    ok   the check script computes it and runs a chain model
+
+R13
+    ok   MATH 8.4 has an anchor rule for round shapes
+    ok   MATH 8.4 states the risk the rule removes, with the numbers
+    ok   the check script reproduces those numbers
+
 R14
     ok   MATH 3.3 no longer says equal moments 'take a shorter path with the same result'
     ok   MATH 3.3 gives the rule for three equal moments (one rational turn about w)
     ok   MATH 4.6 no longer says the physics does not depend on the axes chosen
     ok   AT-03-06 no longer claims to catch a first-order update
     ok   AT-03-06 checks the quaternion's length
+
+R15
+    ok   the check script has no hard-coded pass: 0 found
+    ok   section A's gap check uses the stepped result, not two closed forms
+    ok   section E tests the tipping rule instead of printing it
+    ok   section G computes the per-corner k of MATH 8.3 from the formula of 8.1
+    ok   MATH 3.1 no longer quotes 'to 4e-12'
+    ok   MATH 3.3 no longer quotes 'up to 2% at 60 rad/s'
+    ok   AT-08-03 draws its tipping cases where a correct box can pass
 
 ALL TEXT CHECKS PASSED

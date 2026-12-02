@@ -20,8 +20,8 @@ NUMBERS
     AT-07-03: new since 2ebaf62: 2 300 6
     AT-07-04: new since 2ebaf62: 100,000 2
     AT-08-01: new since 2ebaf62: 9.81
-    AT-08-02: new since 2ebaf62: 30 40 9.81
-    AT-08-03: new since 2ebaf62: 9.81
+    AT-08-02: new since 2ebaf62: 1.4 12 3 30 40 9.81
+    AT-08-03: new since 2ebaf62: 0.025 0.3 116 28.6 482 720 9.81
     AT-08-05: new since 2ebaf62: 1.414 100
     AT-08-06: GONE since 2ebaf62: 0.025 0.994 20 6,000
     AT-08-06: new since 2ebaf62: 0.989 25 3.8 4 4,000 8
@@ -49,6 +49,7 @@ NUMBERS
     AT-11-01: new since 2ebaf62: 0
     AT-11-02: new since 2ebaf62: 0 60 6000.3 64
     AT-12-01: new since 2ebaf62: 1.762 120 30
+    AT-12-02: new since 2ebaf62: 139 14.91 2.48 60
     AT-12-05: new since 2ebaf62: 120 60
     AT-13-01: new since 2ebaf62: 0.3 0.5 0.8 1.5 40 5 60
     AT-13-02: new since 2ebaf62: 0.3 0.5 0.8 1 2 20 40 5 60
@@ -66,5 +67,5 @@ NUMBERS
     AT-16-02: new since 2ebaf62: 60 600
     AT-17-01: new since 2ebaf62: 60 600
     AT-17-02: new since 2ebaf62: 12
-    tests that lost a number since 2ebaf62: 2 of 90; tests with a new number: 63
+    tests that lost a number since 2ebaf62: 2 of 90; tests with a new number: 64
 

@@ -212,6 +212,39 @@ def r10():
     check("D-014 is updated, marked unreviewed (fix run), and still not approved", "unreviewed (fix run)" in d014 and "Approved by user: not yet" in d014 and "4 ms" in d014)
 
 
+def r12():
+    math_ = read("docs/spec/MATH.md")
+    script = read("docs/spec/check_spec_math.py")
+    rest = flat(between(math_, "**8.3 How deep a soft contact rests.**", "**8.4 The contact row.**"))
+    check("MATH 8.3's table has joint rows", "joint of a 10-body chain" in rest)
+    check("MATH 8.3 says what that leaves of AT-12-02's 20 mm and of KT-3 part D's 5 mm", "AT-12-02" in rest and "4.25 mm" in rest)
+    check("MATH 18 lists the sag of joints among the least sure points", "joints sag" in flat(math_[math_.index("## 18. What I am least sure about"):]))
+    check("the check script computes it and runs a chain model", "review finding R12" in script)
+
+
+def r13():
+    math_ = read("docs/spec/MATH.md")
+    script = read("docs/spec/check_spec_math.py")
+    row = flat(between(math_, "**8.4 The contact row.**", "**8.5 Order of one tick's solve**"))
+    check("MATH 8.4 has an anchor rule for round shapes", "Round shapes" in row and "radius" in row)
+    check("MATH 8.4 states the risk the rule removes, with the numbers", "12.2 mm" in row)
+    check("the check script reproduces those numbers", "review finding R13" in script)
+
+
+def r15():
+    math_ = read("docs/spec/MATH.md")
+    script = read("docs/spec/check_spec_math.py")
+    tests = {k: flat(v) for k, v in at_blocks(read("docs/spec/ACCEPTANCE.md"))}
+    hard = re.findall(r"check\([^\n]*,\s*True\s*\)", script)
+    check("the check script has no hard-coded pass", not hard, f"{len(hard)} found")
+    check("section A's gap check uses the stepped result, not two closed forms", "(exact - y)" in script and "(exact - closed)" not in script)
+    check("section E tests the tipping rule instead of printing it", "tip_time" in script)
+    check("section G computes the per-corner k of MATH 8.3 from the formula of 8.1", "k_corner" in script)
+    check("MATH 3.1 no longer quotes 'to 4e-12'", "to 4e-12" not in math_)
+    check("MATH 3.3 no longer quotes 'up to 2% at 60 rad/s'", "up to 2% at 60 rad/s" not in math_)
+    check("AT-08-03 draws its tipping cases where a correct box can pass", "pivot equation" in tests["AT-08-03"])
+
+
 def numbers(rev="2ebaf62"):
     """A report, not a check: for every test, the numbers it had at git revision `rev` and no longer has,
     and the numbers it has now and did not have then. Used in the fix run to see that no range or limit
@@ -239,7 +272,7 @@ def numbers(rev="2ebaf62"):
     print(f"    tests that lost a number since {rev}: {dropped} of {len(newb)}; tests with a new number: {added}")
 
 
-CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R14": r14, "NUMBERS": numbers}
+CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "NUMBERS": numbers}
 
 
 def main():
