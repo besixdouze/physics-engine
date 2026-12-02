@@ -6,7 +6,7 @@ compiled or called from Unity. Rust is not installed on this PC.
 `phys_ffi` is a C library (`cdylib`) around `phys_world` and `phys_toolkit`. Unity's C#
 wrapper, a later Unreal plugin and the C++ test program all use the same header.
 
-Path A or B is not decided (D-005). Section 14 says what changes under Path B: most of
+Path A or B is not decided (D-001, D-006). Section 14 says what changes under Path B: most of
 this document does not.
 
 ## 1. Rules of the ABI

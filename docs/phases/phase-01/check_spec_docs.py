@@ -309,6 +309,59 @@ def r20():
     check("section 7's capacity row names the new tests", "AT-07-05" in sec7 and "AT-12-06" in sec7)
 
 
+def r19():
+    math_ = read("docs/spec/MATH.md")
+    s91 = flat(between(math_, "**9.1 Coulomb friction", "**9.2 Tangent basis"))
+    s92 = flat(between(math_, "**9.2 Tangent basis", "**9.3 Static and kinetic"))
+    check("MATH 9.1 solves the two tangents together (one 2x2 solve)", "2x2" in s91 and "K_t" in s91)
+    check("MATH 9.1 no longer updates 'per tangent, then' clamps", "per tangent, then" not in s91)
+    check("MATH 9.2 stores the tangent impulse as a world vector", "world vector" in s92)
+    check("MATH 9.2 says what happened at the basis switch in the first text", "0.57735" in s92 and "first text" in s92)
+    arch = flat(between(read("docs/spec/ARCHITECTURE.md"), "### 4.1 Arrays", "### 4.2"))
+    net = flat(between(read("docs/spec/NETCODE.md"), "## 3. Exactly what a snapshot contains", "## 4."))
+    check("ARCHITECTURE 4.1 and NETCODE 3 store the tangent impulse as a world vector", "tangent impulse as a world vector" in arch and "tangent impulse as a world vector" in net)
+    script = read("docs/spec/check_spec_math.py")
+    check("the check script compares the two solves in turned bases", "def friction_block" in script and "def friction_rows" in script)
+    dec = read("docs/DECISIONS.md")
+    d18 = dec[dec.index("### D-018"):] if "### D-018" in dec else ""
+    check("the change is recorded as a decision that is not approved (D-018)", "unreviewed (fix run)" in d18.split("\n")[0] and "Approved by user: not yet." in d18)
+
+
+def r21():
+    for name in ("ACCEPTANCE", "ARCHITECTURE", "FFI", "MATH", "NETCODE"):
+        lines = [l for l in read(f"docs/spec/{name}.md").split("\n") if re.search(r"Path A.*(not decided|still open|not settled)", l)]
+        check(f"{name}.md cites D-001 for Path A or B being open, not D-005 alone",
+              bool(lines) and all("D-001" in l for l in lines), f"{len(lines)} line(s)")
+    bench = flat(read("docs/benchmarks/BENCHMARKS.md"))
+    check("BENCHMARKS.md agrees with BC-02: at most one tick of rollback at 8 ms", "cannot roll back even one tick" not in bench and "at most one tick" in bench)
+    arch_all = read("docs/spec/ARCHITECTURE.md")
+    arch8 = flat(between(arch_all, "## 8. Capacity limits", "## 9. Rendering is separate"))
+    check("ARCHITECTURE 8 describes the helper as FFI 6 does (plus 50%)", "does exactly this" not in arch8 and "plus 50%" in arch8)
+    arch41 = flat(between(arch_all, "### 4.1 Arrays", "### 4.2"))
+    net = read("docs/spec/NETCODE.md")
+    check("ARCHITECTURE 4.1 lists the approach speed that NETCODE 3 stores per point", "approach speed at tick start" in arch41 and "approach speed at tick start" in net)
+    check("NETCODE defines 'layout signature' and says what reserve does to it", "**Layout signature**" in net and "reserve" in flat(net.split("**Layout signature**")[1][:900]) if "**Layout signature**" in net else False)
+    arch1 = flat(arch_all[:arch_all.index("### 1.1")])
+    for tool in ("criterion", "cargo-fuzz", "cbindgen", "proptest"):
+        check(f"ARCHITECTURE 1 gives the license of {tool}", bool(re.search(r"`" + re.escape(tool) + r"` \|[^|]*\| (MIT OR Apache-2.0|Apache-2.0 OR MIT|MPL-2.0) \|", arch1)))
+    patch_ = read("docs/phases/phase-01/P01-brief.patch")
+    added = [l for l in patch_.split("\n") if l.startswith("+") and "Position (DECISIONS.md D-001, accepted" in l]
+    check("P01-brief.patch does not label the accepted position [PROPOSED]", len(added) == 1 and "[PROPOSED]" not in added[0])
+
+
+def r22():
+    names = ("REVIEW_LINE", "REVIEW_SECTION", "REVIEW_STATUS", "FINAL_GATE_OUTPUT", "SCRIPT_RERUN_NOTE", "REVIEW_STATUS_LINE")
+    for rel in ("docs/phases/phase-01/NOTES.md", "docs/STATUS.md"):
+        text = read(rel)
+        left = [n for n in names if re.search(r"(?<![`A-Z_])" + n + r"(?![`A-Z_])", text)]
+        check(f"{rel} has no unfilled placeholder", not left, " ".join(left))
+    notes = read("docs/phases/phase-01/NOTES.md")
+    rows = {m.group(1): m.group(0) for m in re.finditer(r"^\| (G1\.\d)[^\n]*", notes, re.M)}
+    check("NOTES has a row for each gate item G1.1 to G1.7", all(f"G1.{i}" in rows for i in range(1, 8)), " ".join(sorted(rows)))
+    check("NOTES shows the output of the final gate check of this run", "gate.py check --phase 1 --type fix" in notes and "FINAL GATE CHECK OF THE FIX RUN" in notes)
+    check("NOTES is the fix run's report", bool(re.search(r"## Run type\s+fix", notes)))
+
+
 def numbers(rev="2ebaf62"):
     """A report, not a check: for every test, the numbers it had at git revision `rev` and no longer has,
     and the numbers it has now and did not have then. Used in the fix run to see that no range or limit
@@ -336,7 +389,7 @@ def numbers(rev="2ebaf62"):
     print(f"    tests that lost a number since {rev}: {dropped} of {len(newb)}; tests with a new number: {added}")
 
 
-CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R20": r20, "NUMBERS": numbers}
+CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22, "NUMBERS": numbers}
 
 
 def main():

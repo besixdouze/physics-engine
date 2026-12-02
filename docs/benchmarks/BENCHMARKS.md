@@ -64,8 +64,11 @@ These are goals from BRIEF section 8 and BRIEF_CHANGES.md. None is a claim.
 | No heap allocation in `World::step()` | BRIEF section 8, E6 | NOT RUN (it is a test, AT-03-10, not a timing) |
 
 Reminder of the arithmetic (RESEARCH.md section 11, not a measurement): a rollback of `k`
-ticks costs at least `(k + 1)` steps. An engine that only just meets 8 ms cannot roll
-back even one tick inside a 16.7 ms frame. That is why B3 and B4 exist next to B1.
+ticks costs at least `(k + 1)` steps. An engine that only just meets 8 ms can roll back
+at most one tick inside a 16.7 ms frame (2 x 8 = 16 ms, before the cost of save and
+restore) and not two (24 ms). That is why B3 and B4 exist next to B1. (The first text said
+it could not roll back at all, against BRIEF_CHANGES.md BC-02; corrected in the fix run
+for review finding R21.)
 
 ## 4. What these benchmarks will not show
 
@@ -77,8 +80,9 @@ back even one tick inside a 16.7 ms frame. That is why B3 and B4 exist next to B
 ## 5. Layout arithmetic that is not a benchmark
 
 `docs/spec/check_spec_math.py`, section N, adds up the field lists of `NETCODE.md`
-section 3: 156 bytes per body, 128 per shape, 248 per four-point manifold. It is a sum of field sizes I wrote down, with an assumed three manifolds per body
-for the totals. B2 and B5 replace it with measurements.
+section 3: 156 bytes per body, 128 per shape, 264 per four-point manifold (248 before the
+fix run, when the stored tangent impulse grew from two numbers to three). It is a sum of
+field sizes I wrote down, with an assumed three manifolds per body for the totals. B2 and B5 replace it with measurements.
 
 ## 6. Under Path B (build on Box3D or Rapier)
 

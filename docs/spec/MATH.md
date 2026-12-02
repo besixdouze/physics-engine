@@ -9,7 +9,7 @@ it and the section letter is given. **INFERENCE** = textbook knowledge or my con
 re-opened. **UNVERIFIED** = from memory, not opened. **[PROPOSED]** = a choice you have not
 approved yet.
 
-Path A (own engine) is not settled (D-005). Section 17 says what in this file would be
+Path A (own engine) is not settled (D-001, D-006). Section 17 says what in this file would be
 unused under Path B.
 
 The check script is not engine code. Its `[model]` lines run small Python versions of the
@@ -601,10 +601,28 @@ exists and no number of any candidate has been seen.
 ## 9. Friction, restitution, materials
 
 **9.1 Coulomb friction with two tangents.** At each contact point there are two tangents
-`t1` and `t2 = n x t1` (9.2). The tangent impulse is one 2D vector:
+`t1` and `t2 = n x t1` (9.2). The tangent impulse is one 2D vector `j_t = (j_1, j_2)`, and
+both parts are solved together and clamped together:
 
-    j_t <- j_t - (1 / k_t) (v_t - target)          per tangent, then
+    K_t = [ t1.K t1   t1.K t2 ]        K = the 3x3 point matrix of 11.2 for this contact point
+          [ t1.K t2   t2.K t2 ]        v_t = (v.t1, v.t2), the relative velocity at the point
+    j_t <- j_t - K_t^-1 (v_t - target)                   (one 2x2 solve)
     if |j_t| > mu j_n:  j_t <- j_t (mu j_n / |j_t|)     (clamp the VECTOR to the circle)
+
+`K_t` is symmetric and positive definite for any body with mass, so the 2x2 inverse is the
+closed formula with `det = K_11 K_22 - K_12^2 > 0`. It is computed once per point in the
+prepare step.
+
+**Changed in the fix run (review finding R19; unreviewed; decision D-018, not approved).**
+The first text solved the two tangents one after the other, each with its own `1 / k_t`,
+and then said the physics does not depend on the basis. It did: `t1.K t2` is not zero for
+a point away from the centre, so the result of two single rows depends on which two
+directions they are. Check script E, 1,000 random contact points of a box, the basis of
+9.2 against the same basis turned by 15 to 75 degrees, no clamp: after one pass the
+impulse changes by 18.7% in the median case and by several times its size in the worst
+(thin boxes, long arms); after 16 passes the worst case still differs by 14.8%. The 2x2
+solve gives the same vector in every basis, to 7e-15. The option that was not taken is in
+D-018: keep the two rows and only withdraw the sentence.
 
 DERIVED (check script E): clamping each tangent on its own gives up to 1.414 times the
 force and stops a box 29% short at 45 degrees. BRIEF 5.6.4 and CLAUDE.md rule 4 require
@@ -612,8 +630,17 @@ the cone.
 
 **9.2 Tangent basis.** If `|n.x| >= 0.57735`: `t1 = normalize(n.y, -n.x, 0)`, else
 `t1 = normalize(0, n.z, -n.y)`; `t2 = n x t1`. Orthonormal for 100,000 random normals to
-4e-16 (check script L). Because the clamp is on the vector, the physics does not depend
-on which basis is picked.
+4e-16 (check script L).
+**What is stored for the warm start** (changed in the fix run, review finding R19;
+unreviewed): the world vector `J_t = j_1 t1 + j_2 t2`, three numbers per point, not the
+pair `(j_1, j_2)`. At the next tick it is projected on that tick's tangents:
+`j_1 = J_t . t1`, `j_2 = J_t . t2`. The first text stored the pair. When a normal moves
+across `|n.x| = 0.57735` the basis jumps, and the same two numbers then push in another
+direction: in check script E, for two normals 0.00014 degrees apart, by up to 179
+degrees. The projected world vector turns no more than the normal did.
+With the 2x2 solve, the clamp on the vector and the stored world vector, the physics does
+not depend on which basis is picked. What still depends on an order is the order of the
+points (8.5), as for every row.
 
 **9.3 Static and kinetic.** A point uses `mu_s` if its tangential slip speed at the start
 of the tick is at most `STATIC_FRICTION_SPEED`, else `mu_k` (`mu_k <= mu_s` is enforced at

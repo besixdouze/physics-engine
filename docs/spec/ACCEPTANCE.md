@@ -1905,7 +1905,8 @@ GAME there are not solved by an engine; the engine's part is listed.
 
 ## 9. Under Path B (build on Box3D or Rapier)
 
-Path A or B is still open until the G2.7 results (D-005). If you choose B:
+Path A or B is still open until the G2.7 results (D-001 and D-006; the first text cited
+D-005, which only places the kill tests). If you choose B:
 - **Still used:** KT-2 and KT-3; phase 13 (toolkit) and phase 14 (netcode) tests, run
   against the outside engine through the toolkit; AT-05-xx, AT-11-xx, AT-16-xx (the Unity
   and ABI work); AT-03-07 (fixed step); the oracles and the overlap checker.
