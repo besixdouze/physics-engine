@@ -209,8 +209,9 @@ Newest last. A decision is final only when "Approved" has a date.
     user's first priority. For that goal the verdict is NOT SHOWN.
   - Point 5 of "What changes if you accept" says to keep README.md saying "learning and
     research engine". README.md has never used those words. It says there is no engine yet,
-    and it makes no claim of being first or unique. README.md was not changed. Question 2 in
-    `docs/phases/phase-00/NOTES.md` asks what the user wants here.
+    and it makes no claim of being first or unique. README.md was not changed. Asked about
+    this, the user decided later on 2026-12-02: leave README.md alone (D-007). That last
+    sentence is the user's decision. The rest of these notes is still Claude Code's reading.
 
 ### D-002: At most three candidate differentiators, each with a test and a disproof
 - Phase: 0
@@ -367,6 +368,10 @@ is about the lab, not the engine.**
 - Decision: in the core crates, ban for both `f32` and `f64` all 33 methods that Rust documents
   with unspecified precision, and also `min`, `max`, `clamp` and `mul_add`. Their replacements
   live in the deterministic math module.
+  **Changed by the user on 2026-12-02:** four of the 33 (`gamma`, `ln_gamma`, `erf`, `erfc`)
+  are deferred to Phase 2, when the pinned toolchain exists. The list to apply now has 66
+  entries, 33 for each type: 29 of those 33 methods, plus `min`, `max`, `clamp` and `mul_add`.
+  (Two different 33s: 33 methods carry Rust's note, and 29 + 4 is also 33.)
 - Options considered: keep the current list (12 methods for `f32`, 6 for `f64`); ban only the
   methods likely to be used; ban them all.
 - Why: any of the 33 can give a different last bit on another platform or Rust version.
@@ -380,27 +385,42 @@ is about the lab, not the engine.**
 - What is not known. Nothing was compiled: Rust is not installed on this PC. Clippy's
   documentation says a listed path that does not exist is an error unless the entry sets
   `allow-invalid`. Four of the 33 (`gamma`, `ln_gamma`, `erf`, `erfc`) are unstable-only today,
-  so the first proposed text set that flag on those entries. The user took the flag out on
-  2026-12-02 (next point). Whether Clippy needs it, and whether the whole list is accepted,
-  must be tested in Phase 2 with the pinned toolchain (gate G2.4).
-- What the user accepted and what I added. The list accepted is the one proposed in the first
-  run's notes: all 33 for both types, plus `min`, `max`, `clamp` and `mul_add` for both types.
-  The `allow-invalid` field on eight entries was my addition in the fix run and was not part
-  of that proposal. **Decided by the user on 2026-12-02: the `allow-invalid` fields stay out
-  until Phase 2.** The text to apply therefore has all 74 entries and no such field. That is
-  how Claude Code read the decision: the eight entries stay, and only the field goes. If the
-  eight entries themselves were meant to stay out until Phase 2, the patch has to lose eight
-  lines (question 1 in `docs/phases/phase-00/NOTES.md`).
+  so the first proposed text set that flag on those entries. On 2026-12-02 the user took those
+  entries out of the list until Phase 2 (next point). Whether Clippy accepts the 66 entries,
+  and whether it takes the deferred ones with or without the flag, must be tested in Phase 2
+  with the pinned toolchain (gate G2.4).
+- What the user accepted, what I added and what I got wrong. The list accepted on 2026-12-01
+  is the one proposed in the first run's notes: all 33 for both types, plus `min`, `max`,
+  `clamp` and `mul_add` for both types. The `allow-invalid` field on the entries for the four
+  unstable-only names was my addition in the fix run and was not part of that proposal. On
+  2026-12-02 the user decided in two steps:
+  1. "The allow-invalid fields stay out until Phase 2." Claude Code read this as: every entry
+     stays and only the field goes. It wrote a text with 74 entries (commit 0f30684) and asked
+     whether that reading was right.
+  2. The reading was wrong. The user's answer: "Remove the 8 entries (gamma, ln_gamma, erf,
+     erfc for f32 and f64) from the patch and from the BC-35 text: the list becomes 66
+     entries." They are "deferred to Phase 2, when the pinned toolchain exists".
+  The text to apply therefore has 66 entries and no `allow-invalid` field.
+- What the deferral leaves to do (Claude Code's reading, not confirmed by the user):
+  - Phase 2 tests the 8 deferred entries with the pinned toolchain and brings the result to
+    the user. Adding them is one more change to this locked file. No roadmap item and no
+    prompt says so yet. STATUS.md carries it under "Before Phase 2".
+  - INFERENCE, not tested: while the pinned toolchain is a stable release, the four methods
+    cannot be called at all, because stable Rust refuses to compile a call to an unstable
+    method. Then no ban is missing in practice. A gap opens if the pin is a nightly build, or
+    when Rust makes one of the four stable and the pin moves to that version.
 - Status: **accepted, not applied.** The user said on 2026-12-02 not to apply it now. The file
   is locked and Claude Code did not touch it. The exact change is in
-  `docs/phases/phase-00/P00-locked-files.patch`, and `docs/research/BRIEF_CHANGES.md` (BC-35)
-  shows the same text. The user applies it through the unlock steps and then locks again. It
-  has to be in place before the Phase 2 build run, which copies this file into every core
-  crate.
+  `docs/phases/phase-00/P00-locked-files.patch` (second version, 66 entries), and
+  `docs/research/BRIEF_CHANGES.md` (BC-35) shows the same text. The user applies it through
+  the unlock steps and then locks again. It has to be in place before the Phase 2 build run,
+  which copies this file into every core crate.
 - What would make us change it: Phase 2 finds that Clippy rejects an entry; or the solver needs
   one of these methods and no deterministic replacement can be written.
 - Approved by user: yes. The list on 2026-12-01 ("Accept the clippy ban list"). On 2026-12-02:
   "lint list accepted. Do NOT apply it now; the allow-invalid fields stay out until Phase 2."
+  Later the same day: the 8 entries for the four unstable-only names are removed and deferred
+  to Phase 2 (quoted above).
 
 ### D-005: Roadmap and brief changes from Phase 0: kill tests first (accepted), early lab (on hold)
 - Phase: 0
@@ -419,10 +439,12 @@ is about the lab, not the engine.**
   - **BC-01 to BC-04 accepted**, on the condition that Claude Code had read them in full. It
     had, on 2026-12-02. What was read, and what the reading turned up, is in BRIEF_CHANGES.md
     section 9. Not applied: BRIEF.md is locked, and the exact wording for the brief is not
-    written yet.
+    written yet. It goes in a second patch at the start of Phase 1 (D-007).
   - **BC-35 accepted** (it is the text for D-004). It reaches the locked file only through the
     unlock steps that the user runs.
-  - BC-05 to BC-31 and BC-36: not decided.
+  - BC-05 to BC-31: not decided.
+  - BC-36 (the resume line in the brief): proposed. Its wording goes in the same second patch
+    (D-007). The user approves it, or not, when that patch is written.
 - Options considered: leave the roadmap as it is (first comparison in phase 14); BC-32 only;
   BC-32 and BC-33 together.
 - Why: the kill tests need only other engines, cost days, and can remove two of the three
@@ -468,8 +490,8 @@ is about the lab, not the engine.**
   - "Plans are not made around hours" was already the rule: D-003 says phases are scoped by
     their gates.
   - Left alone: the requirement that the user can explain every part (CLAUDE.md, and the
-    second half of the same line in the brief). The user did not withdraw it. That is Claude
-    Code's reading.
+    second half of the same line in the brief). Confirmed by the user later on 2026-12-02:
+    "The requirement that I can explain every part stays."
 - What the user should see next to these priorities (Claude Code's reading, not confirmed):
   - Priority 1 is the goal for which D-001's verdict is NOT SHOWN. Nothing gathered in Phase 0
     supports it yet. The first evidence that can bear on it is the kill tests (G2.7) and the
@@ -492,17 +514,29 @@ is about the lab, not the engine.**
   - Unity 6000.6.3f1 is not installed now.
   - Later, not in Phase 0: LEGO Voyagers as a numbered problem (P25); a proper assessment of
     Klotho; a proper assessment of Photon's Quantum Friendslop sample. STATUS.md lists them.
+  - README.md is left as it is. (Point 5 of D-001 says to keep it saying "learning and
+    research engine". It has never said that, and it is not changed to say it.)
+  - The exact brief wording for BC-01 to BC-04 and BC-36 goes in a second patch at the start
+    of Phase 1.
+  - The requirement that the user can explain every part stays (see D-006).
 - Options considered: move or delete the script; install the newer Unity now; do the three
-  items in Phase 0.
+  items in Phase 0; add "learning and research engine" to the README; write the second patch
+  now.
 - Why: the user's choice.
 - What follows:
+  - The Phase 1 docs run has the second patch as its first piece of work. Prompt 1 in
+    `docs/prompts/PROMPTS.md` has no step for it; STATUS.md carries it as an open item. Until
+    the user applies that patch, BRIEF.md still has the text that BC-01 to BC-04 replace, and
+    still says "It is a resume project".
   - The phase 5 backend spike (G5.3) on Unity 6000.3 alone will most likely end in "registers
     but cannot be selected" (COMPARISON.md section 4; INFERENCE). BC-21, which would add the
     newer version to that gate item, is not decided. The question comes back before Phase 5.
   - Until the three later items are done, the comparison keeps the gaps that COMPARISON.md
     section 6 lists for Quantum and Klotho.
 - Evidence: questions 8 to 10 of the fix run's notes (commit 5ca752f; the same notes are
-  section 8 of `docs/phases/phase-00/P00-run-04-REPORT.md`).
+  section 8 of `docs/phases/phase-00/P00-run-04-REPORT.md`). For the last three points:
+  questions 2 and 3 of the Phase 0 notes as committed in 0f30684, and the user's answers to
+  them the same day.
 - What would make us change it: Phase 5 coming up (for Unity); the user asking for the three
   items.
 - Approved by user: yes, 2026-12-02.
