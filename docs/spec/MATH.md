@@ -566,7 +566,8 @@ body; a counter reports sweeps and iteration-limit hits.
 **11.1 General.** A joint is a set of rows (8.1) between two bodies, or a body and the
 world, with anchors and axes stored in each body's frame. Rows are soft (8.2) with joint
 frequency 60 Hz and damping ratio 2 [PROPOSED; Box2D v3 uses similar values, UNVERIFIED]
-followed by the rigid relax pass. Joint error is the size of `C`: metres for points,
+followed by the rigid relax pass. This holds for every joint except the grab joint, which
+is a spring on purpose (11.5). Joint error is the size of `C`: metres for points,
 radians for angles. Whether jointed bodies collide is a per-joint flag (default: no).
 
 **11.2 Ball-socket.** `C = (x_B + r_B) - (x_A + r_A) = 0`, three rows solved together with
@@ -585,9 +586,40 @@ is the upper limit only: one row, no chain of bodies (PROBLEMS.md P15).
 - Motor: a row with a target speed and an impulse clamp `|j| <= tau_max h`.
 - Break: if the reaction force (`|j| / h`, summed over the tick) exceeds the limit, the
   joint is switched off at the start of the next tick and one event is sent.
-- **Grab (target) joint:** pulls a body point toward a world target as a soft row
-  (5 Hz, damping ratio 1 by default) whose accumulated impulse is clamped as a vector to
-  `F_max h` per substep. An optional angular part holds an orientation with a torque limit.
+- **Grab (target) joint** (rewritten in the fix run for review finding R2; unreviewed).
+  It pulls a body point toward a world target like a spring and a damper that act against
+  the body's mass, with a limit on the size of the force. Settings: frequency `f` (5 Hz by
+  default), damping ratio `z` (1), largest force `F_max`. With `w_s = 2 pi f`,
+  `k_s = m w_s^2` and `c_s = 2 m z w_s`, in the joint solve of every substep (8.5):
+
+      r = R(q) anchor        C = x + r - target        v_a = v + w x r
+      rhs   = -h (k_s C + (h k_s + c_s) v_a)
+      gamma = h (h k_s + c_s)
+      solve (E + gamma K) j = rhs,    K = (1/m) E - [r]x I^-1 [r]x     (11.2 with one body)
+      if |j| > F_max h:   j = (F_max h) rhs / |rhs|
+      apply j at the anchor
+
+  This is one implicit step of the force `F = -k_s C - c_s v_a`: the step of 8.2, for
+  three rows at once. **When the force is over the limit, the joint applies exactly
+  `F_max` along `rhs`**, the direction of the spring and damper force itself. It does not
+  keep the direction of the solved `j`. Reason (DERIVED, check script O): with an
+  off-centre anchor the solve turns `j` away from the error. A limited force that does
+  not point along the error is not the force of any spring, and two grabbers that pull
+  against each other then feed energy into the body. In a model of two opposing grabbers
+  on a cube's top corners, a soft row solved with `K`, accumulated and clamped as a
+  vector (one reading of this section's first text) reached 459 J. The solved `j` scaled
+  down to the limit kept a swing of 8.95 J. The rule above gave 0.017 J, and a continuous
+  model of the same scene 0.004 J.
+  The grab impulse is computed afresh in each substep. It is not accumulated and not warm
+  started, and it takes no part in the relax pass: the row is soft on purpose, and a rigid
+  pass would undo the spring. The force the joint reports is the largest `|j| / h` of the
+  tick's substeps.
+  Known limit: while the force is at its limit, the damper acts only by tilting the
+  force, so a body held between opposing grabbers settles more slowly than one that is
+  carried (check script O: about 40 ticks against about 10 in KT-3 part C).
+  An optional angular part holds an orientation by the same rule, with the rotation error
+  in place of `C`, `I` in place of `m`, and a torque limit. The check script does not
+  model it.
   The target is joint state inside the world. This is the whole of "grab" at engine level.
 
 **11.6 Pendulum oracle** (DERIVED, check script M, RK4 to 2e-11): period

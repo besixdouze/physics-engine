@@ -73,6 +73,13 @@ These are the numbers D-002 left [PROPOSED]. They are fixed here, **before any r
 > not changed in the light of results. If a number turns out to be badly chosen, the result
 > is reported with the number as it stands, and a change is proposed for a later, separately
 > labeled run.
+>
+> **Changed in the fix run of the same day, still before any result exists.** A
+> fresh-context review found faults in this section (findings R1, R2, R8 and R11 of
+> `docs/phases/phase-01/P01-fresh-context-REVIEW.md`). The fixes come from that review and
+> from models of the scenes in the check script (sections O and P), which are Python and
+> not an engine. No engine, this one or another, has been run on these scenes. What
+> changed is marked "fix run" where it stands, and is listed as Diff-8 to Diff-12 below.
 
 **Who must pass what.**
 - An **outside engine** passes a kill test if **any one** point of that test's settings grid
@@ -82,6 +89,38 @@ These are the numbers D-002 left [PROPOSED]. They are fixed here, **before any r
 - Every run records: engine and version, settings, machine, and all the measured values
   listed, pass or fail. A scene that an engine cannot build through its public API is
   recorded as "could not be built", with the reason. That is not a pass and not a fail.
+
+**The scenes are fixed, with no varied runs.** A kill test is exactly the scenes written in
+this section, for every engine. This engine's own tests add varied scenes, so that it
+cannot special-case these: the ranges are in AT-09-01, AT-13-01 to AT-13-03 and AT-14-04.
+
+**Where this section differs from D-002's text, or adds to it.** The same list is in
+`docs/DECISIONS.md` D-015. Read it before you lock this file.
+- Diff-1. KT-2 creep rule: "last 100 ticks no larger than the first 100" became "no larger
+  than the first 100 plus 0.1 mm".
+- Diff-2. KT-2: angular velocity is rounded to 0.001 rad/s (D-002 gave no unit); a settle
+  check with one retry; a repeatability check; the orientation error is reported and not
+  judged.
+- Diff-3. KT-3: the cube is 20 kg and each grabber is limited to 400 N, at 5 Hz and
+  damping ratio 1 (D-002 gave no values).
+- Diff-4. KT-3 part B: the force is measured from outside, as mass times acceleration, and
+  a run in which the limit is never reached is "invalid".
+- Diff-5. KT-3 part C: one fixed threshold, 0.1 J, in place of "1% of its peak"; and a
+  25 m/s speed guard.
+- Diff-6. KT-3 part D: the 5 mm applies from tick 120 on. The impact before that is
+  reported and not judged for outside engines.
+- Diff-7. Outside engines get a fixed settings grid, and one grid point must pass every
+  part. This engine must pass at its shipped defaults.
+- Diff-8 (fix run, R1). KT-3 parts B and C: where the grabbers hold the cube (the carry
+  anchors). D-002 does not say. With the first text's top corners, one or two grabbers
+  could not pass part C on a correct engine.
+- Diff-9 (fix run, R2 and R11). What counts as a grabber on an outside engine. Force code
+  written by the tester does not.
+- Diff-10 (fix run, R11). KT-3 part B has an opposing case. D-002 asks for the force limit
+  "cooperating and opposing"; the first text measured the cooperating case only.
+- Diff-11 (fix run, R11). KT-3 part A: both target paths are given by formulas.
+- Diff-12 (fix run, R11). KT-2: when a centre is read; which settings the grid multiplies;
+  what happens when an engine lacks a grid setting.
 
 ### KT-2. An awake stack under rounded network states (D-002 test 2)
 
@@ -107,6 +146,8 @@ These are the numbers D-002 left [PROPOSED]. They are fixed here, **before any r
   q = 0.001 rad/s.
 - **Pass**, for all four runs (n = 10 and 20, K = 1 and 6):
   1. At every tick, every cube's centre is within **2.0 mm** of the reference run.
+     A centre is read after the step, and after that tick's correction if the tick has
+     one: the state a player would be shown (fix run, R11).
      Reason: rounding alone moves a centre by up to 0.866 mm (check script, section H), so
      2 mm allows about 1.1 mm of response. More than that is a visible pop.
   2. No creep: `E_last <= E_first + 0.1 mm`, where `E_first` is the largest distance in
@@ -119,9 +160,11 @@ These are the numbers D-002 left [PROPOSED]. They are fixed here, **before any r
   4. No value is NaN or infinite.
 - **Reported, not pass or fail:** the largest angle between corrected and reference
   orientation. Rounding alone gives up to 0.002 rad (check script, section H).
-- **Settings grid for outside engines:** (G0) defaults; (G1) twice the default solver
-  iterations or substeps; (G2) four times. If the engine documents an option for stable
-  stacking, each point runs with it on, and the result names the option and links its page.
+- **Settings grid for outside engines:** (G0) defaults; (G1) every solver count the engine
+  has (substeps, velocity iterations, position iterations) at twice its default; (G2) at
+  four times (fix run, R11: the first text said "iterations or substeps" and did not say
+  which). If the engine documents an option for stable stacking, each point runs with it
+  on, and the result names the option and links its page.
 - **What it cannot show.** Passing means the engine tolerates rounded corrections on a
   stack. It says nothing about a real network.
 - **Catches.** An engine that wakes or re-settles the stack at every correction (a pop:
@@ -148,6 +191,21 @@ point fixed on the cube toward a target point in the world, with its force limit
 ratio 1. Otherwise its defaults are used and recorded. Outside engines build the grabber
 from their standard joints. 60 Hz ticks.
 
+**What counts as a grabber on an outside engine** (fix run; R2 and R11). Any constraint,
+joint or motor of the engine's public API that
+(a) acts between one point fixed on the cube and one point fixed in the world, or on a
+static or kinematic body that the test moves to the target each tick;
+(b) acts on position only, with no angular part; and
+(c) has a setting for its largest force, or its largest impulse per step, which is set to
+400 N (or to 400 N times the step).
+If an engine has several such constraints, each is a candidate. Every candidate is run on
+the whole grid and every result is recorded. The engine passes KT-3 if one candidate
+passes at one grid point. Force code written by the tester (forces or impulses applied
+through the API each tick) is not a grabber: the test is about what the engine's own
+constraints do. Body settings not named here (linear and angular damping, speed limits)
+stay at the engine's defaults and are recorded. This engine's grabber is the grab joint
+of `MATH.md` 11.5.
+
 Anchor points, in the cube's own frame:
 - **Top corners**, in this fixed order: T1 (0.25, 0.25, 0.25), T2 (-0.25, 0.25, -0.25),
   T3 (0.25, 0.25, -0.25), T4 (-0.25, 0.25, 0.25). Part A uses T1 and T2.
@@ -170,6 +228,14 @@ Anchor points, in the cube's own frame:
     target rises to height 1.5 m in 60 ticks, then moves on a horizontal circle of radius
     1 m with period 2 s; tick 150, grabber 2 attaches at T2 and its target circles grabber
     1's target at 2 rad/s, 0.7 m away; tick 400, both release; run to tick 600.
+  - The same, exactly (fix run, R11). The cube starts centred at (0, 0.25, 0), so T1 is at
+    (0.25, 0.5, 0.25). `k` is the tick number. Target 1, from tick 30 to 400:
+    `p1(k) = (0.25, 0.5 + (k - 30) / 60, 0.25)` for k from 30 to 90, and
+    `p1(k) = (-0.75 + cos(a), 1.5, 0.25 + sin(a))` with `a = 2 pi (k - 90) / 120` after
+    that. Target 2, from tick 150 to 400: `p2(k) = p1(k) + 0.7 (cos(b), 0, sin(b))` with
+    `b = 2 (k - 150) / 60`. Target 2 does not start at its anchor; the grabber's force
+    limit deals with the jump. The targets are computed in `f64`, and every host loop
+    passes the same values for the same tick number.
   - Host loops: frames of 1/30 s, 1/60 s, 1/144 s, and an irregular sequence (frame length
     in ms = 2 + (x mod 49), x from `x' = (1103515245 x + 12345) mod 2^31`, start 12345,
     plus one 250 ms frame at frame 100). The loop adds frame time in whole nanoseconds
@@ -189,6 +255,16 @@ Anchor points, in the cube's own frame:
   - Validity: `max F >= 0.90 * n * 400 N`. Otherwise the limit was never reached and the
     result is "invalid", not "pass". (A 5 Hz spring 3 m from its target asks for about
     60 kN on 20 kg, so the limit is reached.)
+  - **Opposing case** (fix run, R11). Two grabbers at the carry anchors, start as above.
+    At tick 60 target 1 jumps by (+3, 0, 0) m and target 2 by (-3, 0, 0) m. At tick 180
+    grabber 2 is removed. Run to tick 240. `F(t)` is measured as above for ticks 180 to
+    239. Pass: `max F <= 1.01 * 400 N`. Validity: `max F >= 0.90 * 400 N`.
+    Reason: while two grabbers pull against each other their forces cancel, and nothing
+    measured from outside shows them. The tick after one lets go shows what the other was
+    applying. In the check script (section O) a grabber whose limit is 10% too high stays
+    under the total-force rule while both pull, and shows 1.10 times the limit after the
+    release; a correct one shows 1.00. Where an engine reports a joint force, it is
+    recorded for ticks 60 to 179 as well, and is not part of the pass rule.
 - **Part C. No energy blow-up, cooperating and opposing.**
   - Start as part B: held at rest for 60 ticks.
   - Cooperating, n = 1 to 4: every target moves +x at 1 m/s for 120 ticks, then stops.
@@ -222,9 +298,11 @@ Anchor points, in the cube's own frame:
     x > 1.0. The 5 mm is D-002's.
   - Reported, not pass or fail: the largest overlap in ticks 0 to 119 (the impact; the cube
     arrives at 3.2 m/s with one grabber and 6.3 m/s with four, check script section I).
-- **Settings grid for outside engines:** solver iterations or substeps (default, x2, x4);
+- **Settings grid for outside engines:** every solver count, as in KT-2 (default, x2, x4);
   allowed penetration or contact slop (default, 1 mm); continuous collision (off, on).
-  Twelve points. **One** point must pass A, B, C and D together.
+  Twelve points. **One** point must pass A, B, C and D together. If an engine has no such
+  setting, the grid has only the points that exist for it, and the missing setting is
+  recorded (fix run, R11).
 - **Catches.** Part A: a step that depends on the frame length. Part B: a grab that is a
   position snap or a spring with no limit, or a limit applied to each axis on its own.
   Part C: grabbers that feed energy into the body when they pull against each other.
@@ -233,7 +311,8 @@ Anchor points, in the cube's own frame:
   are code in `tools/comparison`. Before any engine is run they are given traces that
   must be rejected. Part A: two runs that differ in one bit at one tick. Part B: the scene
   model of the check script with no force limit, and with the limit applied per axis
-  (section P: 90 times and 1.414 times the limit). Part C: the model with the first
+  (section P: 90 times and 1.414 times the limit); in the opposing case, the model with a
+  limit 10% too high (section O: 1.10 after the release). Part C: the model with the first
   text's anchors (43 J and 10 J) and the model whose limited force does not point at the
   target (459 J; section O). Part D: a trace that rests 6 mm inside the wall, and one
   whose centre crosses the plane x = 1.0. They must accept the model with the carry
@@ -882,7 +961,12 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
 **AT-09-01. 15-box stack** (G9.1)
 - Setup: as KT-2 with n = 15. Settle 600 ticks. Then 1,000 ticks. With sleeping off and on.
 - Step and platforms: defaults; all four.
-- Ranges: the scene is fixed by the brief; the varied runs of section 7 are added to it.
+- Ranges: the scene is fixed by the brief (15 cubes of 0.5 m). Varied runs, so that the
+  scene cannot be special-cased: n 8 to 15; cube side 0.3 to 0.8 m; density 200 to
+  5,000 kg/m^3; the same limits in millimetres. n stops at 15 because the limit does: a
+  soft contact's rest depth grows with the number of boxes above it and does not depend
+  on their size or mass (`MATH.md` 8.3; check script section G: 9.73 mm at n = 15 and
+  11.39 mm at n = 18 with the proposed defaults).
 - Expected: [PROPOSED] no box centre moves more than 2 mm during the 1,000 ticks; overlap
   never above 10 mm (overlap checker); no NaN. With sleeping on, the stack is asleep by
   tick 600 and then does not move at all.
@@ -930,7 +1014,8 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
 - Setup: 5,000 mixed bodies dropped into a box container over 10 s; run until asleep or
   60 s.
 - Step and platforms: 60 Hz; all four.
-- Ranges: spheres, boxes, capsules, hulls; 0.1 to 0.5 m; 3 seeds, one pile each.
+- Ranges: spheres, boxes, capsules, hulls; 0.1 to 0.5 m; 3 seeds, one pile each; and one
+  more pile per seed with a body count drawn from 3,000 to 4,999.
 - Expected: no NaN; no body outside the container; the pile is asleep at the end.
   Measured and reported separately: step time while awake, step time asleep, memory. No
   pass limit on time here (that is G15.4).
@@ -1168,7 +1253,8 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 **AT-13-01. Carry: same state at any frame rate** (G13.1)
 - Setup: KT-3 part A on this engine at shipped defaults, built through `phys_toolkit`.
 - Step and platforms: 60 Hz ticks under the five host loops; all four.
-- Ranges: the scene is fixed by D-002; the varied runs of section 7 are added to it.
+- Ranges: the scene is fixed by D-002. Varied runs: cube side 0.3 to 0.8 m; mass 5 to
+  40 kg; circle radius 0.5 to 1.5 m; the same rule.
 - Expected: KT-3 part A's pass rule.
 - Tolerance: none. Bit equality.
 - Catches: as KT-3 part A (section 2).
@@ -1177,7 +1263,10 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 **AT-13-02. Carry: force limit and no energy blow-up** (G13.2)
 - Setup: KT-3 parts B and C on this engine at shipped defaults.
 - Step and platforms: 60 Hz; all four.
-- Ranges: the scenes are fixed by D-002; the varied runs of section 7 are added to them.
+- Ranges: the scenes are fixed by D-002. Varied runs: cube side `s` 0.3 to 0.8 m, with the
+  anchors scaled by `s / 0.5`; mass `m` 5 to 40 kg; force limit 20 N per kg of `m` (the
+  fixed scene's ratio); part C's limit becomes 1% of `m (1 m/s)^2 / 2`. The model of the
+  check script passes these too (section O).
 - Expected: the pass rules of KT-3 parts B and C. The engine's own reported joint force
   must also stay within the limit in the opposing cases.
 - Tolerance: those of KT-3 parts B and C.
@@ -1187,7 +1276,10 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 **AT-13-03. Carry: pressed into a wall** (G13.3)
 - Setup: KT-3 part D on this engine at shipped defaults.
 - Step and platforms: 60 Hz; all four.
-- Ranges: the scene is fixed by D-002; the varied runs of section 7 are added to it.
+- Ranges: the scene is fixed by D-002. Varied runs: cube side 0.3 to 0.8 m, starting with
+  the same 0.25 m gap; mass `m` 5 to 40 kg; force limit 20 N per kg of `m`; the same
+  limits in millimetres (the rest depth of a soft contact depends on force over mass:
+  `MATH.md` 8.3).
 - Expected: KT-3 part D's pass rule.
 - Tolerance: that of KT-3 part D, plus: [PROPOSED] the overlap in ticks 0 to 119 never
   exceeds 20 mm. Reason: the impact is not judged by the kill test; a product needs a
@@ -1308,7 +1400,8 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 - Setup: KT-2 on this engine at shipped defaults. Also a sleeping stack whose states are
   set to themselves, and then to their rounded values, with `WakeMode::Keep`.
 - Step and platforms: 60 Hz; all four.
-- Ranges: KT-2's scenes; sleeping stacks of 2 to 15 boxes.
+- Ranges: KT-2's scenes; varied runs of KT-2 with n 5 to 20 and cube side 0.3 to 0.8 m
+  under the same limits; sleeping stacks of 2 to 15 boxes.
 - Expected: KT-2's pass rule. The sleeping stack set to its own state stays asleep and its
   hash does not change; with rounded states it stays asleep. A changed-bodies list names
   exactly the bodies whose state was set or that woke.
@@ -1489,7 +1582,7 @@ want them enforced by the gate, they need roadmap lines (a locked file).
 | Risk | Tests exposed | What prevents it |
 |---|---|---|
 | Return a hard-coded number for a fixed input | every analytic test | ranges, 3 seeds, and one seed the reviewer picks (section 1) |
-| Detect the test scene (body count 15, cube 0.5 m, 5,000 bodies) | AT-09-01, AT-09-04, KT-2, KT-3 | these scenes are fixed by BRIEF and D-002, so each also runs with n, size and mass varied (n 12 to 18; size 0.3 to 0.8 m) under the same limits; cargo-mutants and the gate review read the diff for constants |
+| Detect the test scene (body count 15, cube 0.5 m, 5,000 bodies) | AT-09-01, AT-09-04, AT-13-01 to AT-13-03, AT-14-04 | these scenes are fixed by BRIEF and D-002, so this engine's tests also run them varied; each test states its own varied ranges and limits. The kill tests of section 2 have no varied runs. cargo-mutants and the gate review read the diff for constants |
 | Sleep everything to pass a stability test | AT-09-01, KT-2 | both run with sleeping disabled |
 | Damp or clamp velocity to pass energy and blow-up tests | AT-13-02, AT-12-03, AT-08-13 | AT-03-01, 05 and AT-08-09 fail with any hidden damping; AT-10-01 checks arrival time, so a speed cap fails |
 | Copy expected values from the engine | all | every expected value above is a formula or a support-folder oracle in `f64`; no golden numbers. Hash tests compare run against run, never against a stored hash |
