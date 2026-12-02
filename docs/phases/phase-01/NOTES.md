@@ -1,13 +1,16 @@
 # Phase 01 notes (written by Claude Code; rewritten every run)
 
-- Run type: docs. Four housekeeping items you named came first, then Prompt 1.
+- Run type: **fix**, for `docs/phases/phase-01/P01-fresh-context-REVIEW.md` (22 findings).
+  The run before it was the Phase 1 docs run of the same day, which stopped at a usage limit.
 - Model and effort (as far as you know them): Fable 5.2 (`claude-fable-5-2`). I do not know
   the effort setting of this session.
-- Date: 2026-12-02. One session. Its earlier part was shortened into a summary while I was
-  working, so the closing steps (decisions, these notes, STATUS.md) were written from the
-  files, the saved script output and that summary, not from memory of the first hours.
-- No engine code was written. Rust is not installed on this PC (`rustc` and `cargo`: command
-  not found, see "Evidence"). **Clippy did not run. Nothing was compiled. No test ran.**
+- Date: 2026-12-02. The same session as the docs run. Its earlier part was shortened into a
+  summary, so I work from the files and the saved outputs.
+- No engine code was written. Rust is not installed on this PC. **Clippy did not run.
+  Nothing was compiled. No Rust test ran.** Everything "run" below is a Python script.
+- **This file is being rewritten as the fix run goes.** The table "Review findings handled"
+  is current after every commit. The sections after it are still the docs run's text until
+  the last step of this run.
 
 ## Result in three lines
 1. The six documents in `docs/spec/` and the benchmark plan are written, and the four
@@ -51,9 +54,40 @@ check script.
 E2, E4 to E7, E9 and E10 do not apply to a documents phase.
 
 ## Review findings handled (fix runs only)
-Not a fix run. The findings of this run's own fresh-context review are in the next section.
+Two scripts carry the evidence. Both are plain Python and neither is engine code.
+- `docs/spec/check_spec_math.py`: models and formulas. A letter after it runs one section.
+- `docs/phases/phase-01/check_spec_docs.py`: checks of the documents' text. A finding's
+  number after it runs that finding's checks.
 
-## Fresh-context review
+"Before" is the output that shows the finding. "After" is the output once fixed.
+**Everything changed in this run is unreviewed.**
+
+| Finding | What was done | Evidence |
+|---|---|---|
+| R1 (blocker) | KT-3 parts B and C now use **carry anchors**: one grabber at the centre, two on a line through the centre, three or four on top corners. The pass rule and its numbers are unchanged. `ACCEPTANCE.md` section 2 says why. | Before: `python -I docs/spec/check_spec_math.py o` prints, for the first text, `n=1: ... = 42.94 J (limit 0.1 J)` and `n=2: ... = 10.24 J`. After: `ok with the fixed anchors every part C case settles below 0.1 J in the continuous model: largest 3.62e-03 J`; `python -I docs/phases/phase-01/check_spec_docs.py R1`: 3 ok. A model of the scene, not an engine |
+| R2 | not started | |
+| R3 | not started | |
+| R4 | not started | |
+| R5 | not started | |
+| R6 | not started | |
+| R7 | not started | |
+| R8 | not started | |
+| R9 | not started | |
+| R10 | not started | |
+| R11 | not started | |
+| R12 | not started | |
+| R13 | not started | |
+| R14 | not started | |
+| R15 | not started | |
+| R16 | not started | |
+| R17 | not started | |
+| R18 | not started | |
+| R19 | not started | |
+| R20 | not started | |
+| R21 | not started | |
+| R22 | not started | |
+
+## Fresh-context review (text of the docs run; the table above replaces its status column)
 The reviewer was a subagent with no knowledge of this session. It edited nothing. Its full
 report is `docs/phases/phase-01/P01-fresh-context-REVIEW.md`.
 

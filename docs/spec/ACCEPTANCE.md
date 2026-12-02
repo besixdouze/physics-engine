@@ -131,9 +131,23 @@ Common to all four parts: one cube of side 0.5 m and mass 20 kg (inertia `m s^2 
 point fixed on the cube toward a target point in the world, with its force limited to
 **400 N**. Where the engine's constraint takes spring settings, they are 5 Hz and damping
 ratio 1. Otherwise its defaults are used and recorded. Outside engines build the grabber
-from their standard joints. 60 Hz ticks. Anchor points, in the cube's own frame, in this
-fixed order: T1 (0.25, 0.25, 0.25), T2 (-0.25, 0.25, -0.25), T3 (0.25, 0.25, -0.25),
-T4 (-0.25, 0.25, 0.25). `n` grabbers use the first `n`.
+from their standard joints. 60 Hz ticks.
+
+Anchor points, in the cube's own frame:
+- **Top corners**, in this fixed order: T1 (0.25, 0.25, 0.25), T2 (-0.25, 0.25, -0.25),
+  T3 (0.25, 0.25, -0.25), T4 (-0.25, 0.25, 0.25). Part A uses T1 and T2.
+- **Carry anchors**, used by parts B and C, by number of grabbers:
+  n = 1: the centre (0, 0, 0). n = 2: (0.25, 0, 0.25) and (-0.25, 0, -0.25).
+  n = 3: T1, T2, T3. n = 4: T1 to T4.
+- **Why the carry anchors differ for one and two grabbers** (changed in the fix run; review
+  finding R1). A grabber holds a point. It does not hold the cube's rotation. A cube
+  hanging from one off-centre point is a pendulum, and a cube held at two points can swing
+  about the line through them. Nothing in a correct engine damps those swings, so part C's
+  rule (the cube comes to rest) could not be passed by correct physics: a model of the
+  first text kept 43 J with one top-corner grabber and 10 J with two, for ever (check
+  script, section O). With the anchor at the centre, or with two anchors on a line through
+  the centre, gravity has no lever and every motion that the targets can excite is damped
+  by the grabbers. Three or four top corners hold every motion already.
 
 - **Part A. Same inputs, same state at any host frame rate.**
   - Scene: ground as in KT-2; the cube rests on it; gravity on.
@@ -152,7 +166,7 @@ T4 (-0.25, 0.25, 0.25). `n` grabbers use the first `n`.
   - Expected to pass on any engine with a fixed step. D-002 already says so.
 - **Part B. The force limit holds.**
   - Scene: no ground. The cube starts at rest at (0, 5, 0), gravity on, held by `n` grabbers
-    whose targets are their anchors' starting points. At tick 60 every target jumps by
+    at the carry anchors, whose targets are their anchors' starting points. At tick 60 every target jumps by
     (+3, +1, 0) m. Run to tick 180. `n` = 1, 2, 3, 4.
   - Measured from outside: `F(t) = m * |(v(t+1) - v(t)) / tick - g|`, the total grab force
     averaged over one tick.
@@ -163,15 +177,22 @@ T4 (-0.25, 0.25, 0.25). `n` grabbers use the first `n`.
 - **Part C. No energy blow-up, cooperating and opposing.**
   - Start as part B: held at rest for 60 ticks.
   - Cooperating, n = 1 to 4: every target moves +x at 1 m/s for 120 ticks, then stops.
-  - Opposing, n = 2: targets 1 and 2 move apart along x at 1 m/s each for 60 ticks, then
-    stop. Opposing, n = 4: targets 1 and 2 as before, targets 3 and 4 apart along z.
-    (The anchors are at corners, so the pulls also twist the cube. That is intended.)
+  - Opposing, n = 2: target 1 moves toward +x and target 2 toward -x, at 1 m/s each, for 60
+    ticks, then both stop. Opposing, n = 4: targets 1 and 2 as before, and at the same time
+    target 3 moves toward -z and target 4 toward +z at 1 m/s.
+    (No anchor lies on its pull line, so the pulls also twist the cube. That is intended.)
   - `KE = m |v|^2 / 2 + (m s^2 / 6) |w|^2 / 2`. Let `T` be the tick the targets stop.
   - Pass: `KE < 0.1 J` at every tick from `T + 120` to `T + 720`, and the cube's speed never
     exceeds 25 m/s at any tick. 0.1 J is 1% of the 10 J the cube has at 1 m/s, which is
     D-002's "1% of its peak" for the cooperating case, used as one fixed number so the
     opposing cases (where the cube hardly moves) are judged the same way. 25 m/s: four
     grabbers at 400 N cannot take 20 kg past `sqrt(2 * 80 * 3)` = 21.9 m/s within 3 m.
+  - That a correct engine can pass was checked with a model of the scene, not with an
+    engine (check script, section O: a rigid cube and force-limited spring-dampers,
+    integrated in double precision). With the carry anchors its kinetic energy is under
+    0.1 J from tick T + 10 on in the cooperating cases and from T + 40 on in the opposing
+    ones. The rule and its numbers (0.1 J, T + 120 to T + 720, 25 m/s) are the first
+    text's. Only the anchors changed.
 - **Part D. Pressed into a wall at maximum force.**
   - Scene: gravity off. Static wall: a box with half extents (0.1, 2, 2) m centred at
     (1.1, 0, 0), so its near face is the plane x = 1.0. The cube starts at rest centred at
