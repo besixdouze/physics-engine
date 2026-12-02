@@ -717,17 +717,37 @@ is about the lab, not the engine.**
 ### D-014: Solver comparison: criteria fixed before any prototype (proposed; gate G1.2)
 - Phase: 1
 - Decision (proposed): three candidates (Soft Step, sequential impulse with split impulse,
-  substepped XPBD) at equal measured cost (within 10% on the 1,000-body scene), ten fixed
-  scenes, five hurdles that remove a candidate, a rank sum over scenes 1 to 8, and a tie
-  rule: Soft Step is chosen if its score is within 10% of the best. If nothing clears the
-  hurdles the result is BLOCKED; no hurdle is moved.
+  substepped XPBD), ten fixed scenes, five hurdles that remove a candidate, and a rank sum
+  over scenes 1 to 8. If nothing clears the hurdles the result is BLOCKED; no hurdle is
+  moved.
+- **Changed in the fix run of 2026-12-02 (review finding R10; unreviewed (fix run)):**
+  1. Each candidate's own settings are fixed now. Each has one tuned setting with exactly
+     four listed values (S: contact frequency 20, 30, 45, 60 Hz; P: share of the overlap
+     removed per tick 0.1, 0.2, 0.4, 0.8; X: contact compliance 0, 1e-8, 1e-7, 1e-6 m/N).
+     One value is chosen per candidate for all scenes by a fixed rule. All 12 result sets
+     are reported.
+  2. The cost budget is absolute: 4 ms for the solve stage on the 1,000-body scene, half
+     of BRIEF section 8's 8 ms goal. Each candidate uses the largest work count of its
+     list that fits. The first text took the budget from Soft Step's own time.
+  3. Every ranked measure is lower-is-better (scene 6 now counts cases outside the
+     tolerance), and scene 8 has one ranked measure.
+  4. The tie rule no longer favours Soft Step within 10%. An exact tie goes to the lower
+     solve time, then to the order S, P, X.
+  5. Soft Step can fail a hurdle or the budget like any other. If it is out or loses,
+     `MATH.md` 8.1 to 8.6 are rewritten for the winner.
+  The value lists and the 4 ms are my own choices, made before any prototype exists.
+  **If you want other values, change them before Phase 8 starts, not after.**
 - Options considered: choose Soft Step now on public evidence; compare without fixed
   criteria.
 - Why: BRIEF 5.6.4 and gate G8.1 require a comparison, and criteria chosen after seeing
   numbers can be bent toward the favourite.
-- Evidence: `docs/spec/MATH.md` 8.7.
+- Evidence: `docs/spec/MATH.md` 8.7. Check script G (arithmetic only): Soft Step's four
+  frequencies put the 15-box stack at 19.4, 9.73, 5.44 and 3.93 mm against the 10 mm
+  hurdle.
 - What would make us change it: a prototype that cannot be built fairly inside the plan
   (then say so before running the others).
+- Risk stated: fairness also depends on how well each prototype is written, which no rule
+  here fixes.
 - Under Path B: unused; the kill tests choose the engine instead.
 - Approved by user: not yet.
 

@@ -464,45 +464,96 @@ relax pass per substep; values of section 1. Rapier's default is 4 solver iterat
 
 **8.7 The solver comparison plan (gate G1.2). Criteria fixed now, before any prototype.**
 
+**Changed in the fix run (review finding R10; unreviewed (fix run)).** The first text left
+each candidate's own settings free, took its cost budget and its tie rule from Soft Step,
+ranked one scene on a higher-is-better number and one on two numbers, and did not say what
+happens if Soft Step fails a hurdle. Those five points are fixed below. No prototype
+exists and no number of any candidate has been seen.
+
 - **Candidates.** (S) Soft Step: substeps, warm start, soft contacts, relax. (P)
   Sequential impulse (PGS) with warm start and split impulse for overlap. (X) Substepped
   XPBD. AVBD gets a prototype only if the three are done and time remains; its result
   would be reported and could not win by default (BRIEF 5.6.7).
 - **Same for all:** this document's narrow-phase and manifolds; two-tangent friction with
-  the cone clamp; `f32`; one thread; release build; your machine (D-003).
-- **Equal cost.** Soft Step at 4 substeps sets the budget: its median step time on scene 9.
-  Each other candidate's iteration or substep count is set so its median on scene 9 is
-  within 10% of that, then frozen for every scene.
-- **Scenes and what is measured.**
+  the cone clamp; the restitution rule of 9.6; `LINEAR_SLOP`, `PUSH_OUT_SPEED` and
+  `RESTITUTION_SPEED`; `f32`; one thread; release build; your machine (D-003).
+- **Each candidate's own settings, fixed now.** Every setting is either fixed at one
+  value, or it is the candidate's one tuned setting, which takes exactly the four values
+  listed. Nothing else may be changed once any prototype has produced a number.
 
-| # | Scene | Measure |
+| Candidate | Fixed | The tuned setting (four values) | Work count, chosen from |
+|---|---|---|---|
+| S | damping ratio 10; one solve and one relax pass per substep; warm start | contact frequency: 20, 30, 45, 60 Hz | substeps: 2, 3, 4, 6, 8 |
+| P | warm start; overlap removed by split impulse (a correction speed that never enters the real velocity), at most `PUSH_OUT_SPEED`; no substeps | share of the overlap beyond the slop removed per tick: 0.1, 0.2, 0.4, 0.8 | iterations: 4, 6, 8, 12, 16 |
+| X | one position pass per substep; velocity from the position change; friction and restitution in a velocity pass as in [XPBD bodies]; no warm start (the method has none) | contact compliance: 0, 1e-8, 1e-7, 1e-6 m/N | substeps: 2, 3, 4, 6, 8 |
+
+  Where the values come from. S: 30 Hz and ratio 10 are Box2D v3's defaults (VERIFIED);
+  the others bracket 30 Hz, and 60 Hz is a quarter of the 240 Hz substep rate (the limit
+  Box2D is said to apply: UNVERIFIED, from memory). P: 0.2 is the usual Baumgarte factor
+  (UNVERIFIED, from memory); the others are factors of two around it. X: 0 is the rigid
+  contact of [XPBD bodies] (UNVERIFIED: not re-opened for this); the others are my own
+  choice (at 1e-6 m/N a 200 N load sinks 0.2 mm). The lists are short on purpose: four
+  values each is the whole tuning budget, and it is the same for all three.
+- **Equal cost: an absolute budget.** The budget is **4 ms** for the solve stage
+  (`ARCHITECTURE.md` 5, stage 5) at the median on scene 9. [PROPOSED; own choice: half of
+  the 8 ms that BRIEF section 8 gives as the goal for a whole tick with 1,000 awake
+  bodies.] Each candidate runs with the **largest** work count of its list whose median is
+  inside the budget. The count is found once, with the candidate's second listed value,
+  and then frozen for every scene and every value. No candidate sets the budget, and
+  Soft Step can fail it like the others.
+- **One value for all scenes.** Each candidate is run with each of its four values on
+  every scene: 12 result sets, all reported. A candidate's **chosen value** is the one with
+  the lowest sum of ranks among its own four values on scenes 1 to 8 (ranked as below),
+  taken from the values that clear every hurdle; a tie goes to the value listed first.
+  There is no value per scene.
+- **Scenes and what is measured.** The first measure of scenes 1 to 8 is the ranked one,
+  and for every one of them **lower is better**. Anything after it is reported, not
+  ranked.
+
+| # | Scene | Ranked measure (lower is better); then what is only reported |
 |---|---|---|
 | 1 | 15-box stack (AT-09-01) | largest drift over 1,000 ticks; largest overlap |
 | 2 | pyramid, 20 boxes at the base (210) | ticks until every speed stays under 0.01 m/s for 60 ticks (cap 1,800) |
 | 3 | heavy box on a light one, 10:1 and 100:1 | largest overlap; settles or not |
 | 4 | chain of 10 links, last one 100 times heavier | joint separation after 2 s |
 | 5 | box on inclines (AT-08-03 ranges, 50 cases) | creep at rest in 5 s; error of sliding acceleration |
-| 6 | bounce (AT-08-06 ranges, 50 cases) | share of cases inside the tolerance |
+| 6 | bounce (AT-08-06 ranges, 50 cases) | share of cases outside the tolerance |
 | 7 | ragdoll created inside a wall (AT-12-03, 50 poses) | top speed; time until joint error is under 5 mm |
-| 8 | KT-2 (n 10 and 20, K 1 and 6) | largest error, with warm starting kept and with the cache cleared at each correction |
-| 9 | 1,000 awake bodies in a pile | median and 99th percentile step time |
-| 10 | every scene run twice | bit-identical or not |
+| 8 | KT-2 (n 10 and 20, K 1 and 6) | largest error with warm starting kept; the same with the cache cleared at each correction is reported, not ranked |
+| 9 | 1,000 awake bodies in a pile | not ranked: median and 99th percentile of the solve stage and of the whole step (the budget) |
+| 10 | every scene run twice | not ranked: bit-identical or not (a hurdle) |
 
-- **Hurdles.** A candidate that fails any one is out: no NaN and no body above 100 m/s in
-  any scene; scene 1 drift under 2 mm and overlap at most 10 mm; scene 5 creep under 1 mm
-  and acceleration error under 2%; scene 10 identical; scene 9 within the budget.
-- **Ranking** among those left: on each of scenes 1 to 8 the candidates are ranked on the
-  first measure listed (values within 10% of each other share the better rank). The lowest
-  sum of ranks wins.
-- **Tie rule.** If Soft Step's sum is within 10% of the best, Soft Step is chosen: it has
-  the most public precedent (Box2D v3, Box3D).
-- **If nothing clears the hurdles:** BLOCKED, with the numbers. No hurdle is moved.
-- **Reported:** every number for every candidate, losers included, in DECISIONS.md.
-- **What changes the leading choice** is therefore built in: another candidate winning the
-  ranking by more than 10%, or Soft Step failing a hurdle.
+- **Hurdles.** A value that fails any one is out, and a candidate with no value left is
+  out, **Soft Step included**: no NaN and no body above 100 m/s in any scene; scene 1 drift
+  under 2 mm and overlap at most 10 mm; scene 5 creep under 1 mm and acceleration error
+  under 2%; scene 10 identical; scene 9 inside the budget at the smallest work count of
+  the list. (On paper, 8.3 puts Soft Step's scene-1 overlap at 19.4, 9.73, 5.44 and 3.93 mm
+  for its four frequencies: check script G. So its 20 Hz value should fail and its 30 Hz
+  value has 0.27 mm of room. That is arithmetic, not a result.)
+- **Ranking** among the candidates left, each with its chosen value: on each of scenes 1
+  to 8 they are ranked on the ranked measure. Values are sorted from best to worst, and a
+  value shares the rank of the one before it when it is within 10% of the best value that
+  has that rank. The lowest sum of ranks wins.
+- **Tie rule.** If the two lowest sums are equal, the candidate with the lower solve-stage
+  median on scene 9 wins. If that is equal too: S, then P, then X, the order of
+  BRIEF 5.6.4. (The first text gave Soft Step the win whenever it was within 10% of the
+  best. That is removed: it let the favourite win while behind.)
+- **If Soft Step is out, or does not win:** the winner is recorded in DECISIONS.md and
+  sections 8.1 to 8.6 are rewritten for it before Phase 8 builds anything. No candidate is
+  the reference.
+- **If nothing clears the hurdles:** BLOCKED, with the numbers. No hurdle is moved, no
+  value is added to a list, and no budget is changed after a number has been seen.
+- **Reported:** every number for every candidate and every value, losers included, in
+  DECISIONS.md.
+- **What changes the leading choice** is therefore built in: another candidate having the
+  lowest sum of ranks, or Soft Step failing a hurdle with all four values.
 - Caution kept from BRIEF 5.6.4: [Solver2D]'s results are 2D. Its author says solver
   algorithms are not substantially different in 3D (VERIFIED in Phase 0). These scenes are
   the 3D check.
+- **What I could not fix by rule:** how well each prototype is written. A careless
+  prototype of P or X would lose for the wrong reason. The guard is that all three share
+  everything outside the solve stage and that every number is reported; it is not a
+  proof of fairness.
 
 ## 9. Friction, restitution, materials
 

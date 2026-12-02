@@ -196,6 +196,22 @@ def r7():
     check("a test compares the hashes of a run that reads the list with one that never does (AT-14-04)", "never reads it" in tests["AT-14-04"])
 
 
+def r10():
+    math_ = read("docs/spec/MATH.md")
+    plan = flat(between(math_, "**8.7 The solver comparison plan", "## 9. Friction, restitution, materials"))
+    dec = read("docs/DECISIONS.md")
+    d014 = flat(between(dec, "### D-014:", "### D-015:"))
+    check("8.7 fixes each candidate's own settings: a table with one tuned setting and its values", "The tuned setting" in plan)
+    check("8.7 says nothing else may change after a prototype has produced a number", "Nothing else may be changed" in plan)
+    check("the cost budget is an absolute time, not Soft Step's own time", "Soft Step at 4 substeps sets the budget" not in plan and "4 ms" in plan)
+    check("8.7 states the direction of every ranked measure", "lower is better" in plan)
+    check("scene 6 is ranked on a lower-is-better measure", "share of cases outside the tolerance" in plan)
+    check("scene 8 has one ranked measure", "reported, not ranked" in plan)
+    check("the tie rule no longer gives Soft Step a 10% margin", "within 10% of the best, Soft Step is chosen" not in plan)
+    check("8.7 says what happens when Soft Step itself fails a hurdle", "Soft Step included" in plan)
+    check("D-014 is updated, marked unreviewed (fix run), and still not approved", "unreviewed (fix run)" in d014 and "Approved by user: not yet" in d014 and "4 ms" in d014)
+
+
 def numbers(rev="2ebaf62"):
     """A report, not a check: for every test, the numbers it had at git revision `rev` and no longer has,
     and the numbers it has now and did not have then. Used in the fix run to see that no range or limit
@@ -223,7 +239,7 @@ def numbers(rev="2ebaf62"):
     print(f"    tests that lost a number since {rev}: {dropped} of {len(newb)}; tests with a new number: {added}")
 
 
-CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R11": r11, "R14": r14, "NUMBERS": numbers}
+CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R14": r14, "NUMBERS": numbers}
 
 
 def main():

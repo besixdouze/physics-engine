@@ -1037,6 +1037,11 @@ def section_g():
           + ", ".join(f"n={n}: {d:.2f} mm" for n, d in depth.items()))
     check("AT-09-01's 10 mm can be met with 15 boxes and not with 18, so its varied runs stop at 15 (review finding R11)",
           depth[15] < 10.0 < depth[18])
+    grid = {f: 1000 * 28 * g / (2 * math.pi * f) ** 2 + 2.0 for f in (20, 30, 45, 60)}
+    print("  [arithmetic] review finding R10: the same contact in a 15-box stack at Soft Step's four declared contact frequencies (MATH 8.7): "
+          + ", ".join(f"{f} Hz: {d:.2f} mm" for f, d in grid.items()))
+    check("on paper Soft Step clears the 10 mm hurdle of scene 1 at 30, 45 and 60 Hz and fails it at 20 Hz; at 30 Hz the room is under 0.3 mm",
+          grid[20] > 10.0 and max(grid[30], grid[45], grid[60]) < 10.0 and 10.0 - grid[30] < 0.3)
 
 
 # ================================================================= H. wire rounding (kill test 2)
