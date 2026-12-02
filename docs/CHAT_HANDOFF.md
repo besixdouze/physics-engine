@@ -5,7 +5,7 @@ are what you know about my project. If you need another file, ask for it by name
 
 ## The project
 A 3D rigid-body physics engine written from scratch in Rust with Claude Code. It is a tool for
-developers of co-op games, Unity first and Unreal later. I must be able to explain every part.
+developers of co-op games, Unity first and Unreal later.
 `BRIEF.md` says what to build, `ROADMAP.md` the phases and gates,
 `STATUS.md` where it is now and `DECISIONS.md` what was decided. This file does not repeat the
 current state, so that it cannot go out of date.

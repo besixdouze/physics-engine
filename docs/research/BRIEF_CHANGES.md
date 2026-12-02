@@ -1,27 +1,32 @@
 # Proposed changes to BRIEF.md and ROADMAP.md
 
-Phase 0, 2026-12-01. Both files are locked. Nothing here has been applied. Each item says what is
-wrong or missing, the evidence, and the exact change I propose. You decide.
+Phase 0, 2026-12-01. Both files are locked. Each item says what is wrong or missing, the
+evidence, and the exact change I propose. You decide. When this file was written, none of it
+was in the locked files. The list below says what is in them now.
 
-**Status after the user's decisions of 2026-12-02** (recorded in `docs/DECISIONS.md`, D-004 and
-D-005):
-- BC-01 to BC-04: **accepted.** Not applied: BRIEF.md is locked. Their exact wording for the
-  brief is not written yet. Section 9 says what is missing for each. The wording goes in a
-  second patch at the start of Phase 1 (the user, 2026-12-02).
-- BC-32: **accepted**, placed inside Phase 2 as G2.7. Not applied: ROADMAP.md is locked. The
-  exact change is in `docs/phases/phase-00/P00-locked-files.patch`.
+**Status on 2026-12-02, after Phase 0 was approved** (updated in the Phase 1 docs run;
+decisions are in `docs/DECISIONS.md`, D-004, D-005 and D-008):
+- BC-01 to BC-04: **accepted.** BRIEF.md is locked and still has the old text. Their exact
+  wording for the brief is written: `docs/phases/phase-01/P01-brief.patch`, for the user to
+  apply by hand. Section 9 says what had to be settled for each.
+- BC-32: **accepted, applied and locked.** It is gate item G2.7 in Phase 2. The user applied
+  `docs/phases/phase-00/P00-locked-files.patch` on 2026-12-02 (commit ae58d3d).
 - BC-33: **on hold** by the user until the BC-32 results and the first developer answers are
   in. Read the note under BC-33 first: the lab is no longer "the one differentiator that
   survives".
 - BC-34: **not decided.** The user will post the five questions.
-- BC-35 (section 8): **accepted**, with 66 entries. The 8 entries for `gamma`, `ln_gamma`,
-  `erf` and `erfc` are deferred to Phase 2, when the pinned toolchain exists. Not applied: the
-  file is locked. The exact change is in the same patch file, for the user to apply.
-- BC-36 (new, section 9): the brief still calls the project a resume project, and the user's
-  priorities say that is not a goal. **Proposed.** On 2026-12-02 the user sent its wording to
-  the same second patch as BC-01 to BC-04 and confirmed that "I must be able to explain every
-  part" stays a requirement. Not applied.
-- BC-05 to BC-31: not decided.
+- BC-35 (section 8): **accepted, applied and locked**, with 66 entries (33 for each float
+  type), by the same patch. The 8 entries for `gamma`, `ln_gamma`, `erf` and `erfc` are
+  deferred to Phase 2, when the pinned toolchain exists.
+- BC-36 (section 9): the brief still has "[REQ] It is a resume project. I must be able to
+  explain how every part works." The user's priorities say the resume is not a goal (D-006),
+  and on 2026-12-02 the user dropped the "explain" requirement too (D-008). **Proposed**:
+  remove the whole line and add a line of priorities. Its exact wording is in
+  `P01-brief.patch`, marked proposed. The user decides.
+- BC-37 (new, section 9): `CLAUDE.md` line 4 still states the "explain" requirement.
+  **Proposed.** No patch written.
+- BC-05 to BC-31: not decided. Phase 1 writes its specifications as if the brief were
+  unchanged on these points, and says so where one of them matters.
 - Wording corrected in the fix run of 2026-12-01: BC-01, BC-02, BC-07 and item 1 of section 6.
 
 Evidence files: `PROBLEMS.md`, `COMPARISON.md`, `RESEARCH.md` in this folder. "R" plus a number
@@ -230,6 +235,10 @@ No formula in section 9 is wrong. Five are incomplete as test definitions.
 - Proposed default for Phase 1 to confirm (R9): creation past a limit is refused with an error;
   contacts past a limit are dropped in a fixed, documented order, the step completes, and the
   status reports how many and the capacity needed; buffers may grow only between steps.
+- **Phase 1 did not confirm this (2026-12-02).** `docs/spec/ARCHITECTURE.md` section 8
+  proposes the other option BRIEF 8.1 allows: a full pair or contact buffer refuses the step
+  with the state unchanged, and nothing is ever dropped. The reasons are there and in
+  DECISIONS.md D-010. It waits for the user's decision.
 
 ### BC-26. ROADMAP: compare against other engines as each feature lands
 - Today `tools/comparison` first matters in phase 14. Each differentiator in D-002 is disproved
@@ -301,13 +310,14 @@ Sections 6 (fixed timestep, determinism warnings), 8.1 (simulation and drawing a
 
 ## 8. Accepted change to a locked config file
 
-### BC-35. `tools/gate/core-clippy.toml`: the exact text (accepted, not applied)
+### BC-35. `tools/gate/core-clippy.toml`: the exact text (accepted; applied and locked on 2026-12-02)
 - The user accepted the extended ban list on 2026-12-01 (DECISIONS.md D-004). The file is
-  locked, so Claude Code did not edit it. To apply: use the patch file
-  `docs/phases/phase-00/P00-locked-files.patch` (its first lines say how), then lock again and
-  write down the new lock code. (The first version of this item said "or unlock it for one
-  run". That does not work for this file: the guard blocks Claude Code's file tools on
-  everything under `tools/gate/`, whether or not the file is in the lock.)
+  locked, so Claude Code did not edit it. The user applied the patch file
+  `docs/phases/phase-00/P00-locked-files.patch` by hand on 2026-12-02 (commit ae58d3d) and
+  locked again. The locked file's hash is `45cc81a4...`, the value the patch predicted.
+  (The first version of this item said "or unlock it for one run". That does not work for
+  this file: the guard blocks Claude Code's file tools on everything under `tools/gate/`,
+  whether or not the file is in the lock.)
 - Decided by the user on 2026-12-02, in two steps:
   1. "The allow-invalid fields stay out until Phase 2." Claude Code read this as "keep every
      entry and drop only the field", wrote a text with 74 entries (commit 0f30684) and asked
@@ -436,12 +446,14 @@ all of BRIEF.md; COMPARISON.md (cited by BC-01 and BC-03); RESEARCH.md section 1
 BC-02); DECISIONS.md D-001 (cited by BC-04). The web sources behind those documents were not
 opened again that day.
 
-None of the four is applied, and no patch was written for them: the user asked for a patch for
-BC-35 and G2.7. Before they can be applied, each needs exact wording for the brief.
+In Phase 0 no patch was written for these four: the user asked then for a patch for BC-35 and
+G2.7 only. Each needed exact wording for the brief first.
 
 **Decided by the user on 2026-12-02:** the brief wording for BC-01 to BC-04 and BC-36 goes in a
-second patch at the start of Phase 1. The table below is the list of what that patch still has
-to settle.
+second patch at the start of Phase 1. **That patch is written:**
+`docs/phases/phase-01/P01-brief.patch`. Its first lines give the old and the new text of every
+item and say how each point in the table below was settled. BRIEF.md itself is unchanged
+until the user applies the patch.
 
 | Item | Exact brief text exists? | What reading it in full turned up |
 |---|---|---|
@@ -450,21 +462,40 @@ to settle.
 | BC-03 | No: a list of eight things, without bullet text or links | Two phrases are looser than the corrected facts in COMPARISON.md. "box3d-unity is at 0.8.4": the newest tag is v0.8.4, its README says 0.8.x, and it has no releases. "Havok for Unity is being withdrawn": it is dropped from Unity's plans from 6.3 on, it is a package for ECS projects, and the Havok backend for GameObject projects is off the roadmap. The brief text should take its wording and links from COMPARISON.md sections 2 and 4 |
 | BC-04 | No: it points to DECISIONS.md D-001, point 2 of "What changes if you accept" | That position sentence was accepted with D-001. Path A or Path B is decided after the BC-32 results (D-001), so this part of the brief may change again then |
 
-### BC-36. Section 1: the resume goal and the order of priorities (new; proposed, not applied)
+### BC-36. Section 1: the resume goal, the "explain" requirement and the order of priorities (proposed)
 - What is wrong: section 1 of the brief has "[REQ] It is a resume project. I must be able to
-  explain how every part works." On 2026-12-02 the user set priorities (DECISIONS.md D-006):
-  developer adoption first, written from scratch second, and "my resume is not a goal".
-- Why this is a proposal: the user asked for the priorities to be recorded in DECISIONS.md and
-  STATUS.md. The brief was not named, and it is locked.
-- Change, exact text. Replace that line with:
-  `- [REQ] I must be able to explain how every part works.`
-  And add one line directly under the heading `## 1. Goals`, followed by an empty line:
+  explain how every part works." Both halves are out of date:
+  - On 2026-12-02 the user set priorities (DECISIONS.md D-006): developer adoption first,
+    written from scratch second, and "my resume is not a goal".
+  - Later that day the user dropped the "explain" requirement (DECISIONS.md D-008): "Reviews,
+    not me, carry that job."
+- Why this is a proposal: the user asked for these decisions to be recorded in DECISIONS.md.
+  The brief was not named, and it is locked. The user said to mark this item "proposed"
+  until deciding.
+- Change, exact text (rewritten in the Phase 1 run of 2026-12-02 to fit D-008). Remove the
+  line
+  `- [REQ] It is a resume project. I must be able to explain how every part works.`
+  and add one line directly under the heading `## 1. Goals`, followed by an empty line:
   `Priorities when goals compete (DECISIONS.md D-006): first, developer adoption (usable and fully functional for big indie co-op games, Unity first); second, written from scratch.`
-- Why the second half of the old line stays: CLAUDE.md states it on its own ("The user must be
-  able to explain every part of it"), and the user confirmed it on 2026-12-02: "The
-  requirement that I can explain every part stays."
-- Where it goes: into the second patch at the start of Phase 1, with BC-01 to BC-04 (the user,
-  2026-12-02). The user did not say "accepted" for this item in so many words. The patch is
-  where the user sees the exact text and approves it or not.
-- `docs/CHAT_HANDOFF.md` had the same clause ("It is also a resume project, so ..."). That file
-  is not locked. It was changed on 2026-12-02.
+- The version of this item written in Phase 0 kept the second half of the old line, as
+  "[REQ] I must be able to explain how every part works", because the user had confirmed it
+  that day. D-008 withdrew that.
+- An alternative the user may prefer to plain removal. It is not in the patch, because the
+  user has not stated it as a requirement: replace the line with
+  `- [REQ] Every part is documented well enough for an independent review to check it.`
+- Where it is: `docs/phases/phase-01/P01-brief.patch`, as its own block of the diff, so it
+  can be left out. The patch's first lines say how.
+- `docs/CHAT_HANDOFF.md` had the same clauses. That file is not locked. "It is also a resume
+  project, so ..." was removed on 2026-12-02 in Phase 0, and "I must be able to explain every
+  part" on 2026-12-02 in the Phase 1 run.
+
+### BC-37. `CLAUDE.md` line 4: the "explain" requirement (new; proposed, no patch)
+- What is wrong: `CLAUDE.md` says, under its title: "The user must be able to explain every
+  part of it." The user dropped that requirement on 2026-12-02 (DECISIONS.md D-008).
+  CLAUDE.md is locked, and Claude Code reads it at the start of every session.
+- Change, exact text. Remove that sentence, so that the paragraph under the title reads:
+  `A from-scratch 3D rigid-body engine for developers of co-op games (Unity first, Unreal later).`
+- Not in any patch: the user asked for a patch against `docs/BRIEF.md` only. If the user
+  accepts this, it is a one-line edit by hand, followed by a new lock.
+- Until then: CLAUDE.md and D-008 disagree on this sentence. Claude Code follows D-008, the
+  later statement, and does nothing that the sentence alone would require.

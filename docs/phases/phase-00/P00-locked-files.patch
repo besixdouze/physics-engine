@@ -1,76 +1,65 @@
 P00 locked-file changes: BC-35 (lint list) and G2.7 (kill tests in Phase 2)
 ===========================================================================
 
-Written by Claude Code on 2026-12-02 for the user to apply. NOT APPLIED: both files are locked
-and Claude Code did not touch them. Git ignores everything above the first "diff" line.
+STATUS: APPLIED AND LOCKED.
+  The user applied this patch by hand on 2026-12-02 (commit ae58d3d, "P00 locked-file changes:
+  G2.7 and BC-35") and locked again. Phase 0 was approved after that (commit 527368d, tag
+  phase-00-approved). Do not apply this file again: both changes are already in the files, so
+  "git apply --check" now fails and "git apply --check --reverse" passes.
 
-Second version, written the same day. The first version (commit 0f30684) had 74 lint entries.
-The user then decided that the entries for gamma, ln_gamma, erf and erfc come out. This version
-has 66. The roadmap part is the same as in the first version.
+This header was rewritten in the Phase 1 docs run of 2026-12-02. The diff part below it is
+unchanged, byte for byte. Git ignores everything above the first "diff" line. Claude Code wrote
+the patch and did not touch either locked file.
 
-What it changes
+What it changed
   1. docs/ROADMAP.md: one new line, [G2.7], after [G2.6] in Phase 2.
      Decision: BC-32, accepted and placed inside Phase 2 (DECISIONS.md D-005).
      The wording is BC-32's, with `tools/comparison` in backticks like other paths in the roadmap.
-  2. tools/gate/core-clippy.toml: the list of banned methods grows from 18 entries to 66.
-     Decision: BC-35 (DECISIONS.md D-004). 33 entries for f32 and the same 33 for f64. Each 33 is:
-       29 of the 33 methods that Rust documents with unspecified precision,
-       plus min, max, clamp and mul_add.
+  2. tools/gate/core-clippy.toml: the list of banned methods grew from 18 entries to 66.
+     Decision: BC-35 (DECISIONS.md D-004). 66 entries = 33 for f32 and the same 33 for f64.
+     Each 33 is: 29 of the 33 methods that Rust documents with unspecified precision,
+     plus min, max, clamp and mul_add.
      No entry has an "allow-invalid" field.
      The four banned types and the two comment lines are unchanged.
      Some lines start with "-" (f32: sin_cos, exp, ln, powf, powi; f64: atan2, powf, powi).
-     Those entries only move to a new place in the list, and each comes back as a "+" line.
-     No ban is removed: all 18 old entries are among the 66.
+     Those entries only moved to a new place in the list, and each comes back as a "+" line.
+     No ban was removed: all 18 old entries are among the 66.
 
-Deferred to Phase 2, when the pinned toolchain exists (your decision of 2026-12-02)
-  The entries for gamma, ln_gamma, erf and erfc, for f32 and for f64: 8 entries.
-  They are NOT in this patch.
-  These four names exist only in unstable Rust today. Clippy's documentation says a listed path
-  that does not exist is an error unless the entry sets "allow-invalid". Whether the pinned
-  Clippy takes these names, with or without that field, can be tested only when the pinned
-  toolchain exists. Adding them then is one more change to this locked file, so it comes back
-  to you. The reminder is in docs/STATUS.md under "Before Phase 2".
+Lock hashes (sha256, computed the way gate.py does; checked again on 2026-12-02)
+  tools/gate/core-clippy.toml
+    45cc81a4a1064ab6967bed12a451e07726638805e7fb6a6c7c5478f93fca98d2
+    This is the value in tools/gate/protected.lock.json today, and the value this patch
+    predicted before it was applied.
+  docs/ROADMAP.md
+    940f2f0f99fa54e6117c5cfab222a736379d2398da6c5e3be7c3761b0317eb0b
+    The value right after this patch, and at Phase 0 approval (commit 527368d). Also as
+    predicted.
+    bb8c13b9a6df6c28339d218868b8babd9aeff7860c466bb9053d34580ee9e6a8
+    The value in the lock file today. After approval the user changed gate item E10 in the
+    roadmap and locked again (commit 72022f8; DECISIONS.md D-008). That change is not part of
+    this patch.
+  Lock code today: 31e24c88135d.
 
-How to apply (you, in your own terminal, in the project folder)
-  git apply --check docs/phases/phase-00/P00-locked-files.patch    (prints nothing if it fits)
-  git apply docs/phases/phase-00/P00-locked-files.patch
-  git diff --stat                                                   (must list these 2 files only)
-  Then lock again with your outside copy of the gate: docs/prompts/PROMPTS.md, Part 2,
-  "Changing a locked file". The lock step must print CHANGED for exactly these two files.
-  Write down the new lock code, then commit.
-  Between applying and locking, the gate says RED ("Locked files were modified"). That is the
-  gate working, not a fault.
-
-Unlocking is not needed for this route, and for one of the two files it would not help
-  The guard blocks Claude Code's file tools on everything under tools/gate/, whether or not the
-  file is in the lock (tools/gate/gate.json, "always_blocked"; tools/guard/protect_files.py,
-  line 88). So unlocking core-clippy.toml would still not let Claude Code edit it.
-  docs/ROADMAP.md is different: unlocked, Claude Code could edit it in one run.
-  Applying both by hand as above needs no unlock and leaves one lock step.
-
-When
-  The roadmap line: before the Phase 1 run. Phase 1 writes ACCEPTANCE.md from every gate
-  criterion in the roadmap, and it has to fix the numbers of D-002 tests 2 and 3 for G2.7.
-  The lint list: before the Phase 2 build run. That run copies this file into every core crate,
-  and those copies are locked too.
-
-After applying and locking, tools/gate/protected.lock.json should show these hashes
-  docs/ROADMAP.md              940f2f0f99fa54e6117c5cfab222a736379d2398da6c5e3be7c3761b0317eb0b
-  tools/gate/core-clippy.toml  45cc81a4a1064ab6967bed12a451e07726638805e7fb6a6c7c5478f93fca98d2
-
-Checked on 2026-12-02 (commands and output: docs/phases/phase-00/NOTES.md, "Evidence")
-  - The patch fits the files as locked today (lock code 3e932715ef82): git apply --check in a
-    fresh copy of the repository, and the same check against the project, which changes nothing.
-  - Applied in that copy, outside the project: only these two files change, and the results
-    have the two hashes above.
-  - The new list parses as TOML: 4 types; 66 methods, 33 for f32 and the same 33 for f64, no
-    duplicates, each with a reason, none with "allow-invalid", none of the four deferred names.
-  - The list is the text of BRIEF_CHANGES.md BC-35, produced from it by a script. Compared with
-    the first version, exactly the 8 deferred entries are gone and nothing else changed.
+Still open: the 8 deferred entries (your decision of 2026-12-02, DECISIONS.md D-004)
+  The entries for gamma, ln_gamma, erf and erfc, for f32 and for f64, are NOT in this patch
+  and not in the locked file. These four names exist only in unstable Rust today. Clippy's
+  documentation says a listed path that does not exist is an error unless the entry sets
+  "allow-invalid". Whether the pinned Clippy takes these names, with or without that field,
+  can be tested only when the pinned toolchain exists (Phase 2). Adding them then is one more
+  change to this locked file, so it comes back to you. The reminder is in docs/STATUS.md under
+  "Before Phase 2".
 
 NOT TESTED
-  Whether Clippy accepts the list. Rust is not installed on this PC. Phase 2 tests it with the
-  pinned toolchain (gate G2.4), and tests the 8 deferred entries at the same time.
+  Whether Clippy accepts the 66 entries. Rust is not installed on this PC. Phase 2 tests it
+  with the pinned toolchain (gate G2.4), and tests the 8 deferred entries at the same time.
+
+History
+  A first version of this patch (commit 0f30684) had 74 lint entries: the 66 above plus the 8
+  deferred ones. It was never applied. If you saved a copy of it, do not use that copy.
+  How this version was checked before it was applied (fits the files as then locked, lock
+  code 3e932715ef82; only these two files change; the list parses as TOML with 4 types and
+  66 methods and equals the text of BRIEF_CHANGES.md BC-35) is in
+  docs/phases/phase-00/NOTES.md, "Evidence".
 
 diff --git a/docs/ROADMAP.md b/docs/ROADMAP.md
 index 575ca41..468f37b 100644

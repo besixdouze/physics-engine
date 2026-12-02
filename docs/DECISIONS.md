@@ -339,6 +339,9 @@ is about the lab, not the engine.**
 - Approved by user: yes, 2026-12-02. Accepted as written; only the label "Decision (proposed)"
   became "Decision". The numbers marked [PROPOSED] stay proposals: Phase 1 fixes them before
   any test runs (D-005).
+  (Phase 1 run of 2026-12-02: the numbers of tests 2 and 3 are now fixed in
+  `docs/spec/ACCEPTANCE.md` section 2. D-015 lists where they differ from the text above.
+  The text above is left as it was approved.)
 
 ### D-003: Machine, platforms and Unity version
 - Phase: 0
@@ -409,12 +412,15 @@ is about the lab, not the engine.**
     cannot be called at all, because stable Rust refuses to compile a call to an unstable
     method. Then no ban is missing in practice. A gap opens if the pin is a nightly build, or
     when Rust makes one of the four stable and the pin moves to that version.
-- Status: **accepted, not applied.** The user said on 2026-12-02 not to apply it now. The file
-  is locked and Claude Code did not touch it. The exact change is in
-  `docs/phases/phase-00/P00-locked-files.patch` (second version, 66 entries), and
-  `docs/research/BRIEF_CHANGES.md` (BC-35) shows the same text. The user applies it through
-  the unlock steps and then locks again. It has to be in place before the Phase 2 build run,
-  which copies this file into every core crate.
+- Status: **applied and locked** (updated in the Phase 1 run of 2026-12-02; before that this
+  line said the list was accepted and waiting). The user applied
+  `docs/phases/phase-00/P00-locked-files.patch` by hand on 2026-12-02 (commit ae58d3d) and
+  locked again. `tools/gate/core-clippy.toml` now has the 66 entries, 33 for each float type.
+  Its hash in `tools/gate/protected.lock.json` is `45cc81a4...`, the value the patch
+  predicted. `docs/research/BRIEF_CHANGES.md` (BC-35) shows the same text. Claude Code did
+  not touch the file.
+  - NOT TESTED: whether Clippy accepts the list. Rust is not installed on this PC.
+  - Still to do: the 8 deferred entries, when the toolchain is pinned in Phase 2 (below).
 - What would make us change it: Phase 2 finds that Clippy rejects an entry; or the solver needs
   one of these methods and no deterministic replacement can be written.
 - Approved by user: yes. The list on 2026-12-01 ("Accept the clippy ban list"). On 2026-12-02:
@@ -438,13 +444,14 @@ is about the lab, not the engine.**
     that a gate item in the roadmap.
   - **BC-01 to BC-04 accepted**, on the condition that Claude Code had read them in full. It
     had, on 2026-12-02. What was read, and what the reading turned up, is in BRIEF_CHANGES.md
-    section 9. Not applied: BRIEF.md is locked, and the exact wording for the brief is not
-    written yet. It goes in a second patch at the start of Phase 1 (D-007).
+    section 9. BRIEF.md is locked, so the brief still has the old text. The exact wording is
+    written: `docs/phases/phase-01/P01-brief.patch` (Phase 1 run of 2026-12-02), for the user
+    to apply by hand.
   - **BC-35 accepted** (it is the text for D-004). It reaches the locked file only through the
-    unlock steps that the user runs.
+    user. (The user applied it on 2026-12-02: "Status" below.)
   - BC-05 to BC-31: not decided.
-  - BC-36 (the resume line in the brief): proposed. Its wording goes in the same second patch
-    (D-007). The user approves it, or not, when that patch is written.
+  - BC-36 (the resume line in the brief): **proposed.** Its wording is in the same second
+    patch, changed to fit D-008. The user decides when reading that patch.
 - Options considered: leave the roadmap as it is (first comparison in phase 14); BC-32 only;
   BC-32 and BC-33 together.
 - Why: the kill tests need only other engines, cost days, and can remove two of the three
@@ -452,17 +459,24 @@ is about the lab, not the engine.**
   fix run (it is now a combination of existing parts), so its place in the roadmap deserves a
   separate decision with the corrected facts.
 - Evidence: `docs/research/BRIEF_CHANGES.md` BC-32 to BC-34; D-002.
-- Status: **nothing is applied.** `docs/ROADMAP.md`, `docs/BRIEF.md` and
-  `tools/gate/core-clippy.toml` are locked and Claude Code did not touch them. The exact
-  changes for G2.7 and BC-35 are in `docs/phases/phase-00/P00-locked-files.patch`, written for
-  the user to apply. BC-32 offered two places for the new item; the user chose Phase 2. The
-  line the patch adds after G2.6 is:
+- Status (updated in the Phase 1 run of 2026-12-02; before that, none of these changes was
+  in the files):
+  - **G2.7 and BC-35 are applied and locked.** The user applied
+    `docs/phases/phase-00/P00-locked-files.patch` by hand on 2026-12-02 (commit ae58d3d) and
+    locked again. Claude Code did not touch either file.
+  - **The brief changes are waiting.** BC-01 to BC-04 (accepted) and BC-36 (proposed) are in
+    `docs/phases/phase-01/P01-brief.patch`. `docs/BRIEF.md` is unchanged.
+
+  BC-32 offered two places for the new item; the user chose Phase 2. The line the patch added
+  after G2.6 is:
   ``- [G2.7] In `tools/comparison`, run the D-002 tests 2 and 3 on Rapier and, if a C toolchain is available, on Box3D or Jolt. Record pass or fail with numbers in DECISIONS.md. A pass by an outside engine removes that differentiator.``
   (Before 2026-12-02 this entry printed the line without the backticks around the folder name.
   The patch has BC-32's wording, with them, like the other paths in the roadmap.)
   Two things follow from G2.7:
-  1. The numbers in D-002 tests 2 and 3 are still [PROPOSED]. Phase 1 must fix them before G2.7
-     runs, or the tests could be tuned after seeing results.
+  1. The numbers in D-002 tests 2 and 3 were [PROPOSED]. Phase 1 had to fix them before G2.7
+     runs, or the tests could be tuned after seeing results. (Done in the Phase 1 run of
+     2026-12-02: `docs/spec/ACCEPTANCE.md` section 2, recorded as D-015. They are final
+     when the user locks that file.)
   2. Prompt 2 in `docs/prompts/PROMPTS.md` has no step for G2.7 yet.
 - What would make us change it: the developer answers show no interest in carrying or in
   corrections at all (then the two tests measure something nobody asked for); or Phase 1 cannot
@@ -489,9 +503,10 @@ is about the lab, not the engine.**
     `docs/CHAT_HANDOFF.md` no longer calls the project a resume project.
   - "Plans are not made around hours" was already the rule: D-003 says phases are scoped by
     their gates.
-  - Left alone: the requirement that the user can explain every part (CLAUDE.md, and the
-    second half of the same line in the brief). Confirmed by the user later on 2026-12-02:
-    "The requirement that I can explain every part stays."
+  - Left alone at the time: the requirement that the user can explain every part (CLAUDE.md,
+    and the second half of the same line in the brief). The user confirmed it on 2026-12-02
+    ("The requirement that I can explain every part stays") and **withdrew it later the same
+    day: see D-008.** It no longer stands.
 - What the user should see next to these priorities (Claude Code's reading, not confirmed):
   - Priority 1 is the goal for which D-001's verdict is NOT SHOWN. Nothing gathered in Phase 0
     supports it yet. The first evidence that can bear on it is the kill tests (G2.7) and the
@@ -517,8 +532,10 @@ is about the lab, not the engine.**
   - README.md is left as it is. (Point 5 of D-001 says to keep it saying "learning and
     research engine". It has never said that, and it is not changed to say it.)
   - The exact brief wording for BC-01 to BC-04 and BC-36 goes in a second patch at the start
-    of Phase 1.
-  - The requirement that the user can explain every part stays (see D-006).
+    of Phase 1. (Written on 2026-12-02: `docs/phases/phase-01/P01-brief.patch`.)
+  - **Changed by D-008.** This entry used to end with: "The requirement that the user can
+    explain every part stays (see D-006)." The user withdrew that on 2026-12-02. It no longer
+    stands. Reviews, not the user, carry that job.
 - Options considered: move or delete the script; install the newer Unity now; do the three
   items in Phase 0; add "learning and research engine" to the README; write the second patch
   now.
@@ -539,7 +556,234 @@ is about the lab, not the engine.**
   them the same day.
 - What would make us change it: Phase 5 coming up (for Unity); the user asking for the three
   items.
-- Approved by user: yes, 2026-12-02.
+- Approved by user: yes, 2026-12-02. The last point was changed by the user the same day
+  (D-008).
+
+### D-008: The "explain" requirement is dropped; reviews carry that job
+- Phase: recorded at the start of Phase 1. The user made the change right after approving
+  Phase 0.
+- Decision (the user's, 2026-12-02):
+  - Gate item E10 no longer has the clause "In every phase I can explain the main idea." The
+    user changed line 28 of `docs/ROADMAP.md` and locked again (commit 72022f8, "E10: drop
+    explain requirement"). E10 now reads: "[E10] From phase 4: I opened the listed scenes."
+  - The sentence in D-007 (and in D-006) that the requirement "that the user can explain
+    every part stays" no longer stands.
+  - In the user's words: "Reviews, not me, carry that job."
+- Options considered: none. This is the user's decision, recorded as given.
+- Why: the user's choice.
+- Evidence: the diff of commit 72022f8 (one line of `docs/ROADMAP.md`). The roadmap's hash
+  was `940f2f0f...` at Phase 0 approval (commit 527368d) and is `bb8c13b9...` now. Lock code
+  now: 31e24c88135d. `python tools/gate/gate.py check --phase 1 --type docs` printed that
+  code with no RED on 2026-12-02.
+- What follows (Claude Code's reading, not confirmed by the user):
+  - Three files still state the old requirement.
+    - `CLAUDE.md`, line 4: "The user must be able to explain every part of it." Locked.
+      Proposed change: BRIEF_CHANGES.md BC-37. Until the user changes it, CLAUDE.md and this
+      decision disagree, and this decision is the later statement.
+    - `docs/BRIEF.md`, section 1: "[REQ] It is a resume project. I must be able to explain
+      how every part works." Locked. BC-36 now proposes removing the whole line; it is in
+      `docs/phases/phase-01/P01-brief.patch`, marked proposed.
+    - `docs/CHAT_HANDOFF.md` said "I must be able to explain every part." It is not locked.
+      Claude Code removed that sentence on 2026-12-02, so that a chat reviewer does not hold
+      a run to a requirement that was dropped.
+  - Not changed, and for the user to decide:
+    - The notes template (`docs/phases/_template/NOTES.md`) still ends with "three questions
+      to check the user's understanding", and the build prompts in `docs/prompts/PROMPTS.md`
+      ask for the same. Claude Code keeps writing the plain-language explanation, because
+      reviewers read it too, and keeps the three questions until the user says to stop.
+    - `tools/gate/gate.py` (locked, the user's) still prints the line "Can I explain this
+      phase's main idea in my own words?" in section 9 of every report.
+  - D-001 names "an engine you can explain" as a goal in three places, and its "Notes at
+    approval" give "the wish to be able to explain the engine" as one of the things that
+    carry CHANGE over STOP. Read them without that part. What is left to carry CHANGE over
+    STOP: the from-scratch requirement, and the fact that the product case is untested, not
+    refuted.
+  - Unchanged: comments explain why, each algorithm names its source, and project knowledge
+    lives in repo files (CLAUDE.md, "Engineering"). Reviews depend on all three.
+- What would make us change it: the user.
+- Approved by user: yes, 2026-12-02 (the user's own change to the locked roadmap, and the
+  instruction to record it).
+
+### D-009: `phys_toolkit` is a separate crate and keeps no state (proposed)
+- Phase: 1 (Prompt 1 asks for this decision)
+- Decision (proposed): `phys_toolkit` stays its own crate. It may use only `phys_world`'s
+  public API. Its types hold handles and constant settings, nothing else. What grabbing and
+  ropes need to remember lives in the world: the grab joint and the distance limit are core
+  joint types. The character helper recomputes everything from the world each tick.
+- Options considered: merge it into `phys_world`; make it a module of `phys_dynamics`; a
+  separate crate with its own state and its own snapshot hooks.
+- Why: gate G13.8 ("the toolkit keeps no simulation state that snapshots miss") is then
+  half enforced by the compiler, and it shows the public API is enough to build co-op
+  features on.
+- Evidence: `docs/spec/ARCHITECTURE.md` 1.1; test AT-13-08 in `docs/spec/ACCEPTANCE.md`.
+- What would make us change it: a toolkit feature that needs memory between ticks which
+  cannot be a joint or body in the world. (Then that memory becomes a world record. It
+  still does not live in the toolkit.)
+- Under Path B: kept as it is, pointed at the other engine.
+- Approved by user: not yet.
+
+### D-010: A full pair or contact buffer refuses the step (proposed; changes BC-25)
+- Phase: 1 (BRIEF 8.1: "Phase 1 chooses, per limit")
+- Decision (proposed): creating a body, shape or joint past its capacity returns an error.
+  A pair or contact buffer that is too small makes `step()` return `CapacityExceeded` with
+  the kind and the exact count needed, **with the world unchanged**. The host calls
+  `reserve` (between ticks) and steps again. Nothing is ever dropped.
+- Options considered: (a) this; (b) Phase 0's suggestion in BC-25: finish the step, drop
+  contacts in a fixed order, report; (c) offer both as a setting.
+- Why: dropped contacts are visibly wrong physics (PROBLEMS.md P23). With (b) the result of
+  a tick depends on the capacity, so two peers with different capacities diverge. With (a)
+  capacity never changes a result. (c) doubles what must be tested.
+- Cost: a host that ignores the error has frozen physics; the collision work of a refused
+  step is done twice. The C interface offers `step_or_grow`, which reserves and retries
+  and reports that it did.
+- Evidence: `docs/spec/ARCHITECTURE.md` 5 and 8; tests AT-04-04, AT-08-11. No measurement.
+- What would make us change it: first users finding the error path a burden even with the
+  helper; a platform where growing memory between ticks is not allowed and freezing is
+  worse than sinking.
+- Under Path B: cannot be promised; it depends on the other engine.
+- Approved by user: not yet. **This reverses a Phase 0 suggestion, so it needs your yes.**
+
+### D-011: Free rotation by a splitting rule, not the implicit gyroscopic step (proposed)
+- Phase: 1
+- Decision (proposed): the rotation part of a step is five exact turns about the body's
+  own principal axes (`docs/spec/MATH.md` 3.3), using rational turn formulas (no sine or
+  cosine). Phase 0 named Catto's implicit one-step method as the leading option.
+- Options considered: the implicit step (Catto 2015); explicit with the size of the
+  angular momentum restored; the splitting rule with sine and cosine; the splitting rule
+  with rational turns.
+- Why: in a Python model of each rule (not an engine), for a body tumbling about its
+  middle axis for 10 s at 60 Hz, the implicit step lost 30% of the rotation energy and 16%
+  of the angular momentum. The splitting rule changed the energy by 0.005% and kept the
+  angular momentum vector to rounding. Over 40 random bodies the implicit step lost up to
+  56% at 60 Hz and 24% at 240 Hz.
+- Evidence: `docs/spec/check_spec_math.py` section C; output in
+  `docs/phases/phase-01/check_spec_math.out.txt`. The literature for the method was **not
+  opened** in this run (UNVERIFIED); the derivation in MATH.md stands on its own.
+- What would make us change it: jitter or energy gain at spinning contacts in Phase 3 or
+  in the Phase 8 prototypes that the implicit rule does not show. The fallback is the
+  implicit rule, and tests AT-03-04 and AT-03-05 would then need new limits from you.
+- Under Path B: unused.
+- Approved by user: not yet.
+
+### D-012: Narrow-phase without EPA (proposed)
+- Phase: 1
+- Decision (proposed): closed forms for sphere and capsule pairs; SAT and face clipping
+  for boxes and hulls; GJK for distance, closest points and time of impact. EPA is not
+  implemented. BRIEF 5.6.3 lists EPA among the things to specify.
+- Options considered: GJK with EPA for every pair (as Jolt does); SAT only; this mix.
+- Why: every shape in scope is a polytope, or a point or segment with a radius. SAT is
+  exact for those and names the faces that clipping needs. EPA would be a second algorithm
+  with its own failure cases and no gain.
+- Evidence: `docs/spec/MATH.md` 6.1 and 6.8. No code, no measurement.
+- What would make us change it: a new shape that is neither (cylinder, cone); SAT on
+  64-vertex hulls being too slow in Phase 6 profiles.
+- Under Path B: unused.
+- Approved by user: not yet.
+
+### D-013: Two snapshot formats; derived data stays out of the state (proposed; BC-17)
+- Phase: 1
+- Decision (proposed):
+  - An in-process rollback snapshot (array copies, never accepted from outside) and a
+    portable, versioned image (validated, treated as hostile). BC-17 proposed this split.
+  - The broad-phase tree's shape and the islands are **derived**: rebuilt from state, never
+    hashed. BRIEF section 6 lists "broad-phase state" and "islands" as snapshot contents;
+    here the enlarged boxes and the sleep flags are the state, and the rest follows.
+  - The loader is strict: unknown sections and unknown versions are errors.
+  - The state hash is 64-bit FNV-1a over the image's state sections.
+- Options considered: one format for both uses; an arena copy (needs `unsafe`); snapshot
+  the tree; a tolerant loader.
+- Why: rollback needs speed and no validation; late join and bug reports need portability
+  and validation. A tree that is not state cannot cause a history-dependent desync.
+- Evidence: `docs/spec/NETCODE.md` 2, 3, 5, 6; `docs/spec/DETERMINISM.md` 5; tests
+  AT-03-08, AT-04-02, AT-14-03, AT-14-07. No measurement.
+- What would make us change it: phase 14 numbers showing the array copy is too slow for
+  the rollback goal; FNV-1a too slow per tick.
+- Under Path B: the formats would be the other engine's.
+- Approved by user: not yet.
+
+### D-014: Solver comparison: criteria fixed before any prototype (proposed; gate G1.2)
+- Phase: 1
+- Decision (proposed): three candidates (Soft Step, sequential impulse with split impulse,
+  substepped XPBD) at equal measured cost (within 10% on the 1,000-body scene), ten fixed
+  scenes, five hurdles that remove a candidate, a rank sum over scenes 1 to 8, and a tie
+  rule: Soft Step is chosen if its score is within 10% of the best. If nothing clears the
+  hurdles the result is BLOCKED; no hurdle is moved.
+- Options considered: choose Soft Step now on public evidence; compare without fixed
+  criteria.
+- Why: BRIEF 5.6.4 and gate G8.1 require a comparison, and criteria chosen after seeing
+  numbers can be bent toward the favourite.
+- Evidence: `docs/spec/MATH.md` 8.7.
+- What would make us change it: a prototype that cannot be built fairly inside the plan
+  (then say so before running the others).
+- Under Path B: unused; the kill tests choose the engine instead.
+- Approved by user: not yet.
+
+### D-015: The kill-test numbers are fixed (D-002 tests 2 and 3), before any result
+- Phase: 1 (the user's item 4 for this run; D-005 "Two things follow", point 1)
+- Decision (proposed until `docs/spec/ACCEPTANCE.md` is locked): section 2 of that file
+  defines KT-2 and KT-3 completely: scenes, masses, steps, rounding, pass rules, what is
+  only reported, and a settings grid for outside engines. No engine had been run on these
+  scenes when it was written. Rust is not installed on this PC.
+- **Where it differs from D-002's text, or adds to it:**
+  1. KT-2 creep rule: "last 100 ticks no larger than the first 100" became "no larger
+     than the first 100 plus 0.1 mm". An exact comparison of two noisy windows fails by
+     chance.
+  2. KT-2: angular velocity is rounded to 0.001 rad/s (D-002 gave no unit for it); a
+     settle check with one retry; a repeatability check; orientation error is reported
+     and not judged.
+  3. KT-3: the cube is 20 kg and each grabber is limited to 400 N at 5 Hz and damping
+     ratio 1 (D-002 gave no values).
+  4. KT-3 part B: the force is measured from outside as mass times acceleration, in the
+     cooperating case only, and a run where the limit is never reached is "invalid".
+  5. KT-3 part C: one fixed threshold, 0.1 J (1% of the 10 J the cube has at 1 m/s), in
+     place of "1% of its peak", so the opposing cases are judged the same way; and a
+     25 m/s speed guard.
+  6. KT-3 part D: the 5 mm applies from tick 120 on (the steady press). The impact before
+     that is reported, not judged, for outside engines. This engine must also keep the
+     impact under 20 mm (AT-13-03).
+  7. Outside engines get a fixed settings grid, and one grid point must pass every part.
+     This engine must pass at its shipped defaults.
+- Options considered: keep D-002's wording exactly (several values were missing, so the
+  test could not be built the same way twice).
+- Why: G2.7's results decide Path A or B. Tests that can be tuned afterwards decide
+  nothing.
+- Evidence: `docs/spec/ACCEPTANCE.md` section 2; `docs/spec/check_spec_math.py` sections
+  H and I for the arithmetic behind the numbers.
+- What would make us change it: you. After the lock, only by a new, separately labeled
+  run.
+- Risk stated: with soft contacts, this engine's own defaults may not meet KT-3 part D's
+  5 mm or the 15-box stack's 10 mm (`docs/spec/MATH.md` 8.3). That would be reported.
+- Approved by user: not yet. **Read the seven differences before you lock the file.**
+  **Do not lock yet:** review finding R1 (KT-3 part C with one or two grabbers cannot pass
+  on a correct engine) and R11 are not fixed
+  (`docs/phases/phase-01/P01-fresh-context-REVIEW.md`).
+
+### D-016: Tools and smaller choices of Phase 1 (proposed)
+- Phase: 1
+- Decision (proposed):
+  - Tools (BRIEF section 14 leaves two to Phase 1): `proptest` for property tests;
+    `cargo-fuzz` on Linux CI (it needs a nightly toolchain, so it is never the only
+    evidence) plus an in-tree seeded fuzzer on the pinned toolchain; `cbindgen` to
+    generate the C header. All outside the core crates.
+  - No third-party crates in the five core crates. The deterministic maths is written in
+    `phys_math`. The `libm` crate is not used.
+  - `f32` state; documented working range 4 km from the origin; `World::shift_origin`.
+  - Angular velocity in world axes; `q_dot = 1/2 (w, 0) q`.
+  - Coordinate conversion happens inside `phys_ffi`, chosen per world.
+  - Material combine rule as Unity's (Maximum over Multiply over Minimum over Average).
+  - The default constants in `docs/spec/MATH.md` section 1.
+  - "Big" and "fully functional" (D-006, priority 1) get the measures in
+    `docs/spec/ARCHITECTURE.md` section 13.
+  - `docs/spec/check_spec_math.py` sits next to the specs it checks, as D-007 did for
+    Phase 0's script. BRIEF section 12 lists only documents under `docs/spec/`.
+- Options considered: each document's "rejected" notes.
+- Why: each is argued where it is specified.
+- Evidence: the spec documents. VERIFIED on 2026-12-02 from their own pages: proptest's
+  license, cargo-fuzz's nightly requirement, the `libm` crate's default feature, Unity's
+  combine priority.
+- What would make us change it: a schedule that cannot afford an own maths module; a
+  target game with a map larger than the range.
+- Approved by user: not yet.
 
 ---
 

@@ -443,6 +443,9 @@ differently, and one different digit grows into a different pile.
 the other 21, including `hypot`, `cbrt`, `to_radians`, `to_degrees`, `tanh`, `log2` and `exp2`.
 It also allows `min`, `max` and `clamp`, which need a wrapper with a fixed rule for zeros.
 The file is locked; the proposed change is recorded in `docs/phases/phase-00/NOTES.md`.
+(Note added on 2026-12-02: this paragraph describes the file as it was on 2026-12-01. The
+user has since applied the extended list: 66 entries, 33 for each float type, with four
+names deferred to Phase 2. See `docs/DECISIONS.md` D-004.)
 
 **WebAssembly** ([Wasm numerics], VERIFIED): arithmetic follows the same standard, but when a
 result is NaN its sign and payload may differ between engines. The spec has a "deterministic

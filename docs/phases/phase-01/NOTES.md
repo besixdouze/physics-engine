@@ -1,0 +1,355 @@
+# Phase 01 notes (written by Claude Code; rewritten every run)
+
+- Run type: docs. Four housekeeping items you named came first, then Prompt 1.
+- Model and effort (as far as you know them): Fable 5.2 (`claude-fable-5-2`). I do not know
+  the effort setting of this session.
+- Date: 2026-12-02. One session. Its earlier part was shortened into a summary while I was
+  working, so the closing steps (decisions, these notes, STATUS.md) were written from the
+  files, the saved script output and that summary, not from memory of the first hours.
+- No engine code was written. Rust is not installed on this PC (`rustc` and `cargo`: command
+  not found, see "Evidence"). **Clippy did not run. Nothing was compiled. No test ran.**
+
+## Result in three lines
+1. The six documents in `docs/spec/` and the benchmark plan are written, and the four
+   housekeeping items are done. The numbers of the two kill tests are fixed in
+   `docs/spec/ACCEPTANCE.md` section 2. No engine had been run on those scenes.
+2. A check script (plain Python, 42 checks, all pass) rederives the formulas. It produced two
+   results that change what Phase 0 expected: the rotation method Phase 0 favoured loses a
+   lot of energy, and soft contacts sink deeper under load than two of the limits allow for
+   comfortably. Both are written up as proposals (D-011) and as risks, not hidden.
+3. **The run is not finished.** The fresh-context review found 22 things, one of them a
+   blocker in kill test KT-3. I confirmed the main ones. None is fixed: my usage limit ended
+   the run. **Do not lock `docs/spec/ACCEPTANCE.md` yet.**
+
+## Gate criteria and evidence
+"MET" here means: the document exists and has the listed content. Whether the content is
+right is for your review. Nothing in this phase is shown by a running program except the
+check script.
+
+| Criterion | Test, command or document section | Status: MET / NOT MET / NOT RUN |
+|---|---|---|
+| G1.1 ARCHITECTURE.md and MATH.md with derivations, data layout, step order, API and rejected options | `docs/spec/ARCHITECTURE.md` 1 (crates), 4 (layout), 5 (step order), 6 (API), 10 (rejected); `docs/spec/MATH.md` 2 to 15 (derivations), 16 (methods not used) | MET |
+| G1.2 A solver comparison plan with decision criteria fixed in advance | `docs/spec/MATH.md` 8.7; DECISIONS.md D-014 | NOT MET per review R10: each candidate's own parameters can still be tuned afterwards |
+| G1.3 DETERMINISM.md lists every source of divergence and how each is handled or tested | `docs/spec/DETERMINISM.md` 2 (32 rows: source, rule, test) | MET as a list. "Every" cannot be proved; section 9 says which rows I trust least |
+| G1.4 NETCODE.md: snapshot contents, both networking models, what the engine will not do | `docs/spec/NETCODE.md` 3 (contents), 7 and 8 (the two models), 9 (never does) | MET |
+| G1.5 FFI.md: ABI rules, panic and error handling, lifetimes, coordinate conversion | `docs/spec/FFI.md` 1, 4, 3, 2, 9 | MET. The Unreal conversion is marked UNVERIFIED there |
+| G1.6 ACCEPTANCE.md: every test in the required format with parameter ranges and a negative check | `docs/spec/ACCEPTANCE.md` 3 (88 tests, AT-03-01 to AT-17-02), 2 (KT-2, KT-3), 4 and 5 (gate items that are not tests) | NOT MET: 69 of 88 tests lack a negative check, and KT-2 and KT-3 have none (review R8) |
+| G1.7 Every item in PROBLEMS.md maps to a feature and a test, or is out of scope | `docs/spec/ACCEPTANCE.md` 8 (P01 to P24) | MET |
+| G1.8 Benchmark plan with no invented numbers. A fresh-context review of all documents | `docs/benchmarks/BENCHMARKS.md` (every result cell says NOT RUN); review: see "Fresh-context review" below | Plan: MET. Review: it ran; its 22 findings are not fixed |
+| Prompt 1: decide whether `phys_toolkit` is a separate crate | `docs/spec/ARCHITECTURE.md` 1.1; D-009 | MET as a proposal: yes, separate, and it keeps no state |
+| Prompt 1: rederive the formulas and check the numbers with a script | `docs/spec/check_spec_math.py`; output `docs/phases/phase-01/check_spec_math.out.txt` | MET. 42 checks pass. See "Evidence" |
+| Your item: Path A or B stays open; say what is unused under B | A section "Under Path B" in each of the seven documents (MATH 17, ARCHITECTURE 12, DETERMINISM 8, NETCODE 10, FFI 14, ACCEPTANCE 9, BENCHMARKS 6) | MET |
+| Housekeeping 1: D-008 recorded; D-007 changed | `docs/DECISIONS.md` D-008; notes in D-004 to D-007 | MET |
+| Housekeeping 2: stale header of the Phase 0 patch | `docs/phases/phase-00/P00-locked-files.patch`, first lines. The diff part is unchanged byte for byte | MET |
+| Housekeeping 3: second patch for BC-01 to BC-04 and BC-36 | `docs/phases/phase-01/P01-brief.patch`. BC-36 is its own block, marked PROPOSED | MET. **Not applied.** You apply it by hand |
+| Housekeeping 4: D-002 tests 2 and 3 fixed before any result | `docs/spec/ACCEPTANCE.md` 2; D-015 | NOT MET: written, but KT-3 part C has a blocker (review R1) and the section is incomplete (R11). Do not lock |
+| E1 Outside gate report has no RED | You run the report | NOT RUN (yours). My `check`: see "Evidence" |
+| E3 Each criterion maps to a document section | This table | MET |
+| E8 Known limits written down; README matches what exists | "Known limits" below. README.md is unchanged and lists no capability | MET |
+| E11 I approve: tag and lock | Yours | NOT RUN |
+
+E2, E4 to E7, E9 and E10 do not apply to a documents phase.
+
+## Review findings handled (fix runs only)
+Not a fix run. The findings of this run's own fresh-context review are in the next section.
+
+## Fresh-context review
+The reviewer was a subagent with no knowledge of this session. It edited nothing. Its full
+report is `docs/phases/phase-01/P01-fresh-context-REVIEW.md`.
+
+**It found 22 things: 1 blocker, 10 major, 11 minor. None is fixed. My usage limit ended the
+run while I was checking them.** "Confirmed" below means I re-ran the reviewer's script or
+checked the lines myself. "Not checked" means I only read the finding.
+
+| # | Level | Finding, in one line | My check |
+|---|---|---|---|
+| R1 | blocker | KT-3 part C: with one or two point grabbers in mid-air the cube keeps swinging (48.7 J and 10.7 J against a 0.1 J limit), so no correct engine can pass | Confirmed: re-ran the model; the physics is a pendulum |
+| R2 | major | MATH 11.5: direction of a saturated grab force not specified; one reading is unstable when two grabbers oppose (457 J in a model) | Confirmed that the model output is as quoted |
+| R3 | major | CCD: a swept body already touching is put back at its start every tick; the sweep reads boxes not yet refit; no mechanism for fast kinematic bodies | Confirmed by reading MATH 10.2 to 10.4 |
+| R4 | major | CCD: a body just under the sweep threshold can end up to 227 mm inside a wall; the 20 mm claim fails for bodies over about 8 cm | Arithmetic agrees |
+| R5 | major | Sleeping pairs are not in the pair set, so their manifolds are dropped at the first tick asleep | Confirmed by reading MATH 5.3 and 12 |
+| R6 | major | Bounce tests: the tolerance uses the substep, the rule samples at the tick; the added `g * 0.025 m` lets a ball that does not bounce pass in one corner | Arithmetic agrees |
+| R7 | major | The changed-body set is hashed and is cleared by a read, so two peers that poll at different times get different hashes | Confirmed by reading NETCODE 3 |
+| R8 | major | 69 of 88 tests have no negative check; 61 no "catches"; KT-2 and KT-3 have none. Gate G1.6 asks for both | Confirmed: re-ran the count |
+| R9 | major | MATH 3.3: the rotation update leaves out the principal-frame rotation; wrong for hulls and compounds | Formula read; agrees. Not re-run |
+| R10 | major | Solver comparison: each candidate's own parameters are still free, and it is anchored on Soft Step | Agrees with MATH 8.7 as written |
+| R11 | major | Kill tests not complete: differences from D-002 not listed in the file; undefined varied runs; missing details in KT-2 and KT-3 part A | Confirmed by reading section 2 |
+| R12 to R21 | minor | joints sag by the same formula as contacts; rolling-sphere anchor risk; two wrong claims about spheres in 3.3; one hard-coded pass in the check script; weak oracles; gaps in phase 10 tests; cross-document slips | Not checked, except R15 (the hard-coded line exists) and R21 (two of the slips) |
+| R22 | minor | placeholders in NOTES.md and STATUS.md | Fixed in this text |
+
+What the reviewer found correct is at the end of its report: the check script's output, the
+formulas it re-derived, five sources it opened, both patches and the housekeeping.
+
+**My plan for the fixes, not started:** move the grabbers of KT-3 parts B and C so that no
+undamped swing exists (one at the centre; two on a line through the centre) and keep
+D-002's rule; state the grab force as a spring and damper along the error, clamped in size;
+put every test into the full format; scale the contact margin with speed and state the
+start-in-contact rule; carry sleeping manifolds; take the changed-body set out of the hash;
+fix 3.3 and add such bodies to the script. Each is a new proposal and none has been reviewed.
+
+## Deviations from the spec or plan
+1. **The check script sits in `docs/spec/`.** BRIEF section 12 lists only documents there.
+   Phase 0's script was kept next to the research it checks (D-007), so I did the same.
+   Its saved output is `docs/phases/phase-01/check_spec_math.out.txt` (the `logs/` folder
+   next to it is ignored by git, so the output is not in there). Say so if you want either
+   moved (D-016).
+2. **Four places where the specs depart from Phase 0 or from the brief's wording.** Each is a
+   proposal with its own decision entry, and each needs your yes:
+   - Rotation: a splitting rule in place of the implicit gyroscopic step that Phase 0 named
+     as the leading option (D-011).
+   - Full buffers: refuse the step with the world unchanged, in place of BC-25's "drop
+     contacts in a fixed order and report" (D-010).
+   - EPA is specified as "assessed, not used". BRIEF 5.6.3 lists EPA among the things to
+     specify (D-012).
+   - The broad-phase tree's shape and the islands are derived data and are not in the
+     snapshot. BRIEF section 6 lists "broad-phase state" and "islands" (D-013). What the
+     tree is built from is in the snapshot.
+3. **The kill tests differ from D-002's text in seven points** (D-015 lists them). The two
+   that change a pass rule: KT-2's creep rule allows 0.1 mm of noise, and KT-3 part C uses
+   a fixed 0.1 J in place of "1% of its peak".
+4. **A first guess in the check script was wrong and I withdrew it.** I had written the
+   expectation "the flip-interval error stays below 1.0 x (spin x step)^2" before running.
+   It failed (ratio 7.9). The cause is real: the time between flips grows like the
+   logarithm of 1 over the wobble, so a small wobble magnifies any error. I did not move
+   the bound until it passed. I removed the claim, limited the test to wobbles of 10% and
+   more, and gave AT-03-04 a limit per tick rate (2%, 1%, 0.5%) that the model meets with
+   room. The script keeps a comment saying this happened.
+5. **Changed without being named by you:**
+   - `docs/CHAT_HANDOFF.md`: the sentence "I must be able to explain every part." is
+     removed, to match D-008.
+   - `docs/research/BRIEF_CHANGES.md`: BC-36 rewritten to fit D-008; new BC-37 (CLAUDE.md
+     line 4 still states the "explain" requirement; proposed, no patch); a note at BC-25
+     that Phase 1 proposes the other option; the status list.
+   - `docs/research/RESEARCH.md`: one dated note. `docs/phases/phase-00/NOTES.md`: a note
+     at the top saying what changed after that run. The text below it is left as history.
+   - Notes inside D-002, D-004, D-005, D-006 and D-007 that point to D-008 and D-015.
+     Approved text was not reworded.
+6. **CLAUDE.md line 4 and D-008 disagree** ("The user must be able to explain every part of
+   it"). CLAUDE.md is locked. I followed D-008, your later statement (BC-37).
+7. **The template's last section** ("three questions to check the user's understanding") is
+   kept, since the template is what I was told to follow. D-008 dropped the requirement
+   behind it. Skip it if you like.
+
+## BLOCKED
+None. The run is unfinished, which is different: the fixes are known work, not a block.
+
+## Known limits
+- **Nothing here is tested by an engine.** Every limit in ACCEPTANCE.md is a formula, a
+  model result or a product judgement. The first real evidence is Phase 2 (G2.7) and
+  Phase 3.
+- **The check script is a model, not the engine.** It uses Python floats (64-bit). The
+  engine will use 32-bit floats. Where that matters the script says so.
+- **Sources not opened in this run.** The papers behind the splitting rule (McLachlan 1993,
+  Reich 1994, Hairer, Lubich and Wanner) are named from memory and marked UNVERIFIED in
+  MATH.md 3.3. The derivation and the model stand without them. The links in
+  `P01-brief.patch` are the ones Phase 0 opened; they were not opened again.
+- **The Unreal coordinate conversion** in FFI.md 9 is UNVERIFIED (no Unreal source was
+  opened). Unity's is checked by arithmetic in the script, not in Unity.
+- **The solver is not chosen** and cannot be before Phase 8. MATH.md 8 specifies what all
+  three candidates share and the plan to choose.
+- **Many numbers are [PROPOSED]**: the tolerance table in MATH.md 1, the CCD envelope, the
+  limits of phases 10, 12 and 13, the capacity defaults.
+- **Clippy and the lint list are untested** on this PC. The 8 deferred entries are still
+  not in the locked file (reminder below).
+- The specs are long (about 2,700 lines without the script). I expect mistakes that one
+  review did not find.
+
+## Benchmarks
+NOT RUN. No engine exists. `docs/benchmarks/BENCHMARKS.md` is a plan and holds no result.
+The byte counts in its section 5 are sums of field sizes from NETCODE.md section 3, added
+up by the check script (section N). They are arithmetic, not measurements.
+
+## Scenes to open
+None. A documents run has no scenes.
+
+## What I am least sure about
+1. **Whether this engine can meet its own contact limits.** A soft contact under a steady
+   load rests at depth `(load / effective mass) / omega^2`, with `omega = 2 pi x contact
+   hertz` (MATH.md 8.3). At the contact stiffness Box2D ships (30 Hz), the
+   lowest box-on-box contact of the 15-box stack sits 7.7 mm deep and the 1,600 N wall
+   press 2.25 mm, before the 2 mm slop. The limits are 10 mm (AT-09-01) and 5 mm (KT-3
+   part D). They may need stiffer contacts (60 Hz), and stiffer contacts cost stability.
+   The script checks the formula, not a stack.
+2. **The splitting rule inside a contact solver.** The model shows it is far better for a
+   free body. Nobody, including me, has run it with contacts, and I did not open the
+   literature. If it misbehaves, AT-03-04 and AT-03-05 need new limits from you.
+3. **Refusing a step when a buffer is full** (D-010). It is clean for determinism. A host
+   that mishandles the error freezes. I do not know which failure real users would rather
+   have.
+4. **KT-3 as a fair test for outside engines.** The settings grid has three settings that I
+   believe every candidate has. An expert in Box3D, Jolt or Rapier might know a setting
+   that changes the result. Nothing was run to find out.
+5. **The f32 working range of 4 km** and the tolerances that depend on it. They come from
+   float spacing arithmetic, not from a scene.
+6. **"Every source of divergence"** in DETERMINISM.md. The list is what I know and what
+   Phase 0 found. A thirty-third source would not surprise me.
+
+## Questions for the user
+**First: do you want a fix run for the 22 review findings before you decide anything
+below?** I recommend it. Several decisions (D-011, D-014, D-015) will change with the fixes.
+
+Decisions (each is "Approved by user: not yet" in `docs/DECISIONS.md`):
+1. **D-015 and the lock.** Read ACCEPTANCE.md section 2 and the seven differences from
+   D-002. Then lock the file, or say what to change. Until it is locked the kill-test
+   numbers are not final, and G2.7 must not run.
+2. **D-010:** refuse the step when a buffer is full (changes BC-25), or keep drop-and-report?
+3. **D-011:** the splitting rule for rotation, or the implicit step with new limits for
+   AT-03-04 and AT-03-05?
+4. **D-012:** no EPA. Agreed?
+5. **D-013:** tree shape and islands derived, not in the snapshot. Agreed?
+6. **D-009, D-014, D-016:** the toolkit crate, the solver comparison criteria, the tools and
+   smaller choices.
+7. **`P01-brief.patch`:** apply all four blocks, or leave out block 1 (BC-36)? And BC-36's
+   alternative wording?
+8. **BC-37:** remove the "explain" sentence from CLAUDE.md line 4?
+9. **The tests I found missing** (ACCEPTANCE.md section 6) have no gate number. Do you want
+   roadmap lines for them? That is a change to a locked file.
+10. **Where the check script lives** (deviation 1).
+
+Reminders you asked for or that have no other home:
+- **The 8 deferred lint entries** (`gamma`, `ln_gamma`, `erf`, `erfc`, for `f32` and `f64`):
+  add them to `tools/gate/core-clippy.toml` when the toolchain is pinned in Phase 2, after
+  testing whether Clippy accepts them. It is one more change to a locked file.
+- Install Rust before Phase 2. Prompt 2 has no step for G2.7 yet.
+- The five developer questions at the end of DECISIONS.md are not posted yet, as far as
+  the files show.
+
+## Plain-language explanation
+**The main idea of this phase.** Before any code exists, write down what the engine must
+do in a form that can be checked later without trusting the engine. So every test says
+where its expected number comes from: a formula worked out on paper, or a slow, simple
+second program that shares nothing with the engine. And the two tests that decide whether
+this project should exist at all (the kill tests) get their numbers now, before anyone has
+seen a result, so they cannot be bent afterwards.
+
+Three things the specs settle that are easy to say:
+- **One tick is a fixed list of stages**, and the first two only look, they do not change
+  the world. That is why a tick that runs out of room can stop with nothing changed.
+- **Everything the next tick depends on is in the snapshot**, and things that can be
+  rebuilt (the search tree, the islands) are rebuilt, not saved. Two machines with the same
+  snapshot then give the same next tick, whatever happened to them before.
+- **Contacts are soft springs, and soft springs sag.** How far is a formula, and the limits
+  in the tests have to be honest about it.
+
+Three questions (optional since D-008):
+1. Why must the kill-test numbers be fixed before an engine is run on those scenes?
+2. Why does refusing a full step keep two players in sync when dropping contacts might not?
+3. A 15-box stack with soft contacts sits a few millimetres into the ground even when it is
+   perfectly still. Why is that not a bug, and what would make it one?
+
+## Evidence
+Commands and their real output. All were run on 2026-12-02 on this PC.
+
+**Gate check before any edit:**
+```
+> python tools/gate/gate.py check --phase 1 --type docs
+VERDICT: GREEN
+  [warn] NOTES.md for this phase is missing.
+Lock code: 31e24c88135d
+gate exit=0
+```
+
+**Gate check at the end of the run:**
+```
+> python tools/gate/gate.py check --phase 1 --type docs
+VERDICT: NEEDS YOUR APPROVAL
+  [approval] New protected files need your review: docs/spec/ACCEPTANCE.md
+Lock code: 31e24c88135d
+gate exit=0
+```
+
+**No Rust on this PC:**
+```
+> rustc --version; cargo --version
+/usr/bin/bash: line 7: rustc: command not found
+/usr/bin/bash: line 7: cargo: command not found
+```
+
+**Housekeeping 2: the Phase 0 patch is applied and the hashes are the real ones.**
+```
+> git apply --check --reverse docs/phases/phase-00/P00-locked-files.patch
+exit=0
+> git apply --check docs/phases/phase-00/P00-locked-files.patch
+error: patch failed: docs/ROADMAP.md:57
+error: docs/ROADMAP.md: patch does not apply
+error: patch failed: tools/gate/core-clippy.toml:7
+error: tools/gate/core-clippy.toml: patch does not apply
+exit=1
+> grep -c 'path = "f' tools/gate/core-clippy.toml
+66
+> sha256 with CR bytes removed (the way gate.py hashes)
+f1adf336f8846cba993510bdd97c9acf154a4ba2912eb29d50c61c4c4d3c6258 docs/BRIEF.md
+bb8c13b9a6df6c28339d218868b8babd9aeff7860c466bb9053d34580ee9e6a8 docs/ROADMAP.md
+45cc81a4a1064ab6967bed12a451e07726638805e7fb6a6c7c5478f93fca98d2 tools/gate/core-clippy.toml
+```
+`docs/ROADMAP.md` at commit 527368d (Phase 0 approval) hashed to `940f2f0f...`; at 72022f8
+and today to `bb8c13b9...`. `core-clippy.toml` is `45cc81a4...` at ae58d3d, 527368d and
+72022f8. The reverse check passes and the forward check fails, which is what "already
+applied" looks like. The diff part of the patch file has sha256 `6a264dcf83eb9402...`
+before and after the header was rewritten.
+
+**Housekeeping 3: the brief patch fits, and no locked file was touched.**
+```
+> git apply --check --verbose docs/phases/phase-01/P01-brief.patch      (changes nothing)
+Checking patch docs/BRIEF.md...
+exit=0
+> git apply --numstat docs/phases/phase-01/P01-brief.patch
+52	16	docs/BRIEF.md
+> git diff --quiet HEAD -- docs/BRIEF.md docs/ROADMAP.md tools/gate tools/guard .claude CLAUDE.md .gitattributes acceptance
+exit=0
+```
+Earlier in the session, in throwaway clones of the repository outside the project (the
+scripts are in the ignored folder `docs/phases/phase-01/logs/`):
+```
+clone 2: git apply --check --verbose  ->  "Checking patch docs/BRIEF.md..."  exit 0
+         git apply --numstat          ->  52 16 docs/BRIEF.md ; git apply exit 0
+copy without block 1: 17 lines removed (the "@@ -10,13" line and the 16 after it)
+clone 3: git apply --verbose          ->  hunks placed at 58 (offset -2), 150, 254 ; exit 0
+         git apply --numstat          ->  49 15 docs/BRIEF.md
+verify_brief_patch.py:
+  CR bytes 0 | LF 219 | header lines 96 | blocks 4
+  with all four blocks    758ad815b7b4052330e7abc9314d5763c329133d6b01d9541b80c85f67d36a57
+  without block 1         793041e5e567de08e9d4d09fcc39cb12dbf73f664095efc13108bc9a5f33db49
+  project BRIEF.md today  f1adf336f8846cba993510bdd97c9acf154a4ba2912eb29d50c61c4c4d3c6258
+```
+
+**The check script.**
+```
+> python -I docs/spec/check_spec_math.py > docs/phases/phase-01/check_spec_math.out.txt
+exit=0        (Python 3.15.2; about 15 seconds)
+> last line of the output
+ALL CHECKS PASSED
+> count of "ok" lines: 42 ; count of "FAIL": 0
+```
+Run a second time later in the session into a temp file: the same as the saved file (a diff
+after removing CR bytes shows nothing). The reviewer ran it too and got the same output.
+One of the 42 checks is a hard-coded pass (review R15), so 41 are real.
+The lines that matter most, copied from that file:
+```
+      inertias (1,2,3), spin 5 rad/s, perturbation 10%:
+        implicit Euler, one Newton step (Catto)   60 Hz: energy  30.2982%   |L| -16.05502%   direction  3.1333 deg   flip interval  0.454%
+        implicit Euler, one Newton step (Catto)  240 Hz: energy   9.1467%   |L|  -4.58982%   direction  0.5169 deg   flip interval  0.114%
+        explicit, |L| restored (as Jolt does)     60 Hz: energy   0.3713%   |L|  -0.00000%   direction  1.4979 deg   flip interval  5.422%
+        explicit, |L| restored (as Jolt does)    240 Hz: energy   0.1458%   |L|  -0.00000%   direction  0.2151 deg   flip interval  1.323%
+        splitting, sin and cos                    60 Hz: energy   0.0047%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.026%
+        splitting, sin and cos                   240 Hz: energy   0.0003%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.002%
+        splitting, rational rotations             60 Hz: energy   0.0045%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.045%
+        splitting, rational rotations            240 Hz: energy   0.0003%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.003%
+    proposed rule over 90 random bodies (inertia ratios 1.3-2.5, spin 2-10 rad/s, perturbation 10-30%), 30 per rate:
+       60 Hz: largest energy change 0.0931%, largest flip-interval error 0.463%
+      120 Hz: largest energy change 0.0390%, largest flip-interval error 0.110%
+      240 Hz: largest energy change 0.0066%, largest flip-interval error 0.023%
+    implicit rule, 40 random bodies from the same ranges: 60 Hz: energy change up to 56.4%, flip-interval error up to 1.00%; 240 Hz: energy change up to 24.2%, flip-interval error up to 0.50%
+    ok   steady overlap = a_load / (2 pi f)^2: worst relative difference 4.7e-15 over 40 random cases
+    one box on the ground: 30 Hz -> 0.28 mm, 60 Hz -> 0.07 mm, 120 Hz -> 0.02 mm
+    bottom of a 15-box stack, effective mass m: 30 Hz -> 4.14 mm, 60 Hz -> 1.04 mm, 120 Hz -> 0.26 mm
+    box pair under 14 boxes, effective mass m/2: 30 Hz -> 7.73 mm, 60 Hz -> 1.93 mm, 120 Hz -> 0.48 mm
+    grab press, 1600 N on 20 kg: 30 Hz -> 2.25 mm, 60 Hz -> 0.56 mm, 120 Hz -> 0.14 mm
+```
+
+**NOT RUN, and why:**
+- `cargo clippy`, `cargo build`, `cargo test`: no Rust on this PC, and there is no code.
+- `gate.py report`, `lock`, `unlock`: only you run them.
+- Any outside engine on the kill-test scenes: that is G2.7 in Phase 2.
+- The web links in the brief patch and the papers named in MATH.md 3.3: not opened in
+  this run.

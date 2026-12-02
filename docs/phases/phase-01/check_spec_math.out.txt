@@ -1,0 +1,194 @@
+check_spec_math.py: numeric checks for the Phase 1 specifications
+Python 3.15.2
+
+A. Semi-implicit Euler free fall (MATH 3.1, AT-03-01)
+  [independent] 200 random cases (g 1-30, h 1/30-1/240, 1-600 steps, any v0)
+    ok   recurrence equals y0 + v0 N h - g h^2 N (N+1)/2: worst relative difference 5.0e-13
+    ok   gap to the exact parabola equals g h t / 2 for any v0: worst relative difference 3.3e-12
+  [arithmetic] g=9.81, tick 1/60, 1 substep(s): gap after 1 s = 0.08175 m
+  [arithmetic] g=9.81, tick 1/60, 4 substep(s): gap after 1 s = 0.02044 m
+
+B. Orientation convention and a first-order update (MATH 2.3; AT-03-03)
+  [independent] finite differences, 100 random states: velocity of a body point must be w x r
+    ok   left form q_dot = 1/2 (w,0) q matches w x r for world-frame w: worst relative error 9.9e-06
+    ok   right form q_dot = 1/2 q (w,0) does NOT (it is the body-frame form): worst relative error 5.75
+  [independent] constant w, N steps: rotation angle reached against |w| N h
+    |w|= 10.0 rad/s at  60 Hz: step angle 0.1667 rad; exponential map error 1.7e-16; first-order+normalize turns 0.231% too little (theta^2/12 = 0.231%)
+    |w|= 50.0 rad/s at  60 Hz: step angle 0.8333 rad; exponential map error 1.3e-16; first-order+normalize turns 5.250% too little (theta^2/12 = 5.787%)
+    |w|= 50.0 rad/s at 240 Hz: step angle 0.2083 rad; exponential map error 4.0e-16; first-order+normalize turns 0.359% too little (theta^2/12 = 0.362%)
+    |w|=100.0 rad/s at  60 Hz: step angle 1.6667 rad; exponential map error 1.3e-16; first-order+normalize turns 16.631% too little (theta^2/12 = 23.148%)
+    |w|=100.0 rad/s at 240 Hz: step angle 0.4167 rad; exponential map error 2.7e-16; first-order+normalize turns 1.410% too little (theta^2/12 = 1.447%)
+    ok   first-order + normalize gives 2 atan(theta/2) per step
+
+C. Free rotation: the flip interval and four candidate rules (MATH 3.3, 3.4; AT-03-04, AT-03-05, AT-03-06)
+  [independent] closed-form flip interval (elliptic integral by AGM) against RK4 at dt = 1e-4 s
+    ok   12 random bodies (inertia ratios 1.3-2.5, spin 2-10 rad/s, perturbation 2-30%): worst relative difference 3.1e-12
+    inertias (1,2,3), 5 rad/s, perturbation 0.1 rad/s on both other axes: full period 6.859 s (Phase 0's integration gave 6.859 s)
+    inertias (1,2,3), 5 rad/s, perturbation 0.01 rad/s on both other axes: full period 10.052 s (Phase 0's integration gave 10.052 s)
+  [model] one-Newton-step implicit gyroscopic update (MATH 3.3), principal frame, double precision
+    4000 random states (inertia ratios up to 4, spin 0.1-60 rad/s, h 1/60-1/240), one step each:
+    ok   fully solved implicit step never raises energy: largest relative rise 0.0e+00
+    ok   fully solved implicit step never raises |L|: largest relative rise 0.0e+00
+    one Newton step: largest relative rise of energy in one step 2.18e-02, of |L| 2.58e-02
+    (so the one-step rule is not strictly non-increasing in a single step)
+    ok   one-step rule, 40 random bodies for 20 s: energy never climbs above its start by more than 0.1%: largest climb above the start 0.00e+00
+    first flip interval of the implicit rule against the closed form:
+      inertias (1.0, 2.0, 3.0), spin 5.0 rad/s, perturbation 10%: closed form 2.2996 s; relative error at 60/120/240/480 Hz: 0.45% / 0.23% / 0.11% / 0.06%
+      inertias (1.0, 2.0, 3.0), spin 5.0 rad/s, perturbation 30%: closed form 1.4848 s; relative error at 60/120/240/480 Hz: 0.57% / 0.29% / 0.15% / 0.07%
+      inertias (0.4, 0.9, 1.1), spin 8.0 rad/s, perturbation 20%: closed form 2.0108 s; relative error at 60/120/240/480 Hz: 1.45% / 0.73% / 0.36% / 0.18%
+      inertias (2.0, 2.6, 5.0), spin 3.0 rad/s, perturbation 15%: closed form 3.7578 s; relative error at 60/120/240/480 Hz: 0.12% / 0.06% / 0.03% / 0.02%
+      worst over the four cases: 60 Hz 1.45%, 120 Hz 0.73%, 240 Hz 0.36%, 480 Hz 0.18%
+    ok   error shrinks when the step is halved (each case, 60 -> 480 Hz)
+    energy and |L| lost over 10 s by the model, inertias (1,2,3), spin 5 rad/s, perturbation 10%:
+       60 Hz: energy lost 30.298%, |L| lost 16.055%
+      120 Hz: energy lost 17.124%, |L| lost 8.763%  (ratio to the row above: energy 0.57, |L| 0.55)
+      240 Hz: energy lost 9.147%, |L| lost 4.590%  (ratio to the row above: energy 0.53, |L| 0.52)
+      480 Hz: energy lost 4.733%, |L| lost 2.351%  (ratio to the row above: energy 0.52, |L| 0.51)
+    ok   [independent] identity |L2|^2 = |L1|^2 - h^2 |w2 x L2|^2 for the fully solved step: worst relative residual 5.7e-16
+  [model] negative check, gyroscopic term dropped: 0 sign flips in 30 s (the closed form expects 13)
+    ok   no gyroscopic term -> no flip
+    ok   explicit Euler on the gyroscopic term gains energy without bound: energy doubled after 14.83 s at 60 Hz
+  [model] four candidate rules for free rotation, full update with orientation, tilted body, double precision.
+          Columns: largest energy change over 10 s; |L| change at 10 s; world L direction change at 10 s;
+          error of the first flip interval against the closed form.
+      inertias (1,2,3), spin 5 rad/s, perturbation 10%:
+        implicit Euler, one Newton step (Catto)   60 Hz: energy  30.2982%   |L| -16.05502%   direction  3.1333 deg   flip interval  0.454%
+        implicit Euler, one Newton step (Catto)  240 Hz: energy   9.1467%   |L|  -4.58982%   direction  0.5169 deg   flip interval  0.114%
+        explicit, |L| restored (as Jolt does)     60 Hz: energy   0.3713%   |L|  -0.00000%   direction  1.4979 deg   flip interval  5.422%
+        explicit, |L| restored (as Jolt does)    240 Hz: energy   0.1458%   |L|  -0.00000%   direction  0.2151 deg   flip interval  1.323%
+        splitting, sin and cos                    60 Hz: energy   0.0047%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.026%
+        splitting, sin and cos                   240 Hz: energy   0.0003%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.002%
+        splitting, rational rotations             60 Hz: energy   0.0045%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.045%
+        splitting, rational rotations            240 Hz: energy   0.0003%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.003%
+      inertias (0.4,0.9,1.1), spin 8 rad/s, perturbation 20%:
+        implicit Euler, one Newton step (Catto)   60 Hz: energy  42.7760%   |L| -24.13428%   direction  1.5103 deg   flip interval  1.451%
+        implicit Euler, one Newton step (Catto)  240 Hz: energy  14.4731%   |L|  -7.48408%   direction  1.0059 deg   flip interval  0.364%
+        explicit, |L| restored (as Jolt does)     60 Hz: energy   0.0856%   |L|  +0.00000%   direction  1.1476 deg   flip interval  8.415%
+        explicit, |L| restored (as Jolt does)    240 Hz: energy   0.0440%   |L|  -0.00000%   direction  0.6431 deg   flip interval  2.035%
+        splitting, sin and cos                    60 Hz: energy   0.0227%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.565%
+        splitting, sin and cos                   240 Hz: energy   0.0014%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.036%
+        splitting, rational rotations             60 Hz: energy   0.0045%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.234%
+        splitting, rational rotations            240 Hz: energy   0.0003%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.015%
+    ok   splitting with rational rotations at 60 Hz: energy, |L| and flip interval all within 2%: worst of the three 0.234%
+    ok   splitting keeps the world angular momentum vector (direction change below 1e-6 degrees): largest 0.0e+00 degrees
+    proposed rule over 90 random bodies (inertia ratios 1.3-2.5, spin 2-10 rad/s, perturbation 10-30%), 30 per rate:
+       60 Hz: largest energy change 0.0931%, largest flip-interval error 0.463%
+      120 Hz: largest energy change 0.0390%, largest flip-interval error 0.110%
+      240 Hz: largest energy change 0.0066%, largest flip-interval error 0.023%
+      largest energy change / (w h)^2 = 0.064; largest |L| change 8.3e-14
+    ok   AT-03-04 bounds hold in the model: flip interval within 2% at 60 Hz, 1% at 120 Hz, 0.5% at 240 Hz
+    ok   AT-03-05 bounds hold in the model: energy within 0.5% at every rate, |L| within 1e-9
+    implicit rule, 40 random bodies from the same ranges: 60 Hz: energy change up to 56.4%, flip-interval error up to 1.00%; 240 Hz: energy change up to 24.2%, flip-interval error up to 0.50%
+    proposed rule, orientation of a sphere after 1 s against the exact rotation (angle between them, as a share of |w| t):
+      |w| =  5.0 rad/s: 60 Hz 0.056%, 240 Hz 0.004%   ((w h)^2/12 at 60 Hz = 0.058%)
+      |w| = 20.0 rad/s: 60 Hz 0.882%, 240 Hz 0.056%   ((w h)^2/12 at 60 Hz = 0.926%)
+      |w| = 50.0 rad/s: 60 Hz 5.014%, 240 Hz 0.348%   ((w h)^2/12 at 60 Hz = 5.787%)
+    proposed rule on a sphere, 5 s at 60 Hz: energy change 2.5e-14, |L| change 1.2e-14, direction change 0.0e+00 deg
+    proposed rule on a symmetric top, 5 s at 60 Hz: energy change 2.9e-04, |L| change 3.0e-14, direction change 1.2e-06 deg
+
+D. Mass properties (MATH 4, AT-03-02)
+  [independent] capsule formulas against 20,000-slice integration, 20 random capsules (length 0 allowed)
+    ok   mass, Iyy and Ixx: worst relative difference 6.6e-08
+  [independent] signed-tetrahedron integration of a 12-triangle box mesh, rotated and moved up to 20 m off the origin,
+                against the analytic box tensor R diag R^T (50 random boxes)
+    ok   mass, centre of mass and full 3x3 tensor about the centre of mass: worst relative difference 8.9e-13
+    ok   inward winding gives negative mass (must be rejected as an error): mass -6000 kg for a 6000 kg box
+  [independent] cyclic Jacobi with a FIXED sweep count on 2000 random symmetric tensors (30% with a nearly equal pair):
+    largest remaining off-diagonal term, relative: 4 sweeps 1.9e-22, 6 sweeps 1.7e-54, 8 sweeps 2.1e-86, 10 sweeps 2.6e-118
+    ok   8 sweeps recover the principal moments: worst relative difference 2.1e-15
+
+E. Sliding, rolling and friction oracles (MATH 9, AT-08-01 to AT-08-09)
+  [independent] sliding solid sphere, regularised friction force integrated with 2e-6 s steps (4 random cases)
+    ok   v = 5 v0/7, t = 2 v0/(7 mu g), d = 12 v0^2/(49 mu g): worst relative difference 5.6e-05
+  [independent] sphere on an incline, same friction model, 8 random slopes (5-50 degrees) and radii
+    ok   mu above 2 tan(theta)/7: a = 5 g sin(theta)/7 and no slip: worst relative difference 1.2e-12
+    ok   mu below it: a = g (sin - mu cos), angular acceleration 5 mu g cos/(2 r): worst relative difference 2.6e-12
+  [arithmetic] rolling resistance (torque limit mu_r r N): solving the two equations of motion
+    ok   a = -5 mu_r g/7, stopping distance 7 v0^2/(10 mu_r g), needs static friction >= 5 mu_r/7: residual 4.3e-16
+    example: v0 = 3 m/s, mu_r = 0.05 -> stops in 12.844 m after 8.563 s
+    spinning resistance (torque limit mu_s rho N) on a sphere: stops after I w0/(mu_s rho m g); r = 0.1 m, w0 = 20 rad/s, mu_s rho = 0.002 m -> 4.077 s
+  [arithmetic] friction clamp. Deceleration along the motion, in units of mu g, at 0/30/45 degrees to a tangent axis:
+    cone clamp (specified): 1.000 / 1.000 / 1.000    per-axis clamp (forbidden): 1.000 / 1.366 / 1.414
+    so the per-axis version stops 29.3% short at 45 degrees and bends the path at 30 degrees
+  [arithmetic] box on an incline, base b along the slope, height c: the normal force acts
+    c tan(theta)/2 from the centre at rest and mu_k c/2 while sliding, so it stays flat while
+    tan(theta) < b/c (rest) and mu_k < b/c (sliding)
+    theta=20 mu_k=0.2: a = 1.5115 m/s^2
+    theta=35 mu_k=0.5: a = 1.6088 m/s^2
+    theta=50 mu_k=0.9: a = 1.8397 m/s^2
+
+F. Restitution and two-body collisions (MATH 9.6, 9.7; AT-08-06, AT-08-07)
+  [model] 1D ball dropped from H onto a plane, two ways of noticing the impact, 3000 random (H 0.5-10 m, e 0.2-1, 60-240 Hz)
+    rebound energy per unit mass against e^2 g H: worst relative error 12.5%
+    ok   always inside the tolerance e^2 (1.5 g h sqrt(2 g H) + (g h)^2): largest error/tolerance 0.994 over 6000 runs
+    the tolerance itself, as a share of e^2 g H: at most 16.2% (H = 0.5 m at 60 Hz); H = 2 m at 60 Hz: 8.0%; H = 10 m at 240 Hz: 0.9%
+    mean relative error over 500 heights, e = 0.7: 60 Hz 3.77%, 120 Hz 1.88%, 240 Hz 0.94%, 480 Hz 0.49%
+    ok   mean error falls by about half when h is halved
+    ok   negative check: rebound speed sqrt(e) v (energy e, not e^2) falls outside the tolerance for e = 0.5: error/tolerance 6.2 to 28.3
+  [independent] head-on formulas for any masses and e (1000 random cases): momentum, v2 - v1 = e (u1 - u2),
+    ok   and kinetic energy lost = 1/2 m_red (1 - e^2) (u1 - u2)^2 (the impact-energy definition in MATH 13.2): worst residual 3.3e-14
+
+G. Soft constraint coefficients and rest depth (MATH 8.2, 8.3)
+  [independent] implicit spring-damper step solved directly, against the coefficient form (500 random cases)
+    ok   bias rate w/a1, mass scale a2 a3, impulse scale a3; the accumulated form reaches the same impulse: worst relative difference 1.9e-13
+  [model] one body pressed on a soft contact by a constant load: resting overlap against load acceleration / w^2
+    ok   steady overlap = a_load / (2 pi f)^2: worst relative difference 4.7e-15 over 40 random cases
+    one box on the ground: 30 Hz -> 0.28 mm, 60 Hz -> 0.07 mm, 120 Hz -> 0.02 mm
+    bottom of a 15-box stack, effective mass m: 30 Hz -> 4.14 mm, 60 Hz -> 1.04 mm, 120 Hz -> 0.26 mm
+    box pair under 14 boxes, effective mass m/2: 30 Hz -> 7.73 mm, 60 Hz -> 1.93 mm, 120 Hz -> 0.48 mm
+    grab press, 1600 N on 20 kg: 30 Hz -> 2.25 mm, 60 Hz -> 0.56 mm, 120 Hz -> 0.14 mm
+
+H. Wire rounding for kill test KT-2 (ACCEPTANCE 2)
+  [independent] 200,000 random states rounded to 1 mm and to 0.001 per quaternion component (then normalised)
+    ok   position moves by at most sqrt(3)/2 mm = 0.866 mm: largest seen 0.855 mm
+    ok   orientation moves by at most 0.002 rad: largest seen 1.936 mrad
+    0.002 rad moves the corner of a 0.5 m cube (0.433 m from its centre) by up to 0.87 mm
+    velocity rounded to 1 mm/s moves by at most 0.866 mm/s; over 6 ticks at 60 Hz that is 0.087 mm of travel
+
+I. Numbers behind kill test KT-3 (ACCEPTANCE 2)
+  [arithmetic] cube 0.5 m, 20.0 kg: inertia about any axis through the centre m s^2/6 = 0.8333 kg m^2; weight 196.2 N
+    one grabber at 400 N holding the weight has 348.6 N left sideways: 17.43 m/s^2
+    wall press, 1 grabber(s), no gravity: 20 m/s^2 over a 0.25 m gap -> reaches the wall at 3.16 m/s, 5.3 cm per 60 Hz tick
+    wall press, 4 grabber(s), no gravity: 80 m/s^2 over a 0.25 m gap -> reaches the wall at 6.32 m/s, 10.5 cm per 60 Hz tick
+    part C threshold 0.1 J on this cube is a speed of 0.100 m/s; at 1 m/s it has 10 J
+    part C speed guard: four grabbers cannot take it past sqrt(2 * 80 * 3) = 21.9 m/s within 3 m
+    part B: a 5 Hz spring 3.16 m from its target asks for (2 pi 5)^2 * 20 kg * 3.16 m = 62.4 kN, far above 400 N, so the limit is reached
+
+J. Conservative advancement (MATH 10.3; AT-10-01)
+  [model] a spinning box (half extents 2 cm to 1 m, spin up to 100 rad/s, up to 100 m/s) advanced toward a plane by
+          steps of (gap - target/2) / (|v.n| + |w| r_max), target gap 5 mm, at most 20 steps, 4000 random cases
+    ok   the box never ends below the plane (the bound is conservative): smallest gap reached 0.00 mm
+    steps used: median 1, 99th percentile 11, most 20; 6 of 4000 stopped at the 20-step limit before reaching 5 mm (they stop early, on the safe side)
+  [arithmetic] discrete-only limits, ball radius 0.05 m, wall 0.02 m, 60 Hz: wrong side from 3.6 m/s, missed entirely from 7.2 m/s
+  [arithmetic] discrete-only limits, ball radius 0.25 m, wall 0.1 m, 60 Hz: wrong side from 18.0 m/s, missed entirely from 36.0 m/s
+
+K. Coordinate conversion (FFI 9, AT-05-01)
+  [independent] 1000 random rotations and angular velocities each
+    ok   Unity (mirror z): rotation rule: worst error 0.0e+00
+    ok   Unity (mirror z): angular velocity rule: worst error 0.0e+00
+    ok   Unreal (swap y and z, metres to centimetres): rotation rule: worst error 2.5e-15
+    ok   Unreal (swap y and z, metres to centimetres): angular velocity rule: worst error 6.7e-15
+    ok   negative check: the naive Unity rule (x, y, -z, w) is wrong: error up to 15.73 on vectors of length up to 8.7
+
+L. 32-bit float facts (DETERMINISM 3, ARCHITECTURE 4.2)
+  [arithmetic] spacing of neighbouring f32 values (position resolution) at a distance from the origin:
+    1 m: 0.0001 mm; 100 m: 0.0076 mm; 1000 m: 0.0610 mm; 4000 m: 0.2441 mm; 8000 m: 0.4883 mm; 16000 m: 0.9766 mm
+  [independent] fused multiply-add changes results: a = 1 + 2^-12, c = -1, in f32
+    ok   a*a + c: separate multiply and add gives 2^-11, fused gives 2^-11 + 2^-24: unfused 0.00048828125, fused 0.0004883408546447754
+    signed zero: 1/(+0.0) and 1/(-0.0) differ in sign, and atan2(+0.0, -1) = 3.1416, atan2(-0.0, -1) = -3.1416
+    ok   [independent] tangent basis rule (MATH 9.2) is orthonormal for 100,000 random normals: worst deviation 4.4e-16
+
+M. Pendulum oracle for joint tests (MATH 11.6, AT-12-01)
+  [independent] period 4 sqrt(L/g) K(sin^2(theta0/2)) against RK4, 10 random pendulums (5-150 degrees)
+    ok   large-angle pendulum period: worst relative difference 2.4e-11
+    a rigid body on a hinge: replace L by I_pivot/(m d). Example, 150 degrees is 1.762 times the small-angle period
+
+N. Snapshot record sizes from the field lists in NETCODE.md section 3 (layout arithmetic, not a measurement)
+  [arithmetic] body record 156 bytes; shape record 128 bytes; manifold record with 4 points 248 bytes
+    200 bodies with one shape each and 3 manifolds per body: 0.21 MB before joints, events and headers
+    1000 bodies with one shape each and 3 manifolds per body: 1.03 MB before joints, events and headers
+    5000 bodies with one shape each and 3 manifolds per body: 5.14 MB before joints, events and headers
+    5,000 body states copied out for drawing (position and rotation, 28 bytes each): 140 kB
+    (three manifolds per body is an assumption for a pile, not a measurement; G14.2 measures the real sizes)
+
+ALL CHECKS PASSED

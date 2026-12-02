@@ -1,0 +1,222 @@
+# Netcode readiness
+
+Phase 1, written 2026-12-02. **Status: proposed.** No engine code exists. No size or time
+in this file is a measurement.
+
+**The engine does no networking.** This document says what the engine provides so that a
+game's netcode, of either kind, can be built on it, and what the engine never does.
+
+Path A or B is not decided (D-005). Section 10 says what would be unused under Path B.
+
+## 1. Two networking models, both supported (BRIEF 5.4)
+
+| Model | What the netcode does | What it needs from the engine |
+|---|---|---|
+| Rollback or lockstep | sends inputs; on a late input, restores an old state and re-simulates | fixed ticks, determinism, fast complete save and restore, a state hash, a cheap step |
+| Host-authoritative with prediction or state sync | the host sends states; clients correct toward them | read and set body state in batches, corrections that do not disturb resting bodies, a list of what changed, a way for late joiners to get the whole world |
+
+The engine forces neither. Rollback suits small active scenes; host authority suits big
+ones (RESEARCH.md section 11; BC-02).
+
+## 2. Two snapshot formats [PROPOSED; BC-17]
+
+| | In-process rollback snapshot | Portable image |
+|---|---|---|
+| For | rollback inside one running game | late join, replay files, bug reports, desync dumps |
+| Made by | `world.save_rollback(&mut snap)` | `world.write_image(&mut bytes)` |
+| Form | copies of the world's arrays into buffers the snapshot owns and reuses | one versioned, little-endian byte stream, the same on every platform |
+| Includes derived data | yes (the broad-phase tree is copied to save a rebuild) | no (rebuilt on load) |
+| Accepted from outside | **never**. It is a Rust value, not bytes. It can only be restored into the world it came from, or one with the same layout signature | **yes, and never trusted**: section 6 |
+| Allocation | none after its buffers reach size | caller's buffer |
+| Cost | proportional to its size. **Not O(1).** Measured in phase 14 | the same, plus validation on load |
+
+- Both hold the same state (section 3). AT-14-07 checks that restoring from either gives
+  the same hashes afterwards.
+- "Only what changed" snapshots (Photon Quantum 3.1 has such a mode, RESEARCH.md section
+  11) are **not in version 1**. They are an optimisation to consider with phase 14's
+  numbers.
+- The arena-copy design (unified-box3d: 58 microseconds for 1,000 boxes, its own number)
+  needs `unsafe`, which core crates forbid (`ARCHITECTURE.md` 10). What the safe design
+  costs against that is measured, not assumed.
+
+## 3. Exactly what a snapshot contains
+
+Everything that affects the future (BRIEF section 6). In the portable image the sections
+come in this order. The state hash runs over sections 2 to 11 (`DETERMINISM.md` 5).
+
+| # | Section | Contents |
+|---|---|---|
+| 1 | Header | magic, image format version, determinism version, engine version, total length, section table, flags |
+| 2 | World | tick number; every setting that affects results: tick length (whole nanoseconds), substeps, gravity, every constant of `MATH.md` section 1, sleeping on or off, solver settings |
+| 3 | Asset references | per asset slot: asset ID (`u64`), content hash (`u64`), kind. **No asset data** |
+| 4 | Bodies | slot count; per slot: generation and in-use flag; if in use: position, orientation, linear velocity, angular velocity, force sum, torque sum, inverse mass, inverse principal moments, principal-frame rotation, centre-of-mass offset, gravity scale, linear and angular damping, sleep timer, flags (type, enabled, bullet, asleep), first shape, user tag |
+| 5 | Body free list | free slot indices in stack order |
+| 6 | Shapes | per slot: generation and in-use flag; kind; size data or asset slot; local pose; material (static and kinetic friction, restitution, rolling and spinning terms, combine modes, material ID); filter; trigger flag; body index; next shape of the body; **enlarged AABB** |
+| 7 | Shape free list | as 5 |
+| 8 | Joints, then the joint free list | per slot: generation; kind; bodies; local anchors and axes; limits, spring settings, motor target and limit, grab target and force limit, break limit; **accumulated impulses**; flags (enabled, bodies collide, broken) |
+| 9 | Manifolds | count; in ascending key order: key, normal, pair material values, point count; per point: both local anchors, separation, feature ID, **accumulated normal and tangent impulses**, approach speed at tick start; rolling and spinning impulses |
+| 10 | Events | the last tick's event list, in order (the game can still read it, so it is state) |
+| 11 | Changed-body set | which bodies changed since the game last asked |
+| 12 | End marker | length check |
+
+What BRIEF section 6 lists, and where it is:
+
+| BRIEF item | Where |
+|---|---|
+| bodies, forces | 4 |
+| joints and impulses | 8 |
+| contact cache and warm-start impulses | 9 |
+| broad-phase state | the enlarged AABBs in 6. The tree's shape is derived and changes no result (`MATH.md` 5.3) |
+| sleep timers | 4 |
+| islands | **derived**: rebuilt every tick from sections 4, 8 and 9 (`MATH.md` 12). Sleep flags are in 4 |
+| handle generations and free lists | 4 to 8 |
+| pending events | 10 |
+| settings | 2 |
+| per-object properties changed at run time | 4, 6, 8 (properties live in the records, so a change is state) |
+| bodies and joints added or removed | 4 to 8 |
+| RNG state | none exists. If one is added it gets a section |
+
+**Rule for later phases (CLAUDE.md, "Determinism"):** a run that adds simulation state adds
+it to this table, to both snapshot kinds and to the hash in the same run. AT-03-08 reads
+the field list from the snapshot schema, so a field that is saved and not hashed fails.
+
+Size, as arithmetic on these field lists only (check script N): 156 bytes per body, 128
+per shape, 248 per four-point manifold; 1,000 bodies with one shape and three manifolds
+each is about 1.0 MB. G14.2 measures the real size.
+
+## 4. Static assets: by reference
+
+- Hulls and meshes are registered with an **asset ID** chosen by the game (`u64`). The
+  engine computes a **content hash** over the canonical input data (vertex and index
+  bytes, little-endian) and the asset builder's version.
+- Snapshots carry only the pair (ID, hash) per asset slot.
+- Loading an image: every referenced ID must already be registered in the asset table
+  given to the loader. Not there: `AssetMissing`. There with another hash:
+  `AssetMismatch`. In both cases no world is produced (AT-07-04).
+- So a 100,000-triangle level adds 16 bytes to a snapshot, not megabytes (PROBLEMS.md P12).
+- The hash is 64-bit FNV-1a [PROPOSED]. It catches honest mismatches (a different build of
+  the level). It is not protection against someone crafting a collision on purpose; it
+  does not need to be, because asset data is never loaded from a peer.
+
+## 5. Versioning
+
+- **Image format version**: the byte layout. The loader accepts the versions it lists and
+  returns `VersionMismatch` for any other. No guessing.
+- **Determinism version** (`DETERMINISM.md` 1): whether a restored state will evolve the
+  same way. A loader given another determinism version returns `VersionMismatch` unless
+  the caller passes "load for inspection", which is meant for bug reports.
+- Each section has its own kind and length. Unknown section kinds are an error [PROPOSED:
+  strict, because a reader that skips what it does not understand can restore half a
+  world].
+- Replay files (phase 16) are: one image, then the input stream, then periodic hashes.
+
+## 6. Bytes the engine did not write
+
+A portable image from a peer, a file or a bug report is **untrusted**. Loading it returns
+a valid world or an error. Never a panic, a crash, an out-of-bounds access, an endless
+loop or an unbounded allocation (BRIEF section 6; PROBLEMS.md P11).
+
+**Validation, in stages. Nothing is written to any world until every stage has passed.**
+1. **Frame.** Magic and versions; the stated total length equals the number of bytes
+   given; the section table lies inside the bytes; sections are in order, do not overlap
+   and are all present exactly once.
+2. **Counts before memory.** Every count is checked against two limits before anything is
+   allocated: the caller's limits (maximum bodies, shapes, joints, manifolds, events) and
+   the section's own length (`count * record size <= section length`). So a declared size
+   can never make the loader allocate more than the input's real size or the caller's
+   limit allows.
+3. **Records.** Every float is finite. Quaternions have unit length within 1e-3. Enums
+   are in range. Every index is in range and points at a slot that is in use. Generations
+   are not zero. Flag combinations are possible ones (a static body has inverse mass 0).
+   Positions lie within a stated world bound.
+4. **Structure.** Each free list contains exactly the free slots, each once (checked with
+   a bit set, so a cycle cannot loop). Each body's shape list is acyclic and every shape
+   on it names that body. Manifold keys are strictly ascending, name two live shapes on
+   different bodies, and have 1 to 4 points with non-negative normal impulses. Joints name
+   live bodies. Every asset slot referenced exists and matches (section 4).
+5. **Build and swap.** A new world is built in fresh storage, derived data is rebuilt, and
+   only then is it returned. `read_image` returns a new `World`. There is no loader that
+   overwrites a live world while reading.
+
+- Every loop is bounded by a validated count. Loading time is linear in the input, plus
+  the tree build.
+- **What validation does not judge:** whether the state is sensible. A hostile peer can
+  send a well-formed world where everything moves at 10 km/s. The engine guarantees memory
+  safety and termination. Whom to trust is the netcode's decision.
+- **Fuzzing (gate G14.3; AT-14-03) [PROPOSED tools]:**
+  - `cargo-fuzz` (libFuzzer) on the loader, on Linux CI. It needs a nightly toolchain
+    (VERIFIED, its README), so it runs as a separate job outside the pinned build and can
+    never be the only evidence.
+  - An in-tree seeded mutation fuzzer as an ordinary test on the pinned toolchain: valid
+    images with bytes flipped, sections cut, lengthened and reordered, and every count set
+    to 0, 1, its limit, its limit + 1 and the maximum integer.
+  - Property tests (`proptest`) for "write, read, write gives the same bytes".
+
+## 7. What rollback netcode gets
+
+- One fixed tick per `step()`; no time argument.
+- Determinism as defined in `DETERMINISM.md` 1, over the stream of commands and ticks.
+- `save_rollback` and `restore_rollback` with no allocation after warm-up.
+- `state_hash()` to compare peers and find a desync early.
+- Events carry their tick number. During re-simulation the engine produces events again;
+  the netcode decides which the game should hear. The engine cannot know.
+- **Cost is the limit, and it is stated.** Re-simulating `k` ticks costs at least
+  `(k + 1)` steps plus saves and a restore. G14.6 measures 5, 10 and 25 ticks at stated
+  body counts. BC-02's second goal (200 awake bodies in 0.5 ms per tick) is a placeholder
+  until the phase 8 prototypes give a first number.
+- Peers must issue the same commands in the same order, including creates and destroys,
+  or handles will not match (`ARCHITECTURE.md` 3).
+
+## 8. What host-authoritative netcode gets
+
+- `copy_body_states` and `copy_changed_bodies`: one call each per frame, into the caller's
+  buffers.
+- `set_body_state(handle, state, wake_mode)`:
+  - `Keep`: a resting or sleeping body given a resting state stays as it is. Its contact
+    impulses are kept. This is the call for periodic corrections (PROBLEMS.md P06).
+  - `Auto`: wakes only if the new state differs by more than `LINEAR_SLOP` or
+    `SLEEP_SPEED`.
+  - `Wake`: always wakes.
+- **Rounded states are expected.** A network sends rounded numbers. A correction that
+  moves a body by a fraction of a millimetre into its neighbour is pushed out at a bounded
+  speed (`MATH.md` 8.4), not launched. KT-2 and AT-14-04 test exactly this, with an awake
+  stack and the rounding stated there.
+- A correction that teleports a body removes its old contacts' impulses only for the
+  manifolds whose feature IDs no longer match; the rest keep their warm start.
+- Late joiners: the portable image.
+- **Smoothing a correction for the eye** is the renderer's job. It never changes
+  simulation state (BRIEF 5.4).
+
+## 9. What the engine never does
+
+It does not open a socket, send or receive anything, compress, encrypt or authenticate. It
+does not choose who is in charge, predict inputs, keep an input history, decide what each
+player needs to know, synchronise clocks, or smooth motion for display. It does not round
+states for the wire. It does not call back into the game.
+
+`tools/netlab` does some of these, as a test harness outside the engine: a simulated link
+with latency, jitter and loss, a simple rollback loop and a simple host-authoritative
+loop. It ships as a tool, never inside a core crate.
+
+## 10. Under Path B (build on Box3D or Rapier)
+
+- **Unused as written:** sections 3, 5 and 6. The snapshot's contents, format and safety
+  would be the chosen engine's. Rapier has serialisable state; Box3D has recording; the
+  unified-box3d fork has whole-world snapshots and says loading is safe on any bytes
+  (COMPARISON.md; that claim was read, not tested).
+- **Cannot be promised from here:** validation of hostile bytes, unless that engine does
+  it or a validating wrapper is written around its format; "state not copied twice".
+- **Kept:** sections 1, 7, 8 and 9 as the contract of the layer, section 4's asset rule at
+  the layer, and the netlab. KT-2 is the test of section 8 on that engine.
+
+## 11. What I am least sure about
+
+1. **Section 2's safe array copy against an arena copy.** It could be several times
+   slower. Nobody has measured it here.
+2. **Events as state** (section 3, row 10). It is the lesson from Box3D issue 134. It also
+   makes snapshots larger in busy ticks.
+3. **Strict unknown-section handling** (section 5). It trades forward compatibility for
+   safety.
+4. **Section 8's rule for warm-start impulses after a teleport.** It is my inference. The
+   phase 8 prototypes measure corrections with the cache kept and cleared (`MATH.md` 8.7,
+   scene 8).

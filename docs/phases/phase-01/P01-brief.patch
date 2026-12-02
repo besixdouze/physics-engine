@@ -1,0 +1,219 @@
+P01 brief changes: BC-01 to BC-04 (accepted) and BC-36 (PROPOSED)
+==================================================================
+
+STATUS: NOT APPLIED. Written by Claude Code on 2026-12-02, in the Phase 1 docs run, for you to
+apply by hand. docs/BRIEF.md is locked and Claude Code did not touch it. This file changes
+docs/BRIEF.md only. Git ignores everything above the first "diff" line.
+
+The exact wording is the diff below. It has four blocks; each starts with a line beginning "@@".
+
+  Block 1  section 1            BC-36   PROPOSED. You have not decided it. See "BC-36" below.
+  Block 2  section 4            BC-01, BC-03, BC-04   accepted (DECISIONS.md D-005)
+  Block 3  section 5.4          BC-02   accepted
+  Block 4  section 8            BC-02   accepted
+
+What each item changes
+  BC-01  Section 4, the Unity backend bullet. "a community project's PhysX backend is only a
+         stub" becomes "a community project runs PhysX 5 as a backend on Unity 6000.6.3f1 or
+         newer, with listed gaps". Added: the staff post of 2026-09-15 about the load-order fix,
+         with its link.
+  BC-02  Section 8: the 8 ms goal is kept and marked as the goal for host-authoritative scenes.
+         A second [PROPOSED] goal for rollback is added (200 awake bodies, 0.5 ms a step).
+         Section 5.4: one sentence saying rollback is for small active scenes.
+  BC-03  Section 4, the list of what exists. Rapier's C bindings; box3d-unity's version, replay
+         and collision debugger; the two other Box3D forks with rollback snapshots, and
+         unified-box3d's statement about loading any bytes; Quantum 3.1's ragdolls and the
+         Quantum Friendslop sample; Photon Fusion; Klotho; Havok. The closing sentence becomes
+         "Determinism, rollback, replay, Unity bindings, a C ABI from Rust and validated
+         snapshots are NOT unique."
+  BC-04  Section 4, the position paragraph. The position sentence is the one you accepted
+         with D-001 (point 2 of "What changes if you accept").
+  BC-36  Section 1. Removes "- [REQ] It is a resume project. I must be able to explain how
+         every part works." and adds two lines of priorities under the heading (D-006).
+
+How the open points of BRIEF_CHANGES.md section 9 were settled
+  BC-01  Replaced word for word, the brief's "Not proven:" would have introduced a project that
+         does run. The lead-in is now "Not proven for this engine, or on my Unity version
+         (6000.3):". The rest is BC-01's wording.
+  BC-02  The two rollback numbers have no source (BC-02 says so). Phase 1 comes before the
+         phase 8 prototypes, so it cannot replace them. The brief text says they are
+         placeholders and that numbers from the phase 8 prototypes replace them.
+  BC-03  Wording and links are taken from COMPARISON.md sections 2 and 4, not from BC-03's
+         looser phrases. box3d-unity: "latest tag v0.8.4; its README calls its status early".
+         Havok: the ECS package is dropped from Unity's plans from 6.3 on, and a Havok backend
+         for GameObject projects is off the roadmap. For that last point the brief text cites
+         COMPARISON.md section 4, not a forum link: COMPARISON.md says "same thread" there and
+         I did not open the thread again to be sure which one it means.
+  BC-04  The paragraph keeps the list of planned features, so that no scope is dropped by
+         rewording. It adds two things you stated when you accepted D-001: the product case is
+         NOT SHOWN until the kill tests (G2.7) have run, and you decide between an own engine
+         and an existing one after their results. That part of the brief may change again then.
+
+BC-36: proposed, and changed since Phase 0
+  The Phase 0 version of BC-36 kept "I must be able to explain how every part works". You
+  dropped that requirement on 2026-12-02 (DECISIONS.md D-008), so block 1 now removes the whole
+  line. An alternative you may prefer is in BRIEF_CHANGES.md BC-36; it is not in this file.
+  To apply everything EXCEPT BC-36: make a copy of this file, delete block 1 from the copy (the
+  line that starts "@@ -10,13" and the 16 lines after it, up to but not including the line
+  that starts "@@ -58,36"), and apply the copy. Git still places the other three blocks.
+
+Not in this file
+  - BC-05 to BC-31, BC-33 and BC-34: not decided.
+  - BC-37 (CLAUDE.md line 4 still states the "explain" requirement): proposed, no patch.
+  - The sentence "Re-verify each item in Phase 0 and add what is missing." in section 4 is
+    left as it is. No accepted item changes it.
+  - No section is added, removed or renumbered, so references such as "BRIEF section 9" in
+    other documents still point to the same place.
+
+How to apply (you, in your own terminal, in the project folder)
+  git apply --check docs/phases/phase-01/P01-brief.patch     (prints nothing if it fits)
+  git apply docs/phases/phase-01/P01-brief.patch
+  git diff --stat                                             (must list docs/BRIEF.md only)
+  Then lock again with your outside copy of the gate (docs/prompts/PROMPTS.md, Part 2,
+  "Changing a locked file"). The lock step must print CHANGED for docs/BRIEF.md only, plus
+  "newly locked" for docs/spec/ACCEPTANCE.md if you lock that file in the same step.
+  Write down the new lock code, then commit.
+  Between applying and locking, the gate says RED ("Locked files were modified"). That is the
+  gate working, not a fault.
+
+After applying and locking, tools/gate/protected.lock.json should show for docs/BRIEF.md
+  with all four blocks      758ad815b7b4052330e7abc9314d5763c329133d6b01d9541b80c85f67d36a57
+  without block 1 (BC-36)   793041e5e567de08e9d4d09fcc39cb12dbf73f664095efc13108bc9a5f33db49
+  Today, before applying    f1adf336f8846cba993510bdd97c9acf154a4ba2912eb29d50c61c4c4d3c6258
+
+Checked on 2026-12-02 (commands and output: docs/phases/phase-01/NOTES.md, "Evidence")
+  - Built in a throwaway clone of the repository, outside the project, by a script that makes
+    eleven exact text replacements, each of which must match exactly once.
+  - This file fits docs/BRIEF.md as locked today (lock code 31e24c88135d): git apply --check in
+    a second clone, and the same check against the project, which changes nothing.
+  - Applied in that second clone: only docs/BRIEF.md changes, and it has the first hash above.
+  - A copy without block 1 applies in a third clone and gives the second hash above.
+  - No new line is longer than 100 characters unless it holds a link. No CR bytes.
+
+NOT CHECKED
+  The links were not opened again in this run. They are the ones Phase 0 opened on 2026-12-01
+  (COMPARISON.md, PROBLEMS.md).
+
+diff --git a/docs/BRIEF.md b/docs/BRIEF.md
+index 2f6c151..75c1d7e 100644
+--- a/docs/BRIEF.md
++++ b/docs/BRIEF.md
+@@ -10,13 +10,15 @@ This file is locked. To change it, write the proposal in `docs/research/BRIEF_CH
+ 
+ ## 1. Goals
+ 
++Priorities when goals compete (DECISIONS.md D-006): first, developer adoption (usable and fully
++functional for big indie co-op games, Unity first); second, written from scratch.
++
+ - [REQ] A 3D rigid-body physics engine written from scratch in Rust, built with Claude Code.
+ - [REQ] A tool for developers: they download it and use it in their own games. It must solve real
+   problems they have (section 3), not only run demos.
+ - [REQ] Main target: 3D games made in Unity and Unreal, especially chaotic co-op "friendslop"
+   games such as PEAK, R.E.P.O., Lethal Company and Backrooms-style games.
+ - [REQ] It offers a real reason to try it instead of what already exists.
+-- [REQ] It is a resume project. I must be able to explain how every part works.
+ - [REQ] A nice interactive 3D viewport to spawn and move blocks and other shapes and test collisions.
+ - [REQ] The browser version is a limited preview. It must never weaken the main engine.
+ - [REQ] Optimized: no unnecessary draw calls, stable with large piles of objects, no crashes.
+@@ -58,36 +60,63 @@ Not goals: shipping a game, building a game engine, playing audio, or doing netw
+ 
+ Re-verify each item in Phase 0 and add what is missing.
+ 
+-- Rapier (Rust): snapshots and optional cross-platform determinism.
++- Rapier (Rust): snapshots and optional cross-platform determinism. It ships C bindings with an
++  ABI check function and a C# example.
+   https://rapier.rs/docs/user_guides/rust/determinism/
++  https://github.com/dimforge/rapier/blob/master/bindings/c/README.md
+ - Jolt (C++): saves and restores simulation state.
+   https://github.com/jrouwe/JoltPhysics/blob/master/Docs/Architecture.md
+ - Box3D (C): continuous collision, cross-platform determinism, recording and replay.
+   https://box2d.org/posts/2026/06/announcing-box3d/
+-- box3d-unity: open-source Unity bindings for Box3D.
++- box3d-unity: open-source Unity bindings for Box3D (latest tag v0.8.4; its README calls its
++  status early), with determinism record and replay and a collision debugger.
++  https://github.com/Suvitruf/box3d-unity
+   https://discussions.unity.com/t/box3d-for-unity-c-bindings-for-erin-cattos-new-3d-physics-engine/1730144
+ - unified-box3d: a Box3D port to Odin that adds whole-world snapshots for rollback, made for
+-  co-op games. https://github.com/FylmTM/unified-box3d
+-- Photon Quantum (Unity): deterministic predict and rollback with its own 3D physics.
+-  https://blog.photonengine.com/quantum-3-1-stable-release/
++  co-op games. It states that loading a snapshot is safe on any bytes.
++  https://github.com/FylmTM/unified-box3d
++  Two forks of Box3D add rollback snapshots as well: https://github.com/erincatto/box3d/issues/134
++- Photon Quantum (Unity): deterministic predict and rollback with its own 3D physics. Version 3.1
++  added ragdolls that stay in sync on all clients. It ships "Quantum Friendslop", a sample game of
++  this genre with grab, carry and throw, ragdolls and jointed props; one player at a time holds a
++  prop. https://blog.photonengine.com/quantum-3-1-stable-release/
++  https://doc.photonengine.com/quantum/v3/game-samples/friendslop/overview
++- Photon Fusion (Unity): networks Unity's own physics in three ways, including full prediction and
++  re-simulation. https://doc.photonengine.com/fusion/v2/manual/physics
++- Klotho: an open-source deterministic rollback framework with its own fixed-point physics, for
++  Unity and Godot. https://github.com/xpTURN/Klotho
+ - Unity physics backend API: may let a native engine run underneath Unity's own Rigidbody and
+-  Collider components. Not proven: a community project's PhysX backend is only a stub
++  Collider components. Not proven for this engine, or on my Unity version (6000.3): a community
++  project runs PhysX 5 as a backend on Unity 6000.6.3f1 or newer, with listed gaps
+   (https://github.com/lge-ros2/unity-physics-backends), and a forum report says a registered
+   backend cannot be selected
+   (https://discussions.unity.com/t/iunityphysicsbackendsystem-a-registered-backend-can-never-be-selected-because-native-plugins-load-after-backendsystem-select-6000-3-and-6000-6/1738344).
++  A staff post of 2026-09-15 says the load-order problem is fixed in 6000.6.3f1 and the 6000.7
++  betas, and that 6000.3 is in the works
++  (https://discussions.unity.com/t/physics-development-status-and-next-milestones-may-2025/1637988).
+   Phase 5 investigates it.
+ - Unreal Chaos: its Networked Physics has a built-in resimulation mode that rewinds the physics,
+   applies the server's corrections and simulates forward again. Check its current maturity.
+   https://dev.epicgames.com/documentation/en-us/unreal-engine/networked-physics-overview
++- Havok: Havok Physics for Unity, a package for ECS projects, is dropped from Unity's plans from
++  6.3 on (https://unity.com/products/pricing-updates). A Havok backend for GameObject projects is
++  off Unity's roadmap (`docs/research/COMPARISON.md` section 4).
+ - Also assess PhysX, Unity Physics (DOTS) and Avian.
+ 
+-Determinism, rollback, replay and Unity bindings are NOT unique.
+-
+-[PROPOSED] Candidate position, a HYPOTHESIS to test: **co-op physics that is proven to behave under
+-bad networks.** Grab, carry, rope and ragdoll that stay stable with several players, full
+-rollback-safe state, an easy Unity package, and a public test lab (`tools/netlab`) where anyone can
+-re-run the latency and packet-loss results. Phase 0 must say plainly if someone already offers this
+-or if the gap is not real. No marketing claim without a test or a cited source.
++Determinism, rollback, replay, Unity bindings, a C ABI from Rust and validated snapshots are NOT
++unique.
++
++[PROPOSED] Position (DECISIONS.md D-001, accepted 2026-12-02): **a from-scratch co-op physics
++engine built in the open, and a public lab that measures how any engine, this one included, behaves
++for carrying, ropes and ragdolls under stated network conditions.** It replaces the earlier
++candidate, "co-op physics that is proven to behave under bad networks": Phase 0 found that others
++already offer most of that. The planned features are unchanged: grab, carry, rope and ragdoll that
++stay stable with several players, full rollback-safe state, an easy Unity package, and the lab
++(`tools/netlab`), where anyone can re-run the latency and packet-loss results. As a product that
++studios would adopt, the case for this engine is NOT SHOWN until the kill tests (ROADMAP G2.7)
++have run. After their results I decide between this project's own engine and building on an
++existing one. No claim of being first or unique. No marketing claim without a test or a cited
++source.
+ 
+ ## 5. Scope
+ 
+@@ -123,7 +152,8 @@ or if the gap is not real. No marketing claim without a test or a cited source.
+ 
+ ### 5.4 Netcode readiness (the engine itself does NO networking)
+ One networking model does not fit every game, so support both [PROPOSED]:
+-- Rollback or lockstep: fixed ticks, ordered inputs, determinism, full save and restore.
++- Rollback or lockstep: fixed ticks, ordered inputs, determinism, full save and restore. Rollback
++  is for small active scenes: every re-played tick costs a full step (section 8).
+ - Host-authoritative with prediction or state sync: read and set body state, apply corrections,
+   keep resting and sleeping bodies at rest, report which bodies changed. Visual smoothing of
+   corrections belongs on the rendering side and must not change simulation state.
+@@ -226,7 +256,13 @@ One networking model does not fit every game, so support both [PROPOSED]:
+   projectile against a thin wall.
+ - [PROPOSED] Benchmarks: 1,000 awake bodies and a 5,000-body settling pile. Record CPU, OS, build
+   flags, thread count, median and worst-percentile step time. Goal to evaluate: 1,000 awake bodies
+-  within 8 ms per 60 Hz tick on my machine.
++  within 8 ms per 60 Hz tick on my machine. This goal is for host-authoritative scenes. Meeting it
++  does not make rollback possible: re-playing k ticks and running the new one costs at least
++  k + 1 step times inside one frame.
++- [PROPOSED] A second, separate goal for rollback: a two-player carry scene with 200 awake bodies
++  steps in 0.5 ms or less, so that 10 re-played ticks and the new one take 5.5 ms plus save and
++  restore. Both numbers are placeholders with no measurement behind them. Numbers from the phase 8
++  prototypes replace them, recorded in `docs/DECISIONS.md`.
+ 
+ ### 8.1 Big piles
+ Simulating a pile and drawing it are two separate problems. Solving one does not solve the other.
