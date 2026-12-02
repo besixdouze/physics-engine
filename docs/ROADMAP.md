@@ -57,6 +57,7 @@ Goal: an empty project where cheating is already visible.
 - [G2.4] Each core crate has the required clippy.toml and forbids unsafe code; a HashMap added in a throwaway copy fails lint.
 - [G2.5] CI runs format, lint and tests on Windows, Linux and macOS and builds wasm32, or says what is unavailable.
 - [G2.6] `acceptance/Cargo.toml` already lists every core crate and phys_ffi as dev-dependencies.
+- [G2.7] In `tools/comparison`, run the D-002 tests 2 and 3 on Rapier and, if a C toolchain is available, on Box3D or Jolt. Record pass or fail with numbers in DECISIONS.md. A pass by an outside engine removes that differentiator.
 
 ## Phase 3 — Math, mass properties, bodies, integration, state
 Goal: single bodies move correctly and identically everywhere.
