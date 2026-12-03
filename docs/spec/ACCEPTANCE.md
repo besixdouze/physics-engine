@@ -8,6 +8,12 @@ changed in the fix run**, and the fix run did not lock this file. Read section 2
 tests), decision D-015 and section 10 before you lock it. When to lock is your decision.
 After the lock, a change to a test, range or tolerance needs your approval (BRIEF section 10).
 
+**Fix run 2 (2026-12-03)** changed this file again, for the 11 findings (N1 to N11) of
+`docs/phases/phase-01/P01-fresh-context-REVIEW-2.md`. Every such change is marked
+"fix run 2" where it stands, and **nobody has reviewed it** ("unreviewed (fix run 2)").
+Fix run 2 did not lock this file. It also found three open points that no review named
+and that are not fixed: section 10, items 13, 14 and 17.
+
 No engine code exists. No test in this file has been run on any engine, this one or another.
 Rust is not installed on this PC.
 
@@ -112,6 +118,15 @@ These are the numbers D-002 left [PROPOSED]. They are fixed here, **before any r
 > from models of the scenes in the check script (sections O and P), which are Python and
 > not an engine. No engine, this one or another, has been run on these scenes. What
 > changed is marked "fix run" where it stands, and is listed as Diff-8 to Diff-12 below.
+>
+> **Changed in fix run 2 (2026-12-03), still before any result exists.** A second
+> fresh-context review (`docs/phases/phase-01/P01-fresh-context-REVIEW-2.md`, findings N10
+> and N11) found that the list of differences below was not complete, and that the spring
+> settings had no form for engines that take a stiffness. The list now has Diff-13 to
+> Diff-19, and KT-3 has the conversion. **No scene, number or pass rule of KT-2 or KT-3
+> was changed in fix run 2**: Diff-13 to Diff-18 only name what this section already
+> said, and Diff-19 fills a gap with values that follow from the definition of the
+> spring. No engine, this one or another, has been run on these scenes.
 
 **Who must pass what.**
 - An **outside engine** passes a kill test if **any one** point of that test's settings grid
@@ -153,6 +168,39 @@ cannot special-case these: the ranges are in AT-09-01, AT-13-01 to AT-13-03 and 
 - Diff-11 (fix run, R11). KT-3 part A: both target paths are given by formulas.
 - Diff-12 (fix run, R11). KT-2: when a centre is read; which settings the grid multiplies;
   what happens when an engine lacks a grid setting.
+- Diff-13 (fix run 2, N10; unreviewed (fix run 2)). KT-2's scene values. D-002 says
+  "stacks of 10 and 20 boxes of 0.5 m" and no more. Added here: the ground, a box with
+  half extents (10, 0.5, 10) m; density 1,000 kg/m^3, so 125 kg a cube; friction 0.6;
+  restitution 0; gravity 9.81 m/s^2; the cubes on one axis, not rotated, with no gap.
+- Diff-14 (fix run 2, N10). KT-3 part A is judged on the cube's state, bit for bit:
+  position, rotation, both velocities. D-002 says "the same state hash". An outside
+  engine has no state hash that could be compared, so the cube's state is the measure
+  for every engine. This engine must give the same state hash as well (AT-13-01).
+- Diff-15 (fix run 2, N10). KT-2's procedure, written out where D-002 has one sentence:
+  the rounding function `floor(x / q + 0.5) * q` in `f64`; a quaternion with `w < 0` is
+  negated before it is rounded; the write uses the engine's "do not wake" option where
+  it has one; pass rule 4 (no NaN, no infinite value); the speed of rule 3 is the linear
+  speed, read after the step and before the correction; an outside engine's documented
+  option for stable stacking is turned on.
+- Diff-16 (fix run 2, N10). KT-3's scene values, none of which D-002 gives: friction 0.6
+  and restitution 0. Part A: the ground, the script (grabbers attach at ticks 30 and
+  150, release at 400, 600 ticks), the five host loops, at most 4 ticks a frame with the
+  rest of a backlog dropped. Part B: no ground, the cube at rest at (0, 5, 0), a jump of
+  (+3, +1, 0) m at tick 60, 180 ticks, 1 to 4 grabbers. Part C: targets at 1 m/s for 120
+  ticks, the opposing patterns for 2 and 4 grabbers, the formula for the kinetic energy.
+  Part D: gravity off, the wall, the 0.25 m gap, the three grabber cases, targets 2 m
+  beyond, 600 ticks, the overlap read at the cube's 8 corners.
+- Diff-17 (fix run 2, N10). KT-3 part D has a second pass rule: the cube's centre never
+  has x > 1.0, so it never crosses the wall's face. D-002 gives the 5 mm only.
+- Diff-18 (fix run 2, N10). A third outcome for outside engines: a scene that cannot be
+  built through the public API is "could not be built", which is not a pass and not a
+  fail. D-002 knows pass and fail.
+- Diff-19 (fix run 2, N11). KT-3's spring for engines that take a stiffness and a damping
+  coefficient: `k = m (2 pi f)^2` = 19,739 N/m and `c = 2 z m (2 pi f)` = 1,257 N s/m
+  for each grabber, with `m` the cube's 20 kg. D-002 gives no spring values (Diff-3).
+
+I read this section against D-002's tests 2 and 3 line by line in fix run 2 to make the
+list. It can still have a gap. What you lock is this section's text, not the list.
 
 ### KT-2. An awake stack under rounded network states (D-002 test 2)
 
@@ -222,6 +270,22 @@ point fixed on the cube toward a target point in the world, with its force limit
 **400 N**. Where the engine's constraint takes spring settings, they are 5 Hz and damping
 ratio 1. Otherwise its defaults are used and recorded. Outside engines build the grabber
 from their standard joints. 60 Hz ticks.
+
+**Spring settings as a stiffness** (fix run 2, review 2 finding N11; unreviewed (fix run
+2)). "Spring settings" above means a frequency and a damping ratio. Where an engine's
+constraint takes a stiffness and a damping coefficient instead, they are, for each
+grabber,
+
+    k = m (2 pi f)^2   = 20 * 31.416^2    = 19,739 N/m
+    c = 2 z m (2 pi f) = 2 * 20 * 31.416  =  1,257 N s/m
+
+with `m` = 20 kg, the cube's whole mass, however many grabbers hold it. This is the
+spring that this engine's grab joint has at 5 Hz and ratio 1 (`MATH.md` 11.5: stiffness
+and damping against the body's mass), and the one every model of the check script used
+(sections O, P and S). Only a constraint with no spring setting of either kind runs at
+its defaults. Each run records which form the engine took and the values that were set.
+The numbers follow from the definition. They were not chosen after a result: there is
+none.
 
 **What counts as a grabber on an outside engine** (fix run; R2 and R11). Any constraint,
 joint or motor of the engine's public API that
@@ -1583,7 +1647,11 @@ added in the fix run for review finding R20; unreviewed; no gate item of its own
 - Step and platforms: 60 Hz ticks under the five host loops; all four.
 - Ranges: the scene is fixed by D-002. Varied runs: cube side 0.3 to 0.8 m; mass 5 to
   40 kg; circle radius 0.5 to 1.5 m; the same rule.
-- Expected: KT-3 part A's pass rule.
+- Expected: KT-3 part A's pass rule. And for this engine (fix run 2, review 2 finding
+  N10; unreviewed (fix run 2)): the state hash of the whole world (`DETERMINISM.md` 5) is
+  the same at every tick number from 0 to 600 in all five runs. Those are D-002's own
+  words for this test; KT-3 judges the cube's state because an outside engine has no
+  such hash (Diff-14).
 - Tolerance: none. Bit equality.
 - Catches: as KT-3 part A (section 2).
 - Negative check: as KT-3 (section 2).

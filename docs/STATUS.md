@@ -76,8 +76,9 @@
     Fix run: a note (what the state holds changed in four places).
   - D-014: the solver comparison criteria, fixed before any prototype. Fix run: each
     candidate's own settings, a fixed 4 ms budget, the ranking and the tie rule.
-  - D-015: the kill-test numbers, with **twelve** stated differences from D-002's text
-    (seven from the docs run, five from the fix run).
+  - D-015: the kill-test numbers, with **nineteen** stated differences from D-002's text
+    (seven from the docs run, five from the fix run, seven listed in fix run 2: six that
+    the text already had and the list did not, and the spring as a stiffness).
   - D-016: tools and smaller choices. Fix run: the tools' licenses. `cbindgen` is MPL-2.0.
   - D-017 (new in the fix run): continuous collision.
   - D-018 (new in the fix run): friction as one 2x2 solve; the stored friction impulse is
@@ -98,7 +99,7 @@
 - Waiting on: you.
   1. Decide whether the fixed documents get a fresh-context review first (recommended).
   2. Read `docs/spec/ACCEPTANCE.md`: section 2 (the kill tests), section 10, and D-015
-     with its twelve differences. Then lock the file with your outside copy of the gate,
+     with its nineteen differences. Then lock the file with your outside copy of the gate,
      or say what to change. `gate.py check` reports "NEEDS YOUR APPROVAL" until then.
   3. Decide D-009 to D-018, BC-36 and BC-37. D-017 and D-018 are design changes made in
      the fix run. CLAUDE.md rule 13 says such a change needs your yes.

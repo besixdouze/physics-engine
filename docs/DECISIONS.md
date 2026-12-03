@@ -813,6 +813,39 @@ is about the lab, not the engine.**
   12. KT-2: a centre is read after the step and after that tick's correction; the grid
       multiplies every solver count the engine has; a setting an engine lacks drops out
       of its grid and is recorded (review R11).
+  **Added in fix run 2 of 2026-12-03 (unreviewed (fix run 2)); before any engine result.
+  Review 2 found the list incomplete (N10) and the spring without a form for engines
+  that take a stiffness (N11). Items 13 to 18 name what section 2 already said. No scene,
+  number or pass rule of KT-2 or KT-3 was changed in fix run 2:**
+  13. KT-2's scene values, where D-002 says only "stacks of 10 and 20 boxes of 0.5 m":
+      a ground box with half extents (10, 0.5, 10) m; density 1,000 kg/m^3 (125 kg a
+      cube); friction 0.6; restitution 0; gravity 9.81 m/s^2; no gap, no rotation.
+  14. KT-3 part A is judged on the cube's state bit for bit (position, rotation, both
+      velocities). D-002 says "the same state hash". An outside engine has no state hash
+      to compare. This engine must give the same state hash as well (AT-13-01, added in
+      fix run 2).
+  15. KT-2's procedure written out: the rounding function `floor(x / q + 0.5) * q` in
+      `f64`; a quaternion with `w < 0` negated first; the "do not wake" option used
+      where an engine has one; a fourth pass rule (no NaN, no infinite value); rule 3's
+      speed is linear, read after the step and before the correction; an outside
+      engine's documented option for stable stacking is on.
+  16. KT-3's scene values, none in D-002: friction 0.6, restitution 0; part A's ground,
+      script, five host loops and tick budget (4 a frame, backlog dropped); part B's
+      start, jump and length; part C's target motions and energy formula; part D's wall,
+      gap, three grabber cases, targets and length, and where the overlap is read.
+  17. KT-3 part D has a second pass rule: the cube's centre never crosses the wall's
+      face. D-002 gives the 5 mm only.
+  18. A third outcome for outside engines, "could not be built": not a pass and not a
+      fail.
+  19. KT-3's spring for engines that take a stiffness and a damping coefficient:
+      `k = m (2 pi f)^2` = 19,739 N/m and `c = 2 z m (2 pi f)` = 1,257 N s/m for each
+      grabber, `m` = 20 kg (the cube's whole mass). This is the spring of this engine's
+      grab joint (`MATH.md` 11.5) and of the check script's models. Option considered: a
+      share of the mass for each grabber (`m / n`), so that n grabbers together give
+      5 Hz; not taken, because this engine's joint does not do that, and one grabber's
+      spring would then depend on how many others hold the cube.
+  I read section 2 against D-002's tests 2 and 3 line by line to make items 13 to 18.
+  The list can still have a gap; what gets locked is section 2's text.
   Also in the fix run: the kill tests have no varied runs (the first text's section 7
   said they had, without defining them); this engine's own tests carry the varied scenes.
   KT-2 and KT-3 each state what they catch and how the pass rules are checked on made-up
@@ -836,7 +869,8 @@ is about the lab, not the engine.**
   direction settles far more slowly than one that pulls along the error. An outside
   engine could fail there for that reason. That would be a true result of the rule as
   D-002 wrote it, and it is reported as such.
-- Approved by user: not yet. **Read the twelve differences before you lock the file.**
+- Approved by user: not yet. **Read the nineteen differences before you lock the file.**
+  (Twelve until fix run 2; seven more are listed since, unreviewed (fix run 2).)
   Review findings R1, R2, R8 and R11 are fixed in the text, and the fixes are
   unreviewed (fix run). The file's own first lines say whether it is ready to lock.
 

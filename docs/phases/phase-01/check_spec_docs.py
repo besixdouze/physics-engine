@@ -10,6 +10,7 @@ Run:  python -I docs/phases/phase-01/check_spec_docs.py            (every check)
 Exit code 1 if any check fails.
 """
 import io
+import math
 import os
 import re
 import sys
@@ -571,7 +572,7 @@ def n7():
 def n8():
     now, then = dict(at_blocks(read("docs/spec/ACCEPTANCE.md"))), dict(at_blocks(at_rev("docs/spec/ACCEPTANCE.md")))
     set_now, set_then = field(now["AT-10-08"], "Setup"), field(then["AT-10-08"], "Setup")
-    check("N8 reproduced on the text review 2 read: the plate has no size and the pushed body no place on it", "square" not in set_then and "axis" not in set_then and not re.search(r"\d m", set_then))
+    check("N8 reproduced on the text review 2 read: the plate has no size and the pushed body no place on it", "square" not in set_then and "axis" not in set_then and not re.search("[0-9] m( |$)", set_then))
     for name, phrase in (("the plate's size", "whose face is a square of side 6 m"), ("where the pushed body starts", "centre of mass on the plate's axis"),
                          ("the second body", "a sphere of radius 0.1 m and 1 kg"), ("what the clearance is measured from", "outside the square column that the face sweeps, by its clearance"),
                          ("friction", "Friction is 0.5 on all three bodies"), ("why the pushed body cannot reach the sphere", "stays at least 2.67 m from the sphere")):
@@ -602,6 +603,51 @@ def n9():
     out = read("docs/phases/phase-01/check_spec_math.out.txt")
     check("the saved script output has the point sets before and after", "ok   N9 reproduced" in out and "every point is at least 5.62 mm outside" in out
           and "is at most 0.278 mm outside the hull of the others" in out and "at most 1055 draws" in out)
+
+
+def n10():
+    acc, acc_then = read("docs/spec/ACCEPTANCE.md"), at_rev("docs/spec/ACCEPTANCE.md")
+    dec, dec_then = read("docs/DECISIONS.md"), at_rev("docs/DECISIONS.md")
+    sec2, sec2_then = between(acc, "## 2. The two kill tests", "## 3. Tests by phase"), between(acc_then, "## 2. The two kill tests", "## 3. Tests by phase")
+    d15, d15_then = between(dec, "### D-015:", "### D-016:"), between(dec_then, "### D-015:", "### D-016:")
+    lst_then = flat(between(sec2_then, "**Where this section differs from D-002's text", "### KT-2."))
+    check("N10 reproduced on the text review 2 read: the list has 12 items and names neither KT-2's ground, friction and density nor the state hash",
+          len(re.findall(r"^- Diff-\d+", sec2_then, re.M)) == 12 and "density" not in lst_then and "state hash" not in lst_then and "0.6" not in lst_then
+          and "density" not in flat(between(d15_then, "**Where it differs", "- Options considered")))
+    diffs = re.findall(r"^- Diff-(\d+)", sec2, re.M)
+    check("ACCEPTANCE section 2 lists Diff-1 to Diff-19, in order", diffs == [str(i) for i in range(1, 20)], f"{len(diffs)} items")
+    items = re.findall(r"^  +(\d+)\. ", between(d15, "**Where it differs", "- Options considered"), re.M)
+    check("D-015 lists the same 19 differences, in order", items == [str(i) for i in range(1, 20)], f"{len(items)} items")
+    lst = flat(between(sec2, "**Where this section differs from D-002's text", "### KT-2."))
+    for name, words in (("KT-2's ground, density and friction", ("half extents (10, 0.5, 10) m", "density 1,000 kg/m^3", "friction 0.6")),
+                        ("part A judged on the cube's state where D-002 says state hash", ("bit for bit", 'D-002 says "the same state hash"')),
+                        ("KT-2's rounding, wake option and NaN rule", ("floor(x / q + 0.5) * q", "do not wake", "no NaN")),
+                        ("part D's second pass rule", ("never has x > 1.0",)), ("the third outcome", ("could not be built",))):
+        check(f"the list names {name}", all(w in lst for w in words))
+    check("this engine is also judged by the state hash (AT-13-01)", "the state hash of the whole world (`DETERMINISM.md` 5) is the same at every tick number"
+          in field(dict(at_blocks(acc))["AT-13-01"], "Expected"))
+    # nothing of the kill tests themselves changed: with the added conversion paragraph taken out, KT-2 and KT-3 read as before
+    kt, kt_then = sec2[sec2.index("### KT-2."):], sec2_then[sec2_then.index("### KT-2."):]
+    add = between(kt, "**Spring settings as a stiffness**", "**What counts as a grabber on an outside engine**")
+    check("KT-2 and KT-3 are byte for byte what review 2 read, but for the one added paragraph on stiffness", kt.replace(add, "") == kt_then, f"{len(kt_then)} characters")
+    check("every count of the differences is nineteen now (DECISIONS, STATUS)", "Read the nineteen differences" in dec and "twelve differences before" not in dec
+          and "**nineteen** stated differences" in read("docs/STATUS.md") and "with its twelve differences" not in read("docs/STATUS.md"))
+
+
+def n11():
+    acc, acc_then = read("docs/spec/ACCEPTANCE.md"), at_rev("docs/spec/ACCEPTANCE.md")
+    kt3, kt3_then = flat(between(acc, "### KT-3.", "## 3. Tests by phase")), flat(between(acc_then, "### KT-3.", "## 3. Tests by phase"))
+    check("N11 reproduced on the text review 2 read: KT-3 has no stiffness, no N/m and no conversion", "N/m" not in kt3_then and "stiffness" not in kt3_then)
+    k, c = 20 * (2 * math.pi * 5) ** 2, 2 * 20 * 1 * (2 * math.pi * 5)
+    check("KT-3 gives the conversion with its mass, and the numbers are the formula's", "k = m (2 pi f)^2 = 20 * 31.416^2 = 19,739 N/m" in kt3
+          and "c = 2 z m (2 pi f) = 2 * 20 * 31.416 = 1,257 N s/m" in kt3 and "`m` = 20 kg, the cube's whole mass, however many grabbers hold it" in kt3
+          and round(k) == 19739 and round(c) == 1257, f"{k:.1f} N/m, {c:.1f} N s/m")
+    check("KT-3 says when defaults still apply and that the form used is recorded", "Only a constraint with no spring setting of either kind runs at its defaults" in kt3
+          and "Each run records which form the engine took" in kt3)
+    check("the conversion is in the list of differences (Diff-19) and in D-015 (item 19, with the option not taken)",
+          "Diff-19 (fix run 2, N11)" in acc and "a share of the mass for each grabber (`m / n`)" in flat(between(read("docs/DECISIONS.md"), "### D-015:", "### D-016:")))
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    check("the saved script output shows that the models used these values", "ok   N11: these are the values the carry models of sections O and P already used" in out)
 
 
 def notes2():
@@ -646,7 +692,7 @@ def numbers(rev="2ebaf62"):
 
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
-          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "NOTES": notes2, "NUMBERS": numbers}
+          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "NUMBERS": numbers}
 
 
 def main():
