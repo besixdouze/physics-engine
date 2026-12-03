@@ -919,39 +919,135 @@ is about the lab, not the engine.**
   AT-10-09 would test.
 - Approved by user: not yet.
 
-### D-018: Friction: one 2x2 solve per point; the stored tangent impulse is a world vector (proposed; unreviewed (fix run))
-- Phase: 1 (fix run of 2026-12-02, review finding R19). All of it is unreviewed.
+### D-018: Friction: one 2x2 solve per point; at the limit a sliding point's impulse opposes its slip; the stored tangent impulse is a world vector (proposed; unreviewed (fix run); point 1 rewritten in fix run 2, unreviewed (fix run 2))
+- Phase: 1. First written in the fix run of 2026-12-02 (review finding R19). Point 1 was
+  rewritten in fix run 2 of 2026-12-03 for review 2's finding N1 (a blocker), on the
+  user's decision recorded in D-019. All of it is unreviewed.
 - Decision (proposed), `docs/spec/MATH.md` 9.1 and 9.2:
   1. The two tangent directions of a contact point are solved together, with the 2x2
-     matrix `K_t` of that point, and then clamped as one vector to the friction circle.
-     The first text solved them one after the other.
+     matrix `K_t` of that point: `j* = j_t - K_t^-1 s`, where `s` is the slip the row
+     reads. Then one of three things happens (**rewritten in fix run 2**):
+     - `|j*| <= mu j_n`: `j_t <- j*`. The point sticks. Unchanged from the fix run.
+     - over the limit and the point slides: `j_t <- -mu j_n s / |s|`. **Against the
+       slip.** This is the user's decision (D-019).
+     - over the limit and the point does not slide: `j_t <- mu j_n j* / |j*|`.
+     "The point slides" means: `MATH.md` 9.3 sorted it as kinetic for this tick, and
+     `|s| > STATIC_FRICTION_SPEED`. The third line is also the answer to "which
+     direction when the slip is zero or tiny".
+     The text of the fix run had the third line for every point over the limit. That was
+     the fault: `-K_t^-1 s` is not along `-s` for a point away from the centre of mass.
   2. The friction impulse kept for the warm start is a world vector (three numbers per
-     point). Each tick it is projected on that tick's tangents. The first text kept the
-     two tangent numbers.
+     point). Each tick it is projected on that tick's tangents and applied as stored. The
+     rows then apply point 1. The first text kept the two tangent numbers.
   3. The snapshot's manifold record grows by 4 bytes per point: 264 bytes for four points
-     in the layout arithmetic, 248 before (`NETCODE.md` 3, `ARCHITECTURE.md` 4.1).
+     in the layout arithmetic, 248 before (`NETCODE.md` 3, `ARCHITECTURE.md` 4.1). Fix
+     run 2 adds no state: the sorting of 9.3 is computed again each tick.
 - Options considered:
   - Keep two single rows and only withdraw the sentence "the physics does not depend on
-    which basis is picked" (the review offered this). Cheaper by one 2x2 inverse per
-    point. Not taken: the result of friction would then depend on the world axes, by
+    which basis is picked" (the first review offered this). Cheaper by one 2x2 inverse
+    per point. Not taken: the result of friction would then depend on the world axes, by
     18.7% in the median case after one pass in the model. It is the fallback if the
     phase 8 prototype shows a cost or a stability problem with the 2x2 solve.
   - Keep the two stored numbers and turn them when the basis changes. Not taken: the
     world vector does the same with no special case.
+  - **At the limit, review 2 gave three options.** (a) the impulse against the current
+    slip; (b) the exact law for one point: the impulse of size `mu j_n` that opposes the
+    slip it leaves, `(K_t + a I) j = K_t j*`; (c) keep the old rule and widen AT-08-04.
+    **The user chose (a)** (D-019). (c) would accept a box that drifts 19% of its path
+    sideways.
+  - **(a) for every point over the limit, however small its slip** (the review's control
+    rule). Not taken, on evidence from this run: 19 of 43 modelled boxes that must stay
+    on an incline slid away. A resting point that is over the limit for a moment has a
+    small slip whose direction means nothing. Hence the third line of point 1.
+  - **"Slides" decided by `|s| > STATIC_FRICTION_SPEED` alone, without the sorting of
+    9.3.** Not taken, and the models do not separate the two: both pass the 63 flat runs
+    and the 80 incline cases. They differ only on O-1 (below): this variant holds the one
+    scene 5 box that the chosen rule loses, and loses 24 of the 60 corner boxes where the
+    chosen rule loses 16. I kept the sorting because it protects a point that was at rest
+    at the start of the tick for the whole tick. That is a judgement, not a result.
+  - **(b), modelled in this run, after the user's decision.** With 8 Newton steps per
+    point and pass it passes the same 63 flat runs (largest drift 0.10 of the limit,
+    against 0.29) and the same 80 incline cases, holds the scene 5 box, and loses 5 of
+    the 60 corner boxes. It needs no "slides" test and it has no known limit of the kind
+    described under "Not checked". Its cost is a root search per point over the limit in
+    every pass, with a step count that would be a new fixed number; the cost is not
+    measured. **Not taken because the user decided (a).** It is question 2 in
+    `docs/phases/phase-01/NOTES.md`: on these models (b) does at least as well.
+    (My first run of (b) used too few Newton steps and seemed to fail 27 of the 63 runs.
+    That was my error, found by comparing with a bisection before anything was written
+    down. The script now makes that comparison.)
 - Why: the first text claimed something its rule did not deliver, and its stored
-  impulse pointed in another direction after a basis switch.
-- Evidence: `python -I docs/spec/check_spec_math.py e`, 1,000 random contact points of a
-  box. Two rows in turn: the impulse changes with the basis by 18.7% (median) after one
-  pass; the worst case still differs by 14.8% after 16 passes. The 2x2 solve: the same
-  vector to 7e-15. Stored pair across the switch at `|n.x| = 0.57735`: turned by up to
-  179 degrees; the projected world vector: by no more than the normal turned. This is a
-  model of one point with no clamp. No engine, no stack, no solver comparison.
-- Not checked: how the 2x2 solve behaves inside the substep loop with several points per
-  manifold; its cost. No acceptance test was added for it: AT-08-04 and AT-08-05 test
-  the clamp, and no test today moves a normal across the switch.
-- What would make us change it: the phase 8 prototype (G8.1); a measured cost.
+  impulse pointed in another direction after a basis switch (fix run). The rule of the
+  fix run then pointed a sliding point's friction the wrong way (fix run 2).
+- Evidence, fix run (`python -I docs/spec/check_spec_math.py e`), 1,000 random contact
+  points of a box, no limit. Two rows in turn: the impulse changes with the basis by
+  18.7% (median) after one pass; the worst case still differs by 14.8% after 16 passes.
+  The 2x2 solve: the same vector to 7e-15. Stored pair across the switch at
+  `|n.x| = 0.57735`: turned by up to 179 degrees; the projected world vector: by no more
+  than the normal turned.
+- Evidence, fix run 2 (`python -I docs/spec/check_spec_math.py e r`; models in Python,
+  double precision, no engine):
+  - The review's script `friction_at0804.py`, copied from the review's appendix and run
+    unchanged: the old rule fails AT-08-04 in 53 of 63 runs; its control rule in 0.
+  - This script's own model (a 3D box on four corner points, soft normal rows of 8.2,
+    the order of 8.5, 60 Hz, 4 substeps), the same 63 runs. Old rule: 54 fail; distance
+    error up to 16.58 times the tolerance, drift up to 59.4 times. New rule: 0 fail;
+    0.44 of the tolerance (with `h` the substep, as ACCEPTANCE section 1 defines `h`;
+    0.12 with the tick, as the review took it), drift 0.29. AT-08-04's limits are
+    unchanged. The 54 against 53 is one run, the cube at 1 m/s along a face axis, where
+    the old rule's sideways push cancels by symmetry and the rest depends on rounding
+    (INFERENCE: the two models differ in how they integrate rotation).
+  - AT-08-03, 80 random cases in its ranges: old rule 27 of 37 slide cases outside 2%;
+    new rule 0 of 37, and 0 of 43 stay cases move 1 mm or more. The stay cases move
+    exactly as with the old rule.
+  - `MATH.md` 8.7 scene 5, 50 cases: sliding half of the hurdle failed in 11 of 27 with
+    the old rule, in 0 with the new. Resting half: 1 of 23 fails with both. See O-1.
+  - AT-08-01 (a sphere slides, then rolls), 12 cases: inside its speed and time limits.
+  - The limit and the basis: 3,000 random points with the limit active, all three
+    branches, the same world vector in turned bases to 6e-15. The fix run's check ran
+    with no limit, and one line printed "1.000 / 1.000 / 1.000" as a fixed string. Both
+    are replaced: the script now computes 1.000 for the new rule, 0.936 for the old one
+    and 1.414 for a per-axis clamp.
+- Not checked: stacks and piles; anything in an engine; the cost of the 2x2 solve.
+  **Known limit of the second line of point 1** (`MATH.md` 9.1, model of one point): for
+  a point a few times over the limit with a very uneven `K_t`, applying it again and
+  again does not settle on the exact direction (worst of 1,000 random points at
+  `|j*| = 2 mu j_n`: 114 degrees off after four applications; median 1.7). No acceptance
+  test looks at that range alone. No test moves a normal across the basis switch.
+- **Open, found in fix run 2, not fixed: O-1.** A box that must stay near the edge of
+  AT-08-03's stay range slides away in the model, with the old rule and the new one
+  alike (16 of 60 at the corner `tan = 0.9 mu_s`, `mu_k = 0.5 mu_s`; 1 of 23 in scene 5).
+  The cause is in 9.3, not in point 1: after a first tick with no stored impulse a
+  corner slips at more than `STATIC_FRICTION_SPEED`, is sorted kinetic, and `mu_k`
+  cannot stop it. It is in NOTES.md with options. It needs the user's decision.
+- What would make us change it: the phase 8 prototype (G8.1); a measured cost; the
+  user's answer on option (b); how O-1 is settled.
 - Under Path B: unused.
-- Approved by user: not yet.
+- Approved by user: not yet. (The direction at the limit is the user's decision, D-019.
+  How it is written out here, the "slides" test and the third line, is proposed.)
+
+### D-019: The user's decisions on review 2's findings N1 and N2 (2026-12-03)
+- Phase: 1 (fix run 2, `docs/phases/phase-01/P01-fresh-context-REVIEW-2.md`).
+- Decision (the user's, 2026-12-03, in the user's words):
+  1. N1: "at the friction limit the tangent impulse points AGAINST the slip velocity
+     (magnitude mu j_n), not along the solved vector. Rewrite MATH 9.1 and D-018 to say
+     this, keep the 2x2 solve when below the limit, make the warm-start rule consistent,
+     and state how the direction is chosen deterministically when the slip is zero or
+     tiny." The AT-08-04 limits stay unchanged.
+  2. N2: "I prefer redefining the reported impact speed as the closing speed at the
+     moment of the hit. A wider bound is allowed only if it is derived from the step
+     scheme, with the derivation shown, and not tuned. Choose one, say which and why".
+  3. For the whole run: no tolerance is widened without a derivation, and the kill tests
+     (KT-2, KT-3) are not tuned after any result has been seen.
+- Options considered: for N1 the review's (a), (b) and (c) (D-018); the user took (a).
+  For N2 the review's options; the user stated a preference and left the choice to the
+  run, with a condition.
+- Why: the user's choice.
+- Evidence: where each is carried out. N1: `MATH.md` 9.1 and 9.2, D-018, check script
+  sections E and R. N2: see the note below.
+- What would make us change it: the user.
+- Approved by user: yes, 2026-12-03, for the three points as worded above. The texts
+  that carry them out (D-018, D-017 and the specs) are proposals and stay "not yet".
 
 ---
 

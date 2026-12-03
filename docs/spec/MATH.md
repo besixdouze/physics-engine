@@ -517,8 +517,9 @@ exists and no number of any candidate has been seen.
   Sequential impulse (PGS) with warm start and split impulse for overlap. (X) Substepped
   XPBD. AVBD gets a prototype only if the three are done and time remains; its result
   would be reported and could not win by default (BRIEF 5.6.7).
-- **Same for all:** this document's narrow-phase and manifolds; two-tangent friction with
-  the cone clamp; the restitution rule of 9.6; `LINEAR_SLOP`, `PUSH_OUT_SPEED` and
+- **Same for all:** this document's narrow-phase and manifolds; the friction rule of 9.1
+  to 9.3 (two tangents, one limit on the vector; wording changed in fix run 2 with 9.1,
+  unreviewed (fix run 2)); the restitution rule of 9.6; `LINEAR_SLOP`, `PUSH_OUT_SPEED` and
   `RESTITUTION_SPEED`; `f32`; one thread; release build; your machine (D-003).
 - **Each candidate's own settings, fixed now.** Every setting is either fixed at one
   value, or it is the candidate's one tuned setting, which takes exactly the four values
@@ -573,6 +574,13 @@ exists and no number of any candidate has been seen.
   the list. (On paper, 8.3 puts Soft Step's scene-1 overlap at 19.4, 9.73, 5.44 and 3.93 mm
   for its four frequencies: check script G. So its 20 Hz value should fail and its 30 Hz
   value has 0.27 mm of room. That is arithmetic, not a result.)
+  Scene 5 checked again in fix run 2 (review 2, finding N1; unreviewed (fix run 2); check
+  script R, a model of Soft Step at 30 Hz and 4 substeps, 50 cases, no engine). The
+  sliding half of the hurdle: 11 of 27 slide cases outside 2% with the friction rule of
+  the fix run before, 0 of 27 with 9.1 as it is now. The resting half: 1 of 23 stay
+  cases slides away, with the old rule and with 9.1 alike. That is O-1 in
+  `docs/phases/phase-01/NOTES.md`, open. As the hurdle and 9.1 to 9.3 stand, the model
+  says Soft Step would fail it on that case.
 - **Ranking** among the candidates left, each with its chosen value: on each of scenes 1
   to 8 they are ranked on the ranked measure. Values are sorted from best to worst, and a
   value shares the rank of the one before it when it is within 10% of the best value that
@@ -601,13 +609,88 @@ exists and no number of any candidate has been seen.
 ## 9. Friction, restitution, materials
 
 **9.1 Coulomb friction with two tangents.** At each contact point there are two tangents
-`t1` and `t2 = n x t1` (9.2). The tangent impulse is one 2D vector `j_t = (j_1, j_2)`, and
-both parts are solved together and clamped together:
+`t1` and `t2 = n x t1` (9.2). The tangent impulse is one 2D vector `j_t = (j_1, j_2)`. Both
+parts are solved together and limited together:
 
     K_t = [ t1.K t1   t1.K t2 ]        K = the 3x3 point matrix of 11.2 for this contact point
           [ t1.K t2   t2.K t2 ]        v_t = (v.t1, v.t2), the relative velocity at the point
-    j_t <- j_t - K_t^-1 (v_t - target)                   (one 2x2 solve)
-    if |j_t| > mu j_n:  j_t <- j_t (mu j_n / |j_t|)     (clamp the VECTOR to the circle)
+
+    s  = v_t - target             the slip as the row reads it now: after the warm start and
+                                  after every impulse applied so far
+    j* = j_t - K_t^-1 s           one 2x2 solve: the impulse that would stop the slip
+    L  = mu j_n                   the limit (mu from 9.3; j_n as the normal row just left it)
+
+    if |j*| <= L:                 j_t <- j*              inside the limit: the point sticks
+    else if the point slides:     j_t <- -L s / |s|      at the limit, AGAINST THE SLIP
+    else:                         j_t <- L j* / |j*|     at the limit, and not sliding
+
+    the point slides  =  9.3 sorted it as kinetic for this tick,  AND  |s| > STATIC_FRICTION_SPEED
+
+The solve pass and the relax pass of a substep (8.5) both use this rule.
+
+**Rewritten in fix run 2 (review 2, finding N1; the user's decision of 2026-12-03, D-019;
+unreviewed (fix run 2)).** The fix run before wrote one rule for every point over the
+limit: scale the solved vector, `j_t <- j* (L / |j*|)`. That keeps the direction of
+`-K_t^-1 s`. For a point away from the centre of mass `K_t` is not a multiple of the
+identity, so that direction is not the direction against the slip. For a cube's bottom
+corner sliding along a face axis, `K_t m = [[4, -1.5], [-1.5, 4]]` and the solved vector
+is 20.56 degrees off; the four corners together give `0.936 mu N`, and the cube slides
+6.80% too far. That is not Coulomb's law, which puts the force of a sliding point against
+its slip. The review's script, run again unchanged in this run: AT-08-04 failed in 53 of
+its 63 runs. This document's own model (check script R, a 3D box on four corner points
+with the soft rows of 8.2 and the order of 8.5): 54 of 63 with the old rule, with a
+distance error up to 16.6 times the tolerance and a sideways drift up to 59 times; 0 of 63
+with the rule above, largest error 0.44 of the tolerance, AT-08-04's limits unchanged.
+
+- **The three branches.** (1) If the impulse that stops the slip is inside the limit, it
+  is taken whole: this is the 2x2 solve of the fix run before, unchanged. (2) A sliding
+  point gets the full limit against its slip. (3) A point that is over the limit but is
+  not sliding gets the limit along the solved vector: the rule of the fix run before, now
+  only here.
+- **Why not "against the slip" for every point over the limit.** A resting point can be
+  over the limit for a moment (the first ticks of a contact, a load that shifts between
+  the corners). Its slip is then small and its direction is whatever the other rows left
+  behind, while `j*` still points the way the load needs. Opposing that small slip throws
+  the holding impulse away. In the model a rule that opposes any slip, however small, let
+  19 of 43 boxes that must stay on an incline slide away (check script R). The review ran
+  its control rule on flat ground only, where nothing has to be held.
+- **The direction when the slip is zero or tiny** is therefore `j*`. It is defined
+  whenever branch 3 is reached, because there `|j*| > L >= 0`. Branch 2 divides by
+  `|s| > STATIC_FRICTION_SPEED`. No branch divides by a small number, and with `L = 0`
+  every branch gives the zero vector. This is also what the exact law gives (DERIVED;
+  check script R solves it numerically): for one point, an impulse `j` of size `L` that
+  opposes the slip it leaves behind satisfies `(K_t + a I) j = K_t j*` with
+  `a = |slip left| / L`. As the slip left goes to zero, `a` goes to zero and `j` goes
+  to `j*`. So branch 3 is where branch 2 ends, not a second law.
+- **No new constant and no new state.** "Slides" reuses `STATIC_FRICTION_SPEED` and the
+  sorting that 9.3 already makes once per tick from the body state. Nothing is added to
+  the snapshot.
+- **Deterministic and free of the basis.** `s`, `j*` and all three results are the same
+  world vectors whichever tangent pair is used: check script E, 3,000 random points with
+  the limit active and every branch taken at least 800 times, the same vector to 6e-15.
+  The check of the fix run before ran with no limit, so it could not see this fault.
+- **Known limit of branch 2** [a model of one point, check script R; no engine]. Branch 2
+  uses the slip the row reads, not the slip its own impulse leaves. With the exact
+  impulse stored it returns the exact impulse (to 2e-14 of `L`), so a point in steady
+  sliding is right. Far over the limit (`|j*| = 100 L`) it also closes on the exact
+  direction from nothing stored: at most 4.4 degrees off after one application, 0.6 after
+  two. A few times over the limit (`|j*| = 2 L` or `10 L`: a slip of a few times
+  `mu g h`, about 0.04 to 0.2 m/s for `mu` 0.5, so the last ticks before a stop and the
+  first ticks of a slide) with a very uneven `K_t` it does not close. Of 1,000 random
+  points, after four applications at `2 L`: median 1.7 degrees off, one case in ten above
+  46, worst 114; at `10 L`: median 0.0003, one in ten above 0.011, worst 67. The boxes of
+  AT-08-03 and AT-08-04 and the sphere of AT-08-01 pass through this range and stay
+  inside their limits in the model (the thin box of 2 x 0.2 x 0.4 m is among them).
+  Stacks and piles were not modelled. No acceptance test looks at this range alone.
+- **The option that has no such limit** is the exact law itself, solved per point (the
+  review's option (b)). It was modelled in this run and passes the same runs. It is in
+  D-018 with its numbers and its cost, as the option not taken: the user chose (a).
+- **Not solved by this rule: O-1 in `docs/phases/phase-01/NOTES.md`.** A box that must
+  stay near the edge of AT-08-03's stay range slides away in the model: 9.3 sorts its
+  points as kinetic after a first tick that has no stored impulse, and `mu_k` cannot
+  stop it. With this rule and with the old one the same 16 of 60 boxes at the corner of
+  the range slide; with option (b) 5 of 60. It is open, and it is not one of the
+  review's findings.
 
 `K_t` is symmetric and positive definite for any body with mass, so the 2x2 inverse is the
 closed formula with `det = K_11 K_22 - K_12^2 > 0`. It is computed once per point in the
@@ -626,7 +709,9 @@ D-018: keep the two rows and only withdraw the sentence.
 
 DERIVED (check script E): clamping each tangent on its own gives up to 1.414 times the
 force and stops a box 29% short at 45 degrees. BRIEF 5.6.4 and CLAUDE.md rule 4 require
-the cone.
+the cone. (Fix run 2, unreviewed (fix run 2): script E now computes the force of each of
+the three rules for a cube at 0, 30 and 45 degrees. The fix run before printed the line
+"cone clamp (specified): 1.000 / 1.000 / 1.000" as a fixed string.)
 
 **9.2 Tangent basis.** If `|n.x| >= 0.57735`: `t1 = normalize(n.y, -n.x, 0)`, else
 `t1 = normalize(0, n.z, -n.y)`; `t2 = n x t1`. Orthonormal for 100,000 random normals to
@@ -638,13 +723,25 @@ pair `(j_1, j_2)`. At the next tick it is projected on that tick's tangents:
 across `|n.x| = 0.57735` the basis jumps, and the same two numbers then push in another
 direction: in check script E, for two normals 0.00014 degrees apart, by up to 179
 degrees. The projected world vector turns no more than the normal did.
-With the 2x2 solve, the clamp on the vector and the stored world vector, the physics does
-not depend on which basis is picked. What still depends on an order is the order of the
-points (8.5), as for every row.
+**The warm start and the limit** (fix run 2, review 2 finding N1; unreviewed (fix run 2)).
+`J_t` is the accumulated tangent impulse as the last relax pass of the tick left it. At
+each substep it is applied as stored (projected, not scaled and not limited again). The
+first friction row of the substep then applies 9.1 with the slip it reads after that
+warm start and with the new `j_n`. So for a sliding point the stored impulse matters only
+through the slip it leaves: when it already opposes the slip, the row keeps its
+direction, and this is what makes "against the slip the row reads" agree with "against
+the slip that remains". For a point that is not sliding it enters through `j*`, the whole
+impulse needed to hold the point. A stored impulse larger than the new limit is cut to
+the limit by the same three branches. There is no separate rule for it.
+With the 2x2 solve, the limit rule of 9.1 and the stored world vector, the result does
+not depend on which basis is picked (check script E, with the limit active; see 9.1).
+What still depends on an order is the order of the points (8.5), as for every row.
 
 **9.3 Static and kinetic.** A point uses `mu_s` if its tangential slip speed at the start
 of the tick is at most `STATIC_FRICTION_SPEED`, else `mu_k` (`mu_k <= mu_s` is enforced at
 creation). The slip speed is read once per tick from state, so the choice is deterministic.
+The same sorting is the first half of "the point slides" in 9.1 (fix run 2; unreviewed
+(fix run 2)). It is computed again each tick and is not stored.
 
 **9.4 Combining two materials.** Friction and restitution each have a combine mode per
 material: Average, Minimum, Multiply, Maximum. The pair uses the mode with the higher

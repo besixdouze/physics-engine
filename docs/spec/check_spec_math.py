@@ -900,11 +900,24 @@ def section_e():
     print(f"    example: v0 = 3 m/s, mu_r = 0.05 -> stops in {7 * 9 / (10 * 0.05 * g):.3f} m after {3 / (5 * 0.05 * g / 7):.3f} s")
     print(f"    spinning resistance (torque limit mu_s rho N) on a sphere: stops after I w0/(mu_s rho m g); "
           f"r = 0.1 m, w0 = 20 rad/s, mu_s rho = 0.002 m -> {0.4 * 0.01 * 20 / (0.002 * g):.3f} s")
-    # friction cone against per-axis clamp
-    print("  [arithmetic] friction clamp. Deceleration along the motion, in units of mu g, at 0/30/45 degrees to a tangent axis:")
-    print("    cone clamp (specified): 1.000 / 1.000 / 1.000    per-axis clamp (forbidden): "
-          + " / ".join(f"{abs(math.cos(math.radians(d))) + abs(math.sin(math.radians(d))):.3f}" for d in (0, 30, 45)))
-    print(f"    so the per-axis version stops {100 * (1 - 1 / math.sqrt(2)):.1f}% short at 45 degrees and bends the path at 30 degrees")
+    # friction at the limit: what each clamp rule does to a sliding cube (review 2, finding N1)
+    # The first form of this block printed "cone clamp (specified): 1.000 / 1.000 / 1.000" as a constant string. It computed
+    # nothing, so it could not show that the rule then specified (the solved vector scaled to the limit) gives 0.936.
+    print("  [model] friction at the limit, computed (review 2, finding N1). A cube on the ground, its four bottom corners sliding")
+    print("          together at 0/30/45 degrees to a face axis, far above the limit, no stored impulse. Friction force along the")
+    print("          motion, in units of mu N (1.000 is Coulomb), and the angle between the total force and the motion:")
+    table = {}
+    for rule in ("spec", "first", "axis"):
+        table[rule] = [cube_limit_force(rule, d) for d in (0, 30, 45)]
+        label = {"spec": "against the slip (MATH 9.1 now)      ", "first": "solved vector scaled (D-018 as first written)",
+                 "axis": "each tangent clamped alone (forbidden)"}[rule]
+        print(f"    {label}: " + " / ".join(f"{f:.3f}" for f, _ in table[rule])
+              + "   off the motion by " + " / ".join(f"{a:.2f}" for _, a in table[rule]) + " degrees")
+    check("against the slip: the force is mu N along the motion at every angle", all(abs(f - 1.0) < 1e-12 and a < 1e-9 for f, a in table["spec"]))
+    check("the solved vector scaled to the limit gives less than mu N along a face axis (the finding: 0.936)",
+          abs(table["first"][0][0] - 0.9363) < 1e-4, f"{table['first'][0][0]:.4f}, so a cube stops {100 * (1 / table['first'][0][0] - 1):.2f}% late")
+    check("a per-axis clamp gives up to 1.414 times mu N (forbidden: BRIEF 5.6.4, CLAUDE.md rule 4)", abs(table["axis"][2][0] - math.sqrt(2)) < 1e-9,
+          f"{table['axis'][2][0]:.3f} at 45 degrees: it stops {100 * (1 - 1 / math.sqrt(2)):.1f}% short")
     # review finding R19: does the friction solve depend on the tangent basis, and what does a stored impulse mean after a switch?
     rng = random.Random(1919)
     worst_rows = {1: 0.0, 4: 0.0, 16: 0.0}
@@ -940,6 +953,42 @@ def section_e():
           f"9 cases in 10 below {100 * per_case[9 * len(per_case) // 10]:.1f}%")
     check("first text: before the clamp the result depends on the basis (the finding)", worst_rows[1] > 0.01)
     check("one 2x2 solve gives the same impulse in every basis", worst_block < 1e-9, f"largest change {worst_block:.1e}")
+    # review 2, finding N1: the check above runs with no clamp. The same question WITH the limit, for every branch of MATH 9.1.
+    rng = random.Random(2020)
+    worst_clamped, seen = 0.0, {"stick": 0, "slide": 0, "edge": 0}
+    cases = 3000
+    for _ in range(cases):
+        m = rng.uniform(1.0, 10.0)
+        hx = [rng.uniform(0.05, 1.0) for _ in range(3)]
+        inertia = (m / 3 * (hx[1] ** 2 + hx[2] ** 2), m / 3 * (hx[0] ** 2 + hx[2] ** 2), m / 3 * (hx[0] ** 2 + hx[1] ** 2))
+        k = point_k(m, inertia, rand_quat(rng), mul(rand_unit(rng), rng.uniform(0.05, 1.0)))
+        n = rand_unit(rng)
+        t1, t2 = tangent_basis(n)
+        slip = rng.choice((1e-4, 3e-3, 0.02, 0.3, 5.0)) * rng.uniform(0.5, 2.0)
+        ang = rng.uniform(0.0, 2 * math.pi)
+        v = add(mul(t1, slip * math.cos(ang)), mul(t2, slip * math.sin(ang)))          # the slip in the row, a world vector
+        ang = rng.uniform(0.0, 2 * math.pi)
+        stored = mul(add(mul(t1, math.cos(ang)), mul(t2, math.sin(ang))), rng.uniform(0.0, 2.0) * slip * m)   # world vector of 9.2
+        lim = rng.choice((0.0, 0.05, 0.5, 5.0)) * slip * m
+        kinetic = rng.random() < 0.7
+
+        def world_impulse(u1, u2):
+            jt, branch = friction_limit("spec", (dot(stored, u1), dot(stored, u2)), (dot(v, u1), dot(v, u2)),
+                                        dot(u1, mat_vec(k, u1)), dot(u1, mat_vec(k, u2)), dot(u2, mat_vec(k, u2)), lim, kinetic)
+            return add(mul(u1, jt[0]), mul(u2, jt[1])), branch
+        base, branch = world_impulse(t1, t2)
+        seen[branch] += 1
+        for deg in (15, 30, 45, 60, 75):
+            c, s_ = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+            u1 = add(mul(t1, c), mul(t2, s_))
+            got, branch2 = world_impulse(u1, cross(n, u1))
+            worst_clamped = max(worst_clamped, norm(sub(got, base)) / max(norm(base), 1e-6 * slip * m), float(branch2 != branch))
+    print(f"  [model] review 2, finding N1: the same comparison WITH the limit (MATH 9.1 as it is now), {cases} cases:")
+    print(f"          the 2x2 solve was inside the limit in {seen['stick']}, a sliding point at the limit in {seen['slide']}, "
+          f"a point at the limit that does not slide in {seen['edge']}")
+    check("every branch of the rule is exercised", min(seen.values()) >= 100)
+    check("with the limit the impulse is still the same world vector in every basis, in every branch", worst_clamped < 1e-9,
+          f"largest change {worst_clamped:.1e}")
     turned = kept = between_normals = 0.0
     for _ in range(1000):
         ang = rng.uniform(0.0, 2 * math.pi)
@@ -2386,11 +2435,498 @@ def section_q():
           worst_convex < 1e-9, f"largest d(mid) - (d(t1) + d(t2)) / 2 = {worst_convex:.1e} m")
 
 
+# ================================================================= R. friction at the limit (review 2, finding N1)
+STATIC_FRICTION_SPEED, R_SLOP, R_HERTZ, R_ZETA, R_PUSH = 0.01, 0.002, 30.0, 10.0, 3.0   # MATH section 1
+
+
+def friction_limit(rule, jt, s, k11, k12, k22, lim, kinetic):
+    """One friction update of MATH 9.1 for one contact point, in a tangent basis. jt: the accumulated tangent impulse;
+    s: the slip the row reads; K_t = [[k11, k12], [k12, k22]]; lim = mu j_n; kinetic: MATH 9.3's sorting of the point
+    for this tick (its slip speed at the start of the tick was above STATIC_FRICTION_SPEED).
+    Returns (new jt, branch). 'stick': the 2x2 solve is inside the limit and is taken as it is. Over the limit:
+      'spec'    MATH 9.1 now: against the slip if the point slides (kinetic, and |s| above STATIC_FRICTION_SPEED: 'slide'),
+                otherwise the solved vector scaled to the limit ('edge');
+      'first'   D-018 as first written: always the solved vector scaled to the limit;
+      'control' the control rule of review 2: against the slip whatever its size (below 1e-12 m/s as 'first');
+      'speed'   a variant: 'slide' whenever |s| is above STATIC_FRICTION_SPEED, whatever the sorting of 9.3;
+      'exact'   the review's option (b), not taken: the exact law for one point (exact_limit) at every point over the limit;
+      'axis'    forbidden, for comparison: each tangent clamped on its own (it has no 'stick' test)."""
+    det = k11 * k22 - k12 * k12
+    d0, d1 = -(k22 * s[0] - k12 * s[1]) / det, -(k11 * s[1] - k12 * s[0]) / det
+    n0, n1 = jt[0] + d0, jt[1] + d1                       # j* = j_t - K_t^-1 s
+    if rule == "axis":
+        return (max(-lim, min(lim, n0)), max(-lim, min(lim, n1))), "axis"
+    size2 = n0 * n0 + n1 * n1
+    if size2 <= lim * lim:
+        return (n0, n1), "stick"
+    if rule == "exact":
+        return (exact_limit(k11, k12, k22, (n0, n1), lim, newton=8) if lim > 0.0 else (0.0, 0.0)), "slide"
+    slip = math.hypot(s[0], s[1])
+    if rule == "spec":
+        slides = kinetic and slip > STATIC_FRICTION_SPEED
+    elif rule == "speed":
+        slides = slip > STATIC_FRICTION_SPEED
+    elif rule == "control":
+        slides = slip >= 1e-12
+    else:
+        slides = False
+    if slides:
+        return (-s[0] * lim / slip, -s[1] * lim / slip), "slide"
+    size = math.sqrt(size2)                               # size > lim >= 0, so no division by zero
+    return (n0 * lim / size, n1 * lim / size), "edge"
+
+
+def exact_limit(k11, k12, k22, jstar, lim, newton=0):
+    """The exact Coulomb law for ONE point at the limit: an impulse j of size `lim` that opposes the slip it leaves.
+    The slip left is K_t (j - j*), so (K_t + a I) j = K_t j* with a = |slip left| / lim >= 0. |j(a)| falls as a grows
+    (K_t is symmetric positive definite), from |j*| at a = 0, so there is one a with |j(a)| = lim; found by bisection.
+    Needs |j*| > lim > 0. Returns j. newton=n: n Newton steps on 1/|j(a)| = 1/lim from a = 0 instead (1/|j| is close to a
+    straight line in a, and exactly one when K_t is a multiple of the identity), then the result scaled to the limit.
+    Fast enough for the box model; compared with the bisection in section R."""
+    b0, b1 = k11 * jstar[0] + k12 * jstar[1], k12 * jstar[0] + k22 * jstar[1]
+
+    def at(a):
+        det = (k11 + a) * (k22 + a) - k12 * k12
+        return ((k22 + a) * b0 - k12 * b1) / det, ((k11 + a) * b1 - k12 * b0) / det
+    if newton:
+        a = 0.0
+        for _ in range(newton):
+            det = (k11 + a) * (k22 + a) - k12 * k12
+            j0, j1 = at(a)
+            d0, d1 = -((k22 + a) * j0 - k12 * j1) / det, -((k11 + a) * j1 - k12 * j0) / det     # dj/da = -(K_t + a I)^-1 j
+            size = math.hypot(j0, j1)
+            slope = -(j0 * d0 + j1 * d1) / size ** 3                                              # d(1/|j|)/da
+            if slope == 0.0:
+                break
+            a = max(a - (1.0 / size - 1.0 / lim) / slope, 0.0)
+        j0, j1 = at(a)
+        size = math.hypot(j0, j1)
+        return j0 * lim / size, j1 * lim / size
+    lo, hi = 0.0, max(k11, k22)
+    while math.hypot(*at(hi)) > lim:
+        hi *= 2.0
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if math.hypot(*at(mid)) > lim:
+            lo = mid
+        else:
+            hi = mid
+    return at(0.5 * (lo + hi))
+
+
+def cube_limit_force(rule, deg, m=20.0, a=0.25):
+    """Four bottom corners of a cube (mass m, half side a) on the ground, all sliding at `deg` degrees to a face axis, far
+    above the limit, nothing stored. Returns (friction force along the motion in units of mu N, angle in degrees between
+    the total force and the direction against the motion)."""
+    inertia = (m * (2 * a) ** 2 / 6,) * 3
+    n = (0.0, 1.0, 0.0)
+    t1, t2 = tangent_basis(n)
+    u = add(mul(t1, math.cos(math.radians(deg))), mul(t2, math.sin(math.radians(deg))))       # direction of the motion
+    total = (0.0, 0.0, 0.0)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            k = point_k(m, inertia, (0.0, 0.0, 0.0, 1.0), (sx * a, -a, sz * a))
+            jt, _ = friction_limit(rule, (0.0, 0.0), (1000.0 * dot(u, t1), 1000.0 * dot(u, t2)),
+                                   dot(t1, mat_vec(k, t1)), dot(t1, mat_vec(k, t2)), dot(t2, mat_vec(k, t2)), 0.25, True)
+            total = add(total, add(mul(t1, jt[0]), mul(t2, jt[1])))
+    along = -dot(total, u)
+    return along, math.degrees(math.atan2(norm(cross(total, u)), along))
+
+
+def contact_run(half, mu_s, mu_k, v0, grav, rule, ticks, hz=60, nsub=4, stop_speed=None, radius=None, trace=None, branches=None,
+                start_depth=R_SLOP):
+    """A rigid body on the static plane y = 0, in double precision. A box with half extents `half`, its four bottom corners
+    as the manifold (what face clipping gives, MATH 6.5); or, with `radius`, a sphere with one point under its centre (the
+    round-shape anchor of MATH 8.4). Density 1000. Per tick (MATH 8.5): prepare K per point; sort each point as static or
+    kinetic from its slip speed at the tick start (9.3); project the stored world tangent vector on the tangents (9.2).
+    Per substep: gravity; warm start; solve with bias (per point: the soft normal row of 8.2 and 8.4, then friction by
+    `friction_limit`); move; relax (the same without bias). `grav` may be tilted: that is an incline seen from the plane.
+    The body starts `start_depth` deep in the plane: LINEAR_SLOP by default, where the normal row starts to push; 0 is
+    "touching", and the body then falls through the slop first.
+    The scene follows the model friction_at0804.py of review 2 (its appendix); the code is this script's own.
+    Returns (displacement of the centre, velocity, angular velocity, ticks run)."""
+    def cr(a, b): return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    def dt(a, b): return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    if radius is None:
+        m = 8 * half[0] * half[1] * half[2] * 1000.0
+        ib = (m / 3 * (half[1] ** 2 + half[2] ** 2), m / 3 * (half[0] ** 2 + half[2] ** 2), m / 3 * (half[0] ** 2 + half[1] ** 2))
+        anchors = [(sx * half[0], -half[1], sz * half[2]) for sx in (-1, 1) for sz in (-1, 1)]
+        x = [0.0, half[1] - start_depth, 0.0]
+    else:
+        m = 4.0 / 3.0 * math.pi * radius ** 3 * 1000.0
+        ib = (0.4 * m * radius * radius,) * 3
+        anchors = [None]
+        x = [0.0, radius - start_depth, 0.0]
+    count = len(anchors)
+    h = 1.0 / hz / nsub
+    bias_rate, mass_scale, impulse_scale = soft(R_HERTZ, R_ZETA, h)
+    q = (0.0, 0.0, 0.0, 1.0)
+    v, w = list(v0), [0.0, 0.0, 0.0]
+    jn, stored = [0.0] * count, [(0.0, 0.0, 0.0)] * count
+    n = (0.0, 1.0, 0.0)
+    t1, t2 = tangent_basis(n)
+    x0 = list(x)
+    done = 0
+    for done in range(1, ticks + 1):
+        rot = qmat(q)
+        rot_t = mat_t(rot)
+
+        def inv_inertia(a):
+            loc = mat_vec(rot_t, a)
+            return mat_vec(rot, (loc[0] / ib[0], loc[1] / ib[1], loc[2] / ib[2]))
+
+        def arm(c):
+            return (0.0, -radius, 0.0) if c is None else mat_vec(rot, c)
+
+        def kk(r, a, b): return dt(a, b) / m + dt(cr(r, a), inv_inertia(cr(r, b)))
+        pre, mus, kin = [], [], []
+        for c in anchors:
+            r = arm(c)
+            pre.append((kk(r, n, n), kk(r, t1, t1), kk(r, t1, t2), kk(r, t2, t2)))
+            vp = (v[0] + w[1] * r[2] - w[2] * r[1], v[1] + w[2] * r[0] - w[0] * r[2], v[2] + w[0] * r[1] - w[1] * r[0])
+            kin.append(math.hypot(dt(vp, t1), dt(vp, t2)) > STATIC_FRICTION_SPEED)     # MATH 9.3: once per tick, from state
+            mus.append(mu_k if kin[-1] else mu_s)
+        jt = [(dt(j, t1), dt(j, t2)) for j in stored]                                  # MATH 9.2
+
+        def apply(r, p):
+            v[0] += p[0] / m; v[1] += p[1] / m; v[2] += p[2] / m
+            dw = inv_inertia(cr(r, p))
+            w[0] += dw[0]; w[1] += dw[1]; w[2] += dw[2]
+
+        def solve(bias):
+            for i, c in enumerate(anchors):
+                kn, k11, k12, k22 = pre[i]
+                r = arm(c)
+                vn = v[1] + w[2] * r[0] - w[0] * r[2]
+                s = x[1] + r[1] + R_SLOP
+                if s > 0.0:
+                    dj = -(vn + s / h) / kn
+                elif bias:
+                    dj = -mass_scale / kn * (vn + max(bias_rate * s, -R_PUSH)) - impulse_scale * jn[i]
+                else:
+                    dj = -vn / kn
+                new = max(jn[i] + dj, 0.0)
+                apply(r, (0.0, new - jn[i], 0.0))
+                jn[i] = new
+                vp = (v[0] + w[1] * r[2] - w[2] * r[1], v[1] + w[2] * r[0] - w[0] * r[2], v[2] + w[0] * r[1] - w[1] * r[0])
+                nj, branch = friction_limit(rule, jt[i], (dt(vp, t1), dt(vp, t2)), k11, k12, k22, mus[i] * jn[i], kin[i])
+                if branches is not None:
+                    branches[branch] = branches.get(branch, 0) + 1
+                apply(r, tuple(t1[k] * (nj[0] - jt[i][0]) + t2[k] * (nj[1] - jt[i][1]) for k in range(3)))
+                jt[i] = nj
+        for _ in range(nsub):
+            v[0] += grav[0] * h; v[1] += grav[1] * h; v[2] += grav[2] * h
+            for i, c in enumerate(anchors):
+                apply(arm(c), tuple(n[k] * jn[i] + t1[k] * jt[i][0] + t2[k] * jt[i][1] for k in range(3)))
+            solve(True)
+            x[0] += v[0] * h; x[1] += v[1] * h; x[2] += v[2] * h
+            q = qnorm(qmul(qexp(w, h), q))
+            solve(False)
+        stored = [tuple(jt[i][0] * t1[k] + jt[i][1] * t2[k] for k in range(3)) for i in range(count)]
+        if trace is not None:
+            trace.append((tuple(x), tuple(v), tuple(w)))
+        if stop_speed is not None and math.hypot(v[0], v[2]) < stop_speed:
+            break
+    return (x[0] - x0[0], x[1] - x0[1], x[2] - x0[2]), tuple(v), tuple(w), done
+
+
+def at0804_runs(rule, rows=None):
+    """The 63 runs of review 2 (three boxes that cannot tip, three pairs of speed and friction, 0 to 90 degrees in steps of
+    15). Returns (runs, failures with the tolerance as AT-08-04 writes it: h is the SUBSTEP; failures with v0 times the
+    tick, as the review's script took it; largest distance error over each tolerance; largest drift over 0.5% of d).
+    rows: a dict that receives (distance, expected distance, sideways travel) per (half extents, v0, degrees)."""
+    g = 9.81
+    runs = fail_h = fail_tick = 0
+    worst_h = worst_tick = worst_drift = 0.0
+    for half in ((0.25, 0.25, 0.25), (0.5, 0.1, 0.25), (1.0, 0.1, 0.2)):
+        for v0, mu in ((1.0, 0.9), (5.0, 0.5), (10.0, 0.1)):
+            ref = v0 * v0 / (2 * mu * g)
+            for deg in range(0, 91, 15):
+                ux, uz = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+                d, _, _, _ = contact_run(half, mu, mu, (v0 * ux, 0.0, v0 * uz), (0.0, -g, 0.0), rule, 20000, stop_speed=1e-3)
+                along, side = d[0] * ux + d[2] * uz, -d[0] * uz + d[2] * ux
+                e_h, e_tick = abs(along - ref) / (0.01 * ref + v0 / 240), abs(along - ref) / (0.01 * ref + v0 / 60)
+                e_side = abs(side) / (0.005 * abs(along))
+                if rows is not None:
+                    rows[(half, v0, deg)] = (along, ref, side)
+                runs += 1
+                fail_h += e_h > 1 or e_side > 1
+                fail_tick += e_tick > 1 or e_side > 1
+                worst_h, worst_tick, worst_drift = max(worst_h, e_h), max(worst_tick, e_tick), max(worst_drift, e_side)
+    return runs, fail_h, fail_tick, worst_h, worst_tick, worst_drift
+
+
+def incline_cases(rng, count, edge=False):
+    """Cases in AT-08-03's ranges for 'stays' and 'slides' (no tipping case): slope 5 to 50 degrees; both base sides 0.2
+    to 2 m; height so that the smaller base over the height is at least 1.5 times tan(theta) and mu_k; mu_k 0.5 to 1
+    times mu_s; stay: tan < 0.9 mu_s; slide: tan > 1.1 mu_s. The downhill direction has any angle to the box's sides.
+    edge=True: only stay cases, on the corner of the ranges that leaves the least room: tan = 0.9 mu_s, mu_k = 0.5 mu_s,
+    base over height exactly 1.5 times tan."""
+    out = []
+    while len(out) < count:
+        th = math.radians(rng.uniform(5, 50))
+        tan = math.tan(th)
+        kind = "stay" if edge else rng.choice(("stay", "slide"))
+        if edge:
+            mu_s, mu_k = tan / 0.9, 0.5 * tan / 0.9
+        elif kind == "stay":
+            mu_s = tan / rng.uniform(0.2, 0.9)
+            mu_k = mu_s * rng.uniform(0.5, 1.0)
+        else:
+            mu_s = tan / rng.uniform(1.1, 3.0)
+            mu_k = mu_s * rng.uniform(0.5, 1.0)
+        b1, b2 = rng.uniform(0.2, 2.0), rng.uniform(0.2, 2.0)
+        height = min(b1, b2) / (1.5 * max(tan, mu_k) * (1.0 if edge else rng.uniform(1.0, 4.0)))
+        out.append((kind, th, mu_s, mu_k, (b1 / 2, height / 2, b2 / 2), rng.uniform(0, 2 * math.pi)))
+    return out
+
+
+def incline_run(case, rule, hz=60, start_depth=R_SLOP):
+    """Returns for a stay case: (distance the centre moved in 5 s ALONG the incline, None); for a slide case: (relative
+    error of the acceleration down the slope, measured from 0.5 s to 2 s as AT-08-02 does, sideways travel over travel
+    down the slope)."""
+    g = 9.81
+    kind, th, mu_s, mu_k, half, yaw = case
+    ux, uz = math.cos(yaw), math.sin(yaw)
+    grav = (g * math.sin(th) * ux, -g * math.cos(th), g * math.sin(th) * uz)
+    if kind == "stay":
+        d, _, _, _ = contact_run(half, mu_s, mu_k, (0.0, 0.0, 0.0), grav, rule, 5 * hz, hz=hz, start_depth=start_depth)
+        return math.hypot(d[0], d[2]), None
+    trace = []
+    contact_run(half, mu_s, mu_k, (0.0, 0.0, 0.0), grav, rule, 2 * hz, hz=hz, trace=trace)
+    va, vb, xb = trace[hz // 2 - 1][1], trace[2 * hz - 1][1], trace[2 * hz - 1][0]
+    acc = ((vb[0] - va[0]) * ux + (vb[2] - va[2]) * uz) / 1.5
+    return acc / (g * (math.sin(th) - mu_k * math.cos(th))) - 1.0, abs(-xb[0] * uz + xb[2] * ux) / (xb[0] * ux + xb[2] * uz)
+
+
+def section_r():
+    print("\nR. Friction at the limit (review 2, finding N1; MATH 9.1 to 9.3; AT-08-01, AT-08-03, AT-08-04; MATH 8.7 scene 5)")
+    g = 9.81
+    # the review's rederivation: where the first rule points
+    m, a = 20.0, 0.25
+    k = point_k(m, (m * (2 * a) ** 2 / 6,) * 3, (0.0, 0.0, 0.0, 1.0), (a, -a, a))
+    ex, ez = (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)
+    kt = ((dot(ex, mat_vec(k, ex)), dot(ex, mat_vec(k, ez))), (dot(ez, mat_vec(k, ex)), dot(ez, mat_vec(k, ez))))
+    jt, _ = friction_limit("first", (0.0, 0.0), (1.0, 0.0), kt[0][0], kt[0][1], kt[1][1], 1e-6, True)
+    skew = abs(math.degrees(math.atan2(jt[1], -jt[0])))
+    print(f"  [arithmetic] cube corner (a, -a, a) on the ground: K_t m = [[{kt[0][0] * m:.3f}, {kt[0][1] * m:.3f}], [{kt[1][0] * m:.3f}, {kt[1][1] * m:.3f}]]")
+    check("the review's numbers: a slip along +x gives a solved vector 20.56 degrees off -x; four corners give 0.9363 of mu N",
+          abs(skew - 20.56) < 0.01 and abs(math.cos(math.radians(skew)) - 0.9363) < 1e-4,
+          f"{skew:.2f} degrees, cos {math.cos(math.radians(skew)):.4f}, stops {100 * (1 / math.cos(math.radians(skew)) - 1):.2f}% late")
+
+    # ---- the exact law for one point, against the two branches at the limit
+    rng = random.Random(91)
+    near, fixed, newton_off = 0.0, 0.0, 0.0
+    cold = {2.0: [], 10.0: [], 100.0: []}
+    for _ in range(1000):
+        mass = rng.uniform(1.0, 10.0)
+        hx = [rng.uniform(0.05, 1.0) for _ in range(3)]
+        inertia = (mass / 3 * (hx[1] ** 2 + hx[2] ** 2), mass / 3 * (hx[0] ** 2 + hx[2] ** 2), mass / 3 * (hx[0] ** 2 + hx[1] ** 2))
+        kp = point_k(mass, inertia, rand_quat(rng), mul(rand_unit(rng), rng.uniform(0.05, 1.0)))
+        t1, t2 = tangent_basis(rand_unit(rng))
+        k11, k12, k22 = dot(t1, mat_vec(kp, t1)), dot(t1, mat_vec(kp, t2)), dot(t2, mat_vec(kp, t2))
+        ang = rng.uniform(0.0, 2 * math.pi)
+        lim = rng.uniform(0.1, 10.0)
+
+        def angle(p_, q_):
+            return math.degrees(math.atan2(abs(p_[0] * q_[1] - p_[1] * q_[0]), p_[0] * q_[0] + p_[1] * q_[1]))
+        # (a) just over the limit: the exact impulse points along j*
+        js = ((1 + 1e-9) * lim * math.cos(ang), (1 + 1e-9) * lim * math.sin(ang))
+        near = max(near, angle(exact_limit(k11, k12, k22, js, lim), js))
+        for ratio in cold:
+            js = (ratio * lim * math.cos(ang), ratio * lim * math.sin(ang))
+            ex = exact_limit(k11, k12, k22, js, lim)
+            newton_off = max(newton_off, angle(exact_limit(k11, k12, k22, js, lim, newton=8), ex))
+            # (b) the stored impulse is the exact one: branch 2 returns it again
+            left = (k11 * (ex[0] - js[0]) + k12 * (ex[1] - js[1]), k12 * (ex[0] - js[0]) + k22 * (ex[1] - js[1]))
+            size = math.hypot(*left)
+            fixed = max(fixed, math.hypot(-lim * left[0] / size - ex[0], -lim * left[1] / size - ex[1]) / lim)
+            # (c) nothing stored: branch 2 applied 1, 2, 4 times
+            j = (0.0, 0.0)
+            off = []
+            for n_ in range(1, 5):
+                left = (k11 * (j[0] - js[0]) + k12 * (j[1] - js[1]), k12 * (j[0] - js[0]) + k22 * (j[1] - js[1]))
+                size = math.hypot(*left)
+                j = (-lim * left[0] / size, -lim * left[1] / size)
+                if n_ in (1, 2, 4):
+                    off.append(angle(j, ex))
+            cold[ratio].append(off)
+    print("  [model] the exact Coulomb law for one point at the limit (the impulse opposes the slip it leaves; bisection), 1000 random")
+    print("          contact points of a box, against MATH 9.1's two branches at the limit:")
+    check("just over the limit (|j*| = L (1 + 1e-9)) the exact impulse points along j*: branch 3 is where branch 2 ends",
+          near < 1e-3, f"largest angle {near:.1e} degrees")
+    check("with the exact impulse stored, branch 2 gives the exact impulse again (|j*| = 2, 10 and 100 times L)",
+          fixed < 1e-9, f"largest change {fixed:.1e} of L")
+    print("    nothing stored, then branch 2 applied to the same point 1, 2 and 4 times with nothing else changing. Angle to the exact")
+    print("    direction, degrees: median / 9 cases in 10 below / worst of the 1000:")
+    stats = {}
+    for ratio, offs in cold.items():
+        cols = []
+        for i in range(3):
+            col = sorted(o[i] for o in offs)
+            cols.append((col[len(col) // 2], col[int(0.9 * len(col))], col[-1]))
+        stats[ratio] = cols
+        print(f"      |j*| = {ratio:>3g} L: after 1: {cols[0][0]:.3f} / {cols[0][1]:.2f} / {cols[0][2]:.1f};  after 2: {cols[1][0]:.4f} / {cols[1][1]:.3f} / {cols[1][2]:.1f};  "
+              f"after 4: {cols[2][0]:.1e} / {cols[2][1]:.1e} / {cols[2][2]:.1f}")
+    check("far over the limit (|j*| = 100 L) branch 2 closes on the exact direction: under 1 degree after 2 applications in every case",
+          stats[100.0][1][2] < 1.0 and stats[100.0][2][2] < 0.1, f"worst {stats[100.0][1][2]:.2f} after 2, {stats[100.0][2][2]:.3f} after 4")
+    check("KNOWN LIMIT of branch 2: a few times over the limit (|j*| = 2 L and 10 L) with a very uneven K_t it does not close",
+          stats[2.0][2][2] > 10.0 and stats[10.0][2][2] > 10.0,
+          f"worst case still {stats[2.0][2][2]:.0f} and {stats[10.0][2][2]:.0f} degrees off after 4; 9 cases in 10 below {stats[2.0][2][1]:.1e} and {stats[10.0][2][1]:.1e}")
+    check("8 Newton steps give the exact direction (used for the option 'exact' below)", newton_off < 1e-6, f"largest angle to the bisection {newton_off:.1e} degrees")
+
+    # ---- AT-08-04
+    print("  [model] AT-08-04: a box slides on flat ground until it stops. 3D box, four corner points, soft normal rows, the")
+    print("          order of MATH 8.5, 60 Hz, 4 substeps; the 63 runs of review 2 (3 boxes, v0/mu (1, 0.9) (5, 0.5) (10, 0.1),")
+    print("          0 to 90 degrees). Limits as AT-08-04 writes them: d within 1% + v0 h, drift under 0.5% of d.")
+    rows = {"first": {}, "spec": {}, "exact": {}}
+    res = {rule: at0804_runs(rule, rows[rule]) for rule in ("first", "spec", "exact")}
+    for rule, label in (("first", "D-018 as first written (the solved vector scaled)"), ("spec", "MATH 9.1 now (against the slip)")):
+        r = res[rule]
+        print(f"    {label}:")
+        for key in (((0.25, 0.25, 0.25), 5.0, 0), ((0.5, 0.1, 0.25), 5.0, 30), ((0.5, 0.1, 0.25), 5.0, 90)):
+            along, ref, side = rows[rule][key]
+            print(f"      half extents {key[0]}, 5 m/s, mu 0.5, {key[2]:2d} deg: d {along:.4f} m ({100 * (along / ref - 1):+.2f}%), "
+                  f"sideways {1000 * side:+.1f} mm ({100 * abs(side) / along:.2f}% of d)")
+        print(f"      fail in {r[1]} of {r[0]} with h = the substep (how ACCEPTANCE section 1 defines h); in {r[2]} of {r[0]} with v0 times the")
+        print(f"      tick (how the review's script took it); largest distance error / tolerance {r[3]:.2f} and {r[4]:.2f}; "
+              f"largest drift / (0.5% of d) {r[5]:.2f}")
+    print("      (the review's own script, run unchanged in this run, prints 53 of 63, 16.58 and 59.41 for the first rule. This model")
+    print("       is a second implementation. The run that differs is the cube at 1 m/s, mu 0.9, 90 degrees: it slides along a face")
+    print("       axis, where the first rule's sideways push cancels by symmetry and what is left depends on rounding.)")
+    check("N1 reproduced in this script's own model: the first rule fails AT-08-04 in most of the 63 runs, by the review's amounts",
+          res["first"][0] == 63 and res["first"][2] >= 50 and abs(res["first"][4] - 16.58) < 0.02 and abs(res["first"][5] - 59.41) < 0.05,
+          f"{res['first'][2]} of 63 (review: 53); largest error / tolerance {res['first'][4]:.2f} (review: 16.58); drift {res['first'][5]:.2f} (review: 59.41)")
+    check("the rule of MATH 9.1 passes all 63 with AT-08-04's limits unchanged, under either reading of h",
+          res["spec"][1] == 0 and res["spec"][2] == 0,
+          f"{63 - res['spec'][1]} of 63; largest error / tolerance {res['spec'][3]:.2f} (h = substep), {res['spec'][4]:.2f} (tick); drift {res['spec'][5]:.2f}")
+    r = res["exact"]
+    print(f"    the review's option (b), NOT taken (the exact one-point law at every point over the limit; 8 Newton steps per point and pass):")
+    print(f"      fail in {r[1]} of 63; largest distance error / tolerance {r[3]:.2f}; largest drift / (0.5% of d) {r[5]:.2f}")
+    check("the review's option (b) passes the same 63 runs (it was not taken for another reason: D-018)", r[1] == 0 and r[2] == 0)
+
+    # ---- AT-08-03
+    cases = incline_cases(random.Random(803), 80)
+    n_stay, n_slide = sum(c[0] == "stay" for c in cases), sum(c[0] == "slide" for c in cases)
+    print(f"  [model] AT-08-03: the same box at rest on an incline, {len(cases)} random cases in the test's ranges ({n_stay} must stay,")
+    print("          {0} must slide; 60 Hz; the box starts LINEAR_SLOP deep, where the normal rows begin to push).".format(n_slide))
+    print("          Stay: moves less than 1 mm in 5 s. Slide: a within 2%, measured from 0.5 s to 2 s as in AT-08-02.")
+    out = {}
+    for rule in ("first", "control", "spec", "speed", "exact"):
+        stay = [incline_run(c, rule)[0] for c in cases if c[0] == "stay"]
+        slide = [incline_run(c, rule) for c in cases if c[0] == "slide"]
+        out[rule] = (stay, slide)
+        label = {"first": "D-018 as first written", "control": "against any slip, however small", "spec": "MATH 9.1 now",
+                 "speed": "variant: slides whenever |s| > STATIC_FRICTION_SPEED", "exact": "the review's option (b), not taken"}[rule]
+        print(f"    {label}: stay: {sum(d >= 1e-3 for d in stay)} of {n_stay} move 1 mm or more (largest {max(stay) * 1000:.3f} mm); "
+              f"slide: {sum(abs(e) > 0.02 for e, _ in slide)} of {n_slide} outside 2% (largest {100 * max(abs(e) for e, _ in slide):.3f}%), "
+              f"sideways up to {100 * max(sd for _, sd in slide):.2f}% of the path")
+    check("N1 on an incline: the first rule gives the wrong sliding acceleration (the review inferred this; here it is modelled)",
+          sum(abs(e) > 0.02 for e, _ in out["first"][1]) > n_slide // 4,
+          f"{sum(abs(e) > 0.02 for e, _ in out['first'][1])} of {n_slide} slide cases outside AT-08-03's 2%")
+    check("a rule that opposes ANY slip, however small, loses static friction: boxes that must stay slide away",
+          sum(d >= 1e-3 for d in out["control"][0]) > n_stay // 4,
+          f"{sum(d >= 1e-3 for d in out['control'][0])} of {n_stay} stay cases (the review ran its control rule on flat ground only)")
+    check("MATH 9.1 now: every one of these stay cases stays and every slide case has the right acceleration",
+          all(d < 1e-3 for d in out["spec"][0]) and all(abs(e) <= 0.02 for e, _ in out["spec"][1]))
+    check("a point that does not slide gets the same impulse as before: these stay cases move exactly as with the first rule",
+          max(abs(p - q_) for p, q_ in zip(out["spec"][0], out["first"][0])) < 1e-12)
+
+    # ---- MATH 8.7 scene 5
+    scene5 = incline_cases(random.Random(5), 50)
+    s5 = {}
+    for rule in ("first", "spec", "speed", "exact"):
+        s5[rule] = ([i for i, c in enumerate(scene5) if c[0] == "stay" and incline_run(c, rule)[0] >= 1e-3],
+                    [i for i, c in enumerate(scene5) if c[0] == "slide" and abs(incline_run(c, rule)[0]) >= 0.02])
+    n5 = sum(c[0] == "stay" for c in scene5)
+    print(f"  [model] MATH 8.7 scene 5 (50 cases in AT-08-03's ranges: {n5} stay, {50 - n5} slide). Hurdle: creep under 1 mm and")
+    print("          acceleration error under 2% in every case.")
+    for rule, label in (("first", "D-018 as first written"), ("spec", "MATH 9.1 now"), ("speed", "variant: slides whenever |s| > STATIC_FRICTION_SPEED"),
+                        ("exact", "the review's option (b), not taken")):
+        print(f"    {label}: outside the hurdle in {len(s5[rule][1])} slide cases and {len(s5[rule][0])} stay cases")
+    check("scene 5, sliding half of the hurdle: failed with the first rule, cleared with MATH 9.1",
+          len(s5["first"][1]) > 0 and len(s5["spec"][1]) == 0, f"{len(s5['first'][1])} slide cases outside before, 0 now")
+    check("scene 5, resting half of the hurdle: NOT cleared in this model with MATH 9.1; the same case fails with the first rule (O-1 below)",
+          s5["spec"][0] == s5["first"][0] and len(s5["spec"][0]) > 0,
+          f"{len(s5['spec'][0])} of {n5} stay cases slides away; the variant and option (b) hold it, and lose other boxes at the corner below")
+
+    # ---- found while re-checking AT-08-03: the box that should stay (O-1; open, not one of N1 to N11)
+    print("  [model] O-1, OPEN, found in this run and NOT fixed: a box that must stay, near the edge of AT-08-03's stay range.")
+    for i in s5["spec"][0]:
+        _, th, mu_s, mu_k, half, yaw = scene5[i]
+        print(f"    the scene 5 case above: slope {math.degrees(th):.1f} deg, tan = {math.tan(th) / mu_s:.2f} mu_s, mu_k = {mu_k / mu_s:.2f} mu_s "
+              f"= {mu_k / math.tan(th):.2f} tan, half extents ({half[0]:.3f}, {half[1]:.3f}, {half[2]:.3f})")
+    edge = incline_cases(random.Random(7), 60, edge=True)
+    moved = {rule: [incline_run(c, rule)[0] for c in edge] for rule in ("first", "spec", "speed", "exact")}
+    slid = {rule: [i for i, d in enumerate(moved[rule]) if d >= 1e-3] for rule in moved}
+    first_tick = []
+    for c in edge:
+        _, th, mu_s, mu_k, half, yaw = c
+        trace = []
+        contact_run(half, mu_s, mu_k, (0.0, 0.0, 0.0), (g * math.sin(th) * math.cos(yaw), -g * math.cos(th), g * math.sin(th) * math.sin(yaw)),
+                    "spec", 1, trace=trace)
+        _, v1, w1 = trace[0]
+        first_tick.append(max(math.hypot(v1[0] + w1[1] * rz - w1[2] * (-half[1]), v1[2] + w1[0] * (-half[1]) - w1[1] * rx)
+                              for rx in (-half[0], half[0]) for rz in (-half[2], half[2])))
+    print("    the corner of the stay range, tan = 0.9 mu_s with mu_k = 0.5 mu_s and base/height = 1.5 tan; 60 boxes, 60 Hz:")
+    print(f"      {len(slid['spec'])} of 60 slide away with MATH 9.1 now, {len(slid['first'])} of 60 with the first rule"
+          f"{' (the same boxes)' if slid['spec'] == slid['first'] else ' (NOT the same boxes)'}")
+    print(f"      {len(slid['speed'])} of 60 with the variant that looks at |s| only, {len(slid['exact'])} of 60 with the review's option (b). No rule tried here holds them all.")
+    print(f"      after the FIRST tick, with nothing stored yet, a corner slips at up to {1000 * max(first_tick):.1f} mm/s; above "
+          f"{1000 * STATIC_FRICTION_SPEED:.0f} mm/s (STATIC_FRICTION_SPEED) in {sum(sp > STATIC_FRICTION_SPEED for sp in first_tick)} of 60.")
+    print("      MATH 9.3 then sorts the point as kinetic, mu_k is below tan(theta), and nothing can stop the box again.")
+    check("O-1 reproduced: at the corner of AT-08-03's stay range the modelled box slides away, the same boxes with either rule",
+          len(slid["spec"]) > 0 and slid["spec"] == slid["first"], f"{len(slid['spec'])} of 60")
+    stay_cases = [c for c in cases if c[0] == "stay"]
+    low = [c for c in stay_cases if c[3] < math.tan(c[1])]
+    touching = [incline_run(c, "spec", start_depth=0.0)[0] for c in stay_cases]
+    touching_low = sum(d >= 1e-3 for c, d in zip(stay_cases, touching) if c[3] < math.tan(c[1]))
+    print(f"    AT-08-03 does not say how deep the box starts. The {n_stay} stay cases above again, the box now TOUCHING (gap 0):")
+    print(f"      {sum(d >= 1e-3 for d in touching)} of {n_stay} move 1 mm or more, among them {touching_low} of the {len(low)} that have mu_k < tan(theta) "
+          f"(largest {max(touching):.1f} m). The box falls 2 mm")
+    print("      through the slop with no normal force, so with no friction; it lands already slipping and is sorted kinetic.")
+    check("O-1, second part: started touching instead of LINEAR_SLOP deep, most stay cases with mu_k < tan(theta) fail the 1 mm",
+          touching_low > len(low) // 2, f"{touching_low} of {len(low)}")
+
+    # ---- AT-08-01: one point that slides, then sticks
+    worst_v = worst_t = worst_path = 0.0
+    worst_d, worst_d_case = 0.0, None
+    rng = random.Random(801)
+    for _ in range(12):
+        v0, mu, rad, ang = rng.uniform(1, 10), rng.uniform(0.1, 0.9), rng.uniform(0.05, 0.5), rng.uniform(0, 2 * math.pi)
+        t_ref, d_ref = 2 * v0 / (7 * mu * g), 12 * v0 * v0 / (49 * mu * g)
+        trace = []
+        contact_run(None, mu, mu, (v0 * math.cos(ang), 0.0, v0 * math.sin(ang)), (0.0, -g, 0.0), "spec", int(60 * t_ref * 1.5) + 30, radius=rad, trace=trace)
+        t_roll = d_roll = None
+        for i, (xx, vv, ww) in enumerate(trace):
+            if t_roll is None and math.hypot(vv[0] + ww[2] * rad, vv[2] - ww[0] * rad) <= 1e-6 * v0:      # slip = v + w x (0, -r, 0)
+                t_roll, d_roll = (i + 1) / 60, math.hypot(xx[0], xx[2])
+        speed = math.hypot(trace[-1][1][0], trace[-1][1][2])
+        worst_v = max(worst_v, abs(speed - 5 * v0 / 7) / (0.01 * 5 * v0 / 7 + mu * g / 240))
+        worst_t = max(worst_t, abs(t_roll - t_ref) * 60)
+        # the place, compared with the analytic path at the tick where the model saw the slip end
+        worst_path = max(worst_path, abs(d_roll - (d_ref + (5 * v0 / 7) * (t_roll - t_ref))) / d_ref)
+        if abs(d_roll - d_ref) / d_ref > worst_d:
+            worst_d, worst_d_case = abs(d_roll - d_ref) / d_ref, (v0, mu)
+    print("  [model] AT-08-01: a sliding sphere starts to roll (one point: at the limit, then inside it), 12 random cases, MATH 9.1 now")
+    check("the sphere ends at 5 v0/7 within AT-08-01's 1% + mu g h, the slip ends within its 2 ticks, and the place fits the analytic path within 2%",
+          worst_v <= 1.0 and worst_t <= 2.0 and worst_path <= 0.02,
+          f"speed error / tolerance {worst_v:.2f}; time off by at most {worst_t:.2f} ticks; place against the path at that tick {100 * worst_path:.2f}%")
+    one_tick = lambda v0_, mu_: (5 * v0_ / 7 / 60) / (12 * v0_ * v0_ / (49 * mu_ * g))
+    print(f"    O-2, OPEN, found in this run and NOT fixed: AT-08-01 asks for `d` within 2% with no term for the tick. The slip ends at a")
+    print(f"      tick boundary, up to one tick after the analytic time, and the sphere rolls on meanwhile: here d is off by up to "
+          f"{100 * worst_d:.1f}% (v0 {worst_d_case[0]:.2f}, mu {worst_d_case[1]:.2f}).")
+    print(f"      One tick of rolling is {100 * one_tick(1.0, 0.9):.0f}% of d at v0 1, mu 0.9, and {100 * one_tick(10.0, 0.1):.2f}% at v0 10, mu 0.1; "
+          f"it is under 2% only where mu / v0 is under {0.02 / one_tick(1.0, 1.0):.3f} s/m.")
+    check("O-2 reproduced: a correct sphere misses AT-08-01's 2% on d in part of the test's range", worst_d > 0.02, f"{100 * worst_d:.1f}%")
+
+
 def main():
     print("check_spec_math.py: numeric checks for the Phase 1 specifications")
     print(f"Python {sys.version.split()[0]}")
     sections = (section_a, section_b, section_c, section_d, section_e, section_f, section_g, section_h,
-                section_i, section_j, section_k, section_l, section_m, section_n, section_o, section_p, section_q)
+                section_i, section_j, section_k, section_l, section_m, section_n, section_o, section_p, section_q,
+                section_r)
     wanted = [a.lower() for a in sys.argv[1:]]          # for example "o" runs section O only
     for section in sections:
         if not wanted or section.__name__[-1] in wanted:

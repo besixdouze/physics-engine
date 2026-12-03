@@ -852,6 +852,8 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
   `d = 12 v0^2 / (49 mu g)` (check script section E).
 - Tolerance: v within 1% + `mu g h`; t within 2 ticks; d within 2%. Reason: friction acts
   in whole steps.
+- Open, found in fix run 2 and NOT fixed (unreviewed (fix run 2)): O-2, section 10 item
+  14. The 2% on `d` has no term for the tick. The test is unchanged.
 - Catches: a wrong or missing inertia, friction with no torque.
 - Negative check: N-oracle with a hoop's inertia `m r^2` (it gives `v = v0 / 2`) and with a
   friction model that applies no torque (the sphere stops). Both must be rejected.
@@ -903,6 +905,9 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
 - Negative check: N-oracle with a kinetic-only friction model (the stay cases with
   `mu_k < tan(theta)` then slide) and with a point-mass model (it never tips). Both must be
   rejected.
+- Open, found in fix run 2 and NOT fixed (unreviewed (fix run 2)): O-1, section 10 item
+  13. This test does not say how deep in the incline the box starts, and near the edge of
+  the stay range the engine as specified fails it in the model. The test is unchanged.
 
 **AT-08-04. Friction is the same in every direction** (G8.2; BC-11)
 - Setup: a box slides on flat ground from speed v0 until it stops; ground and box are
@@ -915,7 +920,17 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
   noticed in whole steps, which is up to `v0 h` of travel; friction opposes the velocity,
   so a steady drift to one side is an error.
 - Catches: per-axis clamping (stops 29% short at 45 degrees; check script section E).
-- Negative check: N-oracle with a per-axis friction model.
+  Added in fix run 2 (review 2, finding N1; unreviewed (fix run 2)): an impulse at the
+  limit that does not oppose the slip. The rule of D-018 as first written (the solved
+  vector scaled to the limit) lets a cube slide 6.4% too far along a face axis and a thin
+  box drift 19% of its path sideways at 30 degrees (check script R: 54 of 63 modelled
+  runs outside these limits; 0 of 63 with `MATH.md` 9.1 as it is now). The limits above
+  are unchanged.
+- Negative check: N-oracle with a per-axis friction model. Added in fix run 2 (unreviewed
+  (fix run 2)): N-oracle with the model that scales the solved vector to the limit, at
+  5 m/s with `mu` 0.5: a cube of 0.5 m sliding along a face axis (`d` 6.4% long) and a
+  box of 1 x 0.2 x 0.5 m sliding at 30 degrees to its long side (19% of `d` sideways).
+  Both must be rejected.
 
 **AT-08-05. Friction stays inside the cone** (G8.3)
 - Setup: every scene of this phase; every contact point at every tick, read through the
@@ -1008,7 +1023,9 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
 - Step and platforms: those of each named test; one native platform is enough.
 - Ranges: those of each named test.
 - Expected: each change must fail the named test: tangent 2 removed (AT-08-04); cone clamp
-  replaced by a box (AT-08-04, 05); the sphere's inertia replaced by `m r^2`
+  replaced by a box (AT-08-04, 05); the impulse of a sliding point at the limit put along
+  the solved vector instead of against the slip, that is, branch 3 of `MATH.md` 9.1 used
+  in place of branch 2 (AT-08-04; added in fix run 2, unreviewed (fix run 2)); the sphere's inertia replaced by `m r^2`
   (AT-08-01, 02) and a box's tensor replaced by one number (AT-03-04, AT-08-08); manifold
   cut to one point (AT-06-02, AT-09-01); restitution applied to resting contacts
   (AT-08-14).
@@ -1962,3 +1979,31 @@ Added in the fix run (unreviewed):
     (UNVERIFIED) and checked against a second method.
 12. **No test moves a contact normal across the tangent-basis switch** (`MATH.md` 9.2,
     D-018). The model in the check script covers it. An acceptance test does not.
+
+Added in fix run 2 (unreviewed (fix run 2)):
+
+13. **O-1, open: the stay cases of AT-08-03 (and scene 5 of `MATH.md` 8.7).** Found while
+    checking AT-08-03 again with the new friction rule. It is not one of review 2's
+    findings and it is not fixed. Two things, both from check script R (a model, no
+    engine): (a) The test says "placed at rest" and not how deep. A box placed touching
+    (gap 0) falls 2 mm through the slop with no normal force and so with no friction,
+    lands already slipping, and `MATH.md` 9.3 sorts it as kinetic: 28 of 43 modelled stay
+    cases then move 1 mm or more, among them all 11 with `mu_k < tan(theta)`. (b) Started
+    `LINEAR_SLOP` deep, where the normal rows begin to push, all 43 stay. But at the
+    corner of the range (`tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s`) 16 of 60 slide away:
+    the first tick has no stored impulse, a corner ends it slipping at up to 17 mm/s, the
+    10 mm/s of `STATIC_FRICTION_SPEED` is passed, and `mu_k` cannot stop the box. The
+    friction rule at the limit changes the count (16 with `MATH.md` 9.1 and with the rule
+    before it, 5 with the review's option (b)) and not the cause. What could settle it is
+    listed in NOTES.md; each way is a change to the test or to 9.3, so it is yours.
+14. **O-2, open: AT-08-01's 2% on `d`.** Found with the same model. The slip ends at a
+    tick boundary, up to one tick after the analytic time, and the sphere rolls on
+    meanwhile. One tick of rolling is `0.477 mu / v0` of `d` (with `v0` in m/s): 43% at
+    `v0` 1, `mu` 0.9; 0.5% at `v0` 10, `mu` 0.1; under 2% only where `mu / v0` is under
+    0.042 s/m. In the model a correct sphere was off by 11.0%. The speed and time limits
+    of the test have a term for the step; the distance has none. Not fixed: widening it
+    needs your yes and a derivation, and neither review named it.
+15. **Friction at the limit for a point that is only a little over it** (`MATH.md` 9.1,
+    "known limit of branch 2"). The boxes and the sphere of AT-08-01, 03 and 04 pass
+    through that range in the model and stay inside their limits. No test looks at it
+    alone, and stacks were not modelled with the new rule.
