@@ -769,8 +769,44 @@ F; the largest ratio is 0.989, so the factor 1.5 has almost no slack). The first
 wrote this with the substep, and with 4 substeps the same model was outside it in 732 of
 971 runs. The tolerance is up to 16% of the rebound energy for a 0.5 m drop at 60 Hz and
 0.9% for 10 m at 240 Hz. For the same reason an impact event's approach speed is up to
-`1.5 g h_tick` below `sqrt(2 g H)`, and its impulse is within `2 m g h_tick` of
-`m (1 + e) sqrt(2 g H)` (13.2; check script F).
+`1.5 g h_tick` below `sqrt(2 g H)` (13.2; check script F).
+
+**The approach speed can also be ABOVE `sqrt(2 g H)`** (fix run 2, review 2 finding N2;
+unreviewed (fix run 2)). The model of the fix run had a contact row in every tick. The
+engine of section 10 does not: a row exists only when the tick starts with the gap inside
+`SPECULATIVE_MARGIN`, and a ball that starts a tick farther away is stopped by the sweep,
+2.5 to 5 mm above the ground, and **keeps its end-of-tick velocity** (10.4). The next
+tick reads that velocity as the approach speed. DERIVED from the step scheme (`h` the
+substep, `n_sub` substeps per tick):
+
+    after every substep of a free fall from rest:   (v + g h/2)^2 = 2 g (H - gap) + (g h/2)^2
+    a swept tick starts with gap > SPECULATIVE_MARGIN, so its start speed is below
+        sqrt(2 g (H - SPECULATIVE_MARGIN) + (g h/2)^2) - g h/2   <   sqrt(2 g H) - g h/2
+        (the second step needs SPECULATIVE_MARGIN >= g h^2 / 8: 1.4 mm at 30 Hz with one substep)
+    the ball keeps its END speed, which is g h_tick more:
+        approach speed  <  sqrt(2 g H) + (1 - 1/(2 n_sub)) g h_tick
+
+That is `0.875 g h_tick` with 4 substeps: 0.14 m/s at 60 Hz. A landing tick that starts
+with a row starts below `sqrt(2 g H)`, as before. Check script F, with the margin and the
+sweep in the model: above `sqrt(2 g H)` in 2,896 of 4,000 drops at 60 Hz (the review's
+count; highest +0.787 `g h_tick`); above the derived bound in 0 of 12,000 (1, 2, 4 and 8
+substeps; 60, 120, 240 Hz); highest 0.785 of the 0.875 with 4 substeps; never more than
+`1.5 g h_tick` below. AT-13-07 has this bound now. It is derived, not fitted.
+- The bounce of such a ball starts from a speed that is too high, not too low. Its energy
+  error stays inside the tolerance above: largest ratio 0.969 in 11,498 runs.
+- The impulse of the landing tick is off `m (1 + e) sqrt(2 g H)` by up to
+  `2.65 m g h_tick` with the sweep. The fix run wrote "within `2 m g h_tick`" here, from
+  the model without the sweep (1.94). That sentence is withdrawn. AT-13-07's tolerance is
+  2% + `2 m g h_tick`, and the model stays inside it (0.72 of it).
+- **The option that was not taken** (the user's preference, D-019): report "the closing
+  speed at the moment of the hit". Read inside the landing tick it is worse (above
+  `sqrt(2 g H)` in 3,880 of 4,000, by up to `1.04 g h_tick`), because the kept velocity is
+  already in the ball. Read on the stepped path at the moment the sweep first holds the
+  ball it is right: 0 of 4,000 above, at most `0.30 g h_tick` below. That needs each
+  body's velocity after every substep and a value kept from the sweep to the next tick:
+  new state in the snapshot and the hash, and a rule for spinning bodies and moving
+  kinematic shapes. It is a design change, so it waits for the user (NOTES.md, question
+  3).
 
 **9.7 Two bodies head-on** (DERIVED, check script F, 1,000 random cases to 3e-14):
 
@@ -894,7 +930,10 @@ limit and stopped short.
 
 **10.4 What happens at a hit.** The swept body is put at its pose at the smallest time `t`
 found over all its candidates and keeps its velocity; the rest of its motion for this tick
-is dropped. Next tick the contact rows handle the contact. Against a moving kinematic
+is dropped. Next tick the contact rows handle the contact. ("Its velocity" is the velocity
+at the END of the tick. The body has then gained a whole tick of gravity and moved only a
+part of it: 9.6 gives the size of that, and 10.5 (a) lists it. Said in fix run 2 for
+review 2's finding N2; unreviewed (fix run 2). The rule itself is unchanged.) Against a moving kinematic
 shape the pose is taken relative to that shape and applied at the shape's end-of-tick
 pose: the body ends the tick where it first met the kinematic shape, carried along with it
 (my own rule; putting the body back in world space would leave it where the kinematic
@@ -931,7 +970,9 @@ concave seam between two mesh triangles, where the two moved-back triangles leav
 before.
 
 **10.5 Side effects, stated.** (a) Time loss: a swept body can lose up to one tick of
-travel at a hit. (b) Ghost contacts: a speculative row can slow a body that would have
+travel at a hit. Its velocity is not set back with it, so a falling body lands up to
+`(1 - 1/(2 n_sub)) g h_tick` faster than its fall gives (9.6; fix run 2, unreviewed (fix
+run 2)). (b) Ghost contacts: a speculative row can slow a body that would have
 missed by less than the margin; AT-10-03 bounds it. Next to a moving kinematic body the
 margin includes `reach_K` (0.33 m at 20 m/s and 60 Hz), so a ghost contact can reach that
 far there; AT-10-08 measures it. (c) Cost, **not measured**: every body that moves more
@@ -1075,7 +1116,14 @@ impulse** summed over the tick (N s), the two material IDs, and the **impact ene
     E = 1/2 (1 / k) v_n^2 (1 - e^2)        (joules; k from 8.1 at that point)
 
 which is the kinetic energy lost along the normal in a two-body impact (9.7). Impulse and
-energy are different quantities with different units; both are given. A resting contact
+energy are different quantities with different units; both are given.
+**What the approach speed is** (stated in fix run 2, review 2 finding N2; unreviewed (fix
+run 2)): the speed at the start of the tick, as the first sentence says, and so the
+velocity the body really has in the engine. It is not the speed of an ideal fall. For a
+drop from height `H` it lies between `sqrt(2 g H) - 1.5 g h_tick` and
+`sqrt(2 g H) + (1 - 1/(2 n_sub)) g h_tick` (9.6). The upper part comes from the sweep,
+which stops a body and lets it keep its end-of-tick velocity. Impulse, bounce and energy
+in the event all belong to this same speed. A resting contact
 approaches at about `g h` (0.16 m/s at 60 Hz), far below the threshold, so it sends none.
 "Broadcast radius" is **not offered**: how far a monster hears is the game's rule.
 

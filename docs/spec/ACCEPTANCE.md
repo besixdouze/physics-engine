@@ -957,7 +957,12 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
   `1.5 h_tick` before the true impact, so that speed is up to `1.5 g h_tick` too low.
   The last term is the height error of a ball resting inside the contact slop (2 mm
   proposed). In the check script a model of the rule with 1, 2, 4 and 8 substeps stays
-  inside the first part in 4,000 runs (largest ratio 0.989). The first text wrote the
+  inside the first part in 4,000 runs (largest ratio 0.989). (Fix run 2, review 2 finding
+  N2, unreviewed (fix run 2): that model had a contact row in every tick. With the margin
+  and the sweep of `MATH.md` 10 in the model, a swept ball lands up to `0.875 g h_tick`
+  FASTER than `sqrt(2 g H)`; the error then has the other sign and is still inside the
+  first part, largest ratio 0.969 in 11,498 runs. The tolerance is unchanged.) The first
+  text wrote the
   tolerance with the substep, which the spec'd engine fails, and added `g` times 25 mm,
   which let a ball that does not bounce pass at e = 0.2 and H = 0.5 m.
 - Catches: restitution taken from the speed after the solve; a wrong power of `e`; no
@@ -1601,16 +1606,36 @@ added in the fix run for review finding R20; unreviewed; no gate item of its own
   speed `v = sqrt(2 g H)`; a body at rest for 600 ticks produces none; two runs give the
   same list in the same order.
 - Tolerance: impulse within 2% + `2 m g h_tick`; approach speed between `v - 1.5 g h_tick`
-  and `v` (changed in the fix run, review finding R6). Reason: both are read for the
-  tick in which the body lands, and the speed at that tick's start is up to
-  `1.5 g h_tick` below `v`; in the check script the impulse is off by up to
-  `1.94 m g h_tick` and the speed by up to `1.498 g h_tick`. The first text's flat 2%
-  cannot hold for low drops: 9.6% off at 0.1 to 0.2 m and 60 Hz in the model.
+  and `v + (1 - 1/(2 n_sub)) g h_tick`, which is `v + 0.875 g h_tick` with the default
+  4 substeps (the lower bound and the impulse: changed in the fix run, review finding R6;
+  the upper bound: changed in fix run 2, review 2 finding N2, unreviewed (fix run 2); it
+  was `v`). Reason: both are read for the tick in which the body lands, and the speed at
+  that tick's start is up to `1.5 g h_tick` below `v`. The first text's flat 2% cannot
+  hold for low drops: 9.6% off at 0.1 to 0.2 m and 60 Hz in the model.
+  **Why the upper bound is not `v`** (derived from the step scheme, not fitted to a
+  result; `MATH.md` 9.6 has the derivation, check script F the model). A ball that starts
+  a tick more than `SPECULATIVE_MARGIN` above the ground has no contact row, so the sweep
+  stops it short of the ground and it keeps its end-of-tick velocity (`MATH.md` 10.4).
+  That velocity is one whole tick of gravity above the speed at the tick's start, and the
+  speed at the start was below `v - g h / 2` (`h` the substep). So the landing tick
+  starts below `v + g h_tick - g h / 2`. With the bound `v` the model of the engine as
+  specified failed in 2,896 of 4,000 drops at 60 Hz (the review's count, reproduced); with
+  this bound in 0 of 12,000 (1, 2, 4 and 8 substeps; 60, 120 and 240 Hz). The bound has
+  little slack: the model reaches 0.785 of the 0.875. With the sweep in the model the
+  impulse is off by up to `2.65 m g h_tick` and stays inside its tolerance (0.72 of it).
+  Added in fix run 2 [PROPOSED; unreviewed (fix run 2)], so that the wider bound cannot
+  hide a wrong report: the event's approach speed equals the ball's downward speed at the
+  start of the landing tick (its velocity read through the API at the end of the tick
+  before), within `1e-5 v`. Reason: that is the definition in `MATH.md` 13.2, and for a
+  ball with no spin on flat ground only `f32` rounding separates the two.
 - Catches: events from resting contacts; two events for one impact; an impulse that
   leaves out the bounce.
 - Negative check: N-oracle: a model that reports `m v` as the impulse must be rejected for
   every e above 0.05; a model that sends an event on every tick of a resting contact must
-  be rejected.
+  be rejected. Added in fix run 2 (unreviewed (fix run 2)): a model that reports the speed
+  with which the ball enters the substep of its first contact impulse (up to
+  `1.04 g h_tick` above `v` at 60 Hz in the check script) must be rejected, by the upper
+  bound or by the equality.
 
 **AT-13-08. The toolkit keeps no state** (G13.8)
 - Setup: every toolkit feature is driven for 300 ticks; then the world is saved, **all
@@ -2007,3 +2032,10 @@ Added in fix run 2 (unreviewed (fix run 2)):
     "known limit of branch 2"). The boxes and the sphere of AT-08-01, 03 and 04 pass
     through that range in the model and stay inside their limits. No test looks at it
     alone, and stacks were not modelled with the new rule.
+16. **AT-13-07's upper bound is wider than it was, and your preferred option was not
+    taken** (review 2, finding N2; D-019). The bound is derived, and the test now also
+    checks the reported speed against the ball's own velocity. What the event reports
+    after a sweep stop is the velocity the ball really carries in the engine, which is up
+    to `0.875 g h_tick` (0.14 m/s at 60 Hz) above the speed of the ideal fall. Reporting
+    "the closing speed at the moment of the hit" instead keeps the old bound in the model,
+    and needs new state; it is question 3 in NOTES.md.

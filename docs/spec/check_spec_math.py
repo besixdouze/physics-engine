@@ -1126,6 +1126,55 @@ def bounce_ticks(height, e, h_tick, nsub, g, threshold=1.0):
     return float("nan"), 0.0, 0.0
 
 
+def bounce_sweep(height, e, h_tick, nsub, g, margin=0.020, toi_gap=0.005, r_min=0.25, threshold=1.0):
+    """The ball of bounce_ticks with the two things MATH 10 adds (review 2, finding N2). (1) The speculative row exists
+    only in a tick that STARTS with the gap inside SPECULATIVE_MARGIN (10.1). (2) A tick with no row is followed by the
+    sweep of 10.2 to 10.4: if the ball travelled more than min(SPECULATIVE_MARGIN, 0.5 r_min), it is advanced along the
+    straight line from its start pose to its end pose (10.3, `advance` of section J) and, at a hit, put back where the
+    gap is the target and KEEPS its end-of-tick velocity (10.4). The scene follows the review's drop_sweep.py.
+    Returns a dict: energy after the bounce (per unit mass); approach = the speed at the START of the landing tick,
+    which is what 9.6 uses and 13.2 reports; impulse over the landing tick (per unit mass); swept = sweep stops before
+    the landing; and two speeds for the options of N2: at_row = the speed with which the ball enters the substep in
+    which the row first acts; at_hit = the speed on the stepped path at the moment the ball is first held (by the
+    sweep's stop, or else by the row), taken as linear inside the substep."""
+    y, v, h = height, 0.0, h_tick / nsub
+    swept, carried = 0, None
+    for _ in range(200000):
+        row = y <= margin
+        y0, v0, impulse = y, v, 0.0
+        at_row = at_hit = None
+        path = []
+        for _ in range(nsub):
+            v -= g * h
+            if row and v < -y / h:
+                if at_row is None:
+                    at_row = -v
+                    at_hit = -v - g * h * (1.0 - y / (-v * h))      # the free path reaches the ground after y / (|v| h) of this substep
+                impulse += -y / h - v
+                v = -y / h
+            path.append((y, v))
+            y += v * h
+        if row:
+            if impulse > 0.0:
+                approach = -v0
+                if approach > threshold:
+                    impulse += e * approach - v
+                    v = e * approach
+                return dict(energy=0.5 * v * v + g * y, approach=approach, impulse=impulse, swept=swept, at_row=at_row,
+                            at_hit=carried if carried is not None else at_hit)
+            continue
+        if y0 - y > min(margin, 0.5 * r_min) and y < toi_gap:
+            y_end = y
+            t, status, _ = advance(lambda t_: y0 + (y_end - y0) * t_ / h_tick, (y0 - y_end) / h_tick, h_tick, toi_gap)
+            y = y0 + (y_end - y0) * t / h_tick                       # 10.4: the pose at t; the velocity stays the end velocity
+            swept += 1
+            for ys, vs in path:                                      # where the stepped path passes the stop height
+                if ys + vs * h <= y:
+                    carried = -vs - g * h * (1.0 - (ys - y) / (-vs * h))
+                    break
+    raise RuntimeError("the ball never landed")
+
+
 def section_f():
     print("\nF. Restitution and two-body collisions (MATH 9.6, 9.7; AT-08-06, AT-08-07)")
     rng = random.Random(606)
@@ -1205,13 +1254,132 @@ def section_f():
     print("    mean relative error over 500 heights, e = 0.7, 4 substeps: " + ", ".join(f"{hz} Hz tick {v * 100:.2f}%" for hz, v in zip((60, 120, 240, 480), halves6)))
     check("with substeps the mean error still falls by about half when the TICK is halved", all(0.35 < halves6[i + 1] / halves6[i] < 0.65 for i in range(3)))
     print(f"    approach speed read at the start of the impact tick against sqrt(2 g H): lower by up to {worst_v_lo:.3f} g h_tick, higher by up to {max(worst_v_hi, 0.0):.3f} g h_tick")
-    check("AT-13-07: the reported approach speed is within 1.5 g h_tick below sqrt(2 g H) and never above it", worst_v_lo <= 1.5 and worst_v_hi <= 1e-9)
+    check("a model with a row in EVERY tick (no margin, so never a sweep): the approach speed is within 1.5 g h_tick below sqrt(2 g H) and never above",
+          worst_v_lo <= 1.5 and worst_v_hi <= 1e-9, "this is not the engine MATH 10 specifies: see the block 'review 2, finding N2' below")
     print(f"    contact impulse of the impact tick against m (1 + e) sqrt(2 g H): off by up to {worst_imp:.3f} m g h_tick")
     check("AT-13-07: the impulse is within 2% + 2 m g h_tick of m (1 + e) sqrt(2 g H)", worst_imp_rule <= 1.0, f"largest error/bound {worst_imp_rule:.3f}")
     low = max(abs(bounce_ticks(hh, e, 1.0 / 60, 4, g)[2] / ((1 + e) * math.sqrt(2 * g * hh)) - 1.0)
               for hh in [0.1 + 0.0005 * k for k in range(200)] for e in (0.0, 0.5, 1.0))
     print(f"    drops of 0.1 to 0.2 m at 60 Hz: the impulse is off by up to {low * 100:.1f}% of m (1 + e) v")
     check("R6: the first text's flat 2% on the impulse could not hold for low drops", low > 0.02)
+    # ---- review 2, finding N2: the same drop with the margin and the sweep of MATH 10
+    print("  [model] review 2, finding N2: the drop again with what MATH 10 adds: a row only inside SPECULATIVE_MARGIN, and the sweep")
+    print("          (stop 2.5 to 5 mm above the ground, END-of-tick velocity kept). The review's drops: seed 20261203, 4,000 per")
+    print("          rate, H 0.1 to 10 m, e 0.2 to 1, 4 substeps, radius 0.25 m.")
+    rng2 = random.Random(20261203)
+    counts, drops2 = {}, {}
+    for hz in (60, 120, 240):
+        ht = 1.0 / hz
+        drops2[hz] = [(rng2.uniform(0.1, 10.0), rng2.uniform(0.2, 1.0)) for _ in range(4000)]
+        above = swept = 0
+        lo = hi = 0.0
+        for hh, e in drops2[hz]:
+            out = bounce_sweep(hh, e, ht, 4, g)
+            d = (out["approach"] - math.sqrt(2 * g * hh)) / (g * ht)
+            lo, hi = min(lo, d), max(hi, d)
+            above += out["approach"] > math.sqrt(2 * g * hh)
+            swept += out["swept"] > 0
+        counts[hz] = (above, swept, lo, hi)
+        print(f"    {hz:3d} Hz: swept before landing in {swept}; approach speed minus sqrt(2 g H): from {lo:+.3f} to {hi:+.3f} g h_tick; "
+              f"above sqrt(2 g H) in {above} of 4000")
+    check("N2 reproduced: AT-13-07's upper bound `v` is broken in 2,896 of 4,000 drops at 60 Hz (2,318 at 120 Hz, 1,301 at 240 Hz), as the review found",
+          (counts[60][0], counts[120][0], counts[240][0]) == (2896, 2318, 1301),
+          f"{counts[60][0]}, {counts[120][0]}, {counts[240][0]}; highest {counts[60][3]:+.3f} g h_tick (review: +0.787)")
+    # the bound that follows from the step scheme
+    print("  [derived] why, and how far. With semi-implicit Euler a free fall from rest satisfies, after every substep,")
+    print("            (v + g h/2)^2 = 2 g (H - gap) + (g h/2)^2          (h = the substep; v = speed, gap = height left)")
+    print("            A tick that is swept started with no row, so with gap > SPECULATIVE_MARGIN = M. Its start speed is therefore")
+    print("            below sqrt(2 g (H - M) + (g h/2)^2) - g h/2, which is below sqrt(2 g H) - g h/2 as long as M >= g h^2 / 8.")
+    print("            The ball keeps its END speed, one tick of gravity more: below sqrt(2 g H) + g h_tick - g h/2")
+    print("            = sqrt(2 g H) + (1 - 1/(2 n_sub)) g h_tick. A landing tick that starts with a row starts below sqrt(2 g H).")
+    rng3 = random.Random(1307)
+    ident = 0.0
+    for _ in range(300):
+        hh, hsub = rng3.uniform(0.1, 10.0), 1.0 / rng3.choice([30, 60, 120, 240]) / rng3.choice([1, 2, 4, 8])
+        vv, fall = 0.0, 0.0
+        for _ in range(rng3.randrange(1, 400)):
+            vv += g * hsub
+            fall += vv * hsub
+            ident = max(ident, abs((vv + g * hsub / 2) ** 2 - (2 * g * fall + (g * hsub / 2) ** 2)) / (vv + g * hsub / 2) ** 2)
+    check("the identity (v + g h/2)^2 = 2 g fall + (g h/2)^2 holds after every substep (300 random falls)", ident < 1e-12, f"largest relative difference {ident:.1e}")
+    check("SPECULATIVE_MARGIN >= g h^2 / 8 for every tick from 1/30 s and every substep count (the derivation's condition)",
+          0.020 >= g * (1.0 / 30) ** 2 / 8, f"g h^2 / 8 is at most {1000 * g * (1.0 / 30) ** 2 / 8:.2f} mm (30 Hz, 1 substep)")
+    over_new = over_old = under = 0
+    tight = {}
+    worst_lo = worst_imp_tol = worst_imp_raw = worst_en = worst_en_slop = 0.0
+    runs = runs_en = 0
+    for nsub in (1, 2, 4, 8):
+        for hz in (60, 120, 240):
+            ht = 1.0 / hz
+            rngn = random.Random(1300 + 10 * nsub + hz)
+            for _ in range(1000):
+                hh, e = rngn.uniform(0.1, 10.0), rngn.uniform(0.2, 1.0)
+                vimp = math.sqrt(2 * g * hh)
+                out = bounce_sweep(hh, e, ht, nsub, g)
+                d = (out["approach"] - vimp) / (g * ht)
+                runs += 1
+                over_old += d > 0.0
+                over_new += d > 1.0 - 1.0 / (2 * nsub)
+                under += d < -1.5
+                tight[nsub] = max(tight.get(nsub, 0.0), d)
+                worst_lo = min(worst_lo, d)
+                worst_imp_raw = max(worst_imp_raw, abs(out["impulse"] - (1 + e) * vimp) / (g * ht))
+                worst_imp_tol = max(worst_imp_tol, abs(out["impulse"] - (1 + e) * vimp) / (0.02 * (1 + e) * vimp + 2 * g * ht))
+                if hh >= 0.5:
+                    runs_en += 1
+                    first_part = e * e * (1.5 * g * ht * vimp + (g * ht) ** 2)
+                    worst_en = max(worst_en, abs(out["energy"] - e * e * g * hh) / first_part)
+                    worst_en_slop = max(worst_en_slop, abs(out["energy"] - e * e * g * hh) / (first_part + g * 0.002))
+    print(f"  [model] {runs} drops (H 0.1 to 10 m; 60, 120, 240 Hz; 1, 2, 4, 8 substeps; 1,000 each): above `v` in {over_old}; above")
+    print(f"          v + (1 - 1/(2 n_sub)) g h_tick in {over_new}; more than 1.5 g h_tick below `v` in {under}.")
+    print("          highest approach speed over sqrt(2 g H), in g h_tick, against the derived bound: "
+          + "; ".join(f"{n_} substeps {tight[n_]:.3f} of {1 - 1 / (2 * n_):.4f}" for n_ in (1, 2, 4, 8)))
+    check("AT-13-07, new upper bound v + (1 - 1/(2 n_sub)) g h_tick: 0 drops above it, for 1, 2, 4 and 8 substeps", over_new == 0 and over_old > runs // 4,
+          f"0 of {runs} (the old bound `v`: {over_old})")
+    check("AT-13-07, lower bound v - 1.5 g h_tick (unchanged): 0 drops below it with the sweep", under == 0, f"lowest {worst_lo:+.3f} g h_tick")
+    check("the derived bound is not loose: with 4 substeps the model comes within 0.1 g h_tick of it", tight[4] > 0.875 - 0.1, f"{tight[4]:.3f} of 0.875")
+    print(f"    impulse of the landing tick against m (1 + e) sqrt(2 g H), with the sweep: off by up to {worst_imp_raw:.3f} m g h_tick;")
+    print(f"      against AT-13-07's 2% + 2 m g h_tick: largest error / tolerance {worst_imp_tol:.3f}")
+    check("AT-13-07's impulse tolerance (2% + 2 m g h_tick, unchanged) holds with the sweep", worst_imp_tol <= 1.0, f"largest {worst_imp_tol:.3f}")
+    check("but the impulse is NOT within 2 m g h_tick alone, as MATH 9.6 said in the fix run (corrected in fix run 2)", worst_imp_raw > 2.0, f"{worst_imp_raw:.3f} m g h_tick")
+    print(f"    AT-08-06 with the sweep (the {runs_en} drops with H from 0.5 m): |energy error| / e^2 (1.5 g h_tick sqrt(2 g H) + (g h_tick)^2) at most {worst_en:.3f};")
+    print(f"      with the + g * LINEAR_SLOP of the test: {worst_en_slop:.3f}")
+    check("AT-08-06's tolerance (unchanged) holds with the sweep, for 1, 2, 4 and 8 substeps", worst_en_slop <= 1.0 and worst_en <= 1.0)
+    # the two ways to redefine the reported speed
+    late_over = hit_over = 0
+    hit_lo = late_hi = 0.0
+    for hh, e in drops2[60]:
+        out = bounce_sweep(hh, e, 1.0 / 60, 4, g)
+        vimp = math.sqrt(2 * g * hh)
+        late_over += out["at_row"] > vimp
+        late_hi = max(late_hi, (out["at_row"] - vimp) / (g / 60))
+        hit_over += out["at_hit"] > vimp
+        hit_lo = min(hit_lo, (out["at_hit"] - vimp) / (g / 60))
+    print("  [model] the other option of N2, 'report the closing speed at the moment of the hit', on the 4,000 drops at 60 Hz:")
+    print(f"    (i) read in the landing tick, when the row first acts (needs nothing new): above `v` in {late_over} of 4000, by up to {late_hi:+.3f} g h_tick.")
+    print("        Worse: a swept ball enters its landing tick with the kept velocity already in it.")
+    print(f"    (ii) read on the stepped path at the moment the sweep (or else the row) first holds the ball: above `v` in {hit_over} of 4000;")
+    print(f"        lowest {hit_lo:+.3f} g h_tick. That needs each body's velocity after every substep, and the number kept for the next tick.")
+    check("N2, option (i): a speed read inside the landing tick does not repair the bound", late_over > counts[60][0])
+    check("N2, option (ii): the speed at the moment of the hit would keep the old bound `v` (0 above, within 1.5 g h_tick below)",
+          hit_over == 0 and hit_lo >= -1.5, f"0 of 4000 above; lowest {hit_lo:+.3f} g h_tick")
+    # ---- review 2, finding N6: which mean AT-08-06 means
+    print("  [model] review 2, finding N6: AT-08-06's convergence rule with the sweep; 500 heights 0.5 to 10 m, 4 substeps:")
+    conv_abs, conv_sgn = [], []
+    for e in (0.2, 0.5, 1.0):
+        rngc = random.Random(11)
+        heights = [rngc.uniform(0.5, 10.0) for _ in range(500)]
+        mean_abs, mean_sgn = {}, {}
+        for hz in (60, 120, 240):
+            errs = [bounce_sweep(hh, e, 1.0 / hz, 4, g)["energy"] - e * e * g * hh for hh in heights]
+            mean_abs[hz], mean_sgn[hz] = sum(abs(x) for x in errs) / len(errs), sum(errs) / len(errs)
+        conv_abs += [mean_abs[120] / mean_abs[60], mean_abs[240] / mean_abs[120]]
+        conv_sgn += [mean_sgn[120] / mean_sgn[60], mean_sgn[240] / mean_sgn[120]]
+        print(f"    e = {e}: mean ABSOLUTE error, 120 Hz / 60 Hz and 240 Hz / 120 Hz: {conv_abs[-2]:.3f}, {conv_abs[-1]:.3f};   "
+              f"mean SIGNED error: {conv_sgn[-2]:.3f}, {conv_sgn[-1]:.3f}")
+    check("N6 reproduced: read as a signed mean, AT-08-06's ratio rule (0.35 to 0.65) fails for a correct ball", any(not 0.35 < x < 0.65 for x in conv_sgn))
+    check("N6: read as the mean ABSOLUTE error, the ratio is inside 0.35 to 0.65 with the sweep", all(0.35 < x < 0.65 for x in conv_abs),
+          f"{min(conv_abs):.3f} to {max(conv_abs):.3f}")
     # head-on, general masses
     worst = 0.0
     for _ in range(1000):

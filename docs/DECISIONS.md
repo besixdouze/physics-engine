@@ -917,6 +917,19 @@ is about the lab, not the engine.**
   bound.
 - Under Path B: unused; the outside engine's own continuous collision is what AT-10-01 to
   AT-10-09 would test.
+- Note of fix run 2 (2026-12-03; unreviewed (fix run 2)), for review 2's finding N2. No
+  rule of this decision changed. A consequence was not stated before: the swept body
+  keeps its **end-of-tick** velocity while part of its motion is dropped, so a falling
+  body lands up to `(1 - 1/(2 n_sub)) g h_tick` faster than its fall gives (0.14 m/s at
+  60 Hz with 4 substeps; derived in `MATH.md` 9.6; check script F). The fix run's model
+  of a bounce had no sweep and so did not show it. AT-13-07's upper bound was `v` and
+  failed in 2,896 of 4,000 modelled drops. It is now the derived bound (D-019, point 2).
+  Two changes to this decision would remove the effect instead, and neither is made:
+  (1) set the velocity back together with the pose (needs each body's velocity after
+  every substep; taking it as linear across the tick would be wrong for a body that was
+  struck inside the tick, and taking off the dropped time's gravity would be wrong for a
+  body that rests on something); (2) leave the body as it is and report the speed at the
+  moment of the hit (needs the same record, and a value kept to the next tick).
 - Approved by user: not yet.
 
 ### D-018: Friction: one 2x2 solve per point; at the limit a sliding point's impulse opposes its slip; the stored tangent impulse is a world vector (proposed; unreviewed (fix run); point 1 rewritten in fix run 2, unreviewed (fix run 2))
@@ -1044,7 +1057,26 @@ is about the lab, not the engine.**
   run, with a condition.
 - Why: the user's choice.
 - Evidence: where each is carried out. N1: `MATH.md` 9.1 and 9.2, D-018, check script
-  sections E and R. N2: see the note below.
+  sections E and R. N2: below.
+- **N2, which one was chosen, and why** (the run's choice, as point 2 asks; unreviewed
+  (fix run 2)). **Chosen: the wider bound, derived.** AT-13-07's approach speed must lie
+  between `v - 1.5 g h_tick` and `v + (1 - 1/(2 n_sub)) g h_tick`. The derivation is in
+  `MATH.md` 9.6: a swept tick starts with the gap above `SPECULATIVE_MARGIN`, so below
+  `v - g h / 2`, and the body keeps its end velocity, `g h_tick` more. It was written
+  from the step scheme before any number was looked at for fit. The model then showed
+  0.785 of the 0.875 for 4 substeps, and 0 of 12,000 drops above the bound, against 2,896
+  of 4,000 above `v`. The test also got an equality (the reported speed is the ball's
+  speed at the start of the landing tick), so the wider bound cannot hide a wrong report.
+  **Not chosen: the user's preference, the closing speed at the moment of the hit.**
+  Why not, in this run: (1) a speed read inside the landing tick does not repair
+  anything (above `v` in 3,880 of 4,000), because the kept velocity is already in the
+  body; (2) the speed at the true moment of the hit does keep the old bound in the model
+  (0 of 4,000 above, at most `0.30 g h_tick` below), and it needs three things the
+  specs do not have: each body's velocity after every substep, a value carried from the
+  sweep to the next tick, which is new state in the snapshot and the hash, and a
+  definition for spinning bodies and moving kinematic shapes. That is a change to D-017
+  and D-013. CLAUDE.md rule 13 puts such a change to the user first, and the model is
+  one ball in one dimension. It is question 3 in `docs/phases/phase-01/NOTES.md`.
 - What would make us change it: the user.
 - Approved by user: yes, 2026-12-03, for the three points as worded above. The texts
   that carry them out (D-018, D-017 and the specs) are proposals and stay "not yet".
