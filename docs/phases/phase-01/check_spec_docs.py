@@ -480,6 +480,72 @@ def n2():
     check("ACCEPTANCE section 10 says the upper bound is wider and the preferred option was not taken", "16. **AT-13-07's upper bound is wider than it was" in sec10)
 
 
+def n3():
+    old12 = flat(between(at_rev("docs/spec/MATH.md"), "## 12. Islands and sleeping", "## 13. Events and impact strength"))
+    new12 = flat(between(read("docs/spec/MATH.md"), "## 12. Islands and sleeping", "## 13. Events and impact strength"))
+    rule = "the filter still allows the pair, no joint between the two bodies disables their collision (the same condition as in 5.3), and neither body is an awake dynamic body"
+    check("N3 reproduced on the text review 2 read: the copy rule had no joint condition",
+          "the filter still allows the pair, and neither body is an awake dynamic body" in old12 and "disables their collision" not in old12)
+    check("MATH 12: the copy rule has the joint condition of 5.3", rule in new12)
+    check("MATH 12 says what happens to the dropped manifold (an end event, both islands wake) and what is not changed",
+          "wakes both bodies' islands" in new12 and "is \"a contact removed\"" in new12 and "making a joint is not by itself a wake reason" in new12)
+    now = dict(at_blocks(read("docs/spec/ACCEPTANCE.md")))
+    check("AT-09-03 tests the rule both ways (collision off and on) and has a mutation for it",
+          "a joint with collision off (the default) is made between two boxes of the sleeping stack" in flat(now["AT-09-03"])
+          and "With collision on, nothing changes" in flat(now["AT-09-03"]) and "without asking whether a joint disables the pair" in field(now["AT-09-03"], "Negative check"))
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    check("the saved script output shows the fault and the fix in the walk's model",
+          "ok   N3 reproduced: without the joint condition" in out and "ok   N3: with the joint condition no such manifold is ever in the buffer" in out)
+
+
+def n4():
+    old103 = flat(between(at_rev("docs/spec/MATH.md"), "**10.3 Conservative advancement**", "**10.4 What happens at a hit.**"))
+    new103 = flat(between(read("docs/spec/MATH.md"), "**10.3 Conservative advancement**", "**10.4 What happens at a hit.**"))
+    check("N4 reproduced on the text review 2 read: 10.3 had no rule for bound = 0 and none for the end of the tick",
+          "bound = 0" not in old103 and "no hit" not in old103 and "t <- t + (d(t) - TOI_TARGET_GAP / 2) / bound until d(t) <= TOI_TARGET_GAP" in old103)
+    check("MATH 10.3 writes the loop out: the test before the division, 'no hit', bound = 0",
+          "if step >= bound (T - t): no hit in this tick (bound = 0 ends here)" in new103 and "t <- t + step / bound (bound > 0 here; the new t is before T)" in new103)
+    check("MATH 10.3 keeps the rule 'stops early, never late' and its numbers", "the body stops **early**, never late" in new103 and "smallest gap 2.51 mm" in new103)
+    script = read("docs/spec/check_spec_math.py")
+    adv = between(script, "def advance(gap, bound, h, target=TOI_GAP, cap=20):", "def advance_fix_run(")
+    check("the check script's loop is the one MATH now writes (no test of bound on its own)", "if step >= bound * (h - t):" in adv and "bound <= 0.0" not in adv)
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    for line in ("ok   N4 reproduced: the loop as MATH 10.3 was written divides by zero for a sliding body",
+                 "ok   N4: the loop as it is written now reports 'no hit' for 2,000 sliding bodies, with no division",
+                 "ok   N4: for every other case the rewritten loop gives what the loop before gave (3,000 spinning boxes): same outcome and step count in 3000 of 3000"):
+        check(f"the saved script output has: {line[5:75]}...", line in out)
+    then = at_rev("docs/phases/phase-01/check_spec_math.out.txt")
+    sec = lambda t: [l.rstrip() for l in t[t.index("\nJ. "):t.index("\nK. ")].replace("\r", "").strip().split("\n")]
+    check("section J of the saved output is line for line what it was before the loop was rewritten", sec(out) == sec(then), f"{len(sec(out))} lines")
+
+
+def n5():
+    now, then = dict(at_blocks(read("docs/spec/ACCEPTANCE.md"))), dict(at_blocks(at_rev("docs/spec/ACCEPTANCE.md")))
+    rng_now, rng_then = field(now["AT-10-09"], "Ranges"), field(then["AT-10-09"], "Ranges")
+    check("N5 reproduced on the text review 2 read: rolling at up to 30 m/s with bodies from 0.05 m and no word on spin", "rad/s" not in rng_then and "speed 3 to 30 m/s" in rng_then)
+    check("AT-10-09: rolling cases have a radius of at least v / (50 rad/s) and speeds of 3 to 25 m/s", "speed 3 to 25 m/s, and the ball's radius is at least `v / (50 rad/s)`" in rng_now)
+    check("AT-10-09: the sizes are said to be full extents, and the sliding cases keep their ranges", "full extents" in rng_now and rng_now.startswith(rng_then) and "The sliding cases are unchanged" in rng_now)
+    for name in ("Expected", "Tolerance"):
+        check(f"AT-10-09: '{name}' is word for word what review 2 read", field(now["AT-10-09"], name) == field(then["AT-10-09"], name) != "")
+    s102 = flat(between(read("docs/spec/MATH.md"), "**10.2 The sweep.**", "**10.3 Conservative advancement**"))
+    check("MATH 10.2 says that angle(q0, q1) is at most pi and where that lies against the envelope", "at most pi" in s102 and "188 rad/s" in s102)
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    check("the saved script output has the spin arithmetic before and after", "ok   N5 reproduced" in out and "ok   N5: with 'radius at least v / (50 rad/s)'" in out)
+
+
+def n6():
+    now, then = dict(at_blocks(read("docs/spec/ACCEPTANCE.md"))), dict(at_blocks(at_rev("docs/spec/ACCEPTANCE.md")))
+    exp_now, exp_then = field(now["AT-08-06"], "Expected"), field(then["AT-08-06"], "Expected")
+    check("N6 reproduced on the text review 2 read: 'the mean error', with no word on sign or unit", "The mean error over 500 heights" in exp_then and "absolute" not in exp_then)
+    check("AT-08-06 says the mean ABSOLUTE error, of |E - e^2 g H| in J/kg", "The mean **absolute** error, the mean of `|E - e^2 g H|` in J/kg over the 500 heights" in exp_now)
+    check("AT-08-06 keeps the ratio 0.35 to 0.65 and says which two other readings fail a correct ball",
+          "(ratio 0.35 to 0.65)" in exp_now and "0.233 and -0.438" in exp_now and "0.464 and 0.709" in exp_now)
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    for line in ("ok   N6 reproduced: read as a signed mean", "ok   N6: read as the mean ABSOLUTE error, the ratio is inside 0.35 to 0.65 with the sweep: 0.424 to 0.557",
+                 "ok   N6: the mean of |E - e^2 g H| (J/kg) at the default 4 substeps is inside 0.35 to 0.65 for all 10 sets: 0.409 to 0.550"):
+        check(f"the saved script output has: {line[5:75]}...", line in out)
+
+
 def notes2():
     """The report of fix run 2. It fails until the run's last step, by design."""
     notes = read("docs/phases/phase-01/NOTES.md")
@@ -522,7 +588,7 @@ def numbers(rev="2ebaf62"):
 
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
-          "N1": n1, "N2": n2, "NOTES": notes2, "NUMBERS": numbers}
+          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "NOTES": notes2, "NUMBERS": numbers}
 
 
 def main():

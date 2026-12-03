@@ -233,11 +233,14 @@ F. Restitution and two-body collisions (MATH 9.6, 9.7; AT-08-06, AT-08-07)
     ok   N2, option (i): a speed read inside the landing tick does not repair the bound
     ok   N2, option (ii): the speed at the moment of the hit would keep the old bound `v` (0 above, within 1.5 g h_tick below): 0 of 4000 above; lowest -0.299 g h_tick
   [model] review 2, finding N6: AT-08-06's convergence rule with the sweep; 500 heights 0.5 to 10 m, 4 substeps:
-    e = 0.2: mean ABSOLUTE error, 120 Hz / 60 Hz and 240 Hz / 120 Hz: 0.424, 0.557;   mean SIGNED error: 0.233, -0.438
-    e = 0.5: mean ABSOLUTE error, 120 Hz / 60 Hz and 240 Hz / 120 Hz: 0.424, 0.557;   mean SIGNED error: 0.233, -0.438
-    e = 1.0: mean ABSOLUTE error, 120 Hz / 60 Hz and 240 Hz / 120 Hz: 0.424, 0.557;   mean SIGNED error: 0.233, -0.438
+    e = 0.2: mean ABSOLUTE error |E - e^2 g H|, 120 Hz / 60 Hz and 240 Hz / 120 Hz: 0.424, 0.557;   mean SIGNED error: 0.233, -0.438;   mean absolute RELATIVE error: 0.464, 0.709
+    e = 0.5: mean ABSOLUTE error |E - e^2 g H|, 120 Hz / 60 Hz and 240 Hz / 120 Hz: 0.424, 0.557;   mean SIGNED error: 0.233, -0.438;   mean absolute RELATIVE error: 0.464, 0.709
+    e = 1.0: mean ABSOLUTE error |E - e^2 g H|, 120 Hz / 60 Hz and 240 Hz / 120 Hz: 0.424, 0.557;   mean SIGNED error: 0.233, -0.438;   mean absolute RELATIVE error: 0.464, 0.709
     ok   N6 reproduced: read as a signed mean, AT-08-06's ratio rule (0.35 to 0.65) fails for a correct ball
     ok   N6: read as the mean ABSOLUTE error, the ratio is inside 0.35 to 0.65 with the sweep: 0.424 to 0.557
+    ok   N6: dividing each error by e^2 g H first is NOT the same rule: with the sweep that ratio leaves 0.35 to 0.65 for a correct ball: 0.464 to 0.709; so the test must say which mean it means
+    10 other sets of 500 random heights (e 0.7, 4 substeps), 20 ratios: mean of |E - e^2 g H| from 0.409 to 0.550, outside 0.35 to 0.65 in 0; the relative form outside in 6
+    ok   N6: the mean of |E - e^2 g H| (J/kg) at the default 4 substeps is inside 0.35 to 0.65 for all 10 sets: 0.409 to 0.550
   [independent] head-on formulas for any masses and e (1000 random cases): momentum, v2 - v1 = e (u1 - u2),
     ok   and kinetic energy lost = 1/2 m_red (1 - e^2) (u1 - u2)^2 (the impact-energy definition in MATH 13.2): worst residual 3.3e-14
 
@@ -525,5 +528,24 @@ R. Friction at the limit (review 2, finding N1; MATH 9.1 to 9.3; AT-08-01, AT-08
       tick boundary, up to one tick after the analytic time, and the sphere rolls on meanwhile: here d is off by up to 11.0% (v0 2.85, mu 0.71).
       One tick of rolling is 43% of d at v0 1, mu 0.9, and 0.48% at v0 10, mu 0.1; it is under 2% only where mu / v0 is under 0.042 s/m.
     ok   O-2 reproduced: a correct sphere misses AT-08-01's 2% on d in part of the test's range: 11.0%
+
+S. Small rules of review 2: carried manifolds and joints (N3), the advancement with no closing speed (N4), spin of a rolling ball (N5)
+  [model] N3: a row of 6 sleeping boxes that touch their neighbours; at a random tick a joint with collision off is made
+          between two neighbours. Stage 2's walk for 20 ticks, 300 random worlds. A manifold is 'not allowed' when MATH 5.3
+          would never make its pair, awake or not (here: a joint disables it).
+    copy rule as review 2 read it: a manifold that is not allowed stays in the buffer in 300 of 300 worlds, for 15.0 ticks on average (to the end of the run: nothing wakes the pair)
+    copy rule with the joint condition: in 0 worlds; the manifold is dropped once, with an end event, in 300 of 300
+    ok   N3 reproduced: without the joint condition a jointed sleeping pair's manifold is carried on for ever
+    ok   N3: with the joint condition no such manifold is ever in the buffer, and it ends exactly once
+  [model] N4: MATH 10.3's loop when the largest closing speed is 0 (the centre sphere of a body that slides along the ground:
+          no rotation term, v . n = 0), and the same loop for every other case
+    ok   N4 reproduced: the loop as MATH 10.3 was written divides by zero for a sliding body (in f32: an infinite t, then NaN)
+    ok   N4: the loop as it is written now reports 'no hit' for 2,000 sliding bodies, with no division
+    ok   N4: for every other case the rewritten loop gives what the loop before gave (3,000 spinning boxes): same outcome and step count in 3000 of 3000; largest difference in t 0.0e+00 s
+  [arithmetic] N5: spin of a ball that rolls without slipping, w = v / r, against the envelope of MATH 10.4 (50 rad/s)
+    AT-10-09 as review 2 read it: up to 30 m/s with bodies from 0.05 m: 600 rad/s if 0.05 m is the radius, 1200 rad/s if it is the diameter; pi per tick is 188 rad/s at 60 Hz
+    ok   N5 reproduced: the rolling cases of AT-10-09 were up to 24 times outside the envelope's spin
+    ok   N5: with 'radius at least v / (50 rad/s)' and rolling speeds of 3 to 25 m/s every rolling ball is inside the envelope: largest spin 50.0 rad/s; smallest radius 0.071 m; the largest ball (radius 0.5 m) allows 25 m/s
+    ok   N5: every such ball still moves more than the sweep threshold in a tick (3 m/s is 25 mm at 120 Hz)
 
 ALL CHECKS PASSED

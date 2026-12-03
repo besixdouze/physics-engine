@@ -866,7 +866,11 @@ those pairs.
       travel = |x1 - x0| + angle(q0, q1) r_max  >  min(SPECULATIVE_MARGIN, 0.5 r_min)
 
   `x0, q0` and `x1, q1` are the **actual** poses at the start and end of the tick, so speed
-  gained inside the tick counts (G10.6). A body that moves less cannot reach a shape it has
+  gained inside the tick counts (G10.6). (`angle(q0, q1)` is the angle of the shortest
+  rotation between the two, so it is at most pi. A spin above pi per tick, 188 rad/s at
+  60 Hz, reads as less than it is. That is outside the envelope of 10.4, which ends at
+  50 rad/s. INFERENCE; stated in fix run 2 for review 2's finding N5; unreviewed (fix run
+  2).) A body that moves less cannot reach a shape it has
   no row with, because every shape within `SPECULATIVE_MARGIN` had one. (`0.5 r_min` is the
   smaller of the two only for bodies thinner than 8 cm.) The first text's threshold was
   `0.5 r_min` alone. That left a band, from 20 mm to `0.5 r_min` per tick, with neither a
@@ -916,17 +920,34 @@ those pairs.
 
 **10.3 Conservative advancement** ([Catto 2013], VERIFIED in Phase 0). Along the motion
 from pose 0 to pose 1 (position linear in `t`, rotation about one axis at a constant
-rate), with `d(t)` the distance from GJK:
+rate), with `d(t)` the distance from GJK and `T` the end of the tick:
 
     bound = |v_rel . n| + |w_A| r_max,A + |w_B| r_max,B      (largest possible closing speed)
-    t <- t + (d(t) - TOI_TARGET_GAP / 2) / bound      until d(t) <= TOI_TARGET_GAP
+    t = 0;  repeat, at most TOI_MAX_ITER times:
+        if d(t) <= TOI_TARGET_GAP:      a hit at t
+        step = d(t) - TOI_TARGET_GAP / 2                      (above zero here)
+        if step >= bound (T - t):       no hit in this tick   (bound = 0 ends here)
+        t <- t + step / bound                                 (bound > 0 here; the new t is before T)
 
-at most `TOI_MAX_ITER` times. If the limit is reached the current `t` is used: the body
-stops **early**, never late. The same loop serves every case of 10.2: `d(t)` is measured
-to the shape, to the moved-back shape, or from the centre sphere. Check script J: 4,000
-random spinning boxes (up to 100 m/s and 100 rad/s) that start apart from a plane never
-ended below it (smallest gap 2.51 mm); median 1 step, 99th percentile 11; 4 reached the
-limit and stopped short.
+If the limit is reached the current `t` is used: the body stops **early**, never late.
+The same loop serves every case of 10.2: `d(t)` is measured to the shape, to the
+moved-back shape, or from the centre sphere. Check script J: 4,000 random spinning boxes
+(up to 100 m/s and 100 rad/s) that start apart from a plane never ended below it
+(smallest gap 2.51 mm); median 1 step, 99th percentile 11; 4 reached the limit and
+stopped short.
+**The loop written out (fix run 2, review 2 finding N4; unreviewed (fix run 2)).** The
+text was one line, `t <- t + (d(t) - TOI_TARGET_GAP / 2) / bound until d(t) <=
+TOI_TARGET_GAP`. It did not say when the loop ends without a hit, and with `bound = 0` it
+divides by zero. That is not a rare case. The centre sphere of 10.2 step 1 has no
+rotation term, so for a body that slides along the ground `v_rel . n` is exactly 0 in
+every tick (AT-10-09). In `f32` the division gives infinity and the next distance call
+gets a pose that is not a number. Now the test `step >= bound (T - t)` comes before any
+division. With no closing speed the gap cannot shrink, so "no hit" is the right answer,
+and it needs no special case. The check script's own loop already returned "no hit"
+there; this document did not say so. Check script S: the one-line form divides by zero
+for a sliding body; the loop above gives "no hit" for 2,000 of 2,000; and for 3,000
+spinning boxes it gives the same outcome, the same time and the same step count as the
+loop before.
 
 **10.4 What happens at a hit.** The swept body is put at its pose at the smallest time `t`
 found over all its candidates and keeps its velocity; the rest of its motion for this tick
@@ -1071,8 +1092,20 @@ At 150 degrees it is 1.762 times the small-angle period.
   The rule now: when stage 2 walks the pair list and last tick's manifolds together
   (both sorted by key), a manifold whose key is **not** in the pair list is copied to the
   next buffer unchanged, anchors and impulses included, if both its shapes still exist,
-  the filter still allows the pair, and neither body is an awake dynamic body or a moving
-  kinematic one. Otherwise it is dropped, with an end event if it was touching (13.1).
+  the filter still allows the pair, no joint between the two bodies disables their
+  collision (the same condition as in 5.3), and neither body is an awake dynamic body or
+  a moving kinematic one. Otherwise it is dropped, with an end event if it was touching
+  (13.1).
+  **The joint condition was missing (fix run 2, review 2 finding N3; unreviewed (fix run
+  2)).** Whether jointed bodies collide is a flag of the joint, and the default is no
+  (11). A joint made between two sleeping bodies that touch left their manifold in the
+  buffer: 5.3 would never make that pair, yet it was carried tick after tick, listed in
+  `touching_pairs`, counted in the hash, and solved for one tick at the wake. Check script
+  S, 300 random worlds: with the rule as it was, the manifold stays to the end of the run
+  in all 300; with the condition it is dropped in the first tick after the joint exists,
+  once, with an end event. A manifold dropped this way is a removed contact in the sense
+  of the wake rules below, so stage 4 of the same tick wakes both bodies' islands: a body
+  that leaned on the other must be free to move.
   Consequences: falling asleep sends no end event; `touching_pairs` still lists the pair;
   carried manifolds count toward the manifold capacity; they are in the manifold section
   of the snapshot and so in the hash (`NETCODE.md` 3), which is what lets islands be
@@ -1094,6 +1127,11 @@ At 150 degrees it is 1.762 times the small-angle period.
   body touches it; the user applies a force or impulse or sets a velocity; a joint or
   contact on one of its bodies is removed; **a body it touches is removed, moved, resized
   or re-filtered** (BRIEF 8.1; not Jolt's rule); or the user says so.
+  A carried manifold that stage 2 drops because a new joint disables the pair's collision
+  is "a contact removed" (fix run 2, finding N3; unreviewed (fix run 2)). **Stated, not
+  changed:** making a joint is not by itself a wake reason. A joint made between sleeping
+  bodies that do not touch, or one that leaves their collision on, acts only once
+  something wakes them.
 - **Corrections.** `set_body_state` takes a wake mode: `Wake`, `Keep` (never changes sleep
   state), `Auto` (wakes only if the new state differs from the old by more than
   `LINEAR_SLOP` or `SLEEP_SPEED`). `Keep` is what a netcode layer uses for resting bodies
