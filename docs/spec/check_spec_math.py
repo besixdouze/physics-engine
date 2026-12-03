@@ -1400,6 +1400,17 @@ def section_f():
     print(f"    10 other sets of 500 random heights (e 0.7, 4 substeps), 20 ratios: mean of |E - e^2 g H| from {lo_abs:.3f} to {hi_abs:.3f}, "
           f"outside 0.35 to 0.65 in {out_abs}; the relative form outside in {out_rel}")
     check("N6: the mean of |E - e^2 g H| (J/kg) at the default 4 substeps is inside 0.35 to 0.65 for all 10 sets", out_abs == 0, f"{lo_abs:.3f} to {hi_abs:.3f}")
+    heights = [0.5 + 0.019 * k for k in range(500)]
+    by_sub = {}
+    for nsub in (1, 2, 4, 8):
+        mean_abs = {}
+        for hz in (60, 120, 240):
+            mean_abs[hz] = sum(abs(bounce_sweep(hh, 0.7, 1.0 / hz, nsub, g)["energy"] - 0.49 * g * hh) for hh in heights) / len(heights)
+        by_sub[nsub] = (mean_abs[120] / mean_abs[60], mean_abs[240] / mean_abs[120])
+    print("    known limit, stated: the same ratio by number of substeps (500 even heights, e 0.7): "
+          + "; ".join(f"{n}: {a:.3f}, {b:.3f}" for n, (a, b) in by_sub.items()))
+    check("N6, known limit: the ratio rule holds at 4 and 8 substeps and NOT at 1 substep in this model (AT-08-06 runs at the defaults: 4)",
+          all(0.35 < x < 0.65 for n in (4, 8) for x in by_sub[n]) and any(not 0.35 < x < 0.65 for x in by_sub[1]))
     # head-on, general masses
     worst = 0.0
     for _ in range(1000):

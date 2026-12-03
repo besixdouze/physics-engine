@@ -241,6 +241,8 @@ F. Restitution and two-body collisions (MATH 9.6, 9.7; AT-08-06, AT-08-07)
     ok   N6: dividing each error by e^2 g H first is NOT the same rule: with the sweep that ratio leaves 0.35 to 0.65 for a correct ball: 0.464 to 0.709; so the test must say which mean it means
     10 other sets of 500 random heights (e 0.7, 4 substeps), 20 ratios: mean of |E - e^2 g H| from 0.409 to 0.550, outside 0.35 to 0.65 in 0; the relative form outside in 6
     ok   N6: the mean of |E - e^2 g H| (J/kg) at the default 4 substeps is inside 0.35 to 0.65 for all 10 sets: 0.409 to 0.550
+    known limit, stated: the same ratio by number of substeps (500 even heights, e 0.7): 1: 0.589, 0.783; 2: 0.472, 0.646; 4: 0.434, 0.533; 8: 0.408, 0.481
+    ok   N6, known limit: the ratio rule holds at 4 and 8 substeps and NOT at 1 substep in this model (AT-08-06 runs at the defaults: 4)
   [independent] head-on formulas for any masses and e (1000 random cases): momentum, v2 - v1 = e (u1 - u2),
     ok   and kinetic energy lost = 1/2 m_red (1 - e^2) (u1 - u2)^2 (the impact-energy definition in MATH 13.2): worst residual 3.3e-14
 
