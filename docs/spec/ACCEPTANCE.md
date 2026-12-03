@@ -950,7 +950,14 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
 - Step and platforms: tick 1/60 to 1/240, default substeps; all four.
 - Ranges: H 0.5 to 10 m; e 0.2 to 1; 500 heights per tick rate for the convergence part.
 - Expected: energy per unit mass just after the bounce (`v^2 / 2 + g y`) is `e^2 g H`.
-  The mean error over 500 heights must halve when the tick halves (ratio 0.35 to 0.65).
+  The mean **absolute** error, the mean of `|E - e^2 g H|` in J/kg over the 500 heights,
+  must halve when the tick halves (ratio 0.35 to 0.65). ("Absolute", and the unit, added
+  in fix run 2, review 2 finding N6; unreviewed (fix run 2). A swept ball lands too fast
+  and a ball caught by its contact row too slow, so the errors have both signs. In the
+  check script with the sweep, a correct ball gives 0.424 and 0.557 for this mean, and
+  0.409 to 0.550 over ten other sets of heights. The signed mean gives 0.233 and -0.438.
+  The mean of the errors divided by `e^2 g H` gives 0.464 and 0.709. Both of those fail
+  a correct ball, so neither is what this test means.)
 - Tolerance: `e^2 (1.5 g h_tick sqrt(2 g H) + (g h_tick)^2) + g * LINEAR_SLOP`
   (changed in the fix run, review finding R6). Reason: the engine reads the approach
   speed at the start of the tick in which the ball lands (`MATH.md` 9.6), up to
@@ -1171,6 +1178,11 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
   contact end event is sent and `touching_pairs` lists the same pairs as before. A
   sleeping stack woken by the user's wake call and stepped once has every box's speed
   under 0.02 m/s at the end of that tick.
+  Added in fix run 2 (review 2, finding N3; unreviewed (fix run 2)): a joint with
+  collision off (the default) is made between two boxes of the sleeping stack that touch.
+  After the next tick that pair has had one contact end event, `touching_pairs` no longer
+  lists it, and both boxes are awake. With collision on, nothing changes: no event, the
+  pair is still listed, the stack still sleeps.
 - Tolerance: the drop within 10%. Reason: the integrator's own gap from `g t^2 / 2` is one
   part in 30 after 30 ticks, and waking one tick late is two parts in 30. [PROPOSED] The
   0.02 m/s. Reason: a box that has no contact in its first awake tick gains
@@ -1182,7 +1194,9 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
 - Negative check: N-mutation: do not wake the neighbours of a removed body. The stack then
   hangs in the air and the drop rule fails. N-mutation: drop the manifolds of pairs that
   are not in the pair list. Falling asleep must then send end events, and the woken
-  boxes must reach about 0.16 m/s in their first tick.
+  boxes must reach about 0.16 m/s in their first tick. Added in fix run 2 (unreviewed (fix
+  run 2)): N-mutation: carry a manifold over without asking whether a joint disables the
+  pair (`MATH.md` 12 as it was). The jointed pair must then stay in `touching_pairs`.
 
 **AT-09-04. 5,000-body pile** (G9.4)
 - Setup: 5,000 mixed bodies dropped into a box container over 10 s; run until asleep or
@@ -1383,6 +1397,12 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 - Step and platforms: 60 and 120 Hz; all four.
 - Ranges: speed 3 to 30 m/s, so every case moves more than the sweep threshold in a tick;
   body 0.05 to 1 m (sphere, box, capsule, hull); triangles 0.1 to 2 m; 2 s; 1,000 cases.
+  **Rolling cases** (changed in fix run 2, review 2 finding N5; unreviewed (fix run 2)):
+  speed 3 to 25 m/s, and the ball's radius is at least `v / (50 rad/s)`, so that its spin
+  `v / r` stays inside the envelope of `MATH.md` 10.4 (50 rad/s). The sizes above are
+  full extents, so the largest ball has a radius of 0.5 m and can roll at 25 m/s. As
+  first written a ball of 0.05 m could roll at 30 m/s: 1,200 rad/s, 24 times the
+  envelope, where nothing is promised. The sliding cases are unchanged.
 - Expected: the distance covered after 2 s is `v t`: no force acts along the ground. The
   sweep counter shows the body was swept in every tick, so the test is about swept
   bodies.

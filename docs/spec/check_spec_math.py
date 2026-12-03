@@ -1365,21 +1365,41 @@ def section_f():
           hit_over == 0 and hit_lo >= -1.5, f"0 of 4000 above; lowest {hit_lo:+.3f} g h_tick")
     # ---- review 2, finding N6: which mean AT-08-06 means
     print("  [model] review 2, finding N6: AT-08-06's convergence rule with the sweep; 500 heights 0.5 to 10 m, 4 substeps:")
-    conv_abs, conv_sgn = [], []
+    conv_abs, conv_sgn, conv_rel = [], [], []
     for e in (0.2, 0.5, 1.0):
         rngc = random.Random(11)
         heights = [rngc.uniform(0.5, 10.0) for _ in range(500)]
-        mean_abs, mean_sgn = {}, {}
+        mean_abs, mean_sgn, mean_rel = {}, {}, {}
         for hz in (60, 120, 240):
             errs = [bounce_sweep(hh, e, 1.0 / hz, 4, g)["energy"] - e * e * g * hh for hh in heights]
             mean_abs[hz], mean_sgn[hz] = sum(abs(x) for x in errs) / len(errs), sum(errs) / len(errs)
+            mean_rel[hz] = sum(abs(x) / (e * e * g * hh) for x, hh in zip(errs, heights)) / len(errs)
         conv_abs += [mean_abs[120] / mean_abs[60], mean_abs[240] / mean_abs[120]]
         conv_sgn += [mean_sgn[120] / mean_sgn[60], mean_sgn[240] / mean_sgn[120]]
-        print(f"    e = {e}: mean ABSOLUTE error, 120 Hz / 60 Hz and 240 Hz / 120 Hz: {conv_abs[-2]:.3f}, {conv_abs[-1]:.3f};   "
-              f"mean SIGNED error: {conv_sgn[-2]:.3f}, {conv_sgn[-1]:.3f}")
+        conv_rel += [mean_rel[120] / mean_rel[60], mean_rel[240] / mean_rel[120]]
+        print(f"    e = {e}: mean ABSOLUTE error |E - e^2 g H|, 120 Hz / 60 Hz and 240 Hz / 120 Hz: {conv_abs[-2]:.3f}, {conv_abs[-1]:.3f};   "
+              f"mean SIGNED error: {conv_sgn[-2]:.3f}, {conv_sgn[-1]:.3f};   mean absolute RELATIVE error: {conv_rel[-2]:.3f}, {conv_rel[-1]:.3f}")
     check("N6 reproduced: read as a signed mean, AT-08-06's ratio rule (0.35 to 0.65) fails for a correct ball", any(not 0.35 < x < 0.65 for x in conv_sgn))
     check("N6: read as the mean ABSOLUTE error, the ratio is inside 0.35 to 0.65 with the sweep", all(0.35 < x < 0.65 for x in conv_abs),
           f"{min(conv_abs):.3f} to {max(conv_abs):.3f}")
+    check("N6: dividing each error by e^2 g H first is NOT the same rule: with the sweep that ratio leaves 0.35 to 0.65 for a correct ball",
+          any(not 0.35 < x < 0.65 for x in conv_rel), f"{min(conv_rel):.3f} to {max(conv_rel):.3f}; so the test must say which mean it means")
+    lo_abs, hi_abs, out_abs, out_rel = 9.0, 0.0, 0, 0
+    for seed in range(10):
+        rngc = random.Random(seed)
+        heights = [rngc.uniform(0.5, 10.0) for _ in range(500)]
+        mean_abs, mean_rel = {}, {}
+        for hz in (60, 120, 240):
+            errs = [bounce_sweep(hh, 0.7, 1.0 / hz, 4, g)["energy"] - 0.49 * g * hh for hh in heights]
+            mean_abs[hz] = sum(abs(x) for x in errs) / len(errs)
+            mean_rel[hz] = sum(abs(x) / (0.49 * g * hh) for x, hh in zip(errs, heights)) / len(errs)
+        for a_, b_ in ((120, 60), (240, 120)):
+            lo_abs, hi_abs = min(lo_abs, mean_abs[a_] / mean_abs[b_]), max(hi_abs, mean_abs[a_] / mean_abs[b_])
+            out_abs += not 0.35 < mean_abs[a_] / mean_abs[b_] < 0.65
+            out_rel += not 0.35 < mean_rel[a_] / mean_rel[b_] < 0.65
+    print(f"    10 other sets of 500 random heights (e 0.7, 4 substeps), 20 ratios: mean of |E - e^2 g H| from {lo_abs:.3f} to {hi_abs:.3f}, "
+          f"outside 0.35 to 0.65 in {out_abs}; the relative form outside in {out_rel}")
+    check("N6: the mean of |E - e^2 g H| (J/kg) at the default 4 substeps is inside 0.35 to 0.65 for all 10 sets", out_abs == 0, f"{lo_abs:.3f} to {hi_abs:.3f}")
     # head-on, general masses
     worst = 0.0
     for _ in range(1000):
@@ -1603,9 +1623,11 @@ SPEC_MARGIN, TOI_GAP, TOI_OVERLAP, SLOP = 0.020, 0.005, 0.015, 0.002
 
 
 def advance(gap, bound, h, target=TOI_GAP, cap=20):
-    """Conservative advancement of MATH 10.3. gap(t) is the distance at time t, bound the largest closing speed.
-    Returns (t, status, steps): 'free' = the end of the tick was reached, 'hit' = stopped at the target gap,
-    'limit' = stopped early at the step limit."""
+    """Conservative advancement of MATH 10.3, as the text reads from fix run 2 on (review 2, finding N4). gap(t) is the
+    distance at time t, bound the largest closing speed, h the end of the tick.
+    Returns (t, status, steps): 'free' = no hit in this tick, 'hit' = stopped at the target gap, 'limit' = stopped
+    early at the step limit. Nothing is divided before the test that the step ends inside the tick, so bound = 0
+    (a body that slides along a surface, seen from its centre sphere) is 'free' without a division."""
     t, n = 0.0, 0
     while True:
         d = gap(t)
@@ -1613,7 +1635,24 @@ def advance(gap, bound, h, target=TOI_GAP, cap=20):
             return t, "hit", n
         if n == cap:
             return t, "limit", n
-        if bound <= 0.0:
+        step = d - 0.5 * target                    # > 0 here
+        n += 1                                     # steps counted as before: every step that was worked out
+        if step >= bound * (h - t):                # the gap cannot close to the target before the tick ends
+            return h, "free", n
+        t += step / bound                          # bound > 0 here, and the new t is inside the tick
+
+
+def advance_fix_run(gap, bound, h, target=TOI_GAP, cap=20, guard=True):
+    """The loop before fix run 2. guard=True: as this script had it (it returned 'free' for bound <= 0, which MATH did
+    not say). guard=False: as MATH 10.3 was written, t <- t + (d - target/2) / bound and nothing else."""
+    t, n = 0.0, 0
+    while True:
+        d = gap(t)
+        if d <= target:
+            return t, "hit", n
+        if n == cap:
+            return t, "limit", n
+        if guard and bound <= 0.0:
             return h, "free", n
         t += (d - 0.5 * target) / bound
         n += 1
@@ -3089,12 +3128,112 @@ def section_r():
     check("O-2 reproduced: a correct sphere misses AT-08-01's 2% on d in part of the test's range", worst_d > 0.02, f"{100 * worst_d:.1f}%")
 
 
+# ================================================================= S. small rules of review 2 (N3, N4, N5)
+def carry_walk(last, bodies, touching, joints_off, joint_rule):
+    """Stage 2 of one tick for bodies with one shape each (MATH 5.3 and 12; ARCHITECTURE 5). `last`: the keys of last
+    tick's manifolds. bodies: id -> True if awake. touching: the set of pairs whose shapes touch. joints_off: pairs
+    joined by a joint that disables their collision. Returns (next buffer, keys dropped with an end event).
+    A pair is in the pair set (5.3) if it touches, a body is awake, and no joint disables it. A manifold that is not in
+    the pair set is carried over if neither body is awake (12) and, with joint_rule=True, no joint disables the pair."""
+    pair_set = {k for k in touching if (bodies[k[0]] or bodies[k[1]]) and k not in joints_off}
+    nxt = set(pair_set)
+    for k in last:
+        if k in pair_set:
+            continue
+        if not (bodies[k[0]] or bodies[k[1]]) and not (joint_rule and k in joints_off):
+            nxt.add(k)
+    return nxt, {k for k in last if k not in nxt}
+
+
+def section_s():
+    print("\nS. Small rules of review 2: carried manifolds and joints (N3), the advancement with no closing speed (N4), spin of a rolling ball (N5)")
+    # ---- N3
+    print("  [model] N3: a row of 6 sleeping boxes that touch their neighbours; at a random tick a joint with collision off is made")
+    print("          between two neighbours. Stage 2's walk for 20 ticks, 300 random worlds. A manifold is 'not allowed' when MATH 5.3")
+    print("          would never make its pair, awake or not (here: a joint disables it).")
+    rng = random.Random(1203)
+    bad = {False: 0, True: 0}
+    ticks_bad = {False: 0, True: 0}
+    ended = woke_needed = 0
+    for _ in range(300):
+        touching = {(i, i + 1) for i in range(5)}
+        when, where = rng.randrange(1, 10), (lambda i: (i, i + 1))(rng.randrange(5))
+        for rule in (False, True):
+            bodies = {i: False for i in range(6)}
+            buf, joints = set(touching), set()
+            worst = 0
+            for tick in range(20):
+                if tick == when:
+                    joints.add(where)
+                buf, dropped = carry_walk(buf, bodies, touching, joints, rule)
+                if rule and dropped:
+                    ended += 1
+                    woke_needed += dropped == {where}
+                worst += len(buf & joints)
+            bad[rule] += worst > 0
+            ticks_bad[rule] += worst
+    print(f"    copy rule as review 2 read it: a manifold that is not allowed stays in the buffer in {bad[False]} of 300 worlds, for "
+          f"{ticks_bad[False] / 300:.1f} ticks on average (to the end of the run: nothing wakes the pair)")
+    print(f"    copy rule with the joint condition: in {bad[True]} worlds; the manifold is dropped once, with an end event, in {ended} of 300")
+    check("N3 reproduced: without the joint condition a jointed sleeping pair's manifold is carried on for ever", bad[False] == 300)
+    check("N3: with the joint condition no such manifold is ever in the buffer, and it ends exactly once", bad[True] == 0 and ended == 300 and woke_needed == 300)
+    # ---- N4
+    print("  [model] N4: MATH 10.3's loop when the largest closing speed is 0 (the centre sphere of a body that slides along the ground:")
+    print("          no rotation term, v . n = 0), and the same loop for every other case")
+    try:
+        advance_fix_run(lambda t: 0.1, 0.0, 1.0 / 60, guard=False)
+        as_written = "returned"
+    except ZeroDivisionError:
+        as_written = "divides by zero"
+    check("N4 reproduced: the loop as MATH 10.3 was written divides by zero for a sliding body (in f32: an infinite t, then NaN)", as_written == "divides by zero")
+    rng = random.Random(1204)
+    slide_free = 0
+    for _ in range(2000):
+        rad = rng.uniform(0.0125, 0.25)                                 # the centre sphere, 0.25 r_min, of bodies from 0.05 to 1 m
+        height = rng.uniform(4 * rad, 4 * rad + 0.004)                  # its centre is r_min above the ground, less a rest depth
+        t, status, steps = advance(lambda t_: height - rad, 0.0, 1.0 / rng.choice([60, 120]))
+        slide_free += status == "free" and t == 1.0 / 60 or status == "free" and t == 1.0 / 120
+    check("N4: the loop as it is written now reports 'no hit' for 2,000 sliding bodies, with no division", slide_free == 2000)
+    worst_t = 0.0
+    same = 0
+    cases = 3000
+    for _ in range(cases):
+        hx = [rng.uniform(0.025, 0.5) for _ in range(3)]
+        q, w = rand_quat(rng), mul(rand_unit(rng), rng.uniform(0.0, 50.0))
+        v = mul(rand_unit(rng), rng.uniform(0.0, 100.0))
+        r_max = norm(hx)
+        x = (0.0, r_max + rng.uniform(0.0, 1.0), 0.0)
+        h_ = 1.0 / rng.choice([60, 120])
+        gap = box_gap(hx, q, x, v, w)
+        bound = abs(v[1]) + norm(w) * r_max
+        a, b = advance(gap, bound, h_), advance_fix_run(gap, bound, h_)
+        same += a[1] == b[1] and a[2] == b[2]
+        worst_t = max(worst_t, abs(a[0] - b[0]))
+    check("N4: for every other case the rewritten loop gives what the loop before gave (3,000 spinning boxes)", same == cases and worst_t < 1e-12,
+          f"same outcome and step count in {same} of {cases}; largest difference in t {worst_t:.1e} s")
+    # ---- N5
+    print("  [arithmetic] N5: spin of a ball that rolls without slipping, w = v / r, against the envelope of MATH 10.4 (50 rad/s)")
+    print(f"    AT-10-09 as review 2 read it: up to 30 m/s with bodies from 0.05 m: {30 / 0.05:.0f} rad/s if 0.05 m is the radius, "
+          f"{30 / 0.025:.0f} rad/s if it is the diameter; pi per tick is {math.pi * 60:.0f} rad/s at 60 Hz")
+    check("N5 reproduced: the rolling cases of AT-10-09 were up to 24 times outside the envelope's spin", 30 / 0.025 / 50 == 24.0 and 30 / 0.05 > 50)
+    rng = random.Random(1205)
+    worst_spin, lowest_r, top_v = 0.0, 1.0, 0.0
+    for _ in range(2000):
+        v_ = rng.uniform(3.0, 25.0)
+        r_lo = max(0.025, v_ / 50.0)                                    # radius at least v / (50 rad/s), and at least 0.025 m
+        r_ = rng.uniform(r_lo, 0.5)
+        worst_spin, lowest_r, top_v = max(worst_spin, v_ / r_), min(lowest_r, r_), max(top_v, v_)
+    check("N5: with 'radius at least v / (50 rad/s)' and rolling speeds of 3 to 25 m/s every rolling ball is inside the envelope",
+          worst_spin <= 50.0 + 1e-9, f"largest spin {worst_spin:.1f} rad/s; smallest radius {lowest_r:.3f} m; the largest ball (radius 0.5 m) allows 25 m/s")
+    check("N5: every such ball still moves more than the sweep threshold in a tick (3 m/s is 25 mm at 120 Hz)", 3.0 / 120 > 0.020)
+
+
 def main():
     print("check_spec_math.py: numeric checks for the Phase 1 specifications")
     print(f"Python {sys.version.split()[0]}")
     sections = (section_a, section_b, section_c, section_d, section_e, section_f, section_g, section_h,
                 section_i, section_j, section_k, section_l, section_m, section_n, section_o, section_p, section_q,
-                section_r)
+                section_r, section_s)
     wanted = [a.lower() for a in sys.argv[1:]]          # for example "o" runs section O only
     for section in sections:
         if not wanted or section.__name__[-1] in wanted:
