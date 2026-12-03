@@ -546,6 +546,64 @@ def n6():
         check(f"the saved script output has: {line[5:75]}...", line in out)
 
 
+def n7():
+    now, then = dict(at_blocks(read("docs/spec/ACCEPTANCE.md"))), dict(at_blocks(at_rev("docs/spec/ACCEPTANCE.md")))
+    set_now, set_then = field(now["AT-13-09"], "Setup"), field(then["AT-13-09"], "Setup")
+    missing = [w for w in ("ravity", "centre of mass", "rotated", "normal", "half extents") if w not in set_then]
+    check("N7 reproduced on the text review 2 read: the setup names no gravity, anchor, orientation, target direction or wall size", len(missing) == 5, f"missing: {missing}")
+    for name, phrase in (("gravity and ground", "Gravity is off and there is no ground"), ("the wall", "half extents (0.005, 2, 2) m centred at (0.005, 0, 0)"),
+                         ("the body's state and orientation", "at rest (both velocities zero) and not rotated"), ("where the body is", "the smallest distance between the body and the wall's near face is the gap"),
+                         ("the anchor", "anchored at the body's centre of mass"), ("the target", "set to (D, 0, 0) and stays there: straight through the wall, on the wall's normal")):
+        check(f"AT-13-09's setup states {name}", phrase in set_now)
+    rng_now, rng_then = field(now["AT-13-09"], "Ranges"), field(then["AT-13-09"], "Ranges")
+    check("AT-13-09's ranges say what the sizes are, the mass, where D is measured from and how many cases",
+          all(w in rng_now for w in ("full extents", "Mass 0.1 to 100 kg", "measured from the plane x = 0", "At least 1,000 cases")))
+    check("AT-13-09 keeps its force range and its stated end of the envelope", "force limit 20 to 300 N per kg of the body [PROPOSED]" in rng_now
+          and "above about 640 N per kg" in rng_now and "force limit 20 to 300 N per kg of the body [PROPOSED]" in rng_then)
+    check("AT-13-09 says what it does not cover, with the two envelope reasons", "**Not covered, stated" in rng_now and "150 rad/s" in rng_now and "67 rad/s" in rng_now)
+    check("AT-13-09: 'Tolerance' and 'Negative check' are word for word what review 2 read",
+          all(field(now["AT-13-09"], n) == field(then["AT-13-09"], n) != "" for n in ("Tolerance", "Negative check")))
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    check("the saved script output has the scene's arithmetic", "ok   N7: with the target 0.5 m or more away" in out
+          and "ok   N7: both cases left out of AT-13-09 are outside the envelope's 50 rad/s" in out and "52.1 mm and 13.0 mm" in out)
+
+
+def n8():
+    now, then = dict(at_blocks(read("docs/spec/ACCEPTANCE.md"))), dict(at_blocks(at_rev("docs/spec/ACCEPTANCE.md")))
+    set_now, set_then = field(now["AT-10-08"], "Setup"), field(then["AT-10-08"], "Setup")
+    check("N8 reproduced on the text review 2 read: the plate has no size and the pushed body no place on it", "square" not in set_then and "axis" not in set_then and not re.search(r"\d m", set_then))
+    for name, phrase in (("the plate's size", "whose face is a square of side 6 m"), ("where the pushed body starts", "centre of mass on the plate's axis"),
+                         ("the second body", "a sphere of radius 0.1 m and 1 kg"), ("what the clearance is measured from", "outside the square column that the face sweeps, by its clearance"),
+                         ("friction", "Friction is 0.5 on all three bodies"), ("why the pushed body cannot reach the sphere", "stays at least 2.67 m from the sphere")):
+        check(f"AT-10-08's setup states {name}", phrase in set_now)
+    check("AT-10-08 checks the scene's own assumption (the distance between the two bodies)", "is at least 2.67 m" in field(now["AT-10-08"], "Expected"))
+    check("AT-10-08: 'Tolerance' is word for word what review 2 read, and 'Expected' and 'Ranges' only gained text",
+          field(now["AT-10-08"], "Tolerance") == field(then["AT-10-08"], "Tolerance") != ""
+          and all(field(now["AT-10-08"], n).startswith(field(then["AT-10-08"], n)) for n in ("Expected", "Ranges")))
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    check("the saved script output has the cone bound", "scan 2.6736 m, formula 2.6736 m" in out and "2.67 m - 1.73 m = 0.94 m" in out and "ok   N8 reproduced" in out)
+    check("the open point found on the way (O-3) is in ACCEPTANCE section 10", "**O-3, open: AT-10-08 does not say how the pushed body is turned" in flat(read("docs/spec/ACCEPTANCE.md")))
+
+
+def n9():
+    now, then = dict(at_blocks(read("docs/spec/ACCEPTANCE.md"))), dict(at_blocks(at_rev("docs/spec/ACCEPTANCE.md")))
+    step_now, step_then = field(now["AT-07-05"], "Step and platforms"), field(then["AT-07-05"], "Step and platforms")
+    rng_now, rng_then = field(now["AT-07-05"], "Ranges"), field(then["AT-07-05"], "Ranges")
+    check("N9 reproduced on the text review 2 read: no spacing or tolerance for the points, and wasm32 left out for the size alone",
+          "rad" not in rng_then and "tolerance" not in rng_then and "three native platforms only" in step_then)
+    check("AT-07-05: the points have a stated spacing and the distance that follows from it",
+          "nearer than 0.15 rad" in rng_now and "`R (1 - cos 0.15)` = 5.6 mm outside the hull of all the others" in rng_now and "radius 0.5 m" in rng_now)
+    check("AT-07-05 says what it needs of the hull builder's tolerance", "This test needs it below 5.6 mm at this size" in rng_now)
+    check("AT-07-05: the largest mesh is built on all four platforms, and a host limit is reported as NOT RUN and is not a pass",
+          "built on all four platforms" in step_now and "NOT RUN: the host gave no memory for the index list" in step_now and "it is not a pass" in step_now
+          and "three native platforms only" not in step_now)
+    for name in ("Expected", "Tolerance", "Negative check"):
+        check(f"AT-07-05: '{name}' is word for word what review 2 read", field(now["AT-07-05"], name) == field(then["AT-07-05"], name) != "")
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    check("the saved script output has the point sets before and after", "ok   N9 reproduced" in out and "every point is at least 5.62 mm outside" in out
+          and "is at most 0.278 mm outside the hull of the others" in out and "at most 1055 draws" in out)
+
+
 def notes2():
     """The report of fix run 2. It fails until the run's last step, by design."""
     notes = read("docs/phases/phase-01/NOTES.md")
@@ -588,7 +646,7 @@ def numbers(rev="2ebaf62"):
 
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
-          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "NOTES": notes2, "NUMBERS": numbers}
+          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "NOTES": notes2, "NUMBERS": numbers}
 
 
 def main():

@@ -529,7 +529,8 @@ R. Friction at the limit (review 2, finding N1; MATH 9.1 to 9.3; AT-08-01, AT-08
       One tick of rolling is 43% of d at v0 1, mu 0.9, and 0.48% at v0 10, mu 0.1; it is under 2% only where mu / v0 is under 0.042 s/m.
     ok   O-2 reproduced: a correct sphere misses AT-08-01's 2% on d in part of the test's range: 11.0%
 
-S. Small rules of review 2: carried manifolds and joints (N3), the advancement with no closing speed (N4), spin of a rolling ball (N5)
+S. Small rules of review 2: carried manifolds and joints (N3), the advancement with no closing speed (N4), spin of a rolling ball (N5),
+   and the scenes of AT-13-09 (N7), AT-10-08 (N8), AT-07-05 (N9) and KT-3's spring (N11)
   [model] N3: a row of 6 sleeping boxes that touch their neighbours; at a random tick a joint with collision off is made
           between two neighbours. Stage 2's walk for 20 ticks, 300 random worlds. A manifold is 'not allowed' when MATH 5.3
           would never make its pair, awake or not (here: a joint disables it).
@@ -547,5 +548,29 @@ S. Small rules of review 2: carried manifolds and joints (N3), the advancement w
     ok   N5 reproduced: the rolling cases of AT-10-09 were up to 24 times outside the envelope's spin
     ok   N5: with 'radius at least v / (50 rad/s)' and rolling speeds of 3 to 25 m/s every rolling ball is inside the envelope: largest spin 50.0 rad/s; smallest radius 0.071 m; the largest ball (radius 0.5 m) allows 25 m/s
     ok   N5: every such ball still moves more than the sweep threshold in a tick (3 m/s is 25 mm at 120 Hz)
+  [arithmetic] N7: AT-13-09 as it is written out now: gravity off, a body at rest and not rotated, the grab at the centre
+          of mass, the target on the wall's normal through the centre (MATH 11.5 with r = 0: K = E / m, no torque)
+    ok   N7: with the target 0.5 m or more away the first substep already asks for more than 300 N per kg, so the whole range pulls at its limit: at least 386 N per kg asked for
+    ok   N7: so at 300 N per kg the body moves 52 mm in its first 60 Hz tick whatever its shape (13 mm at 120 Hz), as section J has it: 52.1 mm and 13.0 mm
+    ok   N7: the twin run crosses the plane x = 0 well inside the run even at 20 N per kg with the largest body and gap: 0.17 s at constant pull; the run is 1 s at 120 Hz and 2 s at 60 Hz
+    not covered, and why: a 0.1 m cube held at the middle of a face under 300 N per kg gains 150 rad/s in one 60 Hz tick;
+    a 0.1 m cube turned so that a corner hits first, arriving at 5.48 m/s (300 N per kg over 50 mm), can leave one inelastic hit
+    at up to v / (2 k) = 67 rad/s (k = s / sqrt(6); the offset r = k = 41 mm is inside the cube's 71 mm)
+    ok   N7: both cases left out of AT-13-09 are outside the envelope's 50 rad/s at the corner of the range
+  [arithmetic] N8: AT-10-08, how near the pushed body can come to the second body. Every push is along +x and friction is at most
+          mu times the push, so |sideways speed| <= mu (forward speed) and the centre stays in a cone of slope mu ahead of its start.
+    ok   N8: the pushed body's centre of mass never comes nearer to the sphere than (3 m + clearance + r) / sqrt(1 + mu^2) - r = 2.67 m: scan 2.6736 m, formula 2.6736 m
+    ok   N8: no point of a body inside a 1 m cube is farther than the cube's diagonal from its centre of mass, so 0.94 m stay between the bodies: 2.67 m - 1.73 m = 0.94 m; the contact margin is 0.02 m
+    ok   N8 reproduced: with no plate size, a plate narrower than the body puts the second body in the pushed body's way: a plate 0.2 m wide and a centred 1 m body: the body reaches 0.4 m past the plate's edge, so 80% of the clearances from 'the path' (1 mm to 0.5 m) are inside the body's own path
+    O-3 (open, not fixed): AT-10-08's speed rule comes from a one-dimensional model. A thin rod hit by the plate at one end, then at the
+    other, and so on (each hit inelastic): its centre has 0.250, 0.625, 0.812, 0.906 of the plate's speed after hits 1 to 4.
+    ok   O-3: a body hit off its centre is not at 0.98 of the plate's speed after one or two hits (how many ticks the hits take was not modelled)
+  [model] N9: AT-07-05's point sets. Points on a sphere of radius 0.5 m; how far the least prominent point is outside the hull of the others
+    no spacing rule, 256 points, 3 seeds: one point is at most 0.278 mm outside the hull of the others (an upper bound)
+    drawn again when nearer than 0.15 rad: every point is at least 5.62 mm outside (the cap bound R (1 - cos 0.15) = 5.61 mm); at most 1055 draws for a set
+    ok   N9 reproduced: random points on a sphere can lie within a millimetre of the hull of the others, so the vertex count depended on an unstated tolerance
+    ok   N9: with the spacing rule every point of 64, 65, 128 and 256 is at least 5.6 mm outside the hull of the others
+  [arithmetic] N11: KT-3's spring as stiffness and damping: k = m (2 pi f)^2 = 19,739 N/m, c = 2 z m (2 pi f) = 1,257 N s/m, m = 20 kg for each grabber
+    ok   N11: these are the values the carry models of sections O and P already used for each grabber (MATH 11.5: against the body's mass)
 
 ALL CHECKS PASSED

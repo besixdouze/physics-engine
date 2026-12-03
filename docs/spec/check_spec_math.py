@@ -3145,8 +3145,40 @@ def carry_walk(last, bodies, touching, joints_off, joint_rule):
     return nxt, {k for k in last if k not in nxt}
 
 
+def sphere_points(rng, count, radius, min_angle=0.0, max_tries=2000000):
+    """Random points on a sphere; with min_angle, a point is drawn again when it is nearer than that (seen from the centre)
+    to one already kept. Returns (points, number of draws)."""
+    pts, cos_min, tries = [], math.cos(min_angle), 0
+    while len(pts) < count:
+        tries += 1
+        if tries > max_tries:
+            raise RuntimeError("the spacing cannot be reached")
+        u = rand_unit(rng)
+        if min_angle > 0.0 and any(dot(u, q) > cos_min for q in pts):
+            continue
+        pts.append(u)
+    return [mul(u, radius) for u in pts], tries
+
+
+def outside_hull_upper(point, others, nearest=12, iters=300):
+    """An UPPER bound on the distance from `point` to the convex hull of `others`: the distance to a point that is
+    certainly in that hull (Frank-Wolfe steps from the nearest neighbour, over the `nearest` nearest neighbours only)."""
+    near = sorted(others, key=lambda q: norm(sub(q, point)))[:nearest]
+    y = near[0]
+    for _ in range(iters):
+        d = sub(point, y)
+        best = max(near, key=lambda q: dot(d, q))
+        step = sub(best, y)
+        den = dot(step, step)
+        if den < 1e-30 or dot(d, step) <= 1e-15:
+            break
+        y = add(y, mul(step, min(1.0, dot(d, step) / den)))
+    return norm(sub(point, y))
+
+
 def section_s():
-    print("\nS. Small rules of review 2: carried manifolds and joints (N3), the advancement with no closing speed (N4), spin of a rolling ball (N5)")
+    print("\nS. Small rules of review 2: carried manifolds and joints (N3), the advancement with no closing speed (N4), spin of a rolling ball (N5),")
+    print("   and the scenes of AT-13-09 (N7), AT-10-08 (N8), AT-07-05 (N9) and KT-3's spring (N11)")
     # ---- N3
     print("  [model] N3: a row of 6 sleeping boxes that touch their neighbours; at a random tick a joint with collision off is made")
     print("          between two neighbours. Stage 2's walk for 20 ticks, 300 random worlds. A manifold is 'not allowed' when MATH 5.3")
@@ -3226,6 +3258,89 @@ def section_s():
     check("N5: with 'radius at least v / (50 rad/s)' and rolling speeds of 3 to 25 m/s every rolling ball is inside the envelope",
           worst_spin <= 50.0 + 1e-9, f"largest spin {worst_spin:.1f} rad/s; smallest radius {lowest_r:.3f} m; the largest ball (radius 0.5 m) allows 25 m/s")
     check("N5: every such ball still moves more than the sweep threshold in a tick (3 m/s is 25 mm at 120 Hz)", 3.0 / 120 > 0.020)
+    # ---- N7
+    print("  [arithmetic] N7: AT-13-09 as it is written out now: gravity off, a body at rest and not rotated, the grab at the centre")
+    print("          of mass, the target on the wall's normal through the centre (MATH 11.5 with r = 0: K = E / m, no torque)")
+    w_s, z_s = 2 * math.pi * 5.0, 1.0
+    lowest_pull = 1e9
+    for hz in (60, 120):
+        hs = 1.0 / hz / 4
+        soft = 1.0 + hs * (hs * w_s * w_s + 2 * z_s * w_s)             # 1 + gamma K for one body, r = 0
+        lowest_pull = min(lowest_pull, w_s * w_s * 0.5 / soft)          # |j| / (m h) in the first substep, C = 0.5 m, v = 0
+    check("N7: with the target 0.5 m or more away the first substep already asks for more than 300 N per kg, so the whole range pulls at its limit",
+          lowest_pull > 300.0, f"at least {lowest_pull:.0f} N per kg asked for")
+    first = {hz: 300.0 * (1.0 / hz / 4) ** 2 * 10 for hz in (60, 120)}  # semi-implicit Euler, 4 substeps: a h^2 (1 + 2 + 3 + 4)
+    check("N7: so at 300 N per kg the body moves 52 mm in its first 60 Hz tick whatever its shape (13 mm at 120 Hz), as section J has it",
+          abs(first[60] - 0.05208) < 1e-5 and abs(first[120] - 0.01302) < 1e-5, f"{1000 * first[60]:.1f} mm and {1000 * first[120]:.1f} mm")
+    cross_time = math.sqrt(2 * (0.25 + 0.050) / 20.0)
+    check("N7: the twin run crosses the plane x = 0 well inside the run even at 20 N per kg with the largest body and gap", cross_time < 0.5,
+          f"{cross_time:.2f} s at constant pull; the run is 1 s at 120 Hz and 2 s at 60 Hz")
+    spin_anchor = 3 * 300.0 / 0.1 / 60                                  # cube: torque (s/2) F over I = m s^2 / 6, one 60 Hz tick
+    k_cube = 0.1 / math.sqrt(6.0)
+    v_hit = math.sqrt(2 * 300.0 * 0.050)
+    spin_corner = v_hit / (2 * k_cube)                                  # one inelastic hit at offset r: w = v r / (k^2 + r^2), largest at r = k
+    print(f"    not covered, and why: a 0.1 m cube held at the middle of a face under 300 N per kg gains {spin_anchor:.0f} rad/s in one 60 Hz tick;")
+    print(f"    a 0.1 m cube turned so that a corner hits first, arriving at {v_hit:.2f} m/s (300 N per kg over 50 mm), can leave one inelastic hit")
+    print(f"    at up to v / (2 k) = {spin_corner:.0f} rad/s (k = s / sqrt(6); the offset r = k = {1000 * k_cube:.0f} mm is inside the cube's {1000 * 0.1 * math.sqrt(0.5):.0f} mm)")
+    check("N7: both cases left out of AT-13-09 are outside the envelope's 50 rad/s at the corner of the range", spin_anchor > 50.0 and spin_corner > 50.0)
+    # ---- N8
+    print("  [arithmetic] N8: AT-10-08, how near the pushed body can come to the second body. Every push is along +x and friction is at most")
+    print("          mu times the push, so |sideways speed| <= mu (forward speed) and the centre stays in a cone of slope mu ahead of its start.")
+    mu_p, r2, half_face, reach = 0.5, 0.1, 3.0, math.sqrt(3.0)
+    lowest = 1e9
+    for clear_mm in (1, 10, 100, 500):
+        lat = half_face + clear_mm / 1000.0 + r2                        # the sphere's centre, sideways from the axis
+        for back in (0.0, 0.1, 0.667):                                  # how far behind the pushed body's start the sphere is, along x
+            for i in range(0, 40001):
+                fwd = i * 0.0005                                        # forward travel of the pushed body's centre, 0 to 20 m
+                lowest = min(lowest, math.hypot(fwd + back, lat - mu_p * fwd) - r2)
+    bound = (half_face + 0.001 + r2) / math.sqrt(1 + mu_p * mu_p) - r2
+    check("N8: the pushed body's centre of mass never comes nearer to the sphere than (3 m + clearance + r) / sqrt(1 + mu^2) - r = 2.67 m",
+          abs(lowest - bound) < 1e-6 and bound > 2.67, f"scan {lowest:.4f} m, formula {bound:.4f} m")
+    check("N8: no point of a body inside a 1 m cube is farther than the cube's diagonal from its centre of mass, so 0.94 m stay between the bodies",
+          bound - reach > 0.94, f"{bound:.2f} m - {reach:.2f} m = {bound - reach:.2f} m; the contact margin is 0.02 m")
+    plate_w, body_w = 0.2, 1.0                                          # the first text gave the plate no size; one allowed reading
+    overhang = (body_w - plate_w) / 2
+    in_path = (min(overhang, 0.5) - 0.001) / (0.5 - 0.001)              # share of the clearances 1 mm to 0.5 m that lie in the body's own path
+    check("N8 reproduced: with no plate size, a plate narrower than the body puts the second body in the pushed body's way",
+          overhang > 0.001 and in_path > 0.5, f"a plate 0.2 m wide and a centred 1 m body: the body reaches {overhang:.1f} m past the plate's edge, "
+          f"so {100 * in_path:.0f}% of the clearances from 'the path' (1 mm to 0.5 m) are inside the body's own path")
+    # the pushed body's orientation is not stated by AT-10-08 (found in fix run 2; open, O-3): a thin rod, one end first
+    vc, wr, inertia = 0.0, 0.0, 1.0 / 12.0                              # mass 1, length 1, plate speed 1; an end is at +-0.5 from the centre
+    seq = []
+    for arm in (0.5, -0.5, 0.5, -0.5):                                  # inelastic hits by the plate at one end, then the other, and so on
+        imp = (1.0 - (vc + wr * arm)) / (1.0 + arm * arm / inertia)
+        vc, wr = vc + imp, wr + imp * arm / inertia
+        seq.append(vc)
+    print("    O-3 (open, not fixed): AT-10-08's speed rule comes from a one-dimensional model. A thin rod hit by the plate at one end, then at the")
+    print(f"    other, and so on (each hit inelastic): its centre has {', '.join(f'{x:.3f}' for x in seq)} of the plate's speed after hits 1 to 4.")
+    check("O-3: a body hit off its centre is not at 0.98 of the plate's speed after one or two hits (how many ticks the hits take was not modelled)",
+          abs(seq[0] - 0.25) < 1e-12 and abs(seq[1] - 0.625) < 1e-12 and seq[1] < 0.98)
+    # ---- N9
+    print("  [model] N9: AT-07-05's point sets. Points on a sphere of radius 0.5 m; how far the least prominent point is outside the hull of the others")
+    worst_free, worst_spaced, tries_most = 1e9, 1e9, 0
+    need = 0.5 * (1 - math.cos(0.15))
+    for seed in range(3):
+        rng = random.Random(7050 + seed)
+        pts, _ = sphere_points(rng, 256, 0.5)
+        worst_free = min(worst_free, min(outside_hull_upper(pts[i], pts[:i] + pts[i + 1:]) for i in range(256)))
+        for count in (64, 65, 128, 256):
+            pts, tries = sphere_points(rng, count, 0.5, 0.15)
+            tries_most = max(tries_most, tries)
+            for i in range(count):                                      # the others all lie beyond the cap of 0.15 rad around point i
+                top = max(dot(pts[i], q) for q in pts[:i] + pts[i + 1:]) / 0.5
+                worst_spaced = min(worst_spaced, 0.5 - top)
+    print(f"    no spacing rule, 256 points, 3 seeds: one point is at most {1000 * worst_free:.3f} mm outside the hull of the others (an upper bound)")
+    print(f"    drawn again when nearer than 0.15 rad: every point is at least {1000 * worst_spaced:.2f} mm outside (the cap bound R (1 - cos 0.15) = {1000 * need:.2f} mm); "
+          f"at most {tries_most} draws for a set")
+    check("N9 reproduced: random points on a sphere can lie within a millimetre of the hull of the others, so the vertex count depended on an unstated tolerance",
+          worst_free < 0.001)
+    check("N9: with the spacing rule every point of 64, 65, 128 and 256 is at least 5.6 mm outside the hull of the others", worst_spaced >= need - 1e-12 and need > 0.0056)
+    # ---- N11
+    k_conv, c_conv = 20.0 * (2 * math.pi * 5.0) ** 2, 2 * 20.0 * 1.0 * (2 * math.pi * 5.0)
+    print(f"  [arithmetic] N11: KT-3's spring as stiffness and damping: k = m (2 pi f)^2 = {k_conv:,.0f} N/m, c = 2 z m (2 pi f) = {c_conv:,.0f} N s/m, m = 20 kg for each grabber")
+    check("N11: these are the values the carry models of sections O and P already used for each grabber (MATH 11.5: against the body's mass)",
+          abs(k_conv - KT3_KS) < 1e-9 and abs(c_conv - KT3_CS) < 1e-9 and round(k_conv) == 19739 and round(c_conv) == 1257)
 
 
 def main():
