@@ -433,6 +433,53 @@ def n1():
           "2026-12-03" in d19.split("\n")[0] and "AGAINST the slip velocity" in flat(d19) and "Approved by user: yes, 2026-12-03" in flat(d19))
 
 
+def n2():
+    acc = read("docs/spec/ACCEPTANCE.md")
+    now, then = dict(at_blocks(acc)), dict(at_blocks(at_rev("docs/spec/ACCEPTANCE.md")))
+    tol = field(now["AT-13-07"], "Tolerance")
+    check("AT-13-07: the upper bound of the approach speed is the derived one, with its value for 4 substeps",
+          "between `v - 1.5 g h_tick` and `v + (1 - 1/(2 n_sub)) g h_tick`" in tol and "`v + 0.875 g h_tick`" in tol)
+    check("AT-13-07: the lower bound and the impulse tolerance are the ones review 2 read",
+          "impulse within 2% + `2 m g h_tick`; approach speed between `v - 1.5 g h_tick`" in tol
+          and "impulse within 2% + `2 m g h_tick`; approach speed between `v - 1.5 g h_tick`" in field(then["AT-13-07"], "Tolerance"))
+    check("AT-13-07 says the bound is derived and gives the counts before and after", "derived from the step scheme" in tol and "2,896 of 4,000" in tol and "0 of 12,000" in tol)
+    check("AT-13-07 ties the reported speed to the ball's own velocity, so the wider bound cannot hide a wrong report", "within `1e-5 v`" in tol and "start of the landing tick" in tol)
+    for name in ("Ranges", "Expected"):
+        check(f"AT-13-07: '{name}' is word for word what review 2 read", field(now["AT-13-07"], name) == field(then["AT-13-07"], name) != "")
+    check("AT-13-07 has a negative check for a speed read inside the landing tick", "enters the substep of its first contact impulse" in field(now["AT-13-07"], "Negative check"))
+    tol86 = field(now["AT-08-06"], "Tolerance")
+    check("AT-08-06: the tolerance formula is unchanged, and the text says the model now has the sweep",
+          "`e^2 (1.5 g h_tick sqrt(2 g H) + (g h_tick)^2) + g * LINEAR_SLOP`" in tol86 and "largest ratio 0.969 in 11,498 runs" in tol86
+          and tol86.split(" (changed in the fix run")[0] == field(then["AT-08-06"], "Tolerance").split(" (changed in the fix run")[0])
+    math_ = read("docs/spec/MATH.md")
+    s96 = flat(between(math_, "**9.6 Restitution.**", "**9.7 Two bodies head-on**"))
+    check("MATH 9.6 derives the upper bound from the step scheme", "(v + g h/2)^2 = 2 g (H - gap) + (g h/2)^2" in s96 and "(1 - 1/(2 n_sub)) g h_tick" in s96 and "SPECULATIVE_MARGIN >= g h^2 / 8" in s96)
+    check("MATH 9.6 no longer says the impulse is within 2 m g h_tick alone", "its impulse is within `2 m g h_tick` of" not in s96 and "That sentence is withdrawn" in s96)
+    check("MATH 9.6 records the option that was not taken and what it needs", "The option that was not taken" in s96 and "new state in the snapshot and the hash" in s96)
+    s10 = flat(between(math_, "**10.4 What happens at a hit.**", "**10.6 Not CCD:**"))
+    check("MATH 10.4 and 10.5 say which velocity is kept and what follows", "at the END of the tick" in s10 and "Its velocity is not set back with it" in s10)
+    s132 = flat(between(math_, "**13.2 Impact events.**", "## 14. Queries"))
+    check("MATH 13.2 says what the approach speed is and its range", "What the approach speed is" in s132 and "sqrt(2 g H) + (1 - 1/(2 n_sub)) g h_tick" in s132)
+    script = read("docs/spec/check_spec_math.py")
+    check("the check script models the drop with the margin and the sweep", "def bounce_sweep" in script and "never above it\"" not in script)
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    for line in ("ok   N2 reproduced: AT-13-07's upper bound `v` is broken in 2,896 of 4,000 drops at 60 Hz",
+                 "ok   AT-13-07, new upper bound v + (1 - 1/(2 n_sub)) g h_tick: 0 drops above it, for 1, 2, 4 and 8 substeps: 0 of 12000",
+                 "ok   AT-13-07, lower bound v - 1.5 g h_tick (unchanged): 0 drops below it with the sweep",
+                 "ok   AT-13-07's impulse tolerance (2% + 2 m g h_tick, unchanged) holds with the sweep",
+                 "ok   AT-08-06's tolerance (unchanged) holds with the sweep",
+                 "ok   N2, option (ii): the speed at the moment of the hit would keep the old bound"):
+        check(f"the saved script output has: {line[5:75]}...", line in out)
+    dec = read("docs/DECISIONS.md")
+    d17 = flat(between(dec, "### D-017", "### D-018"))
+    check("D-017 has the note of fix run 2 and is still not approved", "Note of fix run 2" in d17 and "end-of-tick" in d17 and "Approved by user: not yet." in d17)
+    d19 = flat(dec[dec.index("### D-019"):dec.index("## Questions to post")])
+    check("D-019 has the user's words on N2, which option was chosen and why the other was not",
+          "I prefer redefining the reported impact speed" in d19 and "Chosen: the wider bound, derived." in d19 and "Not chosen: the user's preference" in d19)
+    sec10 = flat(acc[acc.index("## 10. What I am least sure about"):])
+    check("ACCEPTANCE section 10 says the upper bound is wider and the preferred option was not taken", "16. **AT-13-07's upper bound is wider than it was" in sec10)
+
+
 def notes2():
     """The report of fix run 2. It fails until the run's last step, by design."""
     notes = read("docs/phases/phase-01/NOTES.md")
@@ -475,7 +522,7 @@ def numbers(rev="2ebaf62"):
 
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
-          "N1": n1, "NOTES": notes2, "NUMBERS": numbers}
+          "N1": n1, "N2": n2, "NOTES": notes2, "NUMBERS": numbers}
 
 
 def main():

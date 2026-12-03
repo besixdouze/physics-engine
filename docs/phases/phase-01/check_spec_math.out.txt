@@ -192,11 +192,52 @@ F. Restitution and two-body collisions (MATH 9.6, 9.7; AT-08-06, AT-08-07)
     mean relative error over 500 heights, e = 0.7, 4 substeps: 60 Hz tick 2.35%, 120 Hz tick 1.21%, 240 Hz tick 0.61%, 480 Hz tick 0.29%
     ok   with substeps the mean error still falls by about half when the TICK is halved
     approach speed read at the start of the impact tick against sqrt(2 g H): lower by up to 1.498 g h_tick, higher by up to 0.000 g h_tick
-    ok   AT-13-07: the reported approach speed is within 1.5 g h_tick below sqrt(2 g H) and never above it
+    ok   a model with a row in EVERY tick (no margin, so never a sweep): the approach speed is within 1.5 g h_tick below sqrt(2 g H) and never above: this is not the engine MATH 10 specifies: see the block 'review 2, finding N2' below
     contact impulse of the impact tick against m (1 + e) sqrt(2 g H): off by up to 1.942 m g h_tick
     ok   AT-13-07: the impulse is within 2% + 2 m g h_tick of m (1 + e) sqrt(2 g H): largest error/bound 0.631
     drops of 0.1 to 0.2 m at 60 Hz: the impulse is off by up to 9.6% of m (1 + e) v
     ok   R6: the first text's flat 2% on the impulse could not hold for low drops
+  [model] review 2, finding N2: the drop again with what MATH 10 adds: a row only inside SPECULATIVE_MARGIN, and the sweep
+          (stop 2.5 to 5 mm above the ground, END-of-tick velocity kept). The review's drops: seed 20261203, 4,000 per
+          rate, H 0.1 to 10 m, e 0.2 to 1, 4 substeps, radius 0.25 m.
+     60 Hz: swept before landing in 3551; approach speed minus sqrt(2 g H): from -0.961 to +0.787 g h_tick; above sqrt(2 g H) in 2896 of 4000
+    120 Hz: swept before landing in 3056; approach speed minus sqrt(2 g H): from -1.111 to +0.703 g h_tick; above sqrt(2 g H) in 2318 of 4000
+    240 Hz: swept before landing in 2197; approach speed minus sqrt(2 g H): from -1.125 to +0.515 g h_tick; above sqrt(2 g H) in 1301 of 4000
+    ok   N2 reproduced: AT-13-07's upper bound `v` is broken in 2,896 of 4,000 drops at 60 Hz (2,318 at 120 Hz, 1,301 at 240 Hz), as the review found: 2896, 2318, 1301; highest +0.787 g h_tick (review: +0.787)
+  [derived] why, and how far. With semi-implicit Euler a free fall from rest satisfies, after every substep,
+            (v + g h/2)^2 = 2 g (H - gap) + (g h/2)^2          (h = the substep; v = speed, gap = height left)
+            A tick that is swept started with no row, so with gap > SPECULATIVE_MARGIN = M. Its start speed is therefore
+            below sqrt(2 g (H - M) + (g h/2)^2) - g h/2, which is below sqrt(2 g H) - g h/2 as long as M >= g h^2 / 8.
+            The ball keeps its END speed, one tick of gravity more: below sqrt(2 g H) + g h_tick - g h/2
+            = sqrt(2 g H) + (1 - 1/(2 n_sub)) g h_tick. A landing tick that starts with a row starts below sqrt(2 g H).
+    ok   the identity (v + g h/2)^2 = 2 g fall + (g h/2)^2 holds after every substep (300 random falls): largest relative difference 5.0e-15
+    ok   SPECULATIVE_MARGIN >= g h^2 / 8 for every tick from 1/30 s and every substep count (the derivation's condition): g h^2 / 8 is at most 1.36 mm (30 Hz, 1 substep)
+  [model] 12000 drops (H 0.1 to 10 m; 60, 120, 240 Hz; 1, 2, 4, 8 substeps; 1,000 each): above `v` in 5330; above
+          v + (1 - 1/(2 n_sub)) g h_tick in 0; more than 1.5 g h_tick below `v` in 0.
+          highest approach speed over sqrt(2 g H), in g h_tick, against the derived bound: 1 substeps 0.401 of 0.5000; 2 substeps 0.648 of 0.7500; 4 substeps 0.785 of 0.8750; 8 substeps 0.830 of 0.9375
+    ok   AT-13-07, new upper bound v + (1 - 1/(2 n_sub)) g h_tick: 0 drops above it, for 1, 2, 4 and 8 substeps: 0 of 12000 (the old bound `v`: 5330)
+    ok   AT-13-07, lower bound v - 1.5 g h_tick (unchanged): 0 drops below it with the sweep: lowest -1.483 g h_tick
+    ok   the derived bound is not loose: with 4 substeps the model comes within 0.1 g h_tick of it: 0.785 of 0.875
+    impulse of the landing tick against m (1 + e) sqrt(2 g H), with the sweep: off by up to 2.650 m g h_tick;
+      against AT-13-07's 2% + 2 m g h_tick: largest error / tolerance 0.718
+    ok   AT-13-07's impulse tolerance (2% + 2 m g h_tick, unchanged) holds with the sweep: largest 0.718
+    ok   but the impulse is NOT within 2 m g h_tick alone, as MATH 9.6 said in the fix run (corrected in fix run 2): 2.650 m g h_tick
+    AT-08-06 with the sweep (the 11498 drops with H from 0.5 m): |energy error| / e^2 (1.5 g h_tick sqrt(2 g H) + (g h_tick)^2) at most 0.969;
+      with the + g * LINEAR_SLOP of the test: 0.887
+    ok   AT-08-06's tolerance (unchanged) holds with the sweep, for 1, 2, 4 and 8 substeps
+  [model] the other option of N2, 'report the closing speed at the moment of the hit', on the 4,000 drops at 60 Hz:
+    (i) read in the landing tick, when the row first acts (needs nothing new): above `v` in 3880 of 4000, by up to +1.037 g h_tick.
+        Worse: a swept ball enters its landing tick with the kept velocity already in it.
+    (ii) read on the stepped path at the moment the sweep (or else the row) first holds the ball: above `v` in 0 of 4000;
+        lowest -0.299 g h_tick. That needs each body's velocity after every substep, and the number kept for the next tick.
+    ok   N2, option (i): a speed read inside the landing tick does not repair the bound
+    ok   N2, option (ii): the speed at the moment of the hit would keep the old bound `v` (0 above, within 1.5 g h_tick below): 0 of 4000 above; lowest -0.299 g h_tick
+  [model] review 2, finding N6: AT-08-06's convergence rule with the sweep; 500 heights 0.5 to 10 m, 4 substeps:
+    e = 0.2: mean ABSOLUTE error, 120 Hz / 60 Hz and 240 Hz / 120 Hz: 0.424, 0.557;   mean SIGNED error: 0.233, -0.438
+    e = 0.5: mean ABSOLUTE error, 120 Hz / 60 Hz and 240 Hz / 120 Hz: 0.424, 0.557;   mean SIGNED error: 0.233, -0.438
+    e = 1.0: mean ABSOLUTE error, 120 Hz / 60 Hz and 240 Hz / 120 Hz: 0.424, 0.557;   mean SIGNED error: 0.233, -0.438
+    ok   N6 reproduced: read as a signed mean, AT-08-06's ratio rule (0.35 to 0.65) fails for a correct ball
+    ok   N6: read as the mean ABSOLUTE error, the ratio is inside 0.35 to 0.65 with the sweep: 0.424 to 0.557
   [independent] head-on formulas for any masses and e (1000 random cases): momentum, v2 - v1 = e (u1 - u2),
     ok   and kinetic energy lost = 1/2 m_red (1 - e^2) (u1 - u2)^2 (the impact-energy definition in MATH 13.2): worst residual 3.3e-14
 
