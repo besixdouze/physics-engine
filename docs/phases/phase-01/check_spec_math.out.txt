@@ -137,17 +137,27 @@ E. Sliding, rolling and friction oracles (MATH 9, AT-08-01 to AT-08-09)
     ok   a = -5 mu_r g/7, stopping distance 7 v0^2/(10 mu_r g), needs static friction >= 5 mu_r/7: residual 4.3e-16
     example: v0 = 3 m/s, mu_r = 0.05 -> stops in 12.844 m after 8.563 s
     spinning resistance (torque limit mu_s rho N) on a sphere: stops after I w0/(mu_s rho m g); r = 0.1 m, w0 = 20 rad/s, mu_s rho = 0.002 m -> 4.077 s
-  [arithmetic] friction clamp. Deceleration along the motion, in units of mu g, at 0/30/45 degrees to a tangent axis:
-    cone clamp (specified): 1.000 / 1.000 / 1.000    per-axis clamp (forbidden): 1.000 / 1.366 / 1.414
-    so the per-axis version stops 29.3% short at 45 degrees and bends the path at 30 degrees
+  [model] friction at the limit, computed (review 2, finding N1). A cube on the ground, its four bottom corners sliding
+          together at 0/30/45 degrees to a face axis, far above the limit, no stored impulse. Friction force along the
+          motion, in units of mu N (1.000 is Coulomb), and the angle between the total force and the motion:
+    against the slip (MATH 9.1 now)      : 1.000 / 1.000 / 1.000   off the motion by 0.00 / 0.00 / 0.00 degrees
+    solved vector scaled (D-018 as first written): 0.936 / 0.977 / 1.000   off the motion by 0.00 / 3.73 / 0.00 degrees
+    each tangent clamped alone (forbidden): 1.000 / 1.366 / 1.414   off the motion by 0.00 / 15.00 / 0.00 degrees
+    ok   against the slip: the force is mu N along the motion at every angle
+    ok   the solved vector scaled to the limit gives less than mu N along a face axis (the finding: 0.936): 0.9363, so a cube stops 6.80% late
+    ok   a per-axis clamp gives up to 1.414 times mu N (forbidden: BRIEF 5.6.4, CLAUDE.md rule 4): 1.414 at 45 degrees: it stops 29.3% short
   [model] review finding R19: friction impulse at one contact point of a box (random arm, inertia, normal), no clamp,
           solved in the basis of MATH 9.2 and in the same basis turned by 15 to 75 degrees; 1000 cases
     two rows one after the other (first text): largest change of the impulse with the basis: 1 pass 783.7%; 4 passes 154.7%; 16 passes 14.8%
     those are the worst cases (thin boxes, long arms). One pass, per case: median 18.7%, 9 cases in 10 below 66.9%
     ok   first text: before the clamp the result depends on the basis (the finding)
     ok   one 2x2 solve gives the same impulse in every basis: largest change 7.3e-15
+  [model] review 2, finding N1: the same comparison WITH the limit (MATH 9.1 as it is now), 3000 cases:
+          the 2x2 solve was inside the limit in 870, a sliding point at the limit in 926, a point at the limit that does not slide in 1204
+    ok   every branch of the rule is exercised
+    ok   with the limit the impulse is still the same world vector in every basis, in every branch: largest change 5.7e-15
     stored friction impulse when the normal crosses |n.x| = 0.57735 (two normals 0.00014 degrees apart, 1000 cases):
-    ok   first text (two stored numbers): the impulse points somewhere else after the switch (the finding): turned by up to 179.1 degrees
+    ok   first text (two stored numbers): the impulse points somewhere else after the switch (the finding): turned by up to 179.8 degrees
     ok   stored as a world vector and projected on the new tangents: it turns no more than the normal did: at most 0.00014 degrees
   [arithmetic] box on an incline, base b along the slope, height c: the normal force acts
     c tan(theta)/2 from the centre at rest and mu_k c/2 while sliding, so it stays flat while
@@ -397,5 +407,82 @@ Q. Oracles for the narrow-phase tests (ACCEPTANCE section 1, AT-06-01, AT-06-05;
     ok   both ends of the cast are apart, so bisection on 'do they overlap' has nothing to start from (the first text's oracle)
     ok   least distance by golden-section search, then bisection up to it, finds the touch: t = 0.369400000, exact 0.369400000
     ok   the distance along a straight cast is a convex function of time (what that search relies on): midpoint test, 300 casts: largest d(mid) - (d(t1) + d(t2)) / 2 = 8.9e-16 m
+
+R. Friction at the limit (review 2, finding N1; MATH 9.1 to 9.3; AT-08-01, AT-08-03, AT-08-04; MATH 8.7 scene 5)
+  [arithmetic] cube corner (a, -a, a) on the ground: K_t m = [[4.000, -1.500], [-1.500, 4.000]]
+    ok   the review's numbers: a slip along +x gives a solved vector 20.56 degrees off -x; four corners give 0.9363 of mu N: 20.56 degrees, cos 0.9363, stops 6.80% late
+  [model] the exact Coulomb law for one point at the limit (the impulse opposes the slip it leaves; bisection), 1000 random
+          contact points of a box, against MATH 9.1's two branches at the limit:
+    ok   just over the limit (|j*| = L (1 + 1e-9)) the exact impulse points along j*: branch 3 is where branch 2 ends: largest angle 1.2e-07 degrees
+    ok   with the exact impulse stored, branch 2 gives the exact impulse again (|j*| = 2, 10 and 100 times L): largest change 1.9e-14 of L
+    nothing stored, then branch 2 applied to the same point 1, 2 and 4 times with nothing else changing. Angle to the exact
+    direction, degrees: median / 9 cases in 10 below / worst of the 1000:
+      |j*| =   2 L: after 1: 2.976 / 13.86 / 57.3;  after 2: 2.3646 / 22.770 / 114.3;  after 4: 1.7e+00 / 4.6e+01 / 114.3
+      |j*| =  10 L: after 1: 0.531 / 2.64 / 23.1;  after 2: 0.0451 / 0.381 / 46.3;  after 4: 3.3e-04 / 1.1e-02 / 66.7
+      |j*| = 100 L: after 1: 0.052 / 0.25 / 4.4;  after 2: 0.0004 / 0.003 / 0.6;  after 4: 2.3e-08 / 7.4e-07 / 0.0
+    ok   far over the limit (|j*| = 100 L) branch 2 closes on the exact direction: under 1 degree after 2 applications in every case: worst 0.60 after 2, 0.011 after 4
+    ok   KNOWN LIMIT of branch 2: a few times over the limit (|j*| = 2 L and 10 L) with a very uneven K_t it does not close: worst case still 114 and 67 degrees off after 4; 9 cases in 10 below 4.6e+01 and 1.1e-02
+    ok   8 Newton steps give the exact direction (used for the option 'exact' below): largest angle to the bisection 2.0e-14 degrees
+  [model] AT-08-04: a box slides on flat ground until it stops. 3D box, four corner points, soft normal rows, the
+          order of MATH 8.5, 60 Hz, 4 substeps; the 63 runs of review 2 (3 boxes, v0/mu (1, 0.9) (5, 0.5) (10, 0.1),
+          0 to 90 degrees). Limits as AT-08-04 writes them: d within 1% + v0 h, drift under 0.5% of d.
+    D-018 as first written (the solved vector scaled):
+      half extents (0.25, 0.25, 0.25), 5 m/s, mu 0.5,  0 deg: d 2.7108 m (+6.37%), sideways +24.3 mm (0.90% of d)
+      half extents (0.5, 0.1, 0.25), 5 m/s, mu 0.5, 30 deg: d 2.6993 m (+5.92%), sideways +519.1 mm (19.23% of d)
+      half extents (0.5, 0.1, 0.25), 5 m/s, mu 0.5, 90 deg: d 3.0999 m (+21.64%), sideways +0.3 mm (0.01% of d)
+      fail in 54 of 63 with h = the substep (how ACCEPTANCE section 1 defines h); in 54 of 63 with v0 times the
+      tick (how the review's script took it); largest distance error / tolerance 20.34 and 16.58; largest drift / (0.5% of d) 59.42
+    MATH 9.1 now (against the slip):
+      half extents (0.25, 0.25, 0.25), 5 m/s, mu 0.5,  0 deg: d 2.5381 m (-0.40%), sideways +0.0 mm (0.00% of d)
+      half extents (0.5, 0.1, 0.25), 5 m/s, mu 0.5, 30 deg: d 2.5382 m (-0.40%), sideways +0.0 mm (0.00% of d)
+      half extents (0.5, 0.1, 0.25), 5 m/s, mu 0.5, 90 deg: d 2.5382 m (-0.40%), sideways -0.0 mm (0.00% of d)
+      fail in 0 of 63 with h = the substep (how ACCEPTANCE section 1 defines h); in 0 of 63 with v0 times the
+      tick (how the review's script took it); largest distance error / tolerance 0.44 and 0.12; largest drift / (0.5% of d) 0.29
+      (the review's own script, run unchanged in this run, prints 53 of 63, 16.58 and 59.41 for the first rule. This model
+       is a second implementation. The run that differs is the cube at 1 m/s, mu 0.9, 90 degrees: it slides along a face
+       axis, where the first rule's sideways push cancels by symmetry and what is left depends on rounding.)
+    ok   N1 reproduced in this script's own model: the first rule fails AT-08-04 in most of the 63 runs, by the review's amounts: 54 of 63 (review: 53); largest error / tolerance 16.58 (review: 16.58); drift 59.42 (review: 59.41)
+    ok   the rule of MATH 9.1 passes all 63 with AT-08-04's limits unchanged, under either reading of h: 63 of 63; largest error / tolerance 0.44 (h = substep), 0.12 (tick); drift 0.29
+    the review's option (b), NOT taken (the exact one-point law at every point over the limit; 8 Newton steps per point and pass):
+      fail in 0 of 63; largest distance error / tolerance 0.44; largest drift / (0.5% of d) 0.10
+    ok   the review's option (b) passes the same 63 runs (it was not taken for another reason: D-018)
+  [model] AT-08-03: the same box at rest on an incline, 80 random cases in the test's ranges (43 must stay,
+          37 must slide; 60 Hz; the box starts LINEAR_SLOP deep, where the normal rows begin to push).
+          Stay: moves less than 1 mm in 5 s. Slide: a within 2%, measured from 0.5 s to 2 s as in AT-08-02.
+    D-018 as first written: stay: 0 of 43 move 1 mm or more (largest 0.261 mm); slide: 27 of 37 outside 2% (largest 91.547%), sideways up to 43.82% of the path
+    against any slip, however small: stay: 19 of 43 move 1 mm or more (largest 29740.100 mm); slide: 0 of 37 outside 2% (largest 0.000%), sideways up to 0.04% of the path
+    MATH 9.1 now: stay: 0 of 43 move 1 mm or more (largest 0.261 mm); slide: 0 of 37 outside 2% (largest 0.000%), sideways up to 0.10% of the path
+    variant: slides whenever |s| > STATIC_FRICTION_SPEED: stay: 0 of 43 move 1 mm or more (largest 0.260 mm); slide: 0 of 37 outside 2% (largest 0.000%), sideways up to 0.07% of the path
+    the review's option (b), not taken: stay: 0 of 43 move 1 mm or more (largest 0.254 mm); slide: 0 of 37 outside 2% (largest 0.000%), sideways up to 0.04% of the path
+    ok   N1 on an incline: the first rule gives the wrong sliding acceleration (the review inferred this; here it is modelled): 27 of 37 slide cases outside AT-08-03's 2%
+    ok   a rule that opposes ANY slip, however small, loses static friction: boxes that must stay slide away: 19 of 43 stay cases (the review ran its control rule on flat ground only)
+    ok   MATH 9.1 now: every one of these stay cases stays and every slide case has the right acceleration
+    ok   a point that does not slide gets the same impulse as before: these stay cases move exactly as with the first rule
+  [model] MATH 8.7 scene 5 (50 cases in AT-08-03's ranges: 23 stay, 27 slide). Hurdle: creep under 1 mm and
+          acceleration error under 2% in every case.
+    D-018 as first written: outside the hurdle in 11 slide cases and 1 stay cases
+    MATH 9.1 now: outside the hurdle in 0 slide cases and 1 stay cases
+    variant: slides whenever |s| > STATIC_FRICTION_SPEED: outside the hurdle in 0 slide cases and 0 stay cases
+    the review's option (b), not taken: outside the hurdle in 0 slide cases and 0 stay cases
+    ok   scene 5, sliding half of the hurdle: failed with the first rule, cleared with MATH 9.1: 11 slide cases outside before, 0 now
+    ok   scene 5, resting half of the hurdle: NOT cleared in this model with MATH 9.1; the same case fails with the first rule (O-1 below): 1 of 23 stay cases slides away; the variant and option (b) hold it, and lose other boxes at the corner below
+  [model] O-1, OPEN, found in this run and NOT fixed: a box that must stay, near the edge of AT-08-03's stay range.
+    the scene 5 case above: slope 47.9 deg, tan = 0.90 mu_s, mu_k = 0.85 mu_s = 0.95 tan, half extents (0.494, 0.103, 0.265)
+    the corner of the stay range, tan = 0.9 mu_s with mu_k = 0.5 mu_s and base/height = 1.5 tan; 60 boxes, 60 Hz:
+      16 of 60 slide away with MATH 9.1 now, 16 of 60 with the first rule (the same boxes)
+      24 of 60 with the variant that looks at |s| only, 5 of 60 with the review's option (b). No rule tried here holds them all.
+      after the FIRST tick, with nothing stored yet, a corner slips at up to 17.3 mm/s; above 10 mm/s (STATIC_FRICTION_SPEED) in 10 of 60.
+      MATH 9.3 then sorts the point as kinetic, mu_k is below tan(theta), and nothing can stop the box again.
+    ok   O-1 reproduced: at the corner of AT-08-03's stay range the modelled box slides away, the same boxes with either rule: 16 of 60
+    AT-08-03 does not say how deep the box starts. The 43 stay cases above again, the box now TOUCHING (gap 0):
+      28 of 43 move 1 mm or more, among them 11 of the 11 that have mu_k < tan(theta) (largest 29.8 m). The box falls 2 mm
+      through the slop with no normal force, so with no friction; it lands already slipping and is sorted kinetic.
+    ok   O-1, second part: started touching instead of LINEAR_SLOP deep, most stay cases with mu_k < tan(theta) fail the 1 mm: 11 of 11
+  [model] AT-08-01: a sliding sphere starts to roll (one point: at the limit, then inside it), 12 random cases, MATH 9.1 now
+    ok   the sphere ends at 5 v0/7 within AT-08-01's 1% + mu g h, the slip ends within its 2 ticks, and the place fits the analytic path within 2%: speed error / tolerance 0.00; time off by at most 0.97 ticks; place against the path at that tick 0.60%
+    O-2, OPEN, found in this run and NOT fixed: AT-08-01 asks for `d` within 2% with no term for the tick. The slip ends at a
+      tick boundary, up to one tick after the analytic time, and the sphere rolls on meanwhile: here d is off by up to 11.0% (v0 2.85, mu 0.71).
+      One tick of rolling is 43% of d at v0 1, mu 0.9, and 0.48% at v0 10, mu 0.1; it is under 2% only where mu / v0 is under 0.042 s/m.
+    ok   O-2 reproduced: a correct sphere misses AT-08-01's 2% on d in part of the test's range: 11.0%
 
 ALL CHECKS PASSED

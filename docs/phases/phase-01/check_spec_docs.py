@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Document checks for the Phase 1 fix run (review file P01-fresh-context-REVIEW.md).
+"""Document checks for the Phase 1 fix runs (review files P01-fresh-context-REVIEW.md, groups R1 to R22, and
+P01-fresh-context-REVIEW-2.md, groups N1 to N11 and NOTES, added in fix run 2).
 
 NOT engine code. Plain Python, standard library only. It reads the spec documents and tests
 statements about their TEXT (is a field there, is a number the same in two files). It cannot
@@ -25,6 +26,18 @@ def check(name, ok, detail=""):
     if not ok:
         FAILS.append(name)
     print(f"    {'ok  ' if ok else 'FAIL'} {name}{(': ' + detail) if detail else ''}")
+
+
+def at_rev(rel, rev="fe78bcd"):
+    """A file as it was at a git revision. fe78bcd is the commit that review 2 read (the end of the first fix run)."""
+    import subprocess
+    return subprocess.run(["git", "-C", ROOT, "show", rev + ":" + rel], capture_output=True, check=True).stdout.decode("utf-8")
+
+
+def field(block, name):
+    """One labeled line of a test ("- Tolerance: ...") with its continuation lines, as one flat string."""
+    m = re.search(r"^- " + re.escape(name) + r":.*?(?=^- |\Z)", block, re.M | re.S)
+    return flat(m.group(0)) if m else ""
 
 
 def between(text, start, end):
@@ -355,9 +368,12 @@ def r22():
         text = read(rel)
         left = [n for n in names if re.search(r"(?<![`A-Z_])" + n + r"(?![`A-Z_])", text)]
         check(f"{rel} has no unfilled placeholder", not left, " ".join(left))
-    notes = read("docs/phases/phase-01/NOTES.md")
+    # Fix run 2 rewrote NOTES.md from the template, as CLAUDE.md asks at the end of every run. The checks below are about
+    # the first fix run's report, so from fix run 2 on they read that report where it is kept: git revision fe78bcd,
+    # the commit that review 2 read. The current NOTES.md has its own group, NOTES.
+    notes = at_rev("docs/phases/phase-01/NOTES.md")
     rows = {m.group(1): m.group(0) for m in re.finditer(r"^\| (G1\.\d)[^\n]*", notes, re.M)}
-    check("NOTES has a row for each gate item G1.1 to G1.7", all(f"G1.{i}" in rows for i in range(1, 8)), " ".join(sorted(rows)))
+    check("NOTES (first fix run, at fe78bcd) has a row for each gate item G1.1 to G1.7", all(f"G1.{i}" in rows for i in range(1, 8)), " ".join(sorted(rows)))
     check("NOTES shows the output of the final gate check of this run", "gate.py check --phase 1 --type fix" in notes and "FINAL GATE CHECK OF THE FIX RUN" in notes)
     # The notes template writes the run type as a list line ("- Run type:"), not as a heading. The first form of this
     # check looked for a heading, so it could never pass on a file that follows the template. Corrected in the last
@@ -366,6 +382,69 @@ def r22():
           and "is being rewritten as the fix run goes" not in notes and "| not started |" not in notes)
     check("NOTES has a filled row for each finding R1 to R22",
           all(re.search(r"^\| R%d(?: \(blocker\))? \| [^|\n]{40,}\| [^|\n]{20,}\|$" % i, notes, re.M) for i in range(1, 23)))
+
+
+def n1():
+    math_ = read("docs/spec/MATH.md")
+    s91 = flat(between(math_, "**9.1 Coulomb friction", "**9.2 Tangent basis"))
+    s92 = flat(between(math_, "**9.2 Tangent basis", "**9.3 Static and kinetic"))
+    s93 = flat(between(math_, "**9.3 Static and kinetic", "**9.4"))
+    check("MATH 9.1: at the limit a sliding point's impulse is against the slip", "j_t <- -L s / |s|" in s91 and "AGAINST THE SLIP" in s91)
+    check("MATH 9.1 keeps the 2x2 solve inside the limit", "if |j*| <= L: j_t <- j*" in s91 and "j* = j_t - K_t^-1 s" in s91)
+    check("MATH 9.1 no longer scales the solved vector for every point over the limit", "j_t <- j_t (mu j_n / |j_t|)" not in s91)
+    check("MATH 9.1 says which direction when the slip is zero or tiny, and that nothing divides by a small number",
+          "j_t <- L j* / |j*|" in s91 and "zero or tiny" in s91 and "No branch divides by a small number" in s91)
+    check("MATH 9.1 defines 'the point slides' with a named constant and adds no state",
+          "the point slides = 9.3 sorted it as kinetic for this tick, AND |s| > STATIC_FRICTION_SPEED" in s91 and "no new state" in s91.lower())
+    check("MATH 9.1 states the known limit of the rule and the open point O-1", "Known limit of branch 2" in s91 and "O-1" in s91)
+    check("MATH 9.2 gives the warm-start rule with the limit", "applied as stored" in s92 and "The warm start and the limit" in s92)
+    check("MATH 9.3 says its sorting is used by 9.1 and is not stored", "first half of \"the point slides\"" in s93 and "not stored" in s93)
+    s87 = flat(between(math_, "**8.7 The solver comparison plan", "## 9. Friction"))
+    check("MATH 8.7 no longer names 'the cone clamp' as the shared friction rule, and reports scene 5 checked again",
+          "two-tangent friction with the cone clamp" not in s87 and "the friction rule of 9.1 to 9.3" in s87 and "Scene 5 checked again in fix run 2" in s87)
+    script = read("docs/spec/check_spec_math.py")
+    printed = [l for l in script.split("\n") if "print(" in l and "1.000 / 1.000 / 1.000" in l]
+    check("the check script no longer prints '1.000 / 1.000 / 1.000' as a fixed string", not printed, f"{len(printed)} line(s)")
+    check("the check script tests the basis WITH the limit, and has the friction models of section R",
+          "WITH the limit" in script and "def friction_limit" in script and "def section_r" in script and "def exact_limit" in script)
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    for line in ("ok   N1 reproduced in this script's own model", "ok   the rule of MATH 9.1 passes all 63 with AT-08-04's limits unchanged",
+                 "ok   MATH 9.1 now: every one of these stay cases stays and every slide case has the right acceleration",
+                 "ok   scene 5, sliding half of the hurdle: failed with the first rule, cleared with MATH 9.1",
+                 "ok   with the limit the impulse is still the same world vector in every basis, in every branch",
+                 "ok   O-1 reproduced", "ok   O-2 reproduced"):
+        check(f"the saved script output has: {line[5:60]}...", line in out)
+    acc = read("docs/spec/ACCEPTANCE.md")
+    now, then = dict(at_blocks(acc)), dict(at_blocks(at_rev("docs/spec/ACCEPTANCE.md")))
+    for tid in ("AT-08-04", "AT-08-03", "AT-08-01"):
+        for name in ("Ranges", "Expected", "Tolerance"):
+            check(f"{tid}: '{name}' is word for word what review 2 read", field(now[tid], name) == field(then[tid], name) != "")
+    check("AT-08-04 has a negative check for the rule that scales the solved vector", "scales the solved vector to the limit" in field(now["AT-08-04"], "Negative check"))
+    check("AT-08-10 has the mutation 'branch 3 in place of branch 2'", "branch 3 of `MATH.md` 9.1 used in place of branch 2" in flat(now["AT-08-10"]))
+    sec10 = flat(acc[acc.index("## 10. What I am least sure about"):])
+    check("ACCEPTANCE section 10 lists O-1, O-2 and the rule's known limit as open", "13. **O-1, open" in sec10 and "14. **O-2, open" in sec10 and "15. **Friction at the limit" in sec10)
+    dec = read("docs/DECISIONS.md")
+    d18 = between(dec, "### D-018", "### D-019")
+    check("D-018 is rewritten, marked, and still not approved",
+          "unreviewed (fix run 2)" in d18.split("\n")[0] and "Against the slip" in flat(d18) and "Approved by user: not yet." in d18)
+    check("D-018 records the options at the limit, the review's (b) with its model result, and O-1", "The user chose (a)" in flat(d18) and "(b), modelled in this run" in flat(d18) and "O-1" in d18)
+    d19 = dec[dec.index("### D-019"):dec.index("## Questions to post")]
+    check("D-019 records the user's decision on N1 with its date and in the user's words",
+          "2026-12-03" in d19.split("\n")[0] and "AGAINST the slip velocity" in flat(d19) and "Approved by user: yes, 2026-12-03" in flat(d19))
+
+
+def notes2():
+    """The report of fix run 2. It fails until the run's last step, by design."""
+    notes = read("docs/phases/phase-01/NOTES.md")
+    check("NOTES is fix run 2's report", bool(re.search(r"^- Run type: \*\*fix\*\* \(fix run 2", notes, re.M)))
+    for i in range(1, 12):
+        check(f"NOTES has a filled row for N{i}", bool(re.search(r"^\| N%d(?: \((?:blocker|major|minor)\))? \| [^|\n]{40,}\| [^|\n]{20,}\|$" % i, notes, re.M)))
+    check("NOTES is complete: no finding is 'not started' and the file does not say it is half written",
+          "| not started |" not in notes and "is being written as fix run 2 goes" not in notes)
+    check("NOTES shows the output of the final gate check of fix run 2", "gate.py check --phase 1 --type fix" in notes and "FINAL GATE CHECK OF FIX RUN 2" in notes)
+    rows = {m.group(1) for m in re.finditer(r"^\| (G1\.\d)[^\n]*", notes, re.M)}
+    check("NOTES has a row for each gate item G1.1 to G1.7", all(f"G1.{i}" in rows for i in range(1, 8)), " ".join(sorted(rows)))
+    check("NOTES lists what this run found and did not fix (O-1, O-2)", "O-1" in notes and "O-2" in notes)
 
 
 def numbers(rev="2ebaf62"):
@@ -395,7 +474,8 @@ def numbers(rev="2ebaf62"):
     print(f"    tests that lost a number since {rev}: {dropped} of {len(newb)}; tests with a new number: {added}")
 
 
-CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22, "NUMBERS": numbers}
+CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
+          "N1": n1, "NOTES": notes2, "NUMBERS": numbers}
 
 
 def main():
