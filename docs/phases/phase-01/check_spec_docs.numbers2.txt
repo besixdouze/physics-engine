@@ -1,0 +1,17 @@
+check_spec_docs.py: text checks for the Phase 1 fix run
+
+NUMBERS2
+    AT-07-05: new since fe78bcd: 0.15 0.28 0.5 1,055 1.1 128 5.6 5.62 7
+    AT-08-01: new since fe78bcd: 14
+    AT-08-03: new since fe78bcd: 13
+    AT-08-04: new since fe78bcd: 0.2 19 30 5 54 6.4 63
+    AT-08-06: new since fe78bcd: 0.233 0.409 0.424 0.464 0.550 0.557 0.709 0.875 0.969 11,498 438
+    AT-08-10: new since fe78bcd: 3
+    AT-10-08: new since fe78bcd: 0.94 1.73 2 2.67 3 6
+    AT-10-09: new since fe78bcd: 1,200 24 25 50
+    AT-13-01: new since fe78bcd: 0 2 600
+    AT-13-07: GONE since fe78bcd: 1.498 1.94
+    AT-13-07: new since fe78bcd: 0 0.72 0.785 0.875 1.04 12,000 120 1e-5 2,896 2.65 240 4 4,000 8
+    AT-13-09: new since fe78bcd: 0.005 0.25 1,000 100 150 5.5 67
+    tests that lost a number since fe78bcd: 1 of 93; tests with a new number: 11
+

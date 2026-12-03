@@ -661,7 +661,8 @@ def notes2():
     check("NOTES shows the output of the final gate check of fix run 2", "gate.py check --phase 1 --type fix" in notes and "FINAL GATE CHECK OF FIX RUN 2" in notes)
     rows = {m.group(1) for m in re.finditer(r"^\| (G1\.\d)[^\n]*", notes, re.M)}
     check("NOTES has a row for each gate item G1.1 to G1.7", all(f"G1.{i}" in rows for i in range(1, 8)), " ".join(sorted(rows)))
-    check("NOTES lists what this run found and did not fix (O-1, O-2)", "O-1" in notes and "O-2" in notes)
+    check("NOTES lists what this run found and did not fix (O-1, O-2, O-3)", all(re.search(r"^\| O-%d \| " % i, notes, re.M) for i in (1, 2, 3)))
+    check("NOTES has the list of changed files and what is still unfixed", "## Files changed in fix run 2" in notes and "## Still unfixed" in notes)
 
 
 def numbers(rev="2ebaf62"):
@@ -692,11 +693,12 @@ def numbers(rev="2ebaf62"):
 
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
-          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "NUMBERS": numbers}
+          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "NUMBERS": numbers,
+          "NUMBERS2": lambda: numbers("fe78bcd")}       # the same report against the text that review 2 read (fix run 2)
 
 
 def main():
-    wanted = [a.upper() for a in sys.argv[1:]] or [k for k in CHECKS if k != "NUMBERS"]
+    wanted = [a.upper() for a in sys.argv[1:]] or [k for k in CHECKS if not k.startswith("NUMBERS")]
     print("check_spec_docs.py: text checks for the Phase 1 fix run")
     for key in wanted:
         print(f"\n{key}")
@@ -705,7 +707,7 @@ def main():
     if FAILS:
         print(f"{len(FAILS)} CHECK(S) FAILED")
         sys.exit(1)
-    if wanted != ["NUMBERS"]:
+    if not all(k.startswith("NUMBERS") for k in wanted):
         print("ALL TEXT CHECKS PASSED" if not sys.argv[1:] else "TEXT CHECKS OF " + " ".join(wanted) + " PASSED")
 
 

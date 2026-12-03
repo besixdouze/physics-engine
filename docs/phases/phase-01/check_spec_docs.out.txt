@@ -87,7 +87,7 @@ R10
 
 R11
     ok   section 2 names D-015
-    ok   section 2 lists every difference from D-002 (at least the seven of D-015): 12 listed
+    ok   section 2 lists every difference from D-002 (at least the seven of D-015): 19 listed
     ok   the kill tests are the fixed scenes only: section 7 no longer adds 'n 12 to 18' runs to KT-2 and KT-3
     ok   section 2 says the kill tests have no varied runs
     ok   AT-09-01's varied runs are defined in the test and do not go above 15 boxes
@@ -189,9 +189,179 @@ R21
 R22
     ok   docs/phases/phase-01/NOTES.md has no unfilled placeholder
     ok   docs/STATUS.md has no unfilled placeholder
-    ok   NOTES has a row for each gate item G1.1 to G1.7: G1.1 G1.2 G1.3 G1.4 G1.5 G1.6 G1.7 G1.8
+    ok   NOTES (first fix run, at fe78bcd) has a row for each gate item G1.1 to G1.7: G1.1 G1.2 G1.3 G1.4 G1.5 G1.6 G1.7 G1.8
     ok   NOTES shows the output of the final gate check of this run
     ok   NOTES is the fix run's report, and complete
     ok   NOTES has a filled row for each finding R1 to R22
+
+N1
+    ok   MATH 9.1: at the limit a sliding point's impulse is against the slip
+    ok   MATH 9.1 keeps the 2x2 solve inside the limit
+    ok   MATH 9.1 no longer scales the solved vector for every point over the limit
+    ok   MATH 9.1 says which direction when the slip is zero or tiny, and that nothing divides by a small number
+    ok   MATH 9.1 defines 'the point slides' with a named constant and adds no state
+    ok   MATH 9.1 states the known limit of the rule and the open point O-1
+    ok   MATH 9.2 gives the warm-start rule with the limit
+    ok   MATH 9.3 says its sorting is used by 9.1 and is not stored
+    ok   MATH 8.7 no longer names 'the cone clamp' as the shared friction rule, and reports scene 5 checked again
+    ok   the check script no longer prints '1.000 / 1.000 / 1.000' as a fixed string: 0 line(s)
+    ok   the check script tests the basis WITH the limit, and has the friction models of section R
+    ok   the saved script output has: N1 reproduced in this script's own model...
+    ok   the saved script output has: the rule of MATH 9.1 passes all 63 with AT-08-04's limi...
+    ok   the saved script output has: MATH 9.1 now: every one of these stay cases stays and e...
+    ok   the saved script output has: scene 5, sliding half of the hurdle: failed with the fi...
+    ok   the saved script output has: with the limit the impulse is still the same world vect...
+    ok   the saved script output has: O-1 reproduced...
+    ok   the saved script output has: O-2 reproduced...
+    ok   AT-08-04: 'Ranges' is word for word what review 2 read
+    ok   AT-08-04: 'Expected' is word for word what review 2 read
+    ok   AT-08-04: 'Tolerance' is word for word what review 2 read
+    ok   AT-08-03: 'Ranges' is word for word what review 2 read
+    ok   AT-08-03: 'Expected' is word for word what review 2 read
+    ok   AT-08-03: 'Tolerance' is word for word what review 2 read
+    ok   AT-08-01: 'Ranges' is word for word what review 2 read
+    ok   AT-08-01: 'Expected' is word for word what review 2 read
+    ok   AT-08-01: 'Tolerance' is word for word what review 2 read
+    ok   AT-08-04 has a negative check for the rule that scales the solved vector
+    ok   AT-08-10 has the mutation 'branch 3 in place of branch 2'
+    ok   ACCEPTANCE section 10 lists O-1, O-2 and the rule's known limit as open
+    ok   D-018 is rewritten, marked, and still not approved
+    ok   D-018 records the options at the limit, the review's (b) with its model result, and O-1
+    ok   D-019 records the user's decision on N1 with its date and in the user's words
+
+N2
+    ok   AT-13-07: the upper bound of the approach speed is the derived one, with its value for 4 substeps
+    ok   AT-13-07: the lower bound and the impulse tolerance are the ones review 2 read
+    ok   AT-13-07 says the bound is derived and gives the counts before and after
+    ok   AT-13-07 ties the reported speed to the ball's own velocity, so the wider bound cannot hide a wrong report
+    ok   AT-13-07: 'Ranges' is word for word what review 2 read
+    ok   AT-13-07: 'Expected' is word for word what review 2 read
+    ok   AT-13-07 has a negative check for a speed read inside the landing tick
+    ok   AT-08-06: the tolerance formula is unchanged, and the text says the model now has the sweep
+    ok   MATH 9.6 derives the upper bound from the step scheme
+    ok   MATH 9.6 no longer says the impulse is within 2 m g h_tick alone
+    ok   MATH 9.6 records the option that was not taken and what it needs
+    ok   MATH 10.4 and 10.5 say which velocity is kept and what follows
+    ok   MATH 13.2 says what the approach speed is and its range
+    ok   the check script models the drop with the margin and the sweep
+    ok   the saved script output has: N2 reproduced: AT-13-07's upper bound `v` is broken in 2,896 of 4,000 ...
+    ok   the saved script output has: AT-13-07, new upper bound v + (1 - 1/(2 n_sub)) g h_tick: 0 drops abov...
+    ok   the saved script output has: AT-13-07, lower bound v - 1.5 g h_tick (unchanged): 0 drops below it w...
+    ok   the saved script output has: AT-13-07's impulse tolerance (2% + 2 m g h_tick, unchanged) holds with...
+    ok   the saved script output has: AT-08-06's tolerance (unchanged) holds with the sweep...
+    ok   the saved script output has: N2, option (ii): the speed at the moment of the hit would keep the old...
+    ok   D-017 has the note of fix run 2 and is still not approved
+    ok   D-019 has the user's words on N2, which option was chosen and why the other was not
+    ok   ACCEPTANCE section 10 says the upper bound is wider and the preferred option was not taken
+
+N3
+    ok   N3 reproduced on the text review 2 read: the copy rule had no joint condition
+    ok   MATH 12: the copy rule has the joint condition of 5.3
+    ok   MATH 12 says what happens to the dropped manifold (an end event, both islands wake) and what is not changed
+    ok   AT-09-03 tests the rule both ways (collision off and on) and has a mutation for it
+    ok   the saved script output shows the fault and the fix in the walk's model
+
+N4
+    ok   N4 reproduced on the text review 2 read: 10.3 had no rule for bound = 0 and none for the end of the tick
+    ok   MATH 10.3 writes the loop out: the test before the division, 'no hit', bound = 0
+    ok   MATH 10.3 keeps the rule 'stops early, never late' and its numbers
+    ok   the check script's loop is the one MATH now writes (no test of bound on its own)
+    ok   the saved script output has: N4 reproduced: the loop as MATH 10.3 was written divides by zero for a...
+    ok   the saved script output has: N4: the loop as it is written now reports 'no hit' for 2,000 sliding b...
+    ok   the saved script output has: N4: for every other case the rewritten loop gives what the loop before...
+    ok   section J of the saved output is line for line what it was before the loop was rewritten: 52 lines
+
+N5
+    ok   N5 reproduced on the text review 2 read: rolling at up to 30 m/s with bodies from 0.05 m and no word on spin
+    ok   AT-10-09: rolling cases have a radius of at least v / (50 rad/s) and speeds of 3 to 25 m/s
+    ok   AT-10-09: the sizes are said to be full extents, and the sliding cases keep their ranges
+    ok   AT-10-09: 'Expected' is word for word what review 2 read
+    ok   AT-10-09: 'Tolerance' is word for word what review 2 read
+    ok   MATH 10.2 says that angle(q0, q1) is at most pi and where that lies against the envelope
+    ok   the saved script output has the spin arithmetic before and after
+
+N6
+    ok   N6 reproduced on the text review 2 read: 'the mean error', with no word on sign or unit
+    ok   AT-08-06 says the mean ABSOLUTE error, of |E - e^2 g H| in J/kg
+    ok   AT-08-06 keeps the ratio 0.35 to 0.65 and says which two other readings fail a correct ball
+    ok   the saved script output has: N6 reproduced: read as a signed mean...
+    ok   the saved script output has: N6: read as the mean ABSOLUTE error, the ratio is inside 0.35 to 0.65 ...
+    ok   the saved script output has: N6: the mean of |E - e^2 g H| (J/kg) at the default 4 substeps is insi...
+
+N7
+    ok   N7 reproduced on the text review 2 read: the setup names no gravity, anchor, orientation, target direction or wall size: missing: ['ravity', 'centre of mass', 'rotated', 'normal', 'half extents']
+    ok   AT-13-09's setup states gravity and ground
+    ok   AT-13-09's setup states the wall
+    ok   AT-13-09's setup states the body's state and orientation
+    ok   AT-13-09's setup states where the body is
+    ok   AT-13-09's setup states the anchor
+    ok   AT-13-09's setup states the target
+    ok   AT-13-09's ranges say what the sizes are, the mass, where D is measured from and how many cases
+    ok   AT-13-09 keeps its force range and its stated end of the envelope
+    ok   AT-13-09 says what it does not cover, with the two envelope reasons
+    ok   AT-13-09: 'Tolerance' and 'Negative check' are word for word what review 2 read
+    ok   the saved script output has the scene's arithmetic
+
+N8
+    ok   N8 reproduced on the text review 2 read: the plate has no size and the pushed body no place on it
+    ok   AT-10-08's setup states the plate's size
+    ok   AT-10-08's setup states where the pushed body starts
+    ok   AT-10-08's setup states the second body
+    ok   AT-10-08's setup states what the clearance is measured from
+    ok   AT-10-08's setup states friction
+    ok   AT-10-08's setup states why the pushed body cannot reach the sphere
+    ok   AT-10-08 checks the scene's own assumption (the distance between the two bodies)
+    ok   AT-10-08: 'Tolerance' is word for word what review 2 read, and 'Expected' and 'Ranges' only gained text
+    ok   the saved script output has the cone bound
+    ok   the open point found on the way (O-3) is in ACCEPTANCE section 10
+
+N9
+    ok   N9 reproduced on the text review 2 read: no spacing or tolerance for the points, and wasm32 left out for the size alone
+    ok   AT-07-05: the points have a stated spacing and the distance that follows from it
+    ok   AT-07-05 says what it needs of the hull builder's tolerance
+    ok   AT-07-05: the largest mesh is built on all four platforms, and a host limit is reported as NOT RUN and is not a pass
+    ok   AT-07-05: 'Expected' is word for word what review 2 read
+    ok   AT-07-05: 'Tolerance' is word for word what review 2 read
+    ok   AT-07-05: 'Negative check' is word for word what review 2 read
+    ok   the saved script output has the point sets before and after
+
+N10
+    ok   N10 reproduced on the text review 2 read: the list has 12 items and names neither KT-2's ground, friction and density nor the state hash
+    ok   ACCEPTANCE section 2 lists Diff-1 to Diff-19, in order: 19 items
+    ok   D-015 lists the same 19 differences, in order: 19 items
+    ok   the list names KT-2's ground, density and friction
+    ok   the list names part A judged on the cube's state where D-002 says state hash
+    ok   the list names KT-2's rounding, wake option and NaN rule
+    ok   the list names part D's second pass rule
+    ok   the list names the third outcome
+    ok   this engine is also judged by the state hash (AT-13-01)
+    ok   KT-2 and KT-3 are byte for byte what review 2 read, but for the one added paragraph on stiffness: 14718 characters
+    ok   every count of the differences is nineteen now (DECISIONS, STATUS)
+
+N11
+    ok   N11 reproduced on the text review 2 read: KT-3 has no stiffness, no N/m and no conversion
+    ok   KT-3 gives the conversion with its mass, and the numbers are the formula's: 19739.2 N/m, 1256.6 N s/m
+    ok   KT-3 says when defaults still apply and that the form used is recorded
+    ok   the conversion is in the list of differences (Diff-19) and in D-015 (item 19, with the option not taken)
+    ok   the saved script output shows that the models used these values
+
+NOTES
+    ok   NOTES is fix run 2's report
+    ok   NOTES has a filled row for N1
+    ok   NOTES has a filled row for N2
+    ok   NOTES has a filled row for N3
+    ok   NOTES has a filled row for N4
+    ok   NOTES has a filled row for N5
+    ok   NOTES has a filled row for N6
+    ok   NOTES has a filled row for N7
+    ok   NOTES has a filled row for N8
+    ok   NOTES has a filled row for N9
+    ok   NOTES has a filled row for N10
+    ok   NOTES has a filled row for N11
+    ok   NOTES is complete: no finding is 'not started' and the file does not say it is half written
+    ok   NOTES shows the output of the final gate check of fix run 2
+    ok   NOTES has a row for each gate item G1.1 to G1.7: G1.1 G1.2 G1.3 G1.4 G1.5 G1.6 G1.7 G1.8
+    ok   NOTES lists what this run found and did not fix (O-1, O-2, O-3)
+    ok   NOTES has the list of changed files and what is still unfixed
 
 ALL TEXT CHECKS PASSED

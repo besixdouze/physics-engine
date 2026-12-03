@@ -1,16 +1,23 @@
 # Status
 
 - Current phase: 1 (architecture, math and acceptance specs; documents only)
-- Last run: Phase 1 **fix run** of 2026-12-02, for the 22 findings of
-  `docs/phases/phase-01/P01-fresh-context-REVIEW.md` (1 blocker, 10 major, 11 minor). Each
-  finding has a change in the documents, a script output from before and one from after,
-  and a row in `docs/phases/phase-01/NOTES.md`. **Nobody has reviewed the fixes.** The run
-  before it was the Phase 1 docs run of the same day.
-- Next run type: **your choice.** I recommend a fresh-context review of the fixed
-  documents before you lock anything (NOTES.md, question 1). The fix run changed a lot of
-  text, and the same author wrote the first text and the fixes.
+- Last run: Phase 1 **fix run 2** of 2026-12-03, for the 11 findings (N1 to N11) of
+  `docs/phases/phase-01/P01-fresh-context-REVIEW-2.md` (verdict FAIL: 1 blocker, 1 major,
+  9 minor). Each finding has a change in the documents, a check that shows the fault on
+  the text the review read (commit fe78bcd), one that passes after, and a row in
+  `docs/phases/phase-01/NOTES.md`. **Nobody has reviewed these fixes** (they are marked
+  "unreviewed (fix run 2)"). The runs before it: the docs run and the first fix run of
+  2026-12-02, and review 2 of that fix run.
+- **Fix run 2 found three open points that no review named. They are NOT fixed** and each
+  needs your decision (NOTES.md, table "Found in this run"): O-1, AT-08-03's stay cases
+  fail in the model near the edge of the stay range; O-2, AT-08-01's 2% on the rolling
+  distance has no term for the tick; O-3, AT-10-08 does not say how the pushed body is
+  turned and its speed rule comes from a one-dimensional model.
+- Next run type: **your choice.** I recommend: answer the questions in NOTES.md (O-1 to
+  O-3, and the two options not taken for N1 and N2), then a fresh-context review of fix
+  run 2 before you lock anything. The same author wrote the text and both sets of fixes.
 - Approved phases: 0 (commit 527368d, tag `phase-00-approved`). Lock code at the start and
-  at the end of the fix run: 31e24c88135d.
+  at the end of the fix run, and at the start and the end of fix run 2: 31e24c88135d.
 - **Your priorities** (D-006, set on 2026-12-02), in this order:
   1. Developer adoption: usable and fully functional for big indie co-op games, Unity first.
   2. The engine must be written from scratch.
@@ -24,23 +31,28 @@
     section "Under Path B" that says which parts would be unused.
   - Nothing has been compiled or run. No engine code exists. Rust is not installed on this
     PC, so Clippy has never run on the lint list.
-- **What Phase 1 has produced** (all proposals until you approve; everything the fix run
+- **What Phase 1 has produced** (all proposals until you approve; everything the fix runs
   changed is unreviewed):
   - `docs/spec/ARCHITECTURE.md`, `MATH.md`, `DETERMINISM.md`, `NETCODE.md`, `FFI.md`,
     `ACCEPTANCE.md`; `docs/benchmarks/BENCHMARKS.md` (a plan; every result says NOT RUN).
   - `docs/spec/ACCEPTANCE.md` has the two kill tests (section 2) and 93 tests (section 3):
-    88 from the docs run and 5 added in the fix run. It is protected and **not locked**.
+    88 from the docs run and 5 added in the fix run. Fix run 2 added no test and removed
+    none. It is protected and **not locked**.
   - `docs/spec/check_spec_math.py` and its saved output
-    `docs/phases/phase-01/check_spec_math.out.txt`: 112 checks, all pass (42 after the
-    docs run). Plain Python models of the formulas. Not engine code.
-  - `docs/phases/phase-01/check_spec_docs.py` (new in the fix run) and its saved output
-    `check_spec_docs.out.txt`: 149 checks of the documents' text, one group per finding,
-    all pass. `check_spec_docs.numbers.txt` lists every number that a test lost or gained
-    in the fix run.
+    `docs/phases/phase-01/check_spec_math.out.txt`: 171 checks, all pass (42 after the
+    docs run, 112 after the fix run). Plain Python models of the formulas. Not engine
+    code. Fix run 2 added sections R (friction at the limit) and S (small rules and
+    scenes) and put the sweep into the drop model of section F.
+  - `docs/phases/phase-01/check_spec_docs.py` and its saved output
+    `check_spec_docs.out.txt`: checks of the documents' text, one group per finding (R1
+    to R22, N1 to N11), all pass; the count is in NOTES.md. `check_spec_docs.numbers.txt`
+    lists every number that a test lost or gained since the docs run, and
+    `check_spec_docs.numbers2.txt` since the text that review 2 read.
   - `docs/phases/phase-01/P01-brief.patch`: the brief wording for BC-01 to BC-04 (accepted)
     and BC-36 (proposed, its own block). The fix run removed one wrong tag and computed
     its two result hashes again. **Not applied.**
   - `docs/phases/phase-01/P01-fresh-context-REVIEW.md`: the review of the first text.
+    `P01-fresh-context-REVIEW-2.md`: the review of the first fix run (FAIL).
 - **Results you should know before reading the specs:**
   1. The rotation method Phase 0 named as the leading option (the implicit gyroscopic step)
      lost 30% of the rotation energy in 10 s at 60 Hz in a model. The specs propose a
@@ -55,11 +67,22 @@
      pass rule and its numbers are unchanged. The kill tests have no varied runs, and
      their numbers and rules were fixed before any engine result exists (D-015).
   4. The fix run redesigned continuous collision (D-017) and changed friction to one 2x2
-     solve per contact point (D-018). Both are new design decisions that no review has
-     seen. D-017 has a cost that is not measured: at 60 Hz almost every body moving faster
-     than 1.2 m/s is swept.
+     solve per contact point (D-018). D-017 has a cost that is not measured: at 60 Hz
+     almost every body moving faster than 1.2 m/s is swept.
+  5. Review 2 showed that D-018's rule at the friction limit was wrong: a correct box
+     failed AT-08-04 in 53 of 63 runs. By your decision (D-019) a sliding point now gets
+     its friction against its slip. In the model all 63 runs pass with the test's limits
+     unchanged. The rule needed a third branch for points that are not sliding, or
+     static friction was lost; and the review's other option (the exact one-point law)
+     does at least as well in every model (NOTES.md, question 2).
+  6. A swept ball reports an impact speed above the ideal fall's (review 2, N2). I did
+     **not** take your preferred fix (report the closing speed at the moment of the hit):
+     it needs new state in the snapshot and the hash, which is yours to approve first
+     (D-019, NOTES.md question 3). AT-13-07 has a derived upper bound instead,
+     `v + (1 - 1/(2 n_sub)) g h_tick`, and a new equality that pins the reported speed.
 - Decided by you (each is in `docs/DECISIONS.md` with "Approved by user: yes"): D-001 to
-  D-008. D-008 (2026-12-02): the "explain" clause is out of gate item E10; D-007's sentence
+  D-008, and D-019 (2026-12-03: your decisions on N1 and N2, three points; what I chose
+  inside them is listed there as not yet approved). D-008 (2026-12-02): the "explain" clause is out of gate item E10; D-007's sentence
   that it stays no longer stands.
 - **Proposed, waiting for your yes or no** (each "Approved by user: not yet"). "Fix run"
   marks an entry that the fix run changed or added; that text is marked
@@ -82,7 +105,8 @@
   - D-016: tools and smaller choices. Fix run: the tools' licenses. `cbindgen` is MPL-2.0.
   - D-017 (new in the fix run): continuous collision.
   - D-018 (new in the fix run): friction as one 2x2 solve; the stored friction impulse is
-    a world vector.
+    a world vector. Fix run 2 rewrote its point 1 (the rule at the limit, three
+    branches) after D-019.
 - **Locked files: none was touched,** in the docs run or in the fix run. Changes that wait
   for you to make by hand:
   - `docs/BRIEF.md`: apply `docs/phases/phase-01/P01-brief.patch` (its first lines say how,
@@ -93,16 +117,20 @@
 - The Phase 0 patch (`docs/phases/phase-00/P00-locked-files.patch`) is **applied and
   locked** (commit ae58d3d). Its header says so. The lint list in the locked file has
   66 entries.
-- **`docs/spec/ACCEPTANCE.md` is ready for you to read, not yet to trust.** The blocker
-  (R1) and the missing negative checks (R8) are fixed in the text. No second review has
-  read the fixes. **G2.7 must not run before this file is locked.**
+- **`docs/spec/ACCEPTANCE.md` is ready for you to read, not yet to trust.** Review 2 read
+  the first fix run and failed it; its 11 findings are fixed in the text and nobody has
+  read those fixes. Three open points (O-1 to O-3) are in its section 10, items 13, 14
+  and 17. **G2.7 must not run before this file is locked.**
 - Waiting on: you.
-  1. Decide whether the fixed documents get a fresh-context review first (recommended).
+  1. Answer the questions in `docs/phases/phase-01/NOTES.md` (O-1, O-2, O-3; N1 option
+     (b); N2's redefinition; AT-13-09's coverage). Then decide whether fix run 2 gets a
+     fresh-context review (recommended).
   2. Read `docs/spec/ACCEPTANCE.md`: section 2 (the kill tests), section 10, and D-015
      with its nineteen differences. Then lock the file with your outside copy of the gate,
      or say what to change. `gate.py check` reports "NEEDS YOUR APPROVAL" until then.
   3. Decide D-009 to D-018, BC-36 and BC-37. D-017 and D-018 are design changes made in
-     the fix run. CLAUDE.md rule 13 says such a change needs your yes.
+     the fix run, and D-018's rule at the limit was rewritten in fix run 2. CLAUDE.md
+     rule 13 says such a change needs your yes.
   4. Apply `P01-brief.patch` and lock again.
   5. Make a report with your outside copy of the gate (phase 1), and have the run reviewed
      or approve it yourself. The gate's DIFF file leaves out `docs/phases/`, so attach the
