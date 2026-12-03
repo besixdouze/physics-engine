@@ -822,10 +822,27 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 of its own)
 - Setup: a world with a small asset capacity; hull and mesh data built by the test.
 - Step and platforms: no stepping; all four. The mesh of 2^24 + 1 triangles is built on
-  the three native platforms only (its index list alone is 201 MB); on wasm32 that one
-  case is not run, and the test says so in its output.
+  all four platforms (changed in fix run 2, review 2 finding N9; unreviewed (fix run 2)).
+  Its index list is 201 MB, and the test allocates it, not the engine. The first text
+  left wasm32 out because of that size. That was not a platform reason: wasm32 can
+  address 4 GiB (INFERENCE; whether the CI's wasm host grants 201 MB is UNVERIFIED). If
+  a host refuses the allocation, the test prints "NOT RUN: the host gave no memory for
+  the index list" for that one case, the summary counts it as not run, and it is not a
+  pass. That would be a limit of the CI host, and it is reported as one.
 - Ranges: asset capacity 1 to 64; hulls of 4 to 64 points; point sets of 65 to 256 points
   that are all corners of their hull (points on a sphere); 3 seeds.
+  **Which points** (fix run 2, N9; unreviewed (fix run 2)): on a sphere of radius 0.5 m,
+  drawn at random, and a point is drawn again when it is nearer than 0.15 rad, seen from
+  the centre, to one already kept. Every point is then at least `R (1 - cos 0.15)` =
+  5.6 mm outside the hull of all the others, because the others lie beyond the cap around
+  it (DERIVED; check script S: 5.62 mm for 64, 65, 128 and 256 points, 3 seeds, at most
+  1,055 draws). The 64-point set that must be accepted is drawn the same way. No
+  document fixes the hull builder's merge tolerance yet; Phase 7 does. This test needs
+  it below 5.6 mm at this size (1.1% of the radius). If Phase 7 chooses a larger one,
+  the spacing here changes with it, in a labeled run. With no spacing rule a point of
+  256 random ones lay 0.28 mm or less outside the hull of the others (script S), so a
+  correct builder with a tolerance of a millimetre could keep fewer than 65 vertices
+  and accept the set.
 - Expected: registering one asset past the asset capacity returns `CapacityExceeded` with
   the kind and the number needed and changes nothing: the number of assets in use and the
   hash of every registered ID are the same. After `reserve` with that number the same
@@ -1368,15 +1385,39 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
 - Setup: a kinematic plate moves at a constant velocity toward a body that rests with no
   gravity and nothing behind it. A second body sits beside the plate's path and is never
   touched. (Added in the fix run for review findings R3 and R16; unreviewed.)
+  **Written out in fix run 2 (review 2, finding N8; unreviewed (fix run 2)).** The plate
+  is a box 0.1 m thick whose face is a square of side 6 m. The face's normal and the
+  plate's velocity are +x, and the plate does not turn. The pushed body starts with its
+  centre of mass on the plate's axis, the line through the middle of the face along +x.
+  The second body is a sphere of radius 0.1 m and 1 kg: dynamic, awake, at rest. Along x
+  its centre lies between the plate's face and the pushed body's centre of mass as they
+  start, so the plate passes it in the first two ticks. Sideways it lies outside the
+  square column that the face sweeps, by its clearance: the smallest distance between
+  the sphere and that column. Friction is 0.5 on all three bodies.
+  **Why the pushed body cannot reach the sphere** (INFERENCE; arithmetic in check script
+  S). The face is flat, so every push on the body is along +x, and friction is at most
+  0.5 of the push (`MATH.md` 9.1). So the body's sideways speed is never above half its
+  forward speed, and its centre of mass stays inside a cone of slope 0.5 that opens
+  forward from where it started. The sphere is behind that start and 3 m or more from
+  the axis. The centre of mass therefore stays at least 2.67 m from the sphere, and no
+  point of a body that fits in a 1 m cube is farther than 1.73 m from its centre of
+  mass: 0.94 m or more stay between the two. This holds for any orientation of the
+  pushed body. (This test does not say what that orientation is; see section 10.)
 - Step and platforms: 60 and 120 Hz; all four.
 - Ranges: plate speed 1 to 20 m/s; body 0.05 to 1 m (sphere, box, capsule, hull), 0.1 to
   100 kg; start distance random within two ticks of the plate's travel; restitution 0;
   the second body's clearance from the path 1 mm to 0.5 m; at least 1e4 cases.
+  (Fix run 2, N8: the sizes are full extents, so every body fits in a 1 m cube; "the
+  path" is the column of the setup.)
 - Expected: 0 pass-throughs (the definition above; the surface is the plate's face).
   30 ticks after first contact the body is ahead of the plate, and its speed along the
   plate's normal is the plate's speed. The second body, when its clearance is above
   20 mm plus the plate's travel in one tick, keeps a velocity of exactly zero. Closer
   than that, its largest speed is measured and reported with no limit.
+  Added in fix run 2 (N8; unreviewed (fix run 2)): over the whole run the distance
+  between the pushed body's centre of mass and the sphere, measured by the test from the
+  recorded poses, is at least 2.67 m. Less means the body got more sideways impulse than
+  friction allows, and then the sphere's rule shows nothing.
 - Tolerance: none on pass-throughs. [PROPOSED] The speed is at least 0.98 of the plate's
   and at most the plate's plus 0.1 m/s. Reason: with restitution 0 and a pusher of
   unlimited mass the body can only take the plate's speed; the check script's
@@ -1675,10 +1716,24 @@ added in the fix run for review finding R20; unreviewed; no gate item of its own
 grab"; added in the fix run for review finding R16; unreviewed; no gate item of its own)
 - Setup: a body held by one grab joint (`MATH.md` 11.5) rests next to a thin static wall.
   The grab's target jumps to a point on the far side of the wall and stays there.
+  **Written out in fix run 2 (review 2, finding N7; unreviewed (fix run 2)).** Gravity is
+  off and there is no ground, as in KT-3 part D; "rests" means "is at rest". The wall is
+  a static box with half extents (0.005, 2, 2) m centred at (0.005, 0, 0): 1 cm thick,
+  its near face the plane x = 0. The body is dynamic, awake, at rest (both velocities
+  zero) and not rotated: a box's faces are parallel to the wall's, a capsule's axis is the
+  y axis. Its centre of mass is on the x axis at x < 0, where the smallest distance
+  between the body and the wall's near face is the gap. The grab joint acts on position
+  only and is anchored at the body's centre of mass. Before the first tick its target is
+  set to (D, 0, 0) and stays there: straight through the wall, on the wall's normal
+  through the body's centre.
 - Step and platforms: 60 and 120 Hz, 120 ticks; all four.
 - Ranges: a 0.1 to 0.5 m body (sphere, box, capsule) 1 to 50 mm from a 1 cm wall; the
   target 0.5 to 3 m beyond the wall; grab frequency and damping at their defaults; force
-  limit 20 to 300 N per kg of the body [PROPOSED]. Reason for the upper end: a grab is
+  limit 20 to 300 N per kg of the body [PROPOSED]. (Fix run 2, N7: the sizes are full
+  extents: a sphere's diameter, each side of a box, a capsule's diameter and its whole
+  length, the length at least the diameter. Mass 0.1 to 100 kg. The gap is the 1 to
+  50 mm. D, the 0.5 to 3 m, is measured from the plane x = 0. At least 1,000 cases at
+  each tick rate.) Reason for the upper end: a grab is
   limited in force, so it cannot add speed the way a rigid joint can. At 300 N per kg a
   body at rest moves 52 mm in its first 60 Hz tick (check script J), which is beyond the
   20 mm contact margin, so the sweep is needed. And a pull that lasts presses the body
@@ -1687,8 +1742,18 @@ grab"; added in the fix run for review finding R16; unreviewed; no gate item of 
   asks for it):** above about 640 N per kg that rest depth alone passes 20 mm. No sweep
   can change that. It is a property of soft contacts at 30 Hz, and a game that needs
   stronger grabs must raise the contact frequency or accept the overlap.
+  **Not covered, stated (fix run 2, N7; unreviewed (fix run 2)):** (a) gravity, a ground
+  and friction. (b) An anchor away from the centre of mass. The centre gets the same
+  pull and the body spins as well: a 0.1 m cube held at the middle of a face under 300 N
+  per kg gains about 150 rad/s in one 60 Hz tick, three times the envelope's 50 rad/s
+  (check script S). (c) A body that is turned so that a corner hits first: a 0.1 m cube
+  that arrives at 5.5 m/s can leave one inelastic hit at up to 67 rad/s, also outside
+  the envelope (INFERENCE, a one-impulse estimate; check script S). (d) A target off the
+  wall's normal. (e) A grab with an angular part. KT-3 part D and AT-13-03 press a cube
+  into a wall with an off-centre grab, at 20 N per kg and from a 0.25 m gap.
 - Expected: 0 pass-throughs (the definition at the head of Phase 10). And the pull is
-  real: in a twin run without the wall the body's centre crosses the wall's plane.
+  real: in a twin run without the wall the body's centre crosses the wall's plane (the
+  plane x = 0).
 - Tolerance: none.
 - Catches: speed that a grab adds inside a tick, with the sweep decided at its start; a
   grab that sets the body's position.
@@ -2059,3 +2124,20 @@ Added in fix run 2 (unreviewed (fix run 2)):
     to `0.875 g h_tick` (0.14 m/s at 60 Hz) above the speed of the ideal fall. Reporting
     "the closing speed at the moment of the hit" instead keeps the old bound in the model,
     and needs new state; it is question 3 in NOTES.md.
+17. **O-3, open: AT-10-08 does not say how the pushed body is turned, and its speed rule
+    comes from a one-dimensional model.** Found while writing the scene out for finding
+    N8. It is not one of review 2's findings and it is not fixed. A body hit off its
+    centre of mass turns. A thin rod hit by the plate at one end and then at the other
+    has 0.25 and then 0.625 of the plate's speed at its centre (hand calculation, each
+    hit inelastic; check script S; INFERENCE). Whether every shape in every orientation
+    is at 0.98 of the plate's speed 30 ticks after first contact is not known: it was not
+    modelled. Ways to settle it: say that the body is not rotated and hit centrally; or
+    judge the speed only when the body's spin is under a stated limit; or model it and
+    keep the rule. Each is yours.
+18. **AT-13-09 covers one kind of yank** (finding N7): a pull through the centre of mass,
+    straight at the wall, on a body that is not rotated, with no gravity. The test says
+    what it leaves out and why two of those cases are outside the envelope. No test
+    yanks a body by an off-centre grab next to a wall.
+19. **AT-07-05's largest mesh may be reported NOT RUN on a host that refuses 201 MB**
+    (finding N9). That is a limit of the host, and the test prints it. Whether the CI's
+    wasm host grants the memory is UNVERIFIED.
