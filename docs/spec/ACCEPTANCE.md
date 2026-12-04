@@ -170,8 +170,8 @@ These are the numbers D-002 left [PROPOSED]. They are fixed here, **before any r
 > said, and Diff-19 fills a gap with values that follow from the definition of the
 > spring. No engine, this one or another, has been run on these scenes.
 >
-> **Changed in fix run 5 (2026-12-04), still before any result exists (unreviewed (fix
-> run 5)).** A third fresh-context review
+> **Changed in fix run 5 (2026-12-04), still before any result exists
+> (unreviewed (fix run 5)).** A third fresh-context review
 > (`docs/phases/phase-01/P01-fresh-context-REVIEW-3.md`, finding m5) found one more
 > addition to D-002 that the list did not name. The list now has Diff-20. **No scene,
 > number, pass rule or sentence of KT-2 or KT-3 was changed in fix run 5**: Diff-20 names
@@ -257,8 +257,8 @@ cannot special-case these: the ranges are in AT-09-01, AT-13-01 to AT-13-03 and 
   changes nothing.
 
 I read this section against D-002's tests 2 and 3 line by line in fix run 2 to make the
-list. It can still have a gap: review 3 found one, Diff-20. What you lock is this
-section's text, not the list.
+list. It can still have a gap: review 3 found one, Diff-20 (added in fix run 5;
+unreviewed (fix run 5)). What you lock is this section's text, not the list.
 
 ### KT-2. An awake stack under rounded network states (D-002 test 2)
 
@@ -1093,9 +1093,18 @@ has no line for this; the reminder is also in `docs/STATUS.md` and in D-021.
   soft row of `MATH.md` 8.4 has no bias, so the box is neither dropped onto the incline
   nor pushed out of it. In a stay case and in a slide case the first 0.5 s are
   **settling**: the same 0.5 s that AT-08-02's window skips. Why the depth has to be
-  stated (check script R, a model): placed touching, 1 mm deep or 1 mm above the surface,
-  the box sinks to its rest depth and slides while it sinks. Every one of 43 modelled
-  stay cases then moves 1 mm or more, by up to 275 mm, and up to 9 of the 43 never stop.
+  stated (check scripts R and U, a model): placed touching, 1 mm deep or 1 mm above the
+  surface, the box sinks to its rest depth. That alone moves every one of 43 modelled
+  stay cases by 1 mm or more. Some of the boxes also slide while they sink: along the
+  incline 0 to 30 of the 43 move 1 mm or more, depending on the depth and on how the
+  normal row is read; the largest move in the settling is 273 mm, and up to 8 of the 43
+  never stop.
+  (Corrected in fix run 5, review 3 finding m4; unreviewed (fix run 5). This read "the
+  box sinks to its rest depth and slides while it sinks", of every box, with "by up to
+  275 mm" and "up to 9 of the 43". The count behind it was in three dimensions, so
+  sinking alone counted, and nothing tested the sliding. The numbers above are for
+  `MATH.md` 9.1 as it is now; with the rule of fix run 4 they were 0 to 31, 275 mm and
+  9.)
 - Step and platforms: defaults; all four.
 - Ranges: slope 5 to 50 degrees; base `b` 0.2 to 2 m, height `c` with `b / c` at least 1.5
   times both `tan(theta)` and `mu_k` (so it does not tip). Stay cases: `tan(theta) <= 0.9

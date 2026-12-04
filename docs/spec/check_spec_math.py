@@ -921,11 +921,13 @@ def section_e():
           all(abs(1.0 - f) < 1e-9 and a < 1e-6 for f, a in table["spec"])
           and all(abs(f - fb) < 1e-12 for (f, _), (fb, _) in zip(table["spec"], table["bisect"])),
           f"short of mu N by at most {short:.1e}; largest difference from the bisection {max(abs(f - fb) for (f, _), (fb, _) in zip(table['spec'], table['bisect'])):.1e}")
-    check("against the slip (MATH 9.1 of fix runs 2 to 4): the force is mu N along the motion at every angle", all(abs(f - 1.0) < 1e-12 and a < 1e-9 for f, a in table["run4"]))
+    # Review 3, finding m4 (fix run 5). Two lines here were checks that held by construction: the rule of fix runs 2 to 4
+    # returns L against the slip whatever K_t is, and a clamp of each tangent alone returns L on both axes at 45 degrees.
+    # They are lines of output now (the table above has the numbers) and are not counted.
+    print("    (not checks, by construction of the two rules: 'against the slip' gives mu N along the motion at every angle, and a per-axis")
+    print(f"     clamp gives {table['axis'][2][0]:.3f} times mu N at 45 degrees, so it stops {100 * (1 - 1 / math.sqrt(2)):.1f}% short; forbidden: BRIEF 5.6.4, CLAUDE.md rule 4)")
     check("the solved vector scaled to the limit gives less than mu N along a face axis (the finding: 0.936)",
           abs(table["first"][0][0] - 0.9363) < 1e-4, f"{table['first'][0][0]:.4f}, so a cube stops {100 * (1 / table['first'][0][0] - 1):.2f}% late")
-    check("a per-axis clamp gives up to 1.414 times mu N (forbidden: BRIEF 5.6.4, CLAUDE.md rule 4)", abs(table["axis"][2][0] - math.sqrt(2)) < 1e-9,
-          f"{table['axis'][2][0]:.3f} at 45 degrees: it stops {100 * (1 - 1 / math.sqrt(2)):.1f}% short")
     # review finding R19: does the friction solve depend on the tangent basis, and what does a stored impulse mean after a switch?
     rng = random.Random(1919)
     worst_rows = {1: 0.0, 4: 0.0, 16: 0.0}
@@ -1216,11 +1218,13 @@ def section_f():
         halves.append(sum(errs) / len(errs))
     print("    mean relative error over 500 heights, e = 0.7: " + ", ".join(f"{hz} Hz {v * 100:.2f}%" for hz, v in zip((60, 120, 240, 480), halves)))
     check("mean error falls by about half when h is halved", all(0.35 < halves[i + 1] / halves[i] < 0.65 for i in range(3)))
-    # negative check: a wrong restitution exponent
-    wrong = [abs(0.5 * (math.sqrt(0.5) * math.sqrt(2 * g * hh)) ** 2 - 0.25 * g * hh) / (0.25 * (1.5 * g / 60 * math.sqrt(2 * g * hh) + (g / 60) ** 2))
-             for hh in (0.5, 2.0, 10.0)]
-    check("negative check: rebound speed sqrt(e) v (energy e, not e^2) falls outside the tolerance for e = 0.5", min(wrong) > 1.0,
-          f"error/tolerance {min(wrong):.1f} to {max(wrong):.1f}")
+    # negative check: a wrong restitution exponent. Review 3, finding m4 (fix run 5): this was arithmetic on three fixed heights
+    # and could not fail. Now the model itself is run with the wrong coefficient, sqrt(e), over the test's heights and rates,
+    # and judged with the expected value and the tolerance of e.
+    wrong = [abs(bounce_model(hh, math.sqrt(0.5), 1.0 / hz, g, "spec") - 0.25 * g * hh) / (0.25 * (1.5 * g / hz * math.sqrt(2 * g * hh) + (g / hz) ** 2))
+             for hz in (60, 120, 240) for hh in [0.5 + 0.095 * k for k in range(101)]]
+    check("negative check: the model run with rebound speed sqrt(e) v (energy e, not e^2) is outside the tolerance for e = 0.5 at every height and rate",
+          min(wrong) > 1.0, f"error/tolerance {min(wrong):.1f} to {max(wrong):.1f} over {len(wrong)} runs (H 0.5 to 10 m; 60, 120 and 240 Hz)")
     # ---- review finding R6: the engine has substeps, and 9.6 reads the approach speed once per TICK
     print("  [model] review finding R6: the same ball with substeps (MATH 8.4, 9.6). 4,000 random (H 0.5-10 m, e 0.2-1, tick 1/60-1/240)")
     rng6 = random.Random(607)
@@ -1251,11 +1255,15 @@ def section_f():
     corner_new = 0.04 * (1.5 * g / 60 * math.sqrt(2 * g * 0.5) + (g / 60) ** 2) + g * 0.002
     print(f"    corner e = 0.2, H = 0.5 m, 60 Hz: expected {0.04 * g * 0.5:.4f} J/kg. A ball that does not bounce is off by all of it.")
     print(f"      first text's tolerance (4 substeps, + g * 0.025 m): {corner_old:.4f} J/kg; fixed (tick, + g * LINEAR_SLOP): {corner_new:.4f} J/kg")
-    check("a ball that does not bounce passed the first text's tolerance in that corner and fails the fixed one",
-          0.04 * g * 0.5 < corner_old and 0.04 * g * 0.5 > corner_new)
-    dead = min(e * e * g * hh / (e * e * (1.5 * g * ht * math.sqrt(2 * g * hh) + (g * ht) ** 2) + g * 0.002)
+    # Review 3, finding m4 (fix run 5): the next two checks were arithmetic on the expected value alone ("off by all of it").
+    # Now the model is run with e = 0 and its result is judged as if the pair had the e of the case.
+    dead_corner = abs(bounce_ticks(0.5, 0.0, 1.0 / 60, 4, g)[0] - 0.04 * g * 0.5)
+    check("a ball that does not bounce (the model run with e = 0, judged as e = 0.2) passed the first text's tolerance in that corner and fails the fixed one",
+          corner_new < dead_corner < corner_old, f"its error is {dead_corner:.4f} J/kg")
+    dead = min(abs(bounce_ticks(hh, 0.0, ht, 4, g)[0] - e * e * g * hh) / (e * e * (1.5 * g * ht * math.sqrt(2 * g * hh) + (g * ht) ** 2) + g * 0.002)
                for e in (0.2, 0.5, 1.0) for hh in (0.5, 2.0, 10.0) for ht in (1 / 60, 1 / 120, 1 / 240))
-    check("negative check: no bounce at all is outside the fixed tolerance at every corner of the ranges", dead > 1.0, f"smallest error/tolerance {dead:.1f}")
+    check("negative check: no bounce at all (the model run with e = 0) is outside the fixed tolerance at every corner of the ranges", dead > 1.0,
+          f"smallest error/tolerance {dead:.1f}")
     halves6 = []
     for hz in (60, 120, 240, 480):
         errs = [abs(bounce_ticks(hh, 0.7, 1.0 / hz, 4, g)[0] - 0.49 * g * hh) / (0.49 * g * hh) for hh in [0.5 + 0.019 * k for k in range(500)]]
@@ -1291,7 +1299,12 @@ def section_f():
         counts[hz] = (above, swept, lo, hi)
         print(f"    {hz:3d} Hz: swept before landing in {swept}; approach speed minus sqrt(2 g H): from {lo:+.3f} to {hi:+.3f} g h_tick; "
               f"above sqrt(2 g H) in {above} of 4000")
-    check("N2 reproduced: AT-13-07's upper bound `v` is broken in 2,896 of 4,000 drops at 60 Hz (2,318 at 120 Hz, 1,301 at 240 Hz), as the review found",
+    # Review 3, finding m4 (fix run 5): the check below pinned the review's three counts and nothing else, so it could fail only
+    # for another seed or order of draws. The finding itself is now a check of its own, and the pin says that it is a pin.
+    check("N2 reproduced: AT-13-07's upper bound `v` is broken at every rate, in more than a quarter of the drops and by more than a quarter of g h_tick",
+          all(counts[hz][0] > 1000 and counts[hz][3] > 0.25 for hz in (60, 120, 240)),
+          "highest " + ", ".join(f"{counts[hz][3]:+.3f}" for hz in (60, 120, 240)) + " g h_tick at 60, 120 and 240 Hz")
+    check("the review's own counts (a pin on its seed and its order of draws; it adds nothing to the line above): 2,896 of 4,000 drops at 60 Hz, 2,318 at 120 Hz, 1,301 at 240 Hz",
           (counts[60][0], counts[120][0], counts[240][0]) == (2896, 2318, 1301),
           f"{counts[60][0]}, {counts[120][0]}, {counts[240][0]}; highest {counts[60][3]:+.3f} g h_tick (review: +0.787)")
     # the bound that follows from the step scheme
@@ -1311,8 +1324,9 @@ def section_f():
             fall += vv * hsub
             ident = max(ident, abs((vv + g * hsub / 2) ** 2 - (2 * g * fall + (g * hsub / 2) ** 2)) / (vv + g * hsub / 2) ** 2)
     check("the identity (v + g h/2)^2 = 2 g fall + (g h/2)^2 holds after every substep (300 random falls)", ident < 1e-12, f"largest relative difference {ident:.1e}")
-    check("SPECULATIVE_MARGIN >= g h^2 / 8 for every tick from 1/30 s and every substep count (the derivation's condition)",
-          0.020 >= g * (1.0 / 30) ** 2 / 8, f"g h^2 / 8 is at most {1000 * g * (1.0 / 30) ** 2 / 8:.2f} mm (30 Hz, 1 substep)")
+    # Review 3, finding m4 (fix run 5): a check on two numbers written into this line. It is a line of output now.
+    print(f"    [arithmetic, not a check] the derivation's condition SPECULATIVE_MARGIN >= g h^2 / 8: g h^2 / 8 is at most {1000 * g * (1.0 / 30) ** 2 / 8:.2f} mm "
+          "(30 Hz, 1 substep); the margin is 20 mm")
     over_new = over_old = under = 0
     tight = {}
     worst_lo = worst_imp_tol = worst_imp_raw = worst_en = worst_en_slop = 0.0
@@ -1369,7 +1383,9 @@ def section_f():
     print("        Worse: a swept ball enters its landing tick with the kept velocity already in it.")
     print(f"    (ii) read on the stepped path at the moment the sweep (or else the row) first holds the ball: above `v` in {hit_over} of 4000;")
     print(f"        lowest {hit_lo:+.3f} g h_tick. That needs each body's velocity after every substep, and the number kept for the next tick.")
-    check("N2, option (i): a speed read inside the landing tick does not repair the bound", late_over > counts[60][0])
+    # Review 3, finding m4 (fix run 5): this was a check, `late_over > counts[60][0]`. The speed read when the row first acts is
+    # at least the approach speed by construction, so it could not fail. It is a line of output now.
+    print(f"    (not a check: by construction the speed of (i) is at least the approach speed, so (i) cannot repair the bound: {late_over} above `v` against {counts[60][0]})")
     check("N2, option (ii): the speed at the moment of the hit would keep the old bound `v` (0 above, within 1.5 g h_tick below)",
           hit_over == 0 and hit_lo >= -1.5, f"0 of 4000 above; lowest {hit_lo:+.3f} g h_tick")
     # ---- review 2, finding N6: which mean AT-08-06 means
@@ -3002,7 +3018,7 @@ def incline_cases(rng, count, edge=False):
 
 
 def incline_run(case, rule, hz=60, start_depth=R_SLOP, sorting="two", settle=0.5, loaded=False, kin_trace=None, row="shifted",
-                along=False):
+                along=False, both=False):
     """Returns for a stay case: (the largest distance between the centre of mass and the place it had at the end of the
     settling, over the 5 s that follow; the largest distance from where it was placed, during the settling). Distances
     are in all three directions, so sinking into the soft contact counts. That is AT-08-03 from fix run 3 on: the first
@@ -3013,7 +3029,9 @@ def incline_run(case, rule, hz=60, start_depth=R_SLOP, sorting="two", settle=0.5
     sideways travel over travel down the slope).
     loaded=True (stay cases; a start that AT-08-03 does NOT use, modelled to see what the cold start costs): before the
     run the box rests for 0.5 s under gravity along the incline's normal, so its contact is loaded and stored when the
-    slope starts to pull. kin_trace: as in contact_run, for the ticks from the placing on."""
+    slope starts to pull. kin_trace: as in contact_run, for the ticks from the placing on.
+    both=True (stay cases; fix run 5, review 3 finding m4): two more values, the same two distances measured along the
+    incline only, from the same run. With them a box that only sinks can be told from one that slides."""
     g = 9.81
     kind, th, mu_s, mu_k, half, yaw = case
     ux, uz = math.cos(yaw), math.sin(yaw)
@@ -3027,9 +3045,12 @@ def incline_run(case, rule, hz=60, start_depth=R_SLOP, sorting="two", settle=0.5
             kin_trace.extend(kins[pre:])
         place = [(0.0, half[1] - start_depth, 0.0)] + [x for x, _, _ in trace]          # index k: after k ticks
         p0, p1 = place[pre], place[pre + n]
-        def far(a, b):
-            return math.hypot(a[0] - b[0], a[2] - b[2]) if along else norm(sub(a, b))
-        return max(far(q_, p1) for q_ in place[pre + n:]), max(far(q_, p0) for q_ in place[pre:pre + n + 1])
+        def far(a, b, flat=along):
+            return math.hypot(a[0] - b[0], a[2] - b[2]) if flat else norm(sub(a, b))
+        out = (max(far(q_, p1) for q_ in place[pre + n:]), max(far(q_, p0) for q_ in place[pre:pre + n + 1]))
+        if both:
+            out += (max(far(q_, p1, True) for q_ in place[pre + n:]), max(far(q_, p0, True) for q_ in place[pre:pre + n + 1]))
+        return out
     trace = []
     contact_run(half, mu_s, mu_k, (0.0, 0.0, 0.0), grav, rule, 2 * hz, hz=hz, trace=trace, sorting=sorting, row=row)
     va, vb, xb = trace[hz // 2 - 1][1], trace[2 * hz - 1][1], trace[2 * hz - 1][0]
@@ -3037,20 +3058,41 @@ def incline_run(case, rule, hz=60, start_depth=R_SLOP, sorting="two", settle=0.5
     return acc / (g * (math.sin(th) - mu_k * math.cos(th))) - 1.0, abs(-xb[0] * uz + xb[2] * ux) / (xb[0] * ux + xb[2] * uz)
 
 
-def stay_count(cases, rule, sorting, hz=60, settle=0.5, loaded=False, row="shifted", start_depth=R_SLOP):
+def stay_count(cases, rule, sorting, hz=60, settle=0.5, loaded=False, row="shifted", start_depth=R_SLOP, along_out=None):
     """Stay cases of AT-08-03 run with one rule at the limit and one sorting rule. Returns (boxes that move 1 mm or more
     in the 5 s after the settling, the largest such move, boxes that move 1 mm or more during the settling, the largest
     such move, boxes in which a point was sorted kinetic in any tick, boxes that fail the stay rule as AT-08-03 reads
-    from fix run 3 on: 1 mm or more in the settling OR in the 5 s after it)."""
+    from fix run 3 on: 1 mm or more in the settling OR in the 5 s after it). All of these are distances in three
+    dimensions, so sinking counts. along_out (fix run 5, review 3 finding m4): a list that gets, for each box, its largest
+    move ALONG the incline, in the settling or in the 5 s after it."""
     after, during, kinetic = [], [], 0
     for c in cases:
         kins = []
-        a, d = incline_run(c, rule, hz=hz, sorting=sorting, settle=settle, loaded=loaded, kin_trace=kins, row=row, start_depth=start_depth)
+        res = incline_run(c, rule, hz=hz, sorting=sorting, settle=settle, loaded=loaded, kin_trace=kins, row=row, start_depth=start_depth,
+                          both=along_out is not None)
+        a, d = res[0], res[1]
+        if along_out is not None:
+            along_out.append(max(res[2], res[3]))
         after.append(a)
         during.append(d)
         kinetic += any(kins)
     return (sum(a >= 1e-3 for a in after), max(after), sum(d >= 1e-3 for d in during), max(during), kinetic,
             sum(a >= 1e-3 or d >= 1e-3 for a, d in zip(after, during)))
+
+
+def depth_scan(stay_cases, rule):
+    """AT-08-03's stay cases placed at four start depths, with the normal row as this model has it and with MATH 8.4 word
+    for word. Returns (the depths with their names, {(depth, row): stay_count's tuple}, {(depth, row): how many boxes move
+    1 mm or more ALONG the incline, in the settling or in the 5 s after it}). The last count is new in fix run 5 (review 3,
+    finding m4): stay_count measures in three dimensions, so a box that only sinks counts there."""
+    depths = ((R_SLOP, "LINEAR_SLOP deep (AT-08-03)"), (0.5 * R_SLOP, "1 mm deep"), (0.0, "touching"), (-0.5 * R_SLOP, "1 mm above the surface"))
+    scan, slides = {}, {}
+    for depth, _ in depths:
+        for row in ("shifted", "math84"):
+            flat = []
+            scan[(depth, row)] = stay_count(stay_cases, rule, "two", row=row, start_depth=depth, along_out=flat)
+            slides[(depth, row)] = sum(d >= 1e-3 for d in flat)
+    return depths, scan, slides
 
 
 def incline_band(rng, count, lo, hi, kinetic=(0.5, 1.0), room=(1.0, 4.0)):
@@ -3333,17 +3375,25 @@ def section_r():
     print(f"      {sum(d >= 1e-3 for d in touch_old)} of {n_stay} move 1 mm or more along the incline in 5 s, among them "
           f"{sum(d >= 1e-3 for c, d in zip(stay_cases, touch_old) if c[3] < math.tan(c[1]))} of the {len(low)} that have mu_k < tan(theta).")
     print("    Now (9.3 as changed; the settling), for four start depths: boxes that fail the stay rule / boxes that slide away for good / the")
-    print("    largest move in the settling. First with the normal row as this model has it, then with MATH 8.4 word for word (see below):")
-    depths = ((R_SLOP, "LINEAR_SLOP deep (AT-08-03)"), (0.5 * R_SLOP, "1 mm deep"), (0.0, "touching"), (-0.5 * R_SLOP, "1 mm above the surface"))
-    scan = {(depth, row): stay_count(stay_cases, "run4", "two", row=row, start_depth=depth) for depth, _ in depths for row in ("shifted", "math84")}
+    print("    largest move in the settling / boxes that move 1 mm or more ALONG the incline (this last count is new in fix run 5: the others are")
+    print("    in three dimensions, so sinking counts). First with the normal row as this model has it, then with MATH 8.4 word for word (see below):")
+    depths, scan, slides = depth_scan(stay_cases, "run4")
     for depth, name in depths:
         a_, b_ = scan[(depth, "shifted")], scan[(depth, "math84")]
-        print(f"      {name}: {a_[5]} of {n_stay} / {a_[0]} / {1000 * a_[3]:.2f} mm;   word for word: {b_[5]} of {n_stay} / {b_[0]} / {1000 * b_[3]:.2f} mm")
-    check("O-1, second part: a box placed LINEAR_SLOP deep stays; placed touching, 1 mm deep or 1 mm above, every stay case moves 1 mm or more",
-          all(scan[(R_SLOP, row)][5] == 0 for row in ("shifted", "math84"))
-          and all(scan[(depth, row)][5] == n_stay for depth, _ in depths[1:] for row in ("shifted", "math84")),
-          f"it sinks to its rest depth and slides while it does, up to {1000 * max(scan[(depth, row)][3] for depth, _ in depths[1:] for row in ('shifted', 'math84')):.0f} mm; "
-          f"up to {max(scan[(depth, row)][0] for depth, _ in depths[1:] for row in ('shifted', 'math84'))} of {n_stay} never stop")
+        print(f"      {name}: {a_[5]} of {n_stay} / {a_[0]} / {1000 * a_[3]:.2f} mm / {slides[(depth, 'shifted')]};   "
+              f"word for word: {b_[5]} of {n_stay} / {b_[0]} / {1000 * b_[3]:.2f} mm / {slides[(depth, 'math84')]}")
+    off_depth = [(depth, row) for depth, _ in depths[1:] for row in ("shifted", "math84")]
+    check("O-1, second part: a box placed LINEAR_SLOP deep stays; placed touching, 1 mm deep or 1 mm above, every stay case moves 1 mm or more, counted in three dimensions",
+          all(scan[(R_SLOP, row)][5] == 0 for row in ("shifted", "math84")) and all(scan[key][5] == n_stay for key in off_depth),
+          f"it sinks to its rest depth, which alone is 1 mm or more; the largest move in the settling is {1000 * max(scan[key][3] for key in off_depth):.0f} mm; "
+          f"up to {max(scan[key][0] for key in off_depth)} of {n_stay} never stop")
+    # Review 3, finding m4 (fix run 5). The detail of the check above read "it sinks to its rest depth and slides while it does", and
+    # ACCEPTANCE.md said the same of every box. Nothing tested the sliding: the count is in three dimensions. Measured along the
+    # incline, some boxes slide and some only sink. The claim is corrected here and in AT-08-03's Setup.
+    check("O-1, second part, corrected in fix run 5: NOT every such box slides. Along the incline some of them move 1 mm or more, never all of them; "
+          "placed LINEAR_SLOP deep none does",
+          all(slides[(R_SLOP, row)] == 0 for row in ("shifted", "math84")) and 0 < max(slides[key] for key in off_depth) < n_stay,
+          "1 mm or more along the incline: " + "; ".join(f"{name}: {slides[(depth, 'shifted')]} and {slides[(depth, 'math84')]} of {n_stay}" for depth, name in depths[1:]))
 
     # ---- cross-check: the normal row inside the slop band (found in fix run 3)
     print("  [model] cross-check, found in fix run 3. This box model, like review 2's script, uses the rigid speculative row while")
@@ -3470,6 +3520,7 @@ def section_r():
     spheres = [(v0, mu, rad, 0.3) for v0 in (1.0, 10.0) for mu in (0.1, 0.9) for rad in (0.05, 0.5)]              # the corners of the ranges
     spheres += [(rng.uniform(1, 10), rng.uniform(0.1, 0.9), rng.uniform(0.05, 0.5), rng.uniform(0, 2 * math.pi)) for _ in range(300)]
     outside, worst_plain, late, far, near, lag = {}, {}, [], 0.0, 0.0, 0.0
+    lag_lo = float("inf")  # review 3, finding m4 (fix run 5): the smallest lag too, so that 'not ahead of it' is tested
     near4 = 0.0             # fix run 4: the near side against d - 2% - v0 h / 7
     for hz in (60, 120):
         outside[hz], worst_plain[hz] = 0, 0.0
@@ -3482,15 +3533,16 @@ def section_r():
             far = max(far, err / (0.02 * d_ref + 5 * v0 / 7 / hz))
             near = max(near, -err / (0.02 * d_ref))
             near4 = max(near4, -err / (0.02 * d_ref + v0 / (4 * hz) / 7))
-            lag = max(lag, (d_ref + (5 * v0 / 7) * (t_roll - t_ref) - d_roll) / (v0 / (4 * hz) / 7))    # behind the analytic path, in units of v0 h / 7
+            behind = (d_ref + (5 * v0 / 7) * (t_roll - t_ref) - d_roll) / (v0 / (4 * hz) / 7)
+            lag, lag_lo = max(lag, behind), min(lag_lo, behind)    # behind the analytic path, in units of v0 h / 7
     print(f"    the 8 corners of AT-08-01's ranges and 300 random cases, at 60 and 120 Hz ({2 * len(spheres)} runs):")
     check("O-2 reproduced on the whole range: with no term for the tick a correct sphere is outside the 2% in a large part of it",
           outside[60] > len(spheres) // 4 and outside[120] > len(spheres) // 8,
           f"{outside[60]} of {len(spheres)} at 60 Hz (worst {100 * worst_plain[60]:.1f}%), {outside[120]} of {len(spheres)} at 120 Hz (worst {100 * worst_plain[120]:.1f}%)")
     check("the derivation's first step: the slip is seen to end less than one tick after 2 v0 / (7 mu g), and never before it",
           min(late) >= 0.0 and max(late) < 1.0, f"{min(late):.3f} to {max(late):.3f} ticks late")
-    check("the derivation's second step: at that tick the sphere is behind the analytic path by at most v0 h / 7 (h the substep), not ahead of it",
-          0.0 <= lag <= 1.0 + 1e-9, f"at most {lag:.3f} of v0 h / 7")
+    check("the derivation's second step: at that tick every sphere is behind the analytic path, by at most v0 h / 7 (h the substep), and none is ahead of it",
+          0.0 < lag_lo and lag <= 1.0 + 1e-9, f"from {lag_lo:.3f} to {lag:.3f} of v0 h / 7")
     check("O-2 fixed: every sphere is between d - 2% and d + 2% + 5 v0 h_tick / 7 (one tick of rolling, on the far side only)",
           far <= 1.0 and near <= 1.0, f"far side: at most {far:.2f} of the tolerance; near side: at most {near:.2f} of the 2%")
     # The near side at its worst. The slip ends just before a tick end, so nothing is added on the far side, and the sphere is
@@ -3507,8 +3559,10 @@ def section_r():
     # Until fix run 4 the near side was d - 2% with no term. The checks above are that text's and are left as they were.
     print("    AT-08-01's near side (fix run 4; the user's decision D-021, point 3). Before: `d - 2%` with no term. The step scheme leaves the sphere up")
     print("      to v0 h / 7 behind the analytic path (h the substep), and at one place in the ranges that is more than the 2%.")
-    check("the near side reproduced on fix run 3's rule: at its worst place the derived lag v0 h / 7 is more than the 2%, so a sphere that shows all of it is outside `d - 2%`",
-          bound > 0.02 > short, f"the lag can be {100 * bound:.2f}% of d against a limit of 2%: outside by {100 * (bound - 0.02):.2f}% of d. This model: {100 * short:.2f}% short")
+    # Review 3, finding m4 (fix run 5): the next line was a check, `bound > 0.02 > short`. Both conditions are in the check
+    # above ("the near side at its worst"), so it could not fail on its own. It is a line of output now.
+    print(f"      (not a check; both conditions are in the check above) The near side on fix run 3's rule: at its worst place the derived lag v0 h / 7 is {100 * bound:.2f}% of d")
+    print(f"      against a limit of 2%, so a sphere that shows all of it is outside `d - 2%` by {100 * (bound - 0.02):.2f}% of d. This model: {100 * short:.2f}% short.")
     # The derivation. One step takes mu g h off the speed and then moves the sphere with the new speed (MATH 8.5: the solve
     # comes before "integrate positions"). n such steps cover sum_{k=1..n} (v0 - k mu g h) h. With t = n h that is
     # v0 t - mu g t^2 / 2 - mu g h t / 2: behind the analytic path by mu g h t / 2. At t* = 2 v0 / (7 mu g): v0 h / 7.
@@ -3525,13 +3579,16 @@ def section_r():
           f"300 random (v0, mu, n, h): the sum and the closed form differ by at most {worst_sum:.1e} of v0 t")
     check("AT-08-01 with the near-side term: every sphere is between d - 2% - v0 h / 7 and d + 2% + 5 v0 h_tick / 7",
           far <= 1.0 and 0.0 < near4 <= 1.0, f"near side: at most {near4:.2f} of its limit ({near:.2f} of the 2% alone); far side: at most {far:.2f}, as before")
-    check("the modelled sphere at the 1.86% place passes with the near-side term", short < 0.02 + bound,
-          f"{100 * short:.2f}% short of d against a limit of {100 * (0.02 + bound):.2f}% of d there: {short / (0.02 + bound):.2f} of the limit; "
-          f"a sphere that shows the whole lag: {bound / (0.02 + bound):.2f} of it")
-    tick_short = one_tick(v_edge, 0.9)
-    check("the near side is not opened as far as the far side: a sphere that is one tick of rolling short of d is still outside the limit",
-          tick_short > 0.02 + bound, f"at that place one tick of rolling is {100 * tick_short:.1f}% of d; the near-side limit is {100 * (0.02 + bound):.2f}%")
     share4 = lambda v0_, mu_, sub_: (v0_ / (sub_ * 60) / 7) / (12 * v0_ * v0_ / (49 * mu_ * g))
+    # Review 3, finding m4 (fix run 5): two lines here were checks. "The modelled sphere at the 1.86% place passes with the
+    # near-side term" was `short < 0.02 + bound`, which follows from `short < 0.02` in the check "the near side at its worst".
+    # "One tick of rolling short of d is still outside the limit" compared two formulas at one fixed place. Both are lines of
+    # output now. The check that the term is enough is the one above, over the corners and 300 random spheres at two rates.
+    tick_short = one_tick(v_edge, 0.9)
+    print(f"      (not checks) The modelled sphere at the 1.86% place: {100 * short:.2f}% short of d against a limit of {100 * (0.02 + bound):.2f}% of d there, "
+          f"{short / (0.02 + bound):.2f} of the limit;")
+    print(f"      a sphere that shows the whole lag: {bound / (0.02 + bound):.2f} of it. At that place one tick of rolling is {100 * tick_short:.1f}% of d, so the near side")
+    print(f"      is not opened as far as the far side there. (Where mu / v0 is under {0.02 / (one_tick(1.0, 1.0) - share4(1.0, 1.0, 4)):.3f} s/m, one tick of rolling is within the 2% and the term together, so there it does not hold.)")
     print(f"      The term at 60 Hz and 4 substeps is {share4(1.0, 1.0, 4):.4f} mu / v0 of d: {100 * share4(1.0, 0.9, 4):.2f}% at v0 1, mu 0.9, and "
           f"{100 * share4(10.0, 0.1, 4):.3f}% at v0 10, mu 0.1. With 1 substep: {100 * share4(1.0, 0.9, 1):.1f}% at v0 1, mu 0.9.")
 
@@ -3655,7 +3712,9 @@ def section_s():
     print("  [arithmetic] N5: spin of a ball that rolls without slipping, w = v / r, against the envelope of MATH 10.4 (50 rad/s)")
     print(f"    AT-10-09 as review 2 read it: up to 30 m/s with bodies from 0.05 m: {30 / 0.05:.0f} rad/s if 0.05 m is the radius, "
           f"{30 / 0.025:.0f} rad/s if it is the diameter; pi per tick is {math.pi * 60:.0f} rad/s at 60 Hz")
-    check("N5 reproduced: the rolling cases of AT-10-09 were up to 24 times outside the envelope's spin", 30 / 0.025 / 50 == 24.0 and 30 / 0.05 > 50)
+    # Review 3, finding m4 (fix run 5): the three N5 lines were checks on numbers written into them, or on a property the
+    # draws were made to have (the radius is drawn from v / 50 up). They are lines of output now.
+    print(f"    [arithmetic, not a check] so the rolling cases of AT-10-09 were up to {30 / 0.025 / 50:.0f} times outside the envelope's spin")
     rng = random.Random(1205)
     worst_spin, lowest_r, top_v = 0.0, 1.0, 0.0
     for _ in range(2000):
@@ -3663,9 +3722,9 @@ def section_s():
         r_lo = max(0.025, v_ / 50.0)                                    # radius at least v / (50 rad/s), and at least 0.025 m
         r_ = rng.uniform(r_lo, 0.5)
         worst_spin, lowest_r, top_v = max(worst_spin, v_ / r_), min(lowest_r, r_), max(top_v, v_)
-    check("N5: with 'radius at least v / (50 rad/s)' and rolling speeds of 3 to 25 m/s every rolling ball is inside the envelope",
-          worst_spin <= 50.0 + 1e-9, f"largest spin {worst_spin:.1f} rad/s; smallest radius {lowest_r:.3f} m; the largest ball (radius 0.5 m) allows 25 m/s")
-    check("N5: every such ball still moves more than the sweep threshold in a tick (3 m/s is 25 mm at 120 Hz)", 3.0 / 120 > 0.020)
+    print(f"    [by construction, not a check] with 'radius at least v / (50 rad/s)' and rolling speeds of 3 to 25 m/s every rolling ball is inside the envelope: 2,000 draws,")
+    print(f"      largest spin {worst_spin:.1f} rad/s; smallest radius {lowest_r:.3f} m; the largest ball (radius 0.5 m) allows 25 m/s")
+    print(f"    [arithmetic, not a check] every such ball still moves more than the sweep threshold in a tick: 3 m/s is {1000 * 3.0 / 120:.0f} mm at 120 Hz; the threshold is at most 20 mm")
     # ---- N7
     print("  [arithmetic] N7: AT-13-09 as it is written out now: gravity off, a body at rest and not rotated, the grab at the centre")
     print("          of mass, the target on the wall's normal through the centre (MATH 11.5 with r = 0: K = E / m, no torque)")
@@ -3675,14 +3734,15 @@ def section_s():
         hs = 1.0 / hz / 4
         soft = 1.0 + hs * (hs * w_s * w_s + 2 * z_s * w_s)             # 1 + gamma K for one body, r = 0
         lowest_pull = min(lowest_pull, w_s * w_s * 0.5 / soft)          # |j| / (m h) in the first substep, C = 0.5 m, v = 0
-    check("N7: with the target 0.5 m or more away the first substep already asks for more than 300 N per kg, so the whole range pulls at its limit",
-          lowest_pull > 300.0, f"at least {lowest_pull:.0f} N per kg asked for")
+    # Review 3, finding m4 (fix run 5): the N7 lines were checks on formulas with the scene's numbers written into them. None
+    # could fail. They are lines of output now.
+    print(f"    [arithmetic, not a check] with the target 0.5 m or more away the first substep already asks for at least {lowest_pull:.0f} N per kg, more than the 300,")
+    print("      so the whole range pulls at its limit")
     first = {hz: 300.0 * (1.0 / hz / 4) ** 2 * 10 for hz in (60, 120)}  # semi-implicit Euler, 4 substeps: a h^2 (1 + 2 + 3 + 4)
-    check("N7: so at 300 N per kg the body moves 52 mm in its first 60 Hz tick whatever its shape (13 mm at 120 Hz), as section J has it",
-          abs(first[60] - 0.05208) < 1e-5 and abs(first[120] - 0.01302) < 1e-5, f"{1000 * first[60]:.1f} mm and {1000 * first[120]:.1f} mm")
+    print(f"    [arithmetic, not a check] so at 300 N per kg the body moves {1000 * first[60]:.1f} mm and {1000 * first[120]:.1f} mm in its first tick at 60 and 120 Hz, whatever its shape")
     cross_time = math.sqrt(2 * (0.25 + 0.050) / 20.0)
-    check("N7: the twin run crosses the plane x = 0 well inside the run even at 20 N per kg with the largest body and gap", cross_time < 0.5,
-          f"{cross_time:.2f} s at constant pull; the run is 1 s at 120 Hz and 2 s at 60 Hz")
+    print(f"    [arithmetic, not a check] the twin run crosses the plane x = 0 after {cross_time:.2f} s at a constant pull of 20 N per kg with the largest body and gap;")
+    print("      the run is 1 s at 120 Hz and 2 s at 60 Hz")
     spin_anchor = 3 * 300.0 / 0.1 / 60                                  # cube: torque (s/2) F over I = m s^2 / 6, one 60 Hz tick
     k_cube = 0.1 / math.sqrt(6.0)
     v_hit = math.sqrt(2 * 300.0 * 0.050)
@@ -3690,7 +3750,7 @@ def section_s():
     print(f"    not covered, and why: a 0.1 m cube held at the middle of a face under 300 N per kg gains {spin_anchor:.0f} rad/s in one 60 Hz tick;")
     print(f"    a 0.1 m cube turned so that a corner hits first, arriving at {v_hit:.2f} m/s (300 N per kg over 50 mm), can leave one inelastic hit")
     print(f"    at up to v / (2 k) = {spin_corner:.0f} rad/s (k = s / sqrt(6); the offset r = k = {1000 * k_cube:.0f} mm is inside the cube's {1000 * 0.1 * math.sqrt(0.5):.0f} mm)")
-    check("N7: both cases left out of AT-13-09 are outside the envelope's 50 rad/s at the corner of the range", spin_anchor > 50.0 and spin_corner > 50.0)
+    print("    [arithmetic, not a check] both are outside the envelope's 50 rad/s at the corner of the range")
     # ---- N8
     print("  [arithmetic] N8: AT-10-08, how near the pushed body can come to the second body. Every push is along +x and friction is at most")
     print("          mu times the push, so |sideways speed| <= mu (forward speed) and the centre stays in a cone of slope mu ahead of its start.")
@@ -3705,14 +3765,14 @@ def section_s():
     bound = (half_face + 0.001 + r2) / math.sqrt(1 + mu_p * mu_p) - r2
     check("N8: the pushed body's centre of mass never comes nearer to the sphere than (3 m + clearance + r) / sqrt(1 + mu^2) - r = 2.67 m",
           abs(lowest - bound) < 1e-6 and bound > 2.67, f"scan {lowest:.4f} m, formula {bound:.4f} m")
-    check("N8: no point of a body inside a 1 m cube is farther than the cube's diagonal from its centre of mass, so 0.94 m stay between the bodies",
-          bound - reach > 0.94, f"{bound:.2f} m - {reach:.2f} m = {bound - reach:.2f} m; the contact margin is 0.02 m")
+    # Review 3, finding m4 (fix run 5): the next two N8 lines were checks on numbers written into them. Lines of output now.
+    print(f"    [arithmetic, not a check] no point of a body inside a 1 m cube is farther than the cube's diagonal from its centre of mass: "
+          f"{bound:.2f} m - {reach:.2f} m = {bound - reach:.2f} m stay between the bodies; the contact margin is 0.02 m")
     plate_w, body_w = 0.2, 1.0                                          # the first text gave the plate no size; one allowed reading
     overhang = (body_w - plate_w) / 2
     in_path = (min(overhang, 0.5) - 0.001) / (0.5 - 0.001)              # share of the clearances 1 mm to 0.5 m that lie in the body's own path
-    check("N8 reproduced: with no plate size, a plate narrower than the body puts the second body in the pushed body's way",
-          overhang > 0.001 and in_path > 0.5, f"a plate 0.2 m wide and a centred 1 m body: the body reaches {overhang:.1f} m past the plate's edge, "
-          f"so {100 * in_path:.0f}% of the clearances from 'the path' (1 mm to 0.5 m) are inside the body's own path")
+    print(f"    [arithmetic, not a check] N8 as review 2 read the text: with no plate size, a plate 0.2 m wide and a centred 1 m body: the body reaches {overhang:.1f} m past the")
+    print(f"      plate's edge, so {100 * in_path:.0f}% of the clearances from 'the path' (1 mm to 0.5 m) are inside the body's own path")
     # the pushed body's orientation is not stated by AT-10-08 (found in fix run 2; open, O-3): a thin rod, one end first
     vc, wr, inertia = 0.0, 0.0, 1.0 / 12.0                              # mass 1, length 1, plate speed 1; an end is at +-0.5 from the centre
     seq = []
@@ -3726,7 +3786,7 @@ def section_s():
           abs(seq[0] - 0.25) < 1e-12 and abs(seq[1] - 0.625) < 1e-12 and seq[1] < 0.98)
     # ---- N9
     print("  [model] N9: AT-07-05's point sets. Points on a sphere of radius 0.5 m; how far the least prominent point is outside the hull of the others")
-    worst_free, worst_spaced, tries_most = 1e9, 1e9, 0
+    worst_free, worst_spaced, tries_most, spaced_upper = 1e9, 1e9, 0, 1e9
     need = 0.5 * (1 - math.cos(0.15))
     for seed in range(3):
         rng = random.Random(7050 + seed)
@@ -3738,17 +3798,42 @@ def section_s():
             for i in range(count):                                      # the others all lie beyond the cap of 0.15 rad around point i
                 top = max(dot(pts[i], q) for q in pts[:i] + pts[i + 1:]) / 0.5
                 worst_spaced = min(worst_spaced, 0.5 - top)
+                spaced_upper = min(spaced_upper, outside_hull_upper(pts[i], pts[:i] + pts[i + 1:]))
     print(f"    no spacing rule, 256 points, 3 seeds: one point is at most {1000 * worst_free:.3f} mm outside the hull of the others (an upper bound)")
     print(f"    drawn again when nearer than 0.15 rad: every point is at least {1000 * worst_spaced:.2f} mm outside (the cap bound R (1 - cos 0.15) = {1000 * need:.2f} mm); "
           f"at most {tries_most} draws for a set")
     check("N9 reproduced: random points on a sphere can lie within a millimetre of the hull of the others, so the vertex count depended on an unstated tolerance",
           worst_free < 0.001)
-    check("N9: with the spacing rule every point of 64, 65, 128 and 256 is at least 5.6 mm outside the hull of the others", worst_spaced >= need - 1e-12 and need > 0.0056)
+    # Review 3, finding m4 (fix run 5): this check was `worst_spaced >= need`, and the points are drawn again until that holds,
+    # so it could not fail. The claim is that the cap bound is a LOWER bound on the distance to the hull of the others. It is
+    # now held against an UPPER estimate of that distance made another way (outside_hull_upper): a point whose estimate came
+    # out under the bound would show the claim to be false.
+    check("N9: with the spacing rule every point of 64, 65, 128 and 256 is at least 5.6 mm outside the hull of the others: no upper estimate "
+          "of that distance, made apart from the cap bound, is under the bound", spaced_upper >= need and need > 0.0056,
+          f"smallest upper estimate {1000 * spaced_upper:.2f} mm; the bound {1000 * need:.2f} mm; without the rule the same estimate went down to {1000 * worst_free:.3f} mm")
     # ---- N11
     k_conv, c_conv = 20.0 * (2 * math.pi * 5.0) ** 2, 2 * 20.0 * 1.0 * (2 * math.pi * 5.0)
     print(f"  [arithmetic] N11: KT-3's spring as stiffness and damping: k = m (2 pi f)^2 = {k_conv:,.0f} N/m, c = 2 z m (2 pi f) = {c_conv:,.0f} N s/m, m = 20 kg for each grabber")
-    check("N11: these are the values the carry models of sections O and P already used for each grabber (MATH 11.5: against the body's mass)",
-          abs(k_conv - KT3_KS) < 1e-9 and abs(c_conv - KT3_CS) < 1e-9 and round(k_conv) == 19739 and round(c_conv) == 1257)
+    # Review 3, finding m4 (fix run 5): this check compared the two formulas with the same two formulas (KT3_KS, KT3_CS).
+    # Now the two numbers as ACCEPTANCE.md prints them, rounded, go into one grabber's equation of motion,
+    # m x'' = -k x - c x', and the response is held against a critically damped 5 Hz spring, x = (1 + w t) exp(-w t).
+    k_doc, c_doc, m_doc, w_doc = 19739.0, 1257.0, 20.0, 2 * math.pi * 5.0
+    resp = {}
+    for name, (k_, c_) in (("doc", (k_doc, c_doc)), ("4 Hz", (m_doc * (2 * math.pi * 4.0) ** 2, c_doc)), ("z 0.7", (k_doc, 0.7 * c_doc))):
+        x_, v_, dt_, worst_ = 1.0, 0.0, 1e-4, 0.0
+        acc_ = lambda xx, vv: -(k_ * xx + c_ * vv) / m_doc
+        for i in range(1, 3001):                                        # RK4, 0.3 s
+            a1 = acc_(x_, v_)
+            a2 = acc_(x_ + 0.5 * dt_ * v_, v_ + 0.5 * dt_ * a1)
+            a3 = acc_(x_ + 0.5 * dt_ * v_ + 0.25 * dt_ * dt_ * a1, v_ + 0.5 * dt_ * a2)
+            a4 = acc_(x_ + dt_ * v_ + 0.5 * dt_ * dt_ * a2, v_ + dt_ * a3)
+            x_, v_ = x_ + dt_ * v_ + dt_ * dt_ * (a1 + a2 + a3) / 6, v_ + dt_ * (a1 + 2 * a2 + 2 * a3 + a4) / 6
+            worst_ = max(worst_, abs(x_ - (1 + w_doc * i * dt_) * math.exp(-w_doc * i * dt_)))
+        resp[name] = worst_
+    check("N11: 19,739 N/m and 1,257 N s/m on 20 kg answer as a critically damped 5 Hz spring does (the equation of motion by RK4 over 0.3 s, "
+          "against (1 + w t) exp(-w t)); a 4 Hz spring and a damping ratio of 0.7 do not", resp["doc"] < 1e-3 and min(resp["4 Hz"], resp["z 0.7"]) > 0.02,
+          f"largest difference {resp['doc']:.1e} of the start offset; 4 Hz: {resp['4 Hz']:.3f}; damping ratio 0.7: {resp['z 0.7']:.3f}")
+    print(f"    (not a check: the carry models of sections O and P use the same two formulas, {KT3_KS:,.1f} N/m and {KT3_CS:,.1f} N s/m, against the body's mass, MATH 11.5)")
 
 
 # ================================================================= T. AT-10-08 in three dimensions (fix run 3, O-3)
@@ -4564,6 +4649,24 @@ def section_u():
     print(f"      the review's 40 stay cases with tan / mu_s in [0.85, 0.9) (seed 850): {len(m1_now[60][0])} of 40 fail at 60 Hz and {len(m1_now[120][0])} of 40 at 120 Hz "
           f"(rule of fix run 4: 6 and 6); largest move {1000 * max(max(r) for r in m1_now[60][2]):.3f} mm at 60 Hz, {1000 * max(max(r) for r in m1_now[120][2]):.3f} mm at 120 Hz")
     check("M1's own cases: 0 of 40 fail at 60 Hz and 0 of 40 at 120 Hz with the rule", m1_now[60][0] == [] and m1_now[120][0] == [])
+    # Review 3, finding m4 (fix run 5): AT-08-03's Setup said that a box placed at another depth "sinks to its rest depth and slides
+    # while it sinks". The numbers behind it were section R's, with the rule of fix run 4. Here is the same scan with the rule as it is.
+    depths5, scan5, slides5 = depth_scan(stay_cases, "spec")
+    print("      the start depth (AT-08-03's Setup): the stay cases above at four depths. Boxes that fail the stay rule / boxes that slide away for good /")
+    print("      the largest move in the settling / boxes that move 1 mm or more ALONG the incline. First the normal row as this model has it, then")
+    print("      MATH 8.4 word for word:")
+    for depth, name in depths5:
+        a_, b_ = scan5[(depth, "shifted")], scan5[(depth, "math84")]
+        print(f"        {name}: {a_[5]} of {len(stay_cases)} / {a_[0]} / {1000 * a_[3]:.2f} mm / {slides5[(depth, 'shifted')]};   "
+              f"word for word: {b_[5]} of {len(stay_cases)} / {b_[0]} / {1000 * b_[3]:.2f} mm / {slides5[(depth, 'math84')]}")
+    off5 = [(depth, row) for depth, _ in depths5[1:] for row in ("shifted", "math84")]
+    check("the start depth with the rule: placed LINEAR_SLOP deep every stay case stays. At the three other depths every case moves 1 mm or more by sinking alone, "
+          "some slide along the incline as well, never all of them, and some never stop",
+          all(scan5[(R_SLOP, row)][5] == 0 and slides5[(R_SLOP, row)] == 0 for row in ("shifted", "math84"))
+          and all(scan5[key][5] == len(stay_cases) for key in off5) and 0 < max(slides5[key] for key in off5) < len(stay_cases)
+          and max(scan5[key][0] for key in off5) > 0,
+          f"1 mm or more along the incline in {min(slides5[key] for key in off5)} to {max(slides5[key] for key in off5)} of {len(stay_cases)}; "
+          f"up to {max(scan5[key][0] for key in off5)} never stop; largest move in the settling {1000 * max(scan5[key][3] for key in off5):.0f} mm")
 
     # ---- U6. the dense sweep of AT-08-03's stay range (D-022, point 2)
     strata = (
