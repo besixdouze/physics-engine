@@ -169,6 +169,13 @@ These are the numbers D-002 left [PROPOSED]. They are fixed here, **before any r
 > was changed in fix run 2**: Diff-13 to Diff-18 only name what this section already
 > said, and Diff-19 fills a gap with values that follow from the definition of the
 > spring. No engine, this one or another, has been run on these scenes.
+>
+> **Changed in fix run 5 (2026-12-04), still before any result exists (unreviewed (fix
+> run 5)).** A third fresh-context review
+> (`docs/phases/phase-01/P01-fresh-context-REVIEW-3.md`, finding m5) found one more
+> addition to D-002 that the list did not name. The list now has Diff-20. **No scene,
+> number, pass rule or sentence of KT-2 or KT-3 was changed in fix run 5**: Diff-20 names
+> a sentence that has stood in this section since the first fix run.
 
 **Who must pass what.**
 - An **outside engine** passes a kill test if **any one** point of that test's settings grid
@@ -240,9 +247,18 @@ cannot special-case these: the ranges are in AT-09-01, AT-13-01 to AT-13-03 and 
 - Diff-19 (fix run 2, N11). KT-3's spring for engines that take a stiffness and a damping
   coefficient: `k = m (2 pi f)^2` = 19,739 N/m and `c = 2 z m (2 pi f)` = 1,257 N s/m
   for each grabber, with `m` the cube's 20 kg. D-002 gives no spring values (Diff-3).
+- Diff-20 (fix run 5, review 3 finding m5; unreviewed (fix run 5)). "Body settings not
+  named here (linear and angular damping, speed limits) stay at the engine's defaults
+  and are recorded." The sentence stands under "What counts as a grabber" in KT-3.
+  D-002 says nothing about such settings. KT-2's settings grid starts from "(G0)
+  defaults" and names no body setting either, so an outside engine runs both kill tests
+  with its default damping. It matters: default damping can help a stack pass KT-2's
+  creep rule. The sentence is as old as the first fix run; this item names it and
+  changes nothing.
 
 I read this section against D-002's tests 2 and 3 line by line in fix run 2 to make the
-list. It can still have a gap. What you lock is this section's text, not the list.
+list. It can still have a gap: review 3 found one, Diff-20. What you lock is this
+section's text, not the list.
 
 ### KT-2. An awake stack under rounded network states (D-002 test 2)
 
