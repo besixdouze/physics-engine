@@ -145,9 +145,10 @@
      60 Hz a few of the tallest boxes near the end of the stay range still fail: 8 of
      240 at the corner, which are PROVISIONAL by D-021, and 3 of 710 off the corner,
      which are judged. **So not everything the model fails is PROVISIONAL.** AT-09-01
-     (O-5, new in fix run 5): the stack of 15 cubes does not rest; it is judged, and
-     nothing was decided or changed for it. No number of any of the three tests
-     changed.
+     (O-5, new in fix run 5): the stack of 15 cubes does not rest; it is judged. By
+     your decision of 2026-12-04 (D-023, point 3; unreviewed (fix run 6)) it is a
+     **known limit for Phase 9**: nothing was changed for it, and the list "In Phase
+     9" below has it. No number of any of the three tests changed.
   8. Friction now has one flag of state per contact point (`MATH.md` 9.3, fix run 3). It
      is in the manifold record, both snapshot kinds and the hash.
 - Decided by you (each is in `docs/DECISIONS.md` with "Approved by user: yes"): D-001 to
@@ -268,12 +269,25 @@
      Fix run 5 (unreviewed (fix run 5)): with the friction rule of D-022 the model
      fails 8 of 240 corner cases at 60 Hz and none at 120 Hz, and 3 of 710 judged
      cases off the corner at 60 Hz.
-  Not a PROVISIONAL item, and listed here by me so that it is not lost (unreviewed
-  (fix run 5)): **O-5, AT-09-01's stack of 15 cubes**, which does not rest in the
-  model. Scene 1 of the solver comparison is the same stack. You have not decided
-  anything about it.
   An item is settled when you have decided it and DECISIONS.md records it. Until then
   it is measured and reported, and it is neither a pass nor a failure.
+- **In Phase 9: deal with the known limits** (your decisions of 2026-12-04, D-023;
+  unreviewed (fix run 6)). This is the Phase 9 reminder list. The roadmap is locked and
+  has no line for it, so it lives here, at the start of Phase 9 in
+  `docs/spec/ACCEPTANCE.md` and in D-023. A known limit is not PROVISIONAL: the test is
+  judged as written, and a failure is reported as a failure.
+  1. **O-5: AT-09-01, the stack of 15 cubes (gate G9.1). The engine as `MATH.md`
+     specifies it is expected to FAIL it, by tipping over.** In two models written apart
+     from each other (the project's and review 4's) and by statics, a stack of 0.5 m
+     cubes with `CONTACT_HERTZ` 30 stands up to 12 cubes; 13 and 15 fall. The cause is
+     the soft contact (each interface is a soft hinge), not the friction rule. A stiffer
+     contact alone does not pass the test in the models: at 45 Hz the 15 cubes stand and
+     move 5.8 to 9.3 mm against the 2 mm; at 60 Hz they keep moving about 20 mm in every
+     1,000 ticks. By your decision nothing was changed: not the contact softness, not a
+     rule, not a number of the test. Phase 9 has to deal with it: either the solver and
+     settings that gate G8.1 chooses do better than the models, or you decide what
+     changes. Scene 1 of the solver comparison (`MATH.md` 8.7) is the same stack, so the
+     Phase 8 prototypes will show it first.
 - Later (your list of 2026-12-02; not part of Phase 0 or 1):
   - P25: LEGO Voyagers as a numbered problem in PROBLEMS.md.
   - A proper assessment of Klotho (only its README was read).
