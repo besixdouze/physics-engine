@@ -1708,6 +1708,81 @@ is about the lab, not the engine.**
   line now names the one thing in it that this entry decides, the rule at the limit, and
   keeps the rest "not yet".
 
+### D-023: The user's decisions on review 4's findings M1 and m1 to m5, on O-1 and O-5, and on gate items G1.8, E8 and E11 (2026-12-04, fix run 6; what the run wrote in this entry is unreviewed (fix run 6))
+- Phase: 1 (fix run 6, `docs/phases/phase-01/P01-fresh-context-REVIEW-4.md`, verdict FAIL:
+  one major finding, M1, and five minor ones, m1 to m5; gate items G1.8, E8 and E11 rated
+  NOT MET).
+- Decision (the user's, 2026-12-04, in the user's words; copied by the run, and the copy
+  is unreviewed (fix run 6)):
+  1. "KT-2 (review 4, M1):
+     a) The settle rule measures each cube's drift from its SETTLED pose, not its start
+     pose. Define "settled" precisely and in a way that does not depend on the engine: the
+     pose at a fixed tick (state the tick and why it is long enough for a stack of 20 at
+     30 Hz to settle), the same for every engine. The 50 mm limit is unchanged. Write the
+     physical reason: soft contacts sink under load by design (MATH 8.2 and 8.4), and the
+     test is about drift and falling, not about the static sink. Show in your model what
+     the static sink is at 30 and 60 Hz, and that it is no longer counted.
+     b) Stack heights stay as they are (20 and 10). Do not change any other KT-2 or KT-3
+     number or rule.
+     c) Write down plainly, in KT-2, D-015 and STATUS.md, that the spec engine is expected
+     to FAIL the 20-cube run at 30 Hz by tipping (review 4's model: stands up to 12 cubes
+     at 30 Hz, 19 at 60 Hz), that this is a known limit for Phase 9, and that the G2.7
+     decision (Path A against Path B) must take into account that our own design is
+     expected to fail this run too. Add the line "G2.7 must report this engine's expected
+     result next to the outside engines' results" to STATUS.md for Phase 2.
+     d) This change is made before any outside engine has been run. Say so in D-023 and in
+     KT-2."
+  2. "O-1: mark exactly the failing group PROVISIONAL, settled in Phase 8: 60 Hz, box
+     height within 6% of the tallest allowed, slope under 19 degrees, tan/mu_s above 0.86.
+     Use review 4's m1: count with contact depth measured as MATH 8.4 writes it (5 of
+     950), and fix the project model to measure it that way. Add the row to the
+     PROVISIONAL table. Nothing else becomes PROVISIONAL."
+  3. "O-5 (15-cube stack, AT-09-01): known limit for Phase 9. Write it in AT-09-01's
+     notes, STATUS.md and the Phase 9 reminder list. Do not change contact softness or any
+     rule."
+  4. "Review 4 minor findings:
+     - m2: correct the "condition number at most 7" claim to "for points on or inside the
+       box"; state the measured outside value (about 41) and that the friction direction
+       changes by under 1e-4 degrees there.
+     - m3: replace sampled maxima in the error table with what they are: label them
+       "largest in N samples", give N, and include review 4's 7.5 degrees.
+     - m4: fix as review 4 states it.
+     - m5: for each of the 34 checks that cannot fail, either make it a real check that
+       fails when the spec text or number it guards is wrong (show it failing on purpose
+       once), or remove it and list it in NOTES.md as removed. No check may compare a
+       model with itself.
+     - Make the model script run in under 5 minutes if possible (put the slow sweeps
+       behind a flag, `--full`, and say which checks need it); report both run times."
+  5. "Gate items G1.8, E8 and E11, which review 4 says are not met: for each, say exactly
+     what the item requires, fix what a document can fix, and say plainly what only I can
+     do (for example: a passing review, or my approval)."
+  Rules for the run: "commit after each item; update NOTES.md as you go; mark changed
+  text "unreviewed (fix run 6)". Do not lock ACCEPTANCE.md; do not run gate.py report,
+  lock or unlock; do not run G2.7; do not edit locked files, BRIEF.md or README.md; claim
+  nothing about Rust. No limit may be widened except item 1a, and no case removed from any
+  range."
+- **Made before any outside engine has been run** (point 1 d). On 2026-12-04, when this
+  entry was written, no engine had been run on KT-2's or KT-3's scenes: not this engine
+  (there is none; Rust is not installed on this PC) and no other. `tools/comparison` does
+  not exist. G2.7 has not run. Every number this entry rests on is from a Python model of
+  the formulas in `docs/spec/MATH.md` or from statics.
+- Options considered: for M1 the review's three (change the settle tolerance or measure
+  it from the settled pose; change the stack heights; record that this engine is expected
+  to fail that run). The user took the second half of the first (the 50 mm stays, the
+  reference pose changes), kept the heights, and ordered the third to be written down as
+  well. For O-1: fix run 5's question 2 offered (a) leave everything, (b) mark more cases
+  PROVISIONAL, (c) another fix run on the cause; the user took (b) and described the
+  cases. For O-5: review the model first, or a fix run on the softness; the user took
+  neither and made it a known limit for Phase 9.
+- Why: the user's choice.
+- How each point was carried out is written below this line as each item is committed.
+- What would make us change it: the user; for point 1, only by a new, separately labeled
+  run once `docs/spec/ACCEPTANCE.md` is locked (D-015).
+- Approved by user: yes, 2026-12-04, for the five points and the rules as worded above.
+  What the run chose inside them (listed in this entry as "chosen by me") and the texts
+  that carry them out are proposals and stay "not yet". D-009 to D-018 keep the approval
+  lines they had.
+
 ---
 
 ## Questions to post to developers of co-op games
