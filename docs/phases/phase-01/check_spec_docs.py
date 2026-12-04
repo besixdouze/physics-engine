@@ -1186,6 +1186,46 @@ def near():
     check("the saved script output is of the whole script and has no failure", out.rstrip().endswith("ALL CHECKS PASSED") and "FAIL" not in out)
 
 
+def prov():
+    """Fix run 4, item 5 (D-021, point 5): ACCEPTANCE.md has a short table of every PROVISIONAL item (test, case, reason,
+    phase that settles it), so that the gates of those phases cannot take them for failures by accident."""
+    acc = read("docs/spec/ACCEPTANCE.md")
+    part, rows = provisional_rule(acc)
+    blocks = at_blocks(acc)
+    with_line = sorted(tid for tid, b in blocks if provisional(b))
+    in_table = sorted(r[0].split(" ")[0] for r in rows)
+    head = [c.strip() for c in [l for l in part.split("\n") if l.startswith("| Test")][0].strip("|").split("|")]
+    check("the table has the columns the user asked for: test, case, reason, phase that settles it",
+          head == ["Test, and the gate that runs it", "Case", "What is not judged until it is settled", "Reason", "Phase that settles it"], " | ".join(head))
+    check("the table lists every PROVISIONAL item: the tests with a line '- PROVISIONAL' and the rows of the table are the same tests",
+          with_line == in_table and len(in_table) == len(set(in_table)) > 0, f"{len(rows)} rows: {' '.join(in_table)}; tests with the line: {' '.join(with_line)}")
+    check("every row is filled and names the phase that settles it", all(len(r) == 5 and all(len(c) >= 10 for c in r) and re.search(r"\*\*Phase \d+\.\*\*", r[4]) for r in rows))
+    check("every row names the gate that runs the test, so that gate cannot take the item for a failure", all(re.match(r"AT-\d\d-\d\d \(G\d+\.\d+, Phase \d+\)$", r[0]) for r in rows),
+          "; ".join(r[0] for r in rows))
+    for tid, b in blocks:
+        if provisional(b):
+            line, row = provisional(b), [r for r in rows if r[0].startswith(tid)][0]
+            phase = re.search(r"Phase \d+", row[4]).group(0)
+            check(f"{tid}: the test's own line names the same phase as its row ({phase}) and points to section 1", phase in line and "section 1" in line)
+    others = sorted(tid for tid, b in blocks if "PROVISIONAL" in b and not provisional(b))
+    check("no other test uses the word PROVISIONAL", not others, " ".join(others))
+    sec3 = between(acc, "## 3. Tests by phase", "## 4. Gate items that are not automated tests")
+    p8 = flat(between(sec3, "### Phase 8. Solver, friction, bouncing", "**AT-08-01."))
+    check("the Phase 8 part of section 3 says that Phase 8 must settle both items, and names the one that is a Phase 10 test",
+          "**Phase 8 must settle the PROVISIONAL items" in p8 and "AT-08-03" in p8 and "AT-10-08" in p8 and "which is a Phase 10 test" in p8 and "unreviewed (fix run 4)" in p8)
+    top = flat(acc[:acc.index("## 1. Rules for every test")])
+    check("the first lines of ACCEPTANCE.md say what fix run 4 changed, that nobody has reviewed it, and that the file is not locked",
+          "**Fix run 4 (2026-12-04)**" in top and "**nobody has reviewed it**" in top and "Fix run 4 did not lock this file" in top and "A gate counts them neither as failures nor as passes" in top)
+    check("section 1 says PROVISIONAL is not [PROPOSED]", "PROVISIONAL is not [PROPOSED]" in part)
+    acc3 = at_rev("docs/spec/ACCEPTANCE.md", REV3)
+    then, now = dict(at_blocks(acc3)), dict(blocks)
+    changed = sorted(t for t in now if now[t] != then.get(t))
+    check("fix run 4 changed three tests and no other: AT-08-01, AT-08-03 and AT-10-08; none was added or removed", changed == ["AT-08-01", "AT-08-03", "AT-10-08"] and len(now) == len(then) == 93,
+          f"{len(now)} tests; changed: {' '.join(changed)}")
+    check("KT-2 and KT-3 are character for character what fix run 3 left",
+          between(acc, "## 2. The two kill tests", "## 3. Tests by phase") == between(acc3, "## 2. The two kill tests", "## 3. Tests by phase"))
+
+
 def notes4():
     """The report of fix run 4. It fails until the run's last step, by design."""
     notes = read("docs/phases/phase-01/NOTES.md")
@@ -1235,7 +1275,7 @@ def numbers(rev="2ebaf62"):
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
           "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "O1": o1, "O2": o2, "O3": o3, "MARKS3": marks3, "NOTES3": notes3,
-          "D21": d21, "O4": o4, "O1P": o1p, "NEAR": near, "MARKS4": marks4, "NOTES4": notes4, "NUMBERS": numbers,
+          "D21": d21, "O4": o4, "O1P": o1p, "NEAR": near, "PROV": prov, "MARKS4": marks4, "NOTES4": notes4, "NUMBERS": numbers,
           "NUMBERS2": lambda: numbers("fe78bcd"),       # the same report against the text that review 2 read (fix run 2)
           "NUMBERS3": lambda: numbers(REV2),            # and against the text that fix run 3 started from
           "NUMBERS4": lambda: numbers(REV3)}            # and against the text that fix run 4 started from
