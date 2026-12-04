@@ -966,6 +966,15 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
 **AT-08-03. Box on an incline** (G8.2; BC-07)
 - Setup: a box placed at rest, face down, on a static incline; gravity 9.81. Three kinds of
   case: it stays, it slides, it tips.
+  **The start, stated in fix run 3 (open point O-1; the user's decision of 2026-12-03,
+  D-020; unreviewed (fix run 3)).** The box is created with zero velocity, its base
+  parallel to the incline and `LINEAR_SLOP` (2 mm) inside the surface. At that depth the
+  soft row of `MATH.md` 8.4 has no bias, so the box is neither dropped onto the incline
+  nor pushed out of it. In a stay case and in a slide case the first 0.5 s are
+  **settling**: the same 0.5 s that AT-08-02's window skips. Why the depth has to be
+  stated (check script R, a model): placed touching, 1 mm deep or 1 mm above the surface,
+  the box sinks to its rest depth and slides while it sinks. Every one of 43 modelled
+  stay cases then moves 1 mm or more, by up to 275 mm, and up to 9 of the 43 never stop.
 - Step and platforms: defaults; all four.
 - Ranges: slope 5 to 50 degrees; base `b` 0.2 to 2 m, height `c` with `b / c` at least 1.5
   times both `tan(theta)` and `mu_k` (so it does not tip). Stay cases: `tan(theta) < 0.9
@@ -976,19 +985,40 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
   correct box could not pass in part of the ranges. At 5 degrees with a 2 m base the box
   is 28.6 m tall and reaches 0.025 rad/s in 2 s; 116 of 720 grid cases were like that.
   482 of the 720 qualify under the new rule. The 0.5 rad/s and the 2 s are unchanged.)
-- Expected: stays: moves less than 1 mm in 5 s. Slides: `a = g (sin - mu_k cos)`. Tips: the
-  box tips over: its angular speed passes 0.5 rad/s within 2 s.
-- Tolerance: the 1 mm above; `a` within 2%. Reason: settling into the soft contact moves a
-  box by a fraction of a millimetre (`MATH.md` 8.3), and a box that creeps moves far more
-  in 5 s; 2% as in AT-08-02, with one more percent for the four contact points.
+- Expected: stays: during the settling the box's centre of mass moves less than 1 mm from
+  where it was placed, and during the 5 s after the settling less than 1 mm from where
+  it was when the settling ended. A move is the distance between the two places of the
+  centre of mass, in any direction. Slides: `a = g (sin - mu_k cos)`, measured between
+  0.5 s and 2 s. Tips: the box tips over: its angular speed passes 0.5 rad/s within 2 s
+  of the start. (Fix run 3; unreviewed (fix run 3). Before, the stay rule read "moves
+  less than 1 mm in 5 s", from the placing, and `a` had no window.)
+- Tolerance: the 1 mm above, for the settling and again for the 5 s after it; `a` within
+  2%. Reason: settling into the soft contact moves a box by a fraction of a millimetre
+  (`MATH.md` 8.3), and a box that creeps moves far more in 5 s; 2% as in AT-08-02, with
+  one more percent for the four contact points.
+  Fix run 3 (unreviewed (fix run 3)): the settling has a limit of its own because a box
+  could otherwise slide any distance in its first 0.5 s and then pass. It is the same
+  1 mm and not a new number. **What "settles first" costs, stated:** a box can now be up
+  to 2 mm from its placing after 5.5 s, where the text before allowed 1 mm after 5 s. In
+  the model the 43 random stay cases move at most 0.43 mm in the settling and 0.014 mm
+  in the 5 s after it. With the test as it was they moved at most 0.26 mm along the
+  incline in 5 s. So the model does not need the second millimetre; a rule with one 1 mm
+  from the placing over the whole 5.5 s is the stricter option and is in D-020.
 - Catches: no static friction (the box creeps); one coefficient used for both; a box that
   cannot tip because its normal force always acts at the centre.
 - Negative check: N-oracle with a kinetic-only friction model (the stay cases with
   `mu_k < tan(theta)` then slide) and with a point-mass model (it never tips). Both must be
-  rejected.
-- Open, found in fix run 2 and NOT fixed (unreviewed (fix run 2)): O-1, section 10 item
-  13. This test does not say how deep in the incline the box starts, and near the edge of
-  the stay range the engine as specified fails it in the model. The test is unchanged.
+  rejected. Added in fix run 3 (unreviewed (fix run 3)): N-oracle with a box that slides
+  5 mm down the incline in its first 0.5 s and then does not move. It must be rejected,
+  by the limit on the settling.
+- Open after fix run 3 (unreviewed (fix run 3)): O-1, section 10 item 13. The start and
+  the settling are stated above and `MATH.md` 9.3 was changed, as the user decided. In
+  the model the random stay cases of these ranges hold: 0 of 43 fail. At the corner of
+  the stay range (`tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s`, `b / c = 1.5 tan(theta)`)
+  10 of 60 modelled boxes still slide away at 60 Hz, where 16 did before; on four sets
+  of 60 it is 33 of 240 at 60 Hz and 8 of 240 at 120 Hz. **No limit of this test was
+  widened to hide that.** As this test and `MATH.md` 9.1 to 9.3 stand, the model says the
+  engine as specified fails this test near that corner.
 
 **AT-08-04. Friction is the same in every direction** (G8.2; BC-11)
 - Setup: a box slides on flat ground from speed v0 until it stops; ground and box are
@@ -2160,20 +2190,28 @@ Added in the fix run (unreviewed):
 
 Added in fix run 2 (unreviewed (fix run 2)):
 
-13. **O-1, open: the stay cases of AT-08-03 (and scene 5 of `MATH.md` 8.7).** Found while
-    checking AT-08-03 again with the new friction rule. It is not one of review 2's
-    findings and it is not fixed. Two things, both from check script R (a model, no
-    engine): (a) The test says "placed at rest" and not how deep. A box placed touching
-    (gap 0) falls 2 mm through the slop with no normal force and so with no friction,
-    lands already slipping, and `MATH.md` 9.3 sorts it as kinetic: 28 of 43 modelled stay
-    cases then move 1 mm or more, among them all 11 with `mu_k < tan(theta)`. (b) Started
-    `LINEAR_SLOP` deep, where the normal rows begin to push, all 43 stay. But at the
-    corner of the range (`tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s`) 16 of 60 slide away:
-    the first tick has no stored impulse, a corner ends it slipping at up to 17 mm/s, the
-    10 mm/s of `STATIC_FRICTION_SPEED` is passed, and `mu_k` cannot stop the box. The
-    friction rule at the limit changes the count (16 with `MATH.md` 9.1 and with the rule
-    before it, 5 with the review's option (b)) and not the cause. What could settle it is
-    listed in NOTES.md; each way is a change to the test or to 9.3, so it is yours.
+13. **O-1, still open after fix run 3: the stay cases of AT-08-03 at the corner of their
+    range (and one case of scene 5 of `MATH.md` 8.7).** (Rewritten in fix run 3;
+    unreviewed (fix run 3). All numbers are from check script R: a model of one box on
+    four corner points, no engine.) Fix run 2 found two things. (a) The test said "placed
+    at rest" and not how deep: placed touching, 28 of 43 modelled stay cases moved 1 mm
+    or more. (b) Started `LINEAR_SLOP` deep all 43 stayed, but at the corner of the range
+    (`tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s`) 16 of 60 slid away: a corner ended the
+    first tick slipping at up to 17 mm/s, `MATH.md` 9.3 sorted it as kinetic, and `mu_k`
+    could not stop the box. **What fix run 3 did, on the user's decision (D-020):**
+    AT-08-03 now states the start and a settling time, which settles (a); and 9.3 now
+    needs two tick starts in a row above `STATIC_FRICTION_SPEED` before a point is
+    kinetic. **What that reached: 10 of 60, not 0.** On four sets of 60 corner boxes: 33
+    of 240 at 60 Hz, 8 of 240 at 120 Hz. With no point ever sorted kinetic, 3 of 60 still
+    slide away on static friction alone, so no change to 9.3 can reach 0: part of the
+    cause is the third branch of `MATH.md` 9.1. Fix run 2's sentence here, that the
+    friction rule at the limit changes the count "and not the cause", was wrong. In the
+    middle of the range nothing fails: 0 of 43. No limit was widened. **The option that
+    does better in the model, offered and not adopted:** the review's option (b) for the
+    limit (the exact one-point law, D-018). With the same 9.3 and the same settling: 1 of
+    60 (1.009 mm in the settling, then it holds), on the four sets 8 of 240 at 60 Hz with
+    5 sliding away, and 0 of 240 at 120 Hz. So (b) does not reach 0 at 60 Hz either. It
+    is the user's choice: rule (a) of D-019 stays until then.
 14. **O-2, open: AT-08-01's 2% on `d`.** Found with the same model. The slip ends at a
     tick boundary, up to one tick after the analytic time, and the sphere rolls on
     meanwhile. One tick of rolling is `0.477 mu / v0` of `d` (with `v0` in m/s): 43% at

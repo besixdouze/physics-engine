@@ -581,6 +581,15 @@ exists and no number of any candidate has been seen.
   cases slides away, with the old rule and with 9.1 alike. That is O-1 in
   `docs/phases/phase-01/NOTES.md`, open. As the hurdle and 9.1 to 9.3 stand, the model
   says Soft Step would fail it on that case.
+  Scene 5 checked again in fix run 3 (open point O-1; unreviewed (fix run 3); the same
+  model and the same 50 cases). Scene 5 is AT-08-03's scene, so it takes what AT-08-03
+  now states: each box starts `LINEAR_SLOP` deep, the first 0.5 s are settling, creep is
+  the larger of the move in the settling and the move in the 5 s after it, and the
+  acceleration is measured from 0.5 s to 2 s. **No hurdle value changed**: 1 mm and 2%.
+  With 9.3 as it reads now the same 1 of 23 stay cases still slides away (slope 47.9
+  degrees, `tan = 0.90 mu_s`, `mu_k = 0.85 mu_s`), and 0 of 27 slide cases are outside
+  2%. With option (b) of D-018, which is not adopted, 0 of 23. So the sentence above
+  stands: on this model Soft Step would fail scene 5's hurdle on that one case.
 - **Ranking** among the candidates left, each with its chosen value: on each of scenes 1
   to 8 they are ranked on the ranked measure. Values are sorted from best to worst, and a
   value shares the rank of the one before it when it is within 10% of the best value that
@@ -662,9 +671,12 @@ with the rule above, largest error 0.44 of the tolerance, AT-08-04's limits unch
   opposes the slip it leaves behind satisfies `(K_t + a I) j = K_t j*` with
   `a = |slip left| / L`. As the slip left goes to zero, `a` goes to zero and `j` goes
   to `j*`. So branch 3 is where branch 2 ends, not a second law.
-- **No new constant and no new state.** "Slides" reuses `STATIC_FRICTION_SPEED` and the
-  sorting that 9.3 already makes once per tick from the body state. Nothing is added to
-  the snapshot.
+- **No new constant.** "Slides" reuses `STATIC_FRICTION_SPEED` and the sorting that 9.3
+  makes once per tick. (Fix run 3; unreviewed (fix run 3). Until then this bullet was
+  headed "No new constant and no new state" and ended "Nothing is added to the snapshot".
+  That was true of 9.3 as it was. From fix run 3 on the sorting of 9.3 keeps one flag per
+  point, which is state and is in the snapshot and the hash: see 9.3. The rule of this
+  section adds nothing to it.)
 - **Deterministic and free of the basis.** `s`, `j*` and all three results are the same
   world vectors whichever tangent pair is used: check script E, 3,000 random points with
   the limit active and every branch taken at least 800 times, the same vector to 6e-15.
@@ -685,12 +697,16 @@ with the rule above, largest error 0.44 of the tolerance, AT-08-04's limits unch
 - **The option that has no such limit** is the exact law itself, solved per point (the
   review's option (b)). It was modelled in this run and passes the same runs. It is in
   D-018 with its numbers and its cost, as the option not taken: the user chose (a).
-- **Not solved by this rule: O-1 in `docs/phases/phase-01/NOTES.md`.** A box that must
-  stay near the edge of AT-08-03's stay range slides away in the model: 9.3 sorts its
-  points as kinetic after a first tick that has no stored impulse, and `mu_k` cannot
-  stop it. With this rule and with the old one the same 16 of 60 boxes at the corner of
-  the range slide; with option (b) 5 of 60. It is open, and it is not one of the
-  review's findings.
+- **Not solved by this rule: O-1 in `docs/phases/phase-01/NOTES.md`** (rewritten in fix
+  run 3; unreviewed (fix run 3)). A box that must stay near the edge of AT-08-03's stay
+  range slides away in the model. Fix run 2 found it and put the cause in 9.3: the points
+  were sorted as kinetic after a first tick that has no stored impulse, and `mu_k` could
+  not stop the box. Then the same 16 of 60 boxes at the corner of the range slid with
+  this rule and with the old one, and 5 of 60 with option (b). Fix run 3 changed 9.3 and
+  AT-08-03 for it, as the user decided (D-020). The count is now 10 of 60 with this rule
+  and 1 of 60 with option (b); the numbers are in 9.3. **Part of the cause is here:**
+  with no point ever sorted kinetic, 3 of 60 boxes still slide away, on branch 3 alone.
+  It is open, and it is not one of the review's findings.
 
 `K_t` is symmetric and positive definite for any body with mass, so the 2x2 inverse is the
 closed formula with `det = K_11 K_22 - K_12^2 > 0`. It is computed once per point in the
@@ -737,11 +753,68 @@ With the 2x2 solve, the limit rule of 9.1 and the stored world vector, the resul
 not depend on which basis is picked (check script E, with the limit active; see 9.1).
 What still depends on an order is the order of the points (8.5), as for every row.
 
-**9.3 Static and kinetic.** A point uses `mu_s` if its tangential slip speed at the start
-of the tick is at most `STATIC_FRICTION_SPEED`, else `mu_k` (`mu_k <= mu_s` is enforced at
-creation). The slip speed is read once per tick from state, so the choice is deterministic.
-The same sorting is the first half of "the point slides" in 9.1 (fix run 2; unreviewed
-(fix run 2)). It is computed again each tick and is not stored.
+**9.3 Static and kinetic.** `mu_k <= mu_s` is enforced at creation. Every point is sorted
+once per tick, at the start of the tick, from its tangential slip speed there and from
+one stored flag:
+
+    above   = slip speed at this tick start > STATIC_FRICTION_SPEED
+    kinetic = above AND (slipped OR the point is new in this tick)
+    slipped <- above                  stored with the point, for the next tick
+
+A kinetic point uses `mu_k` for this tick, every other point `mu_s`. The slip speed is
+read once per tick from state, so the choice is deterministic. The same sorting is the
+first half of "the point slides" in 9.1 (fix run 2; unreviewed (fix run 2)).
+
+**Changed in fix run 3 (open point O-1; the user's decision of 2026-12-03, D-020;
+unreviewed (fix run 3)).** Until fix run 3 a point was kinetic whenever its slip at this
+tick start was above the speed, and this section said "it is computed again each tick and
+is not stored". So one tick above the speed made a point kinetic. A box placed at rest on
+an incline has nothing stored in its first tick, a corner can end that tick slipping
+faster than `STATIC_FRICTION_SPEED` (up to 17.3 mm/s in check script R), the next tick
+sorted it as kinetic, and with `mu_k < tan(theta)` nothing could stop the box. Now a point
+that was at or below the speed at the last tick start is not kinetic in this tick,
+whatever its slip. In words: a point becomes kinetic at the second tick start in a row
+that finds it above the speed, and it is static again at the first tick start that finds
+it at or below.
+
+- **The flag is state.** `slipped` is one bit per manifold point. It is kept in the
+  manifold with the point's impulses, copied with them from last tick's point with the
+  same key and feature ID (`ARCHITECTURE.md` 5, stage 2), carried over with the manifold
+  of a sleeping pair (12), and it is in both snapshot kinds and in the state hash
+  (`NETCODE.md` 3, row 9). Without that, a world restored between the two ticks would
+  sort a point differently from the run the snapshot was taken from.
+- **A new point** (no point with the same key and feature ID in last tick's manifold) has
+  no flag to read. It is sorted by its slip alone: `kinetic = above`. A body that arrives
+  sliding is kinetic from its first tick, as before. The boxes of AT-08-04 and the sphere
+  of AT-08-01 start that way, and the model gives them the numbers it gave before the
+  change (AT-08-04: 63 of 63 runs inside the limits, largest error 0.44 of the tolerance
+  and largest drift 0.29 of its limit, both as before).
+- **What it costs a slide that starts from rest:** its points use `mu_s` for one tick
+  more than before, so the body is slower by at most `(mu_s - mu_k) g cos(theta) h_tick`
+  from then on (DERIVED: one tick with the larger coefficient; 0.07 m/s at 60 Hz for
+  `mu_s - mu_k = 0.45` on flat ground). The slide cases of AT-08-03 measure the
+  acceleration after the settling and are not changed by it: 0 of 37 outside 2% in the
+  model, largest error 0.0003%, before and after.
+- **Why two tick starts and not more.** Two needs one bit and no new number. Waiting for
+  three, four or ten in a row needs a counter and a number, and does not close O-1
+  either (below).
+- **What this change settles, and what it does not** [check script R: one box on four
+  corner points, the rows of 8.4 in the order of 8.5; no engine]. At the corner of
+  AT-08-03's stay range (`tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s`, base over height
+  `1.5 tan(theta)`), 60 boxes at 60 Hz: 16 slid away before fix run 3. With this section
+  and AT-08-03 as they read now, 10 fail the test and all 10 slide away for good. On four
+  sets of 60 boxes: 33 of 240 at 60 Hz (32 slide away) and 8 of 240 at 120 Hz (6). With
+  three, four and ten tick starts in a row: 8 of 60 fail each time (7, 4 and 3 of them
+  still moving after the settling). **With no point ever sorted kinetic, 8 of 60 fail and
+  3 slide away for good, the farthest 1.94 m in 5 s.** Those boxes slide on `mu_s`: their
+  points are over the limit and not sliding, which is branch 3 of 9.1. So no sorting rule
+  reaches 0 while 9.1 is as it is, and fix run 2's sentence that the cause is in this
+  section alone was wrong. Why branch 3 does not hold them was not found in this run.
+  With option (b) of D-018 in place of branches 2 and 3, which is **not adopted**: 1 of
+  60 fails (it moves 1.009 mm in the settling and then holds) and none slides away; on
+  the four sets 8 of 240 fail at 60 Hz (5 slide away) and 0 of 240 at 120 Hz. In the
+  middle of the range nothing changed: 0 of 43 random stay cases fail, before and after.
+  O-1 stays open: `docs/phases/phase-01/NOTES.md`.
 
 **9.4 Combining two materials.** Friction and restitution each have a combine mode per
 material: Average, Minimum, Multiply, Maximum. The pair uses the mode with the higher

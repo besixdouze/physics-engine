@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Document checks for the Phase 1 fix runs (review files P01-fresh-context-REVIEW.md, groups R1 to R22, and
-P01-fresh-context-REVIEW-2.md, groups N1 to N11 and NOTES, added in fix run 2).
+P01-fresh-context-REVIEW-2.md, groups N1 to N11 and NOTES, added in fix run 2; groups O1 to O3 and NOTES3, added in
+fix run 3 for the open points O-1 to O-3 of fix run 2's NOTES.md).
 
 NOT engine code. Plain Python, standard library only. It reads the spec documents and tests
 statements about their TEXT (is a field there, is a number the same in two files). It cannot
@@ -52,6 +53,8 @@ def at_blocks(acc):
     # a block ends at the next phase heading, so a heading's number is not counted as the test's
     return [(re.match(r"\*\*(AT-\d\d-\d\d)", b).group(1), b.split("\n### ")[0]) for b in blocks]
 
+
+REV2 = "136140d"     # the end of fix run 2: the text that fix run 3 started from
 
 FIELDS = ("Setup", "Step and platforms", "Ranges", "Expected", "Tolerance", "Catches", "Negative check")
 
@@ -395,11 +398,19 @@ def n1():
     check("MATH 9.1 no longer scales the solved vector for every point over the limit", "j_t <- j_t (mu j_n / |j_t|)" not in s91)
     check("MATH 9.1 says which direction when the slip is zero or tiny, and that nothing divides by a small number",
           "j_t <- L j* / |j*|" in s91 and "zero or tiny" in s91 and "No branch divides by a small number" in s91)
-    check("MATH 9.1 defines 'the point slides' with a named constant and adds no state",
-          "the point slides = 9.3 sorted it as kinetic for this tick, AND |s| > STATIC_FRICTION_SPEED" in s91 and "no new state" in s91.lower())
+    # Fix run 3 (open point O-1; the user's decision D-020) changed 9.3: its sorting now keeps one flag per point. "Adds no
+    # state" and "is not stored" were true of fix run 2's text, so the two checks that looked for those words read them
+    # there (git revision 136140d, the end of fix run 2). What 9.1 and 9.3 say now is checked in group O1.
+    math2 = at_rev("docs/spec/MATH.md", REV2)
+    s91_2 = flat(between(math2, "**9.1 Coulomb friction", "**9.2 Tangent basis"))
+    s93_2 = flat(between(math2, "**9.3 Static and kinetic", "**9.4"))
+    slides = "the point slides = 9.3 sorted it as kinetic for this tick, AND |s| > STATIC_FRICTION_SPEED"
+    check("MATH 9.1 defines 'the point slides' with a named constant (now and in fix run 2), and fix run 2's text added no state (136140d)",
+          slides in s91 and slides in s91_2 and "no new state" in s91_2.lower())
     check("MATH 9.1 states the known limit of the rule and the open point O-1", "Known limit of branch 2" in s91 and "O-1" in s91)
     check("MATH 9.2 gives the warm-start rule with the limit", "applied as stored" in s92 and "The warm start and the limit" in s92)
-    check("MATH 9.3 says its sorting is used by 9.1 and is not stored", "first half of \"the point slides\"" in s93 and "not stored" in s93)
+    check("MATH 9.3 says its sorting is used by 9.1 (now and in fix run 2); fix run 2's text also said it is not stored (136140d)",
+          "first half of \"the point slides\"" in s93 and "first half of \"the point slides\"" in s93_2 and "It is computed again each tick and is not stored." in s93_2)
     s87 = flat(between(math_, "**8.7 The solver comparison plan", "## 9. Friction"))
     check("MATH 8.7 no longer names 'the cone clamp' as the shared friction rule, and reports scene 5 checked again",
           "two-tangent friction with the cone clamp" not in s87 and "the friction rule of 9.1 to 9.3" in s87 and "Scene 5 checked again in fix run 2" in s87)
@@ -417,19 +428,28 @@ def n1():
         check(f"the saved script output has: {line[5:60]}...", line in out)
     acc = read("docs/spec/ACCEPTANCE.md")
     now, then = dict(at_blocks(acc)), dict(at_blocks(at_rev("docs/spec/ACCEPTANCE.md")))
+    # Fix run 3 changed 'Expected' and 'Tolerance' of AT-08-03 and 'Tolerance' of AT-08-01, on the user's decision
+    # (D-020). "Word for word what review 2 read" is a statement about fix run 2, so for those three fields it is checked
+    # on fix run 2's text (136140d). Groups O1 and O2 check the fields as they are now.
+    end2 = dict(at_blocks(at_rev("docs/spec/ACCEPTANCE.md", REV2)))
     for tid in ("AT-08-04", "AT-08-03", "AT-08-01"):
         for name in ("Ranges", "Expected", "Tolerance"):
-            check(f"{tid}: '{name}' is word for word what review 2 read", field(now[tid], name) == field(then[tid], name) != "")
+            later = (tid, name) in (("AT-08-03", "Expected"), ("AT-08-03", "Tolerance"), ("AT-08-01", "Tolerance"))
+            check(f"{tid}: '{name}' is word for word what review 2 read" + (" (fix run 2's text, 136140d; changed in fix run 3)" if later else ""),
+                  field((end2 if later else now)[tid], name) == field(then[tid], name) != "")
     check("AT-08-04 has a negative check for the rule that scales the solved vector", "scales the solved vector to the limit" in field(now["AT-08-04"], "Negative check"))
     check("AT-08-10 has the mutation 'branch 3 in place of branch 2'", "branch 3 of `MATH.md` 9.1 used in place of branch 2" in flat(now["AT-08-10"]))
     sec10 = flat(acc[acc.index("## 10. What I am least sure about"):])
-    check("ACCEPTANCE section 10 lists O-1, O-2 and the rule's known limit as open", "13. **O-1, open" in sec10 and "14. **O-2, open" in sec10 and "15. **Friction at the limit" in sec10)
+    acc2 = at_rev("docs/spec/ACCEPTANCE.md", REV2)
+    sec10_2 = flat(acc2[acc2.index("## 10. What I am least sure about"):])
+    check("ACCEPTANCE section 10 listed O-1 and O-2 as open in fix run 2 (136140d), and items 13 to 15 are still theirs and the rule's known limit's",
+          "13. **O-1, open" in sec10_2 and "14. **O-2, open" in sec10_2 and "13. **O-1" in sec10 and "14. **O-2" in sec10 and "15. **Friction at the limit" in sec10)
     dec = read("docs/DECISIONS.md")
     d18 = between(dec, "### D-018", "### D-019")
     check("D-018 is rewritten, marked, and still not approved",
           "unreviewed (fix run 2)" in d18.split("\n")[0] and "Against the slip" in flat(d18) and "Approved by user: not yet." in d18)
     check("D-018 records the options at the limit, the review's (b) with its model result, and O-1", "The user chose (a)" in flat(d18) and "(b), modelled in this run" in flat(d18) and "O-1" in d18)
-    d19 = dec[dec.index("### D-019"):dec.index("## Questions to post")]
+    d19 = between(dec, "### D-019", "### D-020")
     check("D-019 records the user's decision on N1 with its date and in the user's words",
           "2026-12-03" in d19.split("\n")[0] and "AGAINST the slip velocity" in flat(d19) and "Approved by user: yes, 2026-12-03" in flat(d19))
 
@@ -474,7 +494,7 @@ def n2():
     dec = read("docs/DECISIONS.md")
     d17 = flat(between(dec, "### D-017", "### D-018"))
     check("D-017 has the note of fix run 2 and is still not approved", "Note of fix run 2" in d17 and "end-of-tick" in d17 and "Approved by user: not yet." in d17)
-    d19 = flat(dec[dec.index("### D-019"):dec.index("## Questions to post")])
+    d19 = flat(between(dec, "### D-019", "### D-020"))
     check("D-019 has the user's words on N2, which option was chosen and why the other was not",
           "I prefer redefining the reported impact speed" in d19 and "Chosen: the wider bound, derived." in d19 and "Not chosen: the user's preference" in d19)
     sec10 = flat(acc[acc.index("## 10. What I am least sure about"):])
@@ -651,8 +671,10 @@ def n11():
 
 
 def notes2():
-    """The report of fix run 2. It fails until the run's last step, by design."""
-    notes = read("docs/phases/phase-01/NOTES.md")
+    """The report of fix run 2. Fix run 3 rewrote NOTES.md from the template, as CLAUDE.md asks at the end of every run,
+    so from fix run 3 on this group reads fix run 2's report where it is kept: git revision 136140d. (R22 does the same
+    for the first fix run's report.) The current NOTES.md has its own group, NOTES3."""
+    notes = at_rev("docs/phases/phase-01/NOTES.md", REV2)
     check("NOTES is fix run 2's report", bool(re.search(r"^- Run type: \*\*fix\*\* \(fix run 2", notes, re.M)))
     for i in range(1, 12):
         check(f"NOTES has a filled row for N{i}", bool(re.search(r"^\| N%d(?: \((?:blocker|major|minor)\))? \| [^|\n]{40,}\| [^|\n]{20,}\|$" % i, notes, re.M)))
@@ -663,6 +685,102 @@ def notes2():
     check("NOTES has a row for each gate item G1.1 to G1.7", all(f"G1.{i}" in rows for i in range(1, 8)), " ".join(sorted(rows)))
     check("NOTES lists what this run found and did not fix (O-1, O-2, O-3)", all(re.search(r"^\| O-%d \| " % i, notes, re.M) for i in (1, 2, 3)))
     check("NOTES has the list of changed files and what is still unfixed", "## Files changed in fix run 2" in notes and "## Still unfixed" in notes)
+
+
+def o1():
+    """Open point O-1 (fix run 3; the user's decision D-020, point 1): AT-08-03 states its start and a settling time, and
+    MATH 9.3 no longer makes a point kinetic after one tick above the speed. The count at the corner did not reach 0."""
+    math_, math2 = read("docs/spec/MATH.md"), at_rev("docs/spec/MATH.md", REV2)
+    acc, acc2 = read("docs/spec/ACCEPTANCE.md"), at_rev("docs/spec/ACCEPTANCE.md", REV2)
+    now, end2 = dict(at_blocks(acc)), dict(at_blocks(acc2))
+    s93, s93_2 = flat(between(math_, "**9.3 Static and kinetic", "**9.4")), flat(between(math2, "**9.3 Static and kinetic", "**9.4"))
+    check("O-1 reproduced on fix run 2's text (136140d): 9.3 sorted a point from one tick start and stored nothing; AT-08-03 did not say how deep the box starts",
+          "slipped" not in s93_2 and "not stored" in s93_2 and "LINEAR_SLOP" not in field(end2["AT-08-03"], "Setup") and "settling" not in field(end2["AT-08-03"], "Setup"))
+    check("MATH 9.3: a point is kinetic only if it was above the speed at the last tick start too",
+          "above = slip speed at this tick start > STATIC_FRICTION_SPEED" in s93 and "kinetic = above AND (slipped OR the point is new in this tick)" in s93
+          and "slipped <- above" in s93)
+    check("MATH 9.3 says in words when a point turns kinetic and when it is static again", "second tick start in a row" in s93 and "static again at the first tick start" in s93)
+    check("MATH 9.3 says the flag is state: kept in the manifold, copied with the impulses, in both snapshot kinds and in the hash",
+          "The flag is state" in s93 and "same key and feature ID" in s93 and "both snapshot kinds and in the state hash" in s93)
+    check("MATH 9.3 gives the rule for a new point and the cost to a slide that starts from rest", "A new point" in s93 and "`kinetic = above`" in s93 and "(mu_s - mu_k) g cos(theta) h_tick" in s93)
+    check("MATH 9.3 is marked, and says what the change reached and what it did not",
+          "unreviewed (fix run 3)" in s93 and "10 fail the test" in s93 and "33 of 240 at 60 Hz" in s93 and "no sorting rule reaches 0" in s93 and "O-1 stays open" in s93)
+    check("MATH 9.3 gives option (b)'s numbers and says it is not adopted", "**not adopted**" in s93 and "1 of 60 fails" in s93 and "8 of 240 fail at 60 Hz" in s93 and "0 of 240 at 120 Hz" in s93)
+
+    def rule(text):
+        return between(text, "    K_t = [ t1.K t1", "The solve pass and the relax pass")
+    check("rule (a) stays: the rule of MATH 9.1 is character for character what fix run 2 left", rule(math_) == rule(math2) and "j_t <- -L s / |s|" in rule(math_))
+    s91 = flat(between(math_, "**9.1 Coulomb friction", "**9.2 Tangent basis"))
+    check("MATH 9.1 no longer claims 'no new state', and says that part of O-1's cause is its own third branch",
+          "- **No new constant.**" in s91 and "one flag per point, which is state" in s91 and "**Part of the cause is here:**" in s91 and "on branch 3 alone" in s91)
+    raw87, raw87_2 = between(math_, "**8.7 The solver comparison plan", "## 9. Friction"), between(math2, "**8.7 The solver comparison plan", "## 9. Friction")
+    para = between(raw87, "  Scene 5 checked again in fix run 3", "- **Ranking**")
+    check("MATH 8.7: scene 5 checked again; no hurdle value changed; but for that one paragraph 8.7 is character for character what fix run 2 left",
+          "**No hurdle value changed**" in para and "same 1 of 23 stay cases still slides away" in flat(para) and raw87.replace(para, "") == raw87_2
+          and "scene 5 creep under 1 mm and acceleration error" in flat(raw87))
+
+    def same(a, b):
+        return between(math_, a, b) == between(math2, a, b)
+    check("the N2 redefinition is not written into the specs: MATH 9.6 and 13.2 and AT-13-07 are character for character what fix run 2 left",
+          same("**9.6 Restitution.**", "**9.7 Two bodies head-on**") and same("**13.2 Impact events.**", "## 14. Queries") and now["AT-13-07"] == end2["AT-13-07"])
+    arch, net = read("docs/spec/ARCHITECTURE.md"), read("docs/spec/NETCODE.md")
+    row_a = [l for l in arch.split("\n") if l.startswith("| manifold (two buffers")][0]
+    row_n = [l for l in net.split("\n") if l.startswith("| 9 | Manifolds")][0]
+    stage2 = [l for l in arch.split("\n") if l.startswith("| 2 | **Narrow-phase**")][0]
+    check("the slip flag is in the manifold record (ARCHITECTURE 4.1), in the snapshot's manifold section (NETCODE 3, row 9), and copied in stage 2",
+          "slip flag of `MATH.md` 9.3" in row_a and "slip flag of `MATH.md` 9.3" in row_n and "slip flag" in stage2 and "unreviewed (fix run 3)" in row_a + row_n + stage2)
+    check("both documents say why the layout arithmetic is still 264 bytes", "so the 264 did not change" in flat(arch) and "so the 264 is unchanged" in flat(net)
+          and "four slip flags of MATH 9.3 as bits of the same word" in read("docs/spec/check_spec_math.py"))
+    b = now["AT-08-03"]
+    setup, exp, tol = field(b, "Setup"), field(b, "Expected"), field(b, "Tolerance")
+    check("AT-08-03 states the start: created at rest, LINEAR_SLOP inside the surface, and the first 0.5 s are settling",
+          "created with zero velocity" in setup and "`LINEAR_SLOP` (2 mm) inside the surface" in setup and "the first 0.5 s are **settling**" in setup and "unreviewed (fix run 3)" in setup)
+    check("AT-08-03: the stay rule limits the settling and the 5 s after it, each by the 1 mm the test had",
+          "during the settling the box's centre of mass moves less than 1 mm from where it was placed" in exp
+          and "during the 5 s after the settling less than 1 mm from where it was when the settling ended" in exp and "in any direction" in exp)
+    check("AT-08-03: no limit was widened: 1 mm, 5 s, 2% and '0.5 rad/s within 2 s' are the numbers fix run 2's text had, and 'Ranges' is word for word the same",
+          field(b, "Ranges") == field(end2["AT-08-03"], "Ranges") != "" and all(w in exp + tol and w in field(end2["AT-08-03"], "Expected") + field(end2["AT-08-03"], "Tolerance")
+                                                                               for w in ("1 mm", "5 s", "0.5 rad/s within 2 s")) and "`a` within 2%" in tol
+          and "`a` within 2%" in field(end2["AT-08-03"], "Tolerance"))
+    check("AT-08-03 says what 'settles first' costs and names the stricter option", "up to 2 mm from its placing after 5.5 s" in tol and "stricter option" in tol and "D-020" in tol)
+    check("AT-08-03 has a negative check for the limit on the settling", "slides 5 mm down the incline in its first 0.5 s" in field(b, "Negative check"))
+    check("AT-08-03 says O-1 is still open, with the counts, and that no limit was widened",
+          "- Open after fix run 3" in b and "10 of 60 modelled boxes still slide away" in flat(b) and "33 of 240 at 60 Hz and 8 of 240 at 120 Hz" in flat(b)
+          and "No limit of this test was widened" in flat(b))
+    sec10 = flat(acc[acc.index("## 10. What I am least sure about"):])
+    check("ACCEPTANCE section 10, item 13: still open, 10 of 60 and not 0, option (b) offered and not adopted",
+          "13. **O-1, still open after fix run 3" in sec10 and "**What that reached: 10 of 60, not 0.**" in sec10 and "offered and not adopted" in sec10 and "rule (a) of D-019 stays" in sec10)
+    dec = read("docs/DECISIONS.md")
+    d20 = between(dec, "### D-020", "## Questions to post")
+    check("D-020 records the user's decisions with the date, in the user's words",
+          "2026-12-03" in d20.split("\n")[0] and "state in AT-08-03 that the box starts LINEAR_SLOP deep and settles first" in flat(d20)
+          and "Rule (a) of D-018/D-019 stays. The N2 redefinition stays an option only" in flat(d20) and "add one derived tick term" in flat(d20)
+          and "needs the fewest new numbers" in flat(d20))
+    check("D-020 says that 0 of 60 was not reached, gives option (b) as not adopted, and approves only the user's own points",
+          "0 of 60 was NOT reached" in d20 and "offered and NOT adopted" in d20 and "Approved by user: yes, 2026-12-03, for the four points as worded above" in flat(d20)
+          and 'stay "not yet"' in flat(d20))
+    check("D-013, D-014 and D-018 have their notes of fix run 3 and are still not approved",
+          all("fix run 3" in between(dec, a, b_) and "Approved by user: not yet." in between(dec, a, b_)
+              for a, b_ in (("### D-013", "### D-014"), ("### D-014", "### D-015"), ("### D-018", "### D-019")))
+          and "the sentence above about the cause was wrong" in flat(between(dec, "### D-018", "### D-019")))
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    for line in ("ok   O-1 reproduced: at the corner of AT-08-03's stay range the modelled box slides away, the same boxes with either rule: 16 of 60",
+                 "ok   O-1 after fix run 3: the change to 9.3 lowers the count and does NOT reach 0 with MATH 9.1: 10 of 60 fail, and 10 of them slide away for good; 16 before",
+                 "ok   no sorting rule can reach 0 with MATH 9.1 as it is: with NO point ever sorted kinetic, boxes still slide away on static friction alone: 3 of 60",
+                 "ok   O-1 with MATH 9.1 on four sets of corner boxes: not 0 at 60 Hz and not 0 at 120 Hz: 33 of 240 fail at 60 Hz (32 slide away), 8 of 240 at 120 Hz (6)",
+                 "ok   option (b), NOT adopted, with the same 9.3 and the same settling: fewer boxes fail, and at 60 Hz it does not reach 0 either: 8 of 240 fail at 60 Hz (5 slide away)",
+                 "ok   option (b) reaches 0 of 240 at 120 Hz",
+                 "ok   AT-08-04 checked again after fix run 3: the 63 runs pass with MATH 9.3 as changed",
+                 "ok   AT-08-03 checked again after fix run 3: these 80 cases passed with 9.3 and the test as review 2 read them, and pass now",
+                 "ok   scene 5 checked again after fix run 3: the change to 9.3 and the settling do not clear the resting half (the same case as before them)",
+                 "ok   O-1, second part: a box placed LINEAR_SLOP deep stays; placed touching, 1 mm deep or 1 mm above, every stay case moves 1 mm or more",
+                 "ok   the results of this section do not depend on that reading",
+                 "ok   O-1 does not depend on it either"):
+        check(f"the saved script output has: {line[5:95]}...", line in out)
+    check("the saved output has the numbers that the documents quote for the waiting rules and for option (b) at the corner",
+          "3 in a row: 8 (7); 4 in a row: 8 (4); 10 in a row: 8 (3); no point ever kinetic: 8 (3), of 60" in out
+          and "the review's option (b), NOT adopted: 1 of 60. In the settling: 1 (largest 1.009 mm)" in out
+          and "option (b), 60 Hz, three tick starts in a row (not in 9.3): 1 + 2 + 1 + 2 = 6 of 240; 0 slide away; 1.594 mm" in out)
 
 
 def numbers(rev="2ebaf62"):
@@ -693,7 +811,7 @@ def numbers(rev="2ebaf62"):
 
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
-          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "NUMBERS": numbers,
+          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "O1": o1, "NUMBERS": numbers,
           "NUMBERS2": lambda: numbers("fe78bcd")}       # the same report against the text that review 2 read (fix run 2)
 
 
