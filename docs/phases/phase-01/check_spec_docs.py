@@ -796,9 +796,14 @@ def o2():
     acc, acc2 = read("docs/spec/ACCEPTANCE.md"), at_rev("docs/spec/ACCEPTANCE.md", REV2)
     now, end2 = dict(at_blocks(acc))["AT-08-01"], dict(at_blocks(acc2))["AT-08-01"]
     tol, tol2 = field(now, "Tolerance"), field(end2, "Tolerance")
+    # Fix run 4 (the user's decision D-021, point 3) gave the near side of `d` a term of its own and rewrote the paragraph
+    # that said it has none. "One tick term" and "the near side has no term" are statements about fix run 3's text, so the
+    # two checks that looked for those words read them there (git revision 8453f1b, the end of fix run 3). What the field
+    # says now is checked in group NEAR. The far-side term, the 2% and the derivation are still checked on the text now.
+    tol3 = field(dict(at_blocks(at_rev("docs/spec/ACCEPTANCE.md", REV3)))["AT-08-01"], "Tolerance")
     check("O-2 reproduced on fix run 2's text (136140d): the distance had 2% and no term for the tick", "d within 2%" in tol2 and "h_tick" not in tol2 and "5 v0" not in tol2)
-    check("AT-08-01: the distance has one tick term, on the far side, and the 2% is still there on both sides",
-          "`d` between `d - 2%` and `d + 2% + 5 v0 h_tick / 7`" in tol and "unreviewed (fix run 3)" in tol)
+    check("AT-08-01: the distance had one tick term, on the far side, at the end of fix run 3 (8453f1b); the far-side term and the mark are still there",
+          "`d` between `d - 2%` and `d + 2% + 5 v0 h_tick / 7`" in tol3 and "`d + 2% + 5 v0 h_tick / 7`" in tol and "unreviewed (fix run 3)" in tol)
     check("AT-08-01: the speed and time limits are the ones fix run 2's text had", tol.startswith("- Tolerance: v within 1% + `mu g h`; t within 2 ticks; ")
           and tol2.startswith("- Tolerance: v within 1% + `mu g h`; t within 2 ticks; "))
     check("AT-08-01 gives the derivation: when the slip ends, when the place is read, and what the sphere does meanwhile",
@@ -808,9 +813,9 @@ def o2():
     check("the sizes the test quotes for the term are the formula's", "`0.477 mu / v0` of `d`" in tol and "43% at `v0` 1, `mu` 0.9" in tol and "0.48% at `v0` 10, `mu` 0.1" in tol
           and round(share(1.0, 1.0), 3) == 0.477 and round(100 * share(1.0, 0.9)) == 43 and round(100 * share(10.0, 0.1), 2) == 0.48,
           f"{share(1.0, 1.0):.4f}, {100 * share(1.0, 0.9):.1f}%, {100 * share(10.0, 0.1):.3f}%")
-    check("AT-08-01 says what the term costs and that the near side has no term, with the place where its margin is small",
-          "What the term costs, stated" in tol and "45% beyond `d`" in tol and "The near side has no term" in tol and "2.08% of `d`" in tol and "1.86% short" in tol
-          and "is not added" in tol)
+    check("AT-08-01 says what the tick term costs (now and in fix run 3); fix run 3's text also said that the near side has no term, with the place where its margin is small (8453f1b)",
+          "What the term costs, stated" in tol and "45% beyond `d`" in tol and "What the term costs, stated" in tol3 and "The near side has no term" in tol3 and "2.08% of `d`" in tol3
+          and "1.86% short" in tol3 and "is not added" in tol3)
     v_edge = (7 * 0.9 * g / 2) * 2 / 60
     check("the near-side numbers are the formula's: v0 h / 7 over d at the place where the slip ends at a tick end", abs(v_edge - 1.03) < 0.001
           and round(100 * (v_edge / 240 / 7) / (12 * v_edge ** 2 / (49 * 0.9 * g)), 2) == 2.08 and round(0.9 / v_edge, 3) == 0.874,
@@ -1122,6 +1127,65 @@ def o1p():
     check("STATUS.md has the second item of the reminder for Phase 8", "**AT-08-03, the stay cases at the corner of the stay range**" in status and "Phase 8 revisits them" in status)
 
 
+def near():
+    """Fix run 4, item 4 (the user's decision D-021, point 3): the near side of AT-08-01's distance gets the second term,
+    v0 h / 7, with its derivation; and the modelled sphere at the 1.86% place was checked again."""
+    acc, acc3 = read("docs/spec/ACCEPTANCE.md"), at_rev("docs/spec/ACCEPTANCE.md", REV3)
+    now, end3 = dict(at_blocks(acc))["AT-08-01"], dict(at_blocks(acc3))["AT-08-01"]
+    tol, tol3 = field(now, "Tolerance"), field(end3, "Tolerance")
+    check("the near side as fix run 3 left it (8453f1b): `d - 2%` with no term, and the text said the derived lag is 2.08% of d at one place",
+          "`d` between `d - 2%` and `d + 2% + 5 v0 h_tick / 7`" in tol3 and "v0 h / 7`" not in tol3.split("Reason:")[0] and "2.08% of `d`" in tol3)
+    check("AT-08-01: the near side has the term v0 h / 7, the far side has the tick term it had, and the 2% is on both sides",
+          tol.startswith("- Tolerance: v within 1% + `mu g h`; t within 2 ticks; `d` between `d - 2% - v0 h / 7` and `d + 2% + 5 v0 h_tick / 7`. Reason: friction acts in whole steps."))
+    check("AT-08-01: the speed and time limits are the ones fix run 3's text had", tol3.startswith("- Tolerance: v within 1% + `mu g h`; t within 2 ticks; `d` between "))
+    check("AT-08-01 gives the derivation of the near-side term in four steps, and it is marked",
+          "**The step term on the near side (fix run 4; the user's decision of 2026-12-04, D-021, point 3; unreviewed (fix run 4)).**" in tol and "DERIVED: 1. In one step the solver first takes `mu g h` off" in tol
+          and "`v0 t - mu g t^2 / 2 - mu g h t / 2`" in tol and "`mu g h t* / 2 = v0 h / 7`" in tol and "`tau >= 0`" in tol and "on the near side only" in tol)
+    g = 9.81
+    d_of = lambda v0, mu: 12 * v0 * v0 / (49 * mu * g)
+    share = lambda v0, mu, sub: (v0 / (sub * 60) / 7) / d_of(v0, mu)
+    check("the sizes the test quotes for the near-side term are the formula's", "`0.0238 mu / v0` of `d`" in tol and "2.15% at `v0` 1, `mu` 0.9" in tol and "0.024% at `v0` 10, `mu` 0.1" in tol
+          and "up to 8.6% with one substep" in tol and "a twentieth at 4 substeps" in tol
+          and round(share(1.0, 1.0, 4), 4) == 0.0238 and round(100 * share(1.0, 0.9, 4), 2) == 2.15 and round(100 * share(10.0, 0.1, 4), 3) == 0.024
+          and round(100 * share(1.0, 0.9, 1), 1) == 8.6 and abs((1.0 / 240 / 7) / (5 * 1.0 / 7 / 60) - 1 / 20) < 1e-15,
+          f"{share(1.0, 1.0, 4):.5f}, {100 * share(1.0, 0.9, 4):.3f}%, {100 * share(10.0, 0.1, 4):.4f}%, {100 * share(1.0, 0.9, 1):.2f}%")
+    v_edge = (7 * 0.9 * g / 2) * 2 / 60
+    lag, tick = (v_edge / 240 / 7) / d_of(v_edge, 0.9), (5 * v_edge / 7 / 60) / d_of(v_edge, 0.9)
+    check("the numbers at the 1.86% place are the formula's: the lag is 2.08% of d, the limit there 4.08%, and one tick of rolling 41.7%",
+          "the limit there is now 4.08% of `d`" in tol and "41.7% short" in tol and "1.86% short at that place" in tol and "uses 0.46 of it" in tol
+          and round(100 * lag, 2) == 2.08 and round(100 * (0.02 + lag), 2) == 4.08 and round(100 * tick, 1) == 41.7 and round(0.0186 / (0.02 + lag), 2) == 0.46,
+          f"lag {100 * lag:.3f}%, limit {100 * (0.02 + lag):.3f}%, one tick {100 * tick:.2f}%, 1.86 / {100 * (0.02 + lag):.2f} = {0.0186 / (0.02 + lag):.3f}")
+    check("AT-08-01 says what the near-side term costs", "**What this term costs, stated:**" in tol and "is still rejected" in tol)
+    check("AT-08-01 no longer says that the near side has no term", "The near side has no term" not in tol and "The near side has no term" in tol3)
+    first, second = "**The near side has no term", "**The step term on the near side"
+    head3, head4 = tol3[:tol3.index(first)], tol[:tol.index(second)]
+    check("AT-08-01: up to the near-side paragraph the field is fix run 3's but for the limit itself and three words in the derivation of the tick term",
+          head4.replace("`d - 2% - v0 h / 7` and", "`d - 2%` and").replace("Hence this term is on the far side only.", "Hence one term, on the far side only.") == head3)
+    tail3, tail4 = tol3[tol3.index('"The slip is gone"'):], tol[tol.index('"The slip is gone"'):]
+    check("AT-08-01: the sentence on 'the slip is gone' is word for word what fix run 3 left", tail3.strip() == tail4.strip() != "")
+    for name in ("Setup", "Step and platforms", "Ranges", "Expected", "Catches", "Negative check"):
+        check(f"AT-08-01: '{name}' is word for word what fix run 3 left", field(now, name) == field(end3, name) != "")
+    sec10 = flat(acc[acc.index("## 10. What I am least sure about"):])
+    check("ACCEPTANCE section 10, item 14 says the near side now has its term", "**O-2 after fix run 4: the near side has its term" in sec10 and "`d - 2% - v0 h / 7`" in sec10)
+    d21 = flat(between(read("docs/DECISIONS.md"), "### D-021", "## Questions to post"))
+    check("D-021 says how point 3 was carried out, that its 'before' is a derived trace and not a failing model run, and what the re-check gave",
+          "**Point 3 (AT-08-01's near side): how it was carried out**" in d21 and "is a derived trace and not a failing model run" in d21 and "0.46 of the limit" in d21)
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    for line in ("ok   the near side reproduced on fix run 3's rule: at its worst place the derived lag v0 h / 7 is more than the 2%, so a sphere that shows all of it is outside `d - 2%`: "
+                 "the lag can be 2.08% of d against a limit of 2%: outside by 0.08% of d. This model: 1.86% short",
+                 "ok   the derivation of the near-side term: n steps that each take mu g h off the speed and then move the sphere end mu g h t / 2 behind v0 t - mu g t^2 / 2, "
+                 "and at t* = 2 v0 / (7 mu g) that is v0 h / 7",
+                 "ok   AT-08-01 with the near-side term: every sphere is between d - 2% - v0 h / 7 and d + 2% + 5 v0 h_tick / 7: near side: at most 0.15 of its limit (0.19 of the 2% alone); "
+                 "far side: at most 0.87, as before",
+                 "ok   the modelled sphere at the 1.86% place passes with the near-side term: 1.86% short of d against a limit of 4.08% of d there: 0.46 of the limit; "
+                 "a sphere that shows the whole lag: 0.51 of it",
+                 "ok   the near side is not opened as far as the far side: a sphere that is one tick of rolling short of d is still outside the limit: "
+                 "at that place one tick of rolling is 41.7% of d; the near-side limit is 4.08%",
+                 "The term at 60 Hz and 4 substeps is 0.0238 mu / v0 of d: 2.15% at v0 1, mu 0.9, and 0.024% at v0 10, mu 0.1. With 1 substep: 8.6% at v0 1, mu 0.9."):
+        check(f"the saved script output has: {line[:100].replace('ok   ', '')}...", line in out)
+    check("the saved script output is of the whole script and has no failure", out.rstrip().endswith("ALL CHECKS PASSED") and "FAIL" not in out)
+
+
 def notes4():
     """The report of fix run 4. It fails until the run's last step, by design."""
     notes = read("docs/phases/phase-01/NOTES.md")
@@ -1171,7 +1235,7 @@ def numbers(rev="2ebaf62"):
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
           "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "O1": o1, "O2": o2, "O3": o3, "MARKS3": marks3, "NOTES3": notes3,
-          "D21": d21, "O4": o4, "O1P": o1p, "MARKS4": marks4, "NOTES4": notes4, "NUMBERS": numbers,
+          "D21": d21, "O4": o4, "O1P": o1p, "NEAR": near, "MARKS4": marks4, "NOTES4": notes4, "NUMBERS": numbers,
           "NUMBERS2": lambda: numbers("fe78bcd"),       # the same report against the text that review 2 read (fix run 2)
           "NUMBERS3": lambda: numbers(REV2),            # and against the text that fix run 3 started from
           "NUMBERS4": lambda: numbers(REV3)}            # and against the text that fix run 4 started from

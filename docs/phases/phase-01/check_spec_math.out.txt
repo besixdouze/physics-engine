@@ -582,6 +582,14 @@ R. Friction at the limit (review 2, finding N1; MATH 9.1 to 9.3; AT-08-01, AT-08
     ok   the derivation's second step: at that tick the sphere is behind the analytic path by at most v0 h / 7 (h the substep), not ahead of it: at most 0.995 of v0 h / 7
     ok   O-2 fixed: every sphere is between d - 2% and d + 2% + 5 v0 h_tick / 7 (one tick of rolling, on the far side only): far side: at most 0.87 of the tolerance; near side: at most 0.19 of the 2%
     ok   the near side at its worst (the slip ends just before a tick end, at the largest mu / v0 where that can happen in the ranges): still inside the 2%: v0 1.0299, mu 0.9: 1.86% short of d. The bound v0 h / 7 is 2.08% of d there, so the 2% holds in this model by a small margin only
+    AT-08-01's near side (fix run 4; the user's decision D-021, point 3). Before: `d - 2%` with no term. The step scheme leaves the sphere up
+      to v0 h / 7 behind the analytic path (h the substep), and at one place in the ranges that is more than the 2%.
+    ok   the near side reproduced on fix run 3's rule: at its worst place the derived lag v0 h / 7 is more than the 2%, so a sphere that shows all of it is outside `d - 2%`: the lag can be 2.08% of d against a limit of 2%: outside by 0.08% of d. This model: 1.86% short
+    ok   the derivation of the near-side term: n steps that each take mu g h off the speed and then move the sphere end mu g h t / 2 behind v0 t - mu g t^2 / 2, and at t* = 2 v0 / (7 mu g) that is v0 h / 7: 300 random (v0, mu, n, h): the sum and the closed form differ by at most 1.5e-15 of v0 t
+    ok   AT-08-01 with the near-side term: every sphere is between d - 2% - v0 h / 7 and d + 2% + 5 v0 h_tick / 7: near side: at most 0.15 of its limit (0.19 of the 2% alone); far side: at most 0.87, as before
+    ok   the modelled sphere at the 1.86% place passes with the near-side term: 1.86% short of d against a limit of 4.08% of d there: 0.46 of the limit; a sphere that shows the whole lag: 0.51 of it
+    ok   the near side is not opened as far as the far side: a sphere that is one tick of rolling short of d is still outside the limit: at that place one tick of rolling is 41.7% of d; the near-side limit is 4.08%
+      The term at 60 Hz and 4 substeps is 0.0238 mu / v0 of d: 2.15% at v0 1, mu 0.9, and 0.024% at v0 10, mu 0.1. With 1 substep: 8.6% at v0 1, mu 0.9.
 
 S. Small rules of review 2: carried manifolds and joints (N3), the advancement with no closing speed (N4), spin of a rolling ball (N5),
    and the scenes of AT-13-09 (N7), AT-10-08 (N8), AT-07-05 (N9) and KT-3's spring (N11)

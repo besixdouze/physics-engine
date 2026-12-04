@@ -1410,6 +1410,31 @@ is about the lab, not the engine.**
     D-014 and has to be made before Phase 8 starts.
   - Nothing was run for this point. The counts are fix run 3's (check script R, a model
     of one box on four corner points, no engine).
+- **Point 3 (AT-08-01's near side): how it was carried out** (the run's work; unreviewed
+  (fix run 4)). Evidence: `python -I docs/spec/check_spec_math.py r`, a model of one
+  sphere on one contact point, no engine.
+  - Shown first, on fix run 3's rule: where the slip ends right at a tick end (`v0`
+    1.03, `mu` 0.9, 60 Hz) the derived lag `v0 h / 7` is 2.08% of `d`, more than the 2%.
+    A sphere that shows all of it is outside `d - 2%` by 0.08% of `d`. **This "before"
+    is a derived trace and not a failing model run:** the modelled sphere is 1.86%
+    short there and passed fix run 3's rule.
+  - AT-08-01 now asks for `d` between `d - 2% - v0 h / 7` and
+    `d + 2% + 5 v0 h_tick / 7`. The derivation is in the test, in four steps: one step
+    takes `mu g h` off the speed and then moves the sphere, so after sliding for the
+    time `t` it is `mu g h t / 2` behind the analytic path, which is `v0 h / 7` at
+    `t* = 2 v0 / (7 mu g)`; the place is read at `t*` or later. The script compares the
+    sum with the closed form on 300 random cases (equal to 1.5e-15).
+  - Re-checked, as ordered: the modelled sphere at the 1.86% place passes. It is 1.86%
+    short against a limit of 4.08% of `d` there, 0.46 of the limit. Over the 308 cases
+    at 60 and at 120 Hz the near side is at most 0.15 of its limit, and the far side
+    0.87 as before.
+  - **Chosen by me inside that:** `h` is the substep, as `ACCEPTANCE.md` section 1
+    defines `h` and as the derivation gives it; the term is on the near side only.
+  - **Cost, stated in the test:** the near side is wider by up to 2.15% of `d` at 60 Hz
+    and 4 substeps, and by up to 8.6% with one substep. A sphere one tick of rolling
+    short of `d` (41.7% at that place) is still rejected.
+  - Not changed: the 2%, the far-side term, the speed and time limits, and the test's
+    Setup, Ranges, Expected, Catches and Negative check.
 - **Point 4 (AT-08-03's two limits): how it was carried out** (the run's work;
   unreviewed (fix run 4)). The rule is unchanged: less than 1 mm during the settling,
   and less than 1 mm during the 5 s after it. The test's Tolerance now says that the
