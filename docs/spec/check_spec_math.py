@@ -3316,6 +3316,7 @@ def section_r():
     spheres = [(v0, mu, rad, 0.3) for v0 in (1.0, 10.0) for mu in (0.1, 0.9) for rad in (0.05, 0.5)]              # the corners of the ranges
     spheres += [(rng.uniform(1, 10), rng.uniform(0.1, 0.9), rng.uniform(0.05, 0.5), rng.uniform(0, 2 * math.pi)) for _ in range(300)]
     outside, worst_plain, late, far, near, lag = {}, {}, [], 0.0, 0.0, 0.0
+    near4 = 0.0             # fix run 4: the near side against d - 2% - v0 h / 7
     for hz in (60, 120):
         outside[hz], worst_plain[hz] = 0, 0.0
         for v0, mu, rad, ang in spheres:
@@ -3326,6 +3327,7 @@ def section_r():
             late.append((t_roll - t_ref) * hz)
             far = max(far, err / (0.02 * d_ref + 5 * v0 / 7 / hz))
             near = max(near, -err / (0.02 * d_ref))
+            near4 = max(near4, -err / (0.02 * d_ref + v0 / (4 * hz) / 7))
             lag = max(lag, (d_ref + (5 * v0 / 7) * (t_roll - t_ref) - d_roll) / (v0 / (4 * hz) / 7))    # behind the analytic path, in units of v0 h / 7
     print(f"    the 8 corners of AT-08-01's ranges and 300 random cases, at 60 and 120 Hz ({2 * len(spheres)} runs):")
     check("O-2 reproduced on the whole range: with no term for the tick a correct sphere is outside the 2% in a large part of it",
@@ -3346,6 +3348,38 @@ def section_r():
     check("the near side at its worst (the slip ends just before a tick end, at the largest mu / v0 where that can happen in the ranges): still inside the 2%",
           abs(t_roll * 60 - 2) < 1e-9 and t_ref * 60 > 1.999 and 0.015 < short < 0.02 < bound,
           f"v0 {v_edge:.4f}, mu 0.9: {100 * short:.2f}% short of d. The bound v0 h / 7 is {100 * bound:.2f}% of d there, so the 2% holds in this model by a small margin only")
+
+    # ---- fix run 4 (the user's decision of 2026-12-04, D-021 point 3): the near side of d gets the step term v0 h / 7.
+    # Until fix run 4 the near side was d - 2% with no term. The checks above are that text's and are left as they were.
+    print("    AT-08-01's near side (fix run 4; the user's decision D-021, point 3). Before: `d - 2%` with no term. The step scheme leaves the sphere up")
+    print("      to v0 h / 7 behind the analytic path (h the substep), and at one place in the ranges that is more than the 2%.")
+    check("the near side reproduced on fix run 3's rule: at its worst place the derived lag v0 h / 7 is more than the 2%, so a sphere that shows all of it is outside `d - 2%`",
+          bound > 0.02 > short, f"the lag can be {100 * bound:.2f}% of d against a limit of 2%: outside by {100 * (bound - 0.02):.2f}% of d. This model: {100 * short:.2f}% short")
+    # The derivation. One step takes mu g h off the speed and then moves the sphere with the new speed (MATH 8.5: the solve
+    # comes before "integrate positions"). n such steps cover sum_{k=1..n} (v0 - k mu g h) h. With t = n h that is
+    # v0 t - mu g t^2 / 2 - mu g h t / 2: behind the analytic path by mu g h t / 2. At t* = 2 v0 / (7 mu g): v0 h / 7.
+    rng = random.Random(803)
+    worst_sum = worst_star = 0.0
+    for _ in range(300):
+        v0, mu, n, h_ = rng.uniform(1, 10), rng.uniform(0.1, 0.9), rng.randint(1, 400), 1.0 / (rng.choice((1, 2, 4, 8)) * rng.choice((60, 120)))
+        t = n * h_
+        stepped = sum((v0 - k * mu * g * h_) * h_ for k in range(1, n + 1))
+        worst_sum = max(worst_sum, abs(stepped - (v0 * t - mu * g * t * t / 2 - mu * g * h_ * t / 2)) / (v0 * t))
+        worst_star = max(worst_star, abs(mu * g * h_ * (2 * v0 / (7 * mu * g)) / 2 - v0 * h_ / 7) / (v0 * h_ / 7))
+    check("the derivation of the near-side term: n steps that each take mu g h off the speed and then move the sphere end mu g h t / 2 behind v0 t - mu g t^2 / 2, "
+          "and at t* = 2 v0 / (7 mu g) that is v0 h / 7", worst_sum < 1e-12 and worst_star < 1e-12,
+          f"300 random (v0, mu, n, h): the sum and the closed form differ by at most {worst_sum:.1e} of v0 t")
+    check("AT-08-01 with the near-side term: every sphere is between d - 2% - v0 h / 7 and d + 2% + 5 v0 h_tick / 7",
+          far <= 1.0 and 0.0 < near4 <= 1.0, f"near side: at most {near4:.2f} of its limit ({near:.2f} of the 2% alone); far side: at most {far:.2f}, as before")
+    check("the modelled sphere at the 1.86% place passes with the near-side term", short < 0.02 + bound,
+          f"{100 * short:.2f}% short of d against a limit of {100 * (0.02 + bound):.2f}% of d there: {short / (0.02 + bound):.2f} of the limit; "
+          f"a sphere that shows the whole lag: {bound / (0.02 + bound):.2f} of it")
+    tick_short = one_tick(v_edge, 0.9)
+    check("the near side is not opened as far as the far side: a sphere that is one tick of rolling short of d is still outside the limit",
+          tick_short > 0.02 + bound, f"at that place one tick of rolling is {100 * tick_short:.1f}% of d; the near-side limit is {100 * (0.02 + bound):.2f}%")
+    share4 = lambda v0_, mu_, sub_: (v0_ / (sub_ * 60) / 7) / (12 * v0_ * v0_ / (49 * mu_ * g))
+    print(f"      The term at 60 Hz and 4 substeps is {share4(1.0, 1.0, 4):.4f} mu / v0 of d: {100 * share4(1.0, 0.9, 4):.2f}% at v0 1, mu 0.9, and "
+          f"{100 * share4(10.0, 0.1, 4):.3f}% at v0 10, mu 0.1. With 1 substep: {100 * share4(1.0, 0.9, 1):.1f}% at v0 1, mu 0.9.")
 
 
 # ================================================================= S. small rules of review 2 (N3, N4, N5)
