@@ -2516,6 +2516,16 @@ Added in fix run 2 (unreviewed (fix run 2)):
     "known limit of branch 2"). The boxes and the sphere of AT-08-01, 03 and 04 pass
     through that range in the model and stay inside their limits. No test looks at it
     alone, and stacks were not modelled with the new rule.
+    **After fix run 5 (unreviewed (fix run 5)): that limit is gone with the branch.**
+    The rule of `MATH.md` 9.1 is now the exact law for one point, and a point a little
+    over the limit gets the exact impulse in one application. What is uncertain now is
+    different: (a) five Newton steps are exact to rounding for a box and for the single
+    bodies that were sampled, and leave an error for a body whose `K_t` is far more
+    uneven (0.004 degrees at a condition number of 100, 1 degree at 1,000; the table
+    in `MATH.md` 9.1), and the tests with shapes other than boxes and spheres were not
+    checked for how uneven their `K_t` is; (b) its cost, 166 operations per pass for
+    each point at the limit, is counted and not measured; (c) stacks were modelled with
+    it only up to what item 20 says.
 16. **AT-13-07's upper bound is wider than it was, and your preferred option was not
     taken** (review 2, finding N2; D-019). The bound is derived, and the test now also
     checks the reported speed against the ball's own velocity. What the event reports
@@ -2571,3 +2581,28 @@ Added in fix run 2 (unreviewed (fix run 2)):
 19. **AT-07-05's largest mesh may be reported NOT RUN on a host that refuses 201 MB**
     (finding N9). That is a limit of the host, and the test prints it. Whether the CI's
     wasm host grants the memory is UNVERIFIED.
+20. **O-5, new in fix run 5 and open: the 15-box stack of AT-09-01 does not rest in a
+    model of the solver as `MATH.md` writes it** (unreviewed (fix run 5); check script
+    U, `stack_run`: cubes on four corner points per interface, the rows of 8.4 in the
+    order of 8.5, 60 Hz, 4 substeps, `CONTACT_HERTZ` 30; double precision; no engine).
+    The user ordered a resting stack case for the new friction rule. Stacks of 8 and
+    10 cubes of 0.5 m rest inside this test's limits (10 cubes: 0.11 mm of movement
+    in the 1,000 ticks, 7.2 mm deep), with the new rule and with the old one alike.
+    **12 cubes creep 15 mm in the 1,000 ticks. 13 and 15 cubes fall over**, with
+    either friction rule: more than 1 m of movement and more than 40 mm of overlap.
+    The friction rule is not the cause. INFERENCE, from a statics estimate that is
+    apart from the model: a soft contact point is a spring whose stiffness comes from
+    the mass at the point and not from the load (`MATH.md` 8.3), so each interface is
+    a soft hinge, and a stack of 0.5 m cubes buckles above 12 cubes at 30 Hz and above
+    19 at 60 Hz. With the contact frequency at 45 and at 60 Hz in place of 30, which
+    `MATH.md` does not have, the 15 cubes do not fall in the model, and they still move
+    5.8 mm and 20.4 mm in the 1,000 ticks, more than this test's 2 mm; the estimate
+    does not explain that. Item 1 above and AT-09-01's ranges knew how deep the stack
+    rests at 30 Hz (9.73 mm at n = 15, check script G). They did not ask whether it
+    stands. AT-09-01's varied runs go down to cubes of 0.3 m, which buckle sooner by
+    the same estimate (above 10 cubes at 30 Hz). **Nothing was changed for it:** no
+    limit, no range, no solver setting, and KT-2 was not touched. It was found by a
+    model that this run wrote and that nobody has reviewed; the model leaves out what
+    `stack_run` lists (the manifold is never rebuilt, the normal stays vertical when
+    the cubes lean, no sleeping). It bears on scene 1 of `MATH.md` 8.7 and on the
+    choice of `CONTACT_HERTZ`. It is the user's to decide what to do with it.

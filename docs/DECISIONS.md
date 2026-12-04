@@ -793,6 +793,14 @@ is about the lab, not the engine.**
   outside. So the prediction of fix run 3's note no longer holds for scene 5. It is a
   model of 50 cases: in the dense sweep of AT-08-03's stay range a few of the tallest
   boxes near the end of the range still fail at 60 Hz (`MATH.md` 9.3).
+  **Scene 1 is now the one where a model says Soft Step fails a hurdle** (open point
+  O-5; D-022). In a model of the 15-box stack that fix run 5 wrote, the stack falls
+  over at a contact frequency of 30 Hz, and at 45 and 60 Hz it stands and still drifts
+  5.8 and 20.4 mm, more than the hurdle's 2 mm. On paper the 20 Hz value was already
+  out on overlap. So no value of Soft Step's list that was run clears scene 1 in that
+  model. By the rules of this entry a candidate with no value left is out. That is a
+  model nobody has reviewed, with stated simplifications, and not a result. Nothing in
+  this entry was changed for it.
 - Under Path B: unused; the kill tests choose the engine instead.
 - Approved by user: not yet.
 
@@ -1612,6 +1620,19 @@ is about the lab, not the engine.**
     was 107 + 109 + 90; by up to 2.20 m/s, where it was 2.15; spin up to 32.3 rad/s,
     where it was 18.8. The numbers that D-017, D-020 and D-021 quote from that script
     are fix run 3's. O-4 is as open as it was.
+- **Found while carrying out point 2, and not one of the review's findings: O-5** (the
+  run's finding; unreviewed (fix run 5)). The user ordered a resting stack case. In a
+  model (`stack_run`, check script U) stacks of 8 and 10 cubes of 0.5 m rest inside
+  AT-09-01's limits, with the new rule and with the old one alike. 12 cubes creep 15 mm
+  in the 1,000 ticks. 13 and 15 cubes fall over, with either rule. AT-09-01's own scene
+  has 15. INFERENCE, from a statics estimate apart from the model: with contacts as soft
+  as `CONTACT_HERTZ` 30 makes them, each interface is a soft hinge, and a stack of 0.5 m
+  cubes buckles above 12. With the contact frequency at 45 and at 60 Hz the 15 cubes do
+  not fall in the model and still move 5.8 and 20.4 mm, more than the 2 mm.
+  **Nothing was changed for it.** It is outside the review's findings; a change of
+  `CONTACT_HERTZ` or of the solver needs the user (`CLAUDE.md`, rule 13); and KT-2 was
+  not touched. The model is this run's own and nobody has reviewed it.
+  `ACCEPTANCE.md` section 10, item 20; `MATH.md` 8.3 and 8.7.
 - Options considered: for M1 the review's three, (a) confirm the exact-corner reading and
   record that the Phase 8 gate is expected to fail AT-08-03, (b) extend PROVISIONAL to a
   band, (c) change the rule at the limit in `MATH.md` 9.1. The user took (c).
