@@ -1,23 +1,32 @@
 # Status
 
 - Current phase: 1 (architecture, math and acceptance specs; documents only)
-- Last run: Phase 1 **fix run 2** of 2026-12-03, for the 11 findings (N1 to N11) of
-  `docs/phases/phase-01/P01-fresh-context-REVIEW-2.md` (verdict FAIL: 1 blocker, 1 major,
-  9 minor). Each finding has a change in the documents, a check that shows the fault on
-  the text the review read (commit fe78bcd), one that passes after, and a row in
-  `docs/phases/phase-01/NOTES.md`. **Nobody has reviewed these fixes** (they are marked
-  "unreviewed (fix run 2)"). The runs before it: the docs run and the first fix run of
-  2026-12-02, and review 2 of that fix run.
-- **Fix run 2 found three open points that no review named. They are NOT fixed** and each
-  needs your decision (NOTES.md, table "Found in this run"): O-1, AT-08-03's stay cases
-  fail in the model near the edge of the stay range; O-2, AT-08-01's 2% on the rolling
-  distance has no term for the tick; O-3, AT-10-08 does not say how the pushed body is
-  turned and its speed rule comes from a one-dimensional model.
-- Next run type: **your choice.** I recommend: answer the questions in NOTES.md (O-1 to
-  O-3, and the two options not taken for N1 and N2), then a fresh-context review of fix
-  run 2 before you lock anything. The same author wrote the text and both sets of fixes.
+- Last run: Phase 1 **fix run 3** of 2026-12-03, for the three open points O-1 to O-3
+  that fix run 2 found, on your decisions of that day (D-020). Each has a change in the
+  documents, a check that shows the fault on fix run 2's text (commit 136140d), checks
+  after, and a row in `docs/phases/phase-01/NOTES.md`. **Nobody has reviewed fix run 2 or
+  fix run 3** (their text is marked "unreviewed (fix run 2)" and "unreviewed (fix run
+  3)"). The runs before: the docs run and the first fix run of 2026-12-02, review 2, and
+  fix run 2 for review 2's 11 findings.
+- **How the three points ended** (every number is from a Python model, not an engine):
+  - **O-2: fixed.** AT-08-01's rolling distance has one derived term for the tick, on
+    the far side. One small thing is left (the near side, NOTES.md question 3).
+  - **O-1: changed as you ordered, and still open.** AT-08-03 states its start and a
+    settling time; `MATH.md` 9.3 needs two tick starts above the speed, which adds one
+    flag per contact point to the state. At the corner of the stay range 10 of 60
+    modelled boxes still slide away (16 before). 0 was not reached and no limit was
+    widened. Option (b) gives 1 of 60; it is offered and not adopted.
+  - **O-3: the orientation is fixed; the speed rule is BLOCKED for three shapes.**
+    AT-10-08 says the pushed body is square on to the plate (no new number). A model of
+    the scene in three dimensions supports the speed rule for the sphere, and its lower
+    bound for every shape. For a box, a capsule and a hull the body leaves faster than
+    the plate in 306 of 900 cases, with the solver as `MATH.md` 8.5, 8.6 and 9.6 write
+    it. The rule was not widened and the solver was not changed. **New open point O-4.**
+- Next run type: **your choice.** I recommend: answer the questions in NOTES.md (O-4
+  first), then a fresh-context review of fix runs 2 and 3 before you lock anything. The
+  same author wrote the text and all three sets of fixes.
 - Approved phases: 0 (commit 527368d, tag `phase-00-approved`). Lock code at the start and
-  at the end of the fix run, and at the start and the end of fix run 2: 31e24c88135d.
+  at the end of every Phase 1 run so far, fix run 3 included: 31e24c88135d.
 - **Your priorities** (D-006, set on 2026-12-02), in this order:
   1. Developer adoption: usable and fully functional for big indie co-op games, Unity first.
   2. The engine must be written from scratch.
@@ -39,15 +48,20 @@
     88 from the docs run and 5 added in the fix run. Fix run 2 added no test and removed
     none. It is protected and **not locked**.
   - `docs/spec/check_spec_math.py` and its saved output
-    `docs/phases/phase-01/check_spec_math.out.txt`: 171 checks, all pass (42 after the
-    docs run, 112 after the fix run). Plain Python models of the formulas. Not engine
-    code. Fix run 2 added sections R (friction at the limit) and S (small rules and
-    scenes) and put the sweep into the drop model of section F.
+    `docs/phases/phase-01/check_spec_math.out.txt`: 198 checks, all pass (42 after the
+    docs run, 112 after the fix run, 171 after fix run 2). Plain Python models of the
+    formulas. Not engine code. Fix run 2 added sections R (friction at the limit) and S
+    (small rules and scenes) and put the sweep into the drop model of section F. Fix run
+    3 changed section R and added section T (AT-10-08's scene in three dimensions).
+    **Several of its "ok" lines state a failure of the specified engine in the model**
+    (O-1, O-4): "ok" there means the script reproduced the number the documents quote.
   - `docs/phases/phase-01/check_spec_docs.py` and its saved output
     `check_spec_docs.out.txt`: checks of the documents' text, one group per finding (R1
-    to R22, N1 to N11), all pass; the count is in NOTES.md. `check_spec_docs.numbers.txt`
-    lists every number that a test lost or gained since the docs run, and
-    `check_spec_docs.numbers2.txt` since the text that review 2 read.
+    to R22, N1 to N11, O1 to O3), all pass; the count is in NOTES.md. MARKS3 checks
+    that every block fix run 3 changed carries its mark. `check_spec_docs.numbers.txt`
+    lists every number that a test lost or gained since the docs run,
+    `check_spec_docs.numbers2.txt` since the text that review 2 read, and
+    `check_spec_docs.numbers3.txt` since the end of fix run 2.
   - `docs/phases/phase-01/P01-brief.patch`: the brief wording for BC-01 to BC-04 (accepted)
     and BC-36 (proposed, its own block). The fix run removed one wrong tag and computed
     its two result hashes again. **Not applied.**
@@ -80,9 +94,17 @@
      it needs new state in the snapshot and the hash, which is yours to approve first
      (D-019, NOTES.md question 3). AT-13-07 has a derived upper bound instead,
      `v + (1 - 1/(2 n_sub)) g h_tick`, and a new equality that pins the reported speed.
+  7. **Two tests are expected to fail in part with the engine as specified** (fix run 3;
+     models only). AT-08-03: boxes at the corner of its stay range slide away (O-1).
+     AT-10-08: a box, a capsule and a hull pushed by a fast kinematic plate leave faster
+     than the plate (O-4). Neither test was weakened to hide it.
+  8. Friction now has one flag of state per contact point (`MATH.md` 9.3, fix run 3). It
+     is in the manifold record, both snapshot kinds and the hash.
 - Decided by you (each is in `docs/DECISIONS.md` with "Approved by user: yes"): D-001 to
-  D-008, and D-019 (2026-12-03: your decisions on N1 and N2, three points; what I chose
-  inside them is listed there as not yet approved). D-008 (2026-12-02): the "explain" clause is out of gate item E10; D-007's sentence
+  D-008, D-019 (2026-12-03: your decisions on N1 and N2, three points; what I chose
+  inside them is listed there as not yet approved) and D-020 (2026-12-03: your four
+  points on O-1 to O-3; what I chose inside them is listed there as not yet approved).
+  D-008 (2026-12-02): the "explain" clause is out of gate item E10; D-007's sentence
   that it stays no longer stands.
 - **Proposed, waiting for your yes or no** (each "Approved by user: not yet"). "Fix run"
   marks an entry that the fix run changed or added; that text is marked
@@ -106,7 +128,8 @@
   - D-017 (new in the fix run): continuous collision.
   - D-018 (new in the fix run): friction as one 2x2 solve; the stored friction impulse is
     a world vector. Fix run 2 rewrote its point 1 (the rule at the limit, three
-    branches) after D-019.
+    branches) after D-019. Fix run 3 changed its point 3 (static or kinetic: two tick
+    starts, one flag of state) after D-020.
 - **Locked files: none was touched,** in the docs run or in the fix run. Changes that wait
   for you to make by hand:
   - `docs/BRIEF.md`: apply `docs/phases/phase-01/P01-brief.patch` (its first lines say how,
@@ -119,12 +142,14 @@
   66 entries.
 - **`docs/spec/ACCEPTANCE.md` is ready for you to read, not yet to trust.** Review 2 read
   the first fix run and failed it; its 11 findings are fixed in the text and nobody has
-  read those fixes. Three open points (O-1 to O-3) are in its section 10, items 13, 14
-  and 17. **G2.7 must not run before this file is locked.**
+  read those fixes or fix run 3's. Its section 10 has the open points: item 13 (O-1),
+  item 14 (O-2, what is left) and item 17 (O-3 and O-4). **G2.7 must not run before
+  this file is locked.**
 - Waiting on: you.
-  1. Answer the questions in `docs/phases/phase-01/NOTES.md` (O-1, O-2, O-3; N1 option
-     (b); N2's redefinition; AT-13-09's coverage). Then decide whether fix run 2 gets a
-     fresh-context review (recommended).
+  1. Answer the questions in `docs/phases/phase-01/NOTES.md` (O-4; O-1 and option (b);
+     AT-08-01's near side; AT-08-03's two limits; turned bodies; the three questions
+     open since fix run 2). Then decide whether fix runs 2 and 3 get a fresh-context
+     review (recommended).
   2. Read `docs/spec/ACCEPTANCE.md`: section 2 (the kill tests), section 10, and D-015
      with its nineteen differences. Then lock the file with your outside copy of the gate,
      or say what to change. `gate.py check` reports "NEEDS YOUR APPROVAL" until then.
@@ -140,7 +165,11 @@
      answers, or the fact that nobody answered. (Open since Phase 0.)
   7. Approve Phase 1 (lock, commit, tag: `docs/prompts/PROMPTS.md`, Part 2), or say what is
      missing.
-- Open BLOCKED items: none
+- Open BLOCKED items: **one** (fix run 3; NOTES.md, section BLOCKED). You asked for a
+  speed rule in AT-10-08 that is checked in a model of the scene. The model does not
+  support the rule's upper bound for a box, a capsule and a hull with the solver as
+  specified. The ways out are a wider rule or a changed solver, and both are yours to
+  decide (open point O-4, four options).
 - Before Phase 2:
   - Install Rust on this PC (`rustc` and `cargo` were not found on 2026-12-02).
   - Prompt 2 in `docs/prompts/PROMPTS.md` has no step for G2.7 yet. Name it when you start

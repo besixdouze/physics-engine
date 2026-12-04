@@ -506,10 +506,10 @@ relax pass per substep; values of section 1. Rapier's default is 4 solver iterat
 `PhysicsSettings.h`). They are not comparable one to one.
 **What one pass per substep does to a hard push: open point O-4 (fix run 3; unreviewed
 (fix run 3); check script T, a model of AT-10-08's scene in three dimensions, no
-engine).** A kinematic plate at 1 to 20 m/s hits a resting body square on, restitution
-0. A sphere leaves at the plate's speed, as in one dimension. A box, a capsule and a
-hull leave faster than the plate in 306 of 900 modelled cases, by up to 2.15 m/s (1.156
-of the plate's speed), and spinning at up to 18.8 rad/s. Two causes were found
+engine).** A kinematic plate at 1 to 20 m/s hits a resting body square on, with no
+restitution. A sphere leaves at the plate's speed, as in one dimension. A box, a capsule
+and a hull leave faster than the plate in 306 of 900 modelled cases, by up to 2.15 m/s
+(1.156 of the plate's speed), and spinning at up to 18.8 rad/s. Two causes were found
 (INFERENCE, from the count beside each). (1) The warm start of 8.5 applies the stored
 impulse again in every substep. After a hard push that impulse is large, and one pass
 over the points of a manifold does not take all of it back: 107 of 300 with one pass
@@ -771,7 +771,7 @@ What still depends on an order is the order of the points (8.5), as for every ro
 
 **9.3 Static and kinetic.** `mu_k <= mu_s` is enforced at creation. Every point is sorted
 once per tick, at the start of the tick, from its tangential slip speed there and from
-one stored flag:
+one stored flag (the rule as fix run 3 wrote it; unreviewed (fix run 3)):
 
     above   = slip speed at this tick start > STATIC_FRICTION_SPEED
     kinetic = above AND (slipped OR the point is new in this tick)
@@ -779,7 +779,8 @@ one stored flag:
 
 A kinetic point uses `mu_k` for this tick, every other point `mu_s`. The slip speed is
 read once per tick from state, so the choice is deterministic. The same sorting is the
-first half of "the point slides" in 9.1 (fix run 2; unreviewed (fix run 2)).
+first half of "the point slides" in 9.1 (fix run 2; unreviewed (fix run 2); worded
+again in fix run 3 for the flag; unreviewed (fix run 3)).
 
 **Changed in fix run 3 (open point O-1; the user's decision of 2026-12-03, D-020;
 unreviewed (fix run 3)).** Until fix run 3 a point was kinetic whenever its slip at this
@@ -793,27 +794,29 @@ whatever its slip. In words: a point becomes kinetic at the second tick start in
 that finds it above the speed, and it is static again at the first tick start that finds
 it at or below.
 
-- **The flag is state.** `slipped` is one bit per manifold point. It is kept in the
-  manifold with the point's impulses, copied with them from last tick's point with the
-  same key and feature ID (`ARCHITECTURE.md` 5, stage 2), carried over with the manifold
-  of a sleeping pair (12), and it is in both snapshot kinds and in the state hash
-  (`NETCODE.md` 3, row 9). Without that, a world restored between the two ticks would
-  sort a point differently from the run the snapshot was taken from.
-- **A new point** (no point with the same key and feature ID in last tick's manifold) has
-  no flag to read. It is sorted by its slip alone: `kinetic = above`. A body that arrives
-  sliding is kinetic from its first tick, as before. The boxes of AT-08-04 and the sphere
-  of AT-08-01 start that way, and the model gives them the numbers it gave before the
-  change (AT-08-04: 63 of 63 runs inside the limits, largest error 0.44 of the tolerance
-  and largest drift 0.29 of its limit, both as before).
-- **What it costs a slide that starts from rest:** its points use `mu_s` for one tick
-  more than before, so the body is slower by at most `(mu_s - mu_k) g cos(theta) h_tick`
-  from then on (DERIVED: one tick with the larger coefficient; 0.07 m/s at 60 Hz for
-  `mu_s - mu_k = 0.45` on flat ground). The slide cases of AT-08-03 measure the
-  acceleration after the settling and are not changed by it: 0 of 37 outside 2% in the
-  model, largest error 0.0003%, before and after.
-- **Why two tick starts and not more.** Two needs one bit and no new number. Waiting for
-  three, four or ten in a row needs a counter and a number, and does not close O-1
-  either (below).
+- **The flag is state** (fix run 3; unreviewed (fix run 3)). `slipped` is one bit per
+  manifold point. It is kept in the manifold with the point's impulses, copied with them
+  from last tick's point with the same key and feature ID (`ARCHITECTURE.md` 5, stage
+  2), carried over with the manifold of a sleeping pair (12), and it is in both snapshot
+  kinds and in the state hash (`NETCODE.md` 3, row 9). Without that, a world restored
+  between the two ticks would sort a point differently from the run the snapshot was
+  taken from.
+- **A new point** (fix run 3; unreviewed (fix run 3); no point with the same key and
+  feature ID in last tick's manifold) has no flag to read. It is sorted by its slip
+  alone: `kinetic = above`. A body that arrives sliding is kinetic from its first tick,
+  as before. The boxes of AT-08-04 and the sphere of AT-08-01 start that way, and the
+  model gives them the numbers it gave before the change (AT-08-04: 63 of 63 runs inside
+  the limits, largest error 0.44 of the tolerance and largest drift 0.29 of its limit,
+  both as before).
+- **What it costs a slide that starts from rest** (fix run 3; unreviewed (fix run 3)):
+  its points use `mu_s` for one tick more than before, so the body is slower by at most
+  `(mu_s - mu_k) g cos(theta) h_tick` from then on (DERIVED: one tick with the larger
+  coefficient; 0.07 m/s at 60 Hz for `mu_s - mu_k = 0.45` on flat ground). The slide
+  cases of AT-08-03 measure the acceleration after the settling and are not changed by
+  it: 0 of 37 outside 2% in the model, largest error 0.0003%, before and after.
+- **Why two tick starts and not more** (fix run 3; unreviewed (fix run 3)). Two needs one
+  bit and no new number. Waiting for three, four or ten in a row needs a counter and a
+  number, and does not close O-1 either (below).
 - **What this change settles, and what it does not** [check script R: one box on four
   corner points, the rows of 8.4 in the order of 8.5; no engine]. At the corner of
   AT-08-03's stay range (`tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s`, base over height
@@ -1071,7 +1074,7 @@ no contact row acting. That is the sweep alone, not an engine.
 | a body that is not swept | it moves at most 20 mm, so it reaches only shapes it has rows with | the rule itself |
 | a pair that starts the tick apart, body swept | the body stops with a gap | script J: smallest gap 2.51 mm in 5,125 cases; the first text left 13 of them up to 163 mm inside |
 | a pair in contact at the start, convex shape | steps 1 to 3 of 10.2: overlap at most 15 mm, centre never across | script J: deepest 14.95 mm in 4,000 cases |
-| a moving kinematic shape and a slower body | rows from `reach_K` (10.1) | script J, one dimension: 0.00 mm. Script T, three dimensions, square on, no sweep (fix run 3, unreviewed (fix run 3)): sphere 0.00 mm; box up to 5.4 mm, capsule 0.4 mm, hull 29.3 mm (one case of 1,200 deeper than 15 mm). A box turned at random, no sweep: deeper than 15 mm in 11 of 400; the sweep's part there is not modelled |
+| a moving kinematic shape and a slower body | rows from `reach_K` (10.1) | script J, one dimension: 0.00 mm. Script T, three dimensions, square on, no sweep (fix run 3, unreviewed (fix run 3)): sphere 0.00 mm; box up to 5.4 mm, capsule 0.4 mm, hull 29.3 mm (one case of 1,200 deeper than 15 mm). A box turned at random, no sweep: deeper than 15 mm in 11 of 400, at most 175.7 mm. In each of these 12 cases the body moves 40 mm or more in that tick, so it is a swept body there (10.2); what the sweep then does is not modelled |
 | a fast body and a moving kinematic shape | the sweep in the kinematic shape's frame (10.4) | none: not modelled |
 | a bullet and a dynamic body | 10.4 | none: not modelled; see section 18 |
 

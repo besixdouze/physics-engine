@@ -452,5 +452,36 @@ O3
     ok   the saved script output has: the speed rule is right for this scene: with the solve run to the end and no restitution pass a...
     ok   the saved script output has: two causes, both in the solver as it is written: one pass per substep (the larger part), and th...
     ok   the saved script output has: a sphere in this model and the one-dimensional model of section J agree on the speed after the ...
+    ok   the saved script output has: in every case that ends a tick more than TOI_ALLOWED_OVERLAP deep, the body moves more than SPE...
+
+MARKS3
+    ok   docs/spec/MATH.md: every block that fix run 3 changed is marked (14 changed blocks)
+    ok   docs/spec/ACCEPTANCE.md: every block that fix run 3 changed is marked (12 changed blocks)
+    ok   docs/spec/ARCHITECTURE.md: every block that fix run 3 changed is marked (3 changed blocks)
+    ok   docs/spec/NETCODE.md: every block that fix run 3 changed is marked (2 changed blocks)
+    ok   docs/DECISIONS.md: every block that fix run 3 changed is marked (16 changed blocks)
+
+NOTES3
+    ok   NOTES is fix run 3's report
+    ok   NOTES has a filled row for O-1
+    ok   NOTES has a filled row for O-2
+    ok   NOTES has a filled row for O-3
+    ok   NOTES is complete: nothing is 'not started' and the file does not say it is half written
+    ok   NOTES has the template's section 'Result in three lines'
+    ok   NOTES has the template's section 'Gate criteria and evidence'
+    ok   NOTES has the template's section 'Review findings handled (fix runs only)'
+    ok   NOTES has the template's section 'Deviations from the spec or plan'
+    ok   NOTES has the template's section 'BLOCKED'
+    ok   NOTES has the template's section 'Known limits'
+    ok   NOTES has the template's section 'Benchmarks'
+    ok   NOTES has the template's section 'Scenes to open'
+    ok   NOTES has the template's section 'What I am least sure about'
+    ok   NOTES has the template's section 'Questions for the user'
+    ok   NOTES has the template's section 'Plain-language explanation'
+    ok   NOTES shows the output of the final gate check of fix run 3
+    ok   NOTES has a row for each gate item G1.1 to G1.8: G1.1 G1.2 G1.3 G1.4 G1.5 G1.6 G1.7 G1.8
+    ok   NOTES lists what this run found and did not fix (O-4), and says what is blocked
+    ok   NOTES has the list of changed files, and what is still unfixed, each written as a known limit
+    ok   NOTES claims nothing about Rust
 
 ALL TEXT CHECKS PASSED

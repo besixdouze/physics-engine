@@ -3747,7 +3747,7 @@ def section_t():
     def judge(runs, **how):
         """AT-10-08's speed rule, read 30 ticks after first contact: the body's speed along the plate's normal is at least 0.98
         of the plate's and at most the plate's plus 0.1 m/s. Returns a dict of counts and extremes over the runs."""
-        r = dict(n=0, outside=0, low=0, lo=9.0, hi=-9.0, over=-9.0, spin=0.0, deep=-9.0, late=0, behind=0, deep15=0, outside15=0)
+        r = dict(n=0, outside=0, low=0, lo=9.0, hi=-9.0, over=-9.0, spin=0.0, deep=-9.0, late=0, behind=0, deep15=0, outside15=0, moved=9.0)
         for pts, unit, mass, quat, v_k, dist, hz in runs:
             out, first = push_run(pts, unit, mass, quat, v_k, dist, hz, **how)
             share, w_, _, height = out[first + 30 - 1]
@@ -3759,6 +3759,11 @@ def section_t():
             r["deep"], r["late"], r["behind"] = max(r["deep"], deep), max(r["late"], first), r["behind"] + (height <= 0.0)
             r["deep15"] += deep > TOI_OVERLAP
             r["outside15"] += bad and deep <= TOI_OVERLAP
+            if deep > TOI_OVERLAP:
+                # How far the body moves in the world, along the plate's normal, in the tick that ends deepest: the plate's
+                # travel plus the change of the body's height over the face. In tick 1 the start height is not kept: 0.
+                k = max(range(len(out)), key=lambda i: out[i][2])
+                r["moved"] = min(r["moved"], v_k / hz + out[k][3] - out[k - 1][3] if k else 0.0)
         return r
 
     shapes = (("sphere", 1), ("box", 2), ("capsule", 3), ("hull", 4))
@@ -3799,6 +3804,11 @@ def section_t():
           d15 <= 5 and sum(r["outside15"] for r in rest) > 0.9 * n_out,
           f"more than TOI_ALLOWED_OVERLAP ({1000 * TOI_OVERLAP:.0f} mm) deep at some tick end in {d15} of 1200 (deepest: box {1000 * square['box']['deep']:.2f} mm, capsule "
           f"{1000 * square['capsule']['deep']:.2f} mm, hull {1000 * square['hull']['deep']:.2f} mm); of the other cases of the three shapes {sum(r['outside15'] for r in rest)} are outside")
+    moved = min(turned["moved"], min(r["moved"] for r in square.values()))
+    check("in every case that ends a tick more than TOI_ALLOWED_OVERLAP deep, the body moves more than SPECULATIVE_MARGIN in that tick: it is a swept body there "
+          "(MATH 10.2), so the depth is this model's and not the engine's", turned["deep15"] + d15 > 0 and moved > SPEC_MARGIN,
+          f"{turned['deep15']} turned boxes and {d15} square-on case: the body's travel along the plate's normal in that tick is {1000 * moved:.0f} mm or more; "
+          f"the deepest turned box is {1000 * turned['deep']:.1f} mm inside the plate with no sweep")
     slow = [judge(list(cases(kind, 150, 1080 + seed, v_max=2.0))) for kind, seed in shapes[1:]]
     print(f"    the same three shapes with the plate at 1 to 2 m/s only (150 cases each): outside in {' + '.join(str(r['outside']) for r in slow)}; up to "
           f"{max(r['hi'] for r in slow):.3f} of the plate's speed. The excess is a share of the plate's speed, so fewer cases pass 0.1 m/s.")
