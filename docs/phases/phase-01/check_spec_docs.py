@@ -1226,6 +1226,47 @@ def prov():
           between(acc, "## 2. The two kill tests", "## 3. Tests by phase") == between(acc3, "## 2. The two kill tests", "## 3. Tests by phase"))
 
 
+def plain():
+    """Fix run 4, item 6: docs/phases/phase-01/DECISIONS-FOR-ANDREW.md lists D-009 to D-021 in plain language: for each,
+    what it decides, what happens if the user says no, and the run's recommendation. A text check cannot tell whether
+    the language is plain or the summary right; it checks that nothing is missing and that the quoted facts are the
+    ones DECISIONS.md has."""
+    page, dec = read("docs/phases/phase-01/DECISIONS-FOR-ANDREW.md"), read("docs/DECISIONS.md")
+    check("the page says that it is unreviewed (fix run 4) and that DECISIONS.md is right where the two differ",
+          "unreviewed (fix run 4)" in flat(page[:600]) and "where they differ, that file is right" in flat(page[:600]))
+    entries = re.findall(r"^\*\*(D-\d\d\d)(?::\*\*|\*\* \(yours, (\d{4}-\d\d-\d\d)\):) (.*?)(?=^\*\*D-\d\d\d|^A yes becomes)", page, re.M | re.S)
+    ids = [e[0] for e in entries]
+    check("the page has one entry for each of D-009 to D-021, in order", ids == ["D-%03d" % i for i in range(9, 22)], " ".join(ids))
+    for did, date, body in entries:
+        body = flat(body)
+        head = [l for l in dec.split("\n") if l.startswith(f"### {did}:")][0]
+        nxt = "## Questions to post" if did == "D-021" else "### D-%03d" % (int(did[2:]) + 1)
+        approved = "Approved by user: yes" in flat(between(dec, f"### {did}:", nxt))
+        ok = "**If no" in body and "**I recommend" in body and len(body.split("**If no")[0].split()) >= 8
+        if date:      # the page calls it the user's own: DECISIONS.md must say so, with the same date, and the page must say what is open inside it
+            ok = ok and approved and date in head and "**Open inside it:**" in body
+        else:         # the page says it waits for a yes or no: DECISIONS.md must not have it approved
+            ok = ok and not approved
+        check(f"{did}: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives ({'yours, ' + date if date else 'waiting'})", ok)
+    d = flat(dec)
+    facts = (("D-011: 30% of the rotation energy in 10 s", "lost 30%" in page and "lost 30% of the rotation energy" in d),
+             ("D-015: nineteen differences", "nineteen differences" in page and "Read the nineteen differences before you lock the file" in d and "19. KT-3's spring" in d),
+             ("D-016: 4 km and MPL-2.0", "4 km working range" in flat(page) and "working range 4 km" in d and "MPL-2.0" in page and "`cbindgen` MPL-2.0" in d),
+             ("D-018: 19% is the model's 18.7%", "(19% in the model)" in flat(page) and "by 18.7% in the median case" in d),
+             ("D-019: 0.14 m/s", "0.14 m/s" in page and "0.14 m/s at 60 Hz with 4 substeps" in d),
+             ("D-020: 16 of 60, then 10", "16 of 60 modelled boxes slide away, not 10" in flat(page) and "from 16 of 60 to 10 of 60" in d),
+             ("D-014: the favourite is predicted to fail one hurdle on one case", "fails one hurdle on one case" in flat(page) and "Soft Step is still predicted to fail scene 5's hurdle on that case" in d))
+    for name, ok in facts:
+        check(f"the page's numbers are the ones DECISIONS.md has: {name}", ok)
+    words = len(page.split())
+    explained = [w for w, phrase in (("step", "A *step* is one tick"), ("save", "A *save* is a copy"), ("drift apart", "*drift apart* when"), ("EPA", "EPA, a standard way to measure"),
+                                     ("convex", "convex shapes (no dents)"), ("solver", "the solver works out the forces"), ("kill tests", "kill tests (run on other engines"),
+                                     ("rollback", "going back a few steps (rollback)"), ("PROVISIONAL", "PROVISIONAL: run and reported, not pass or fail"),
+                                     ("friction limit", "limit (the most grip there is)")) if phrase in flat(page)]
+    check("each of ten terms of the trade the page uses comes with its explanation", len(explained) == 10, f"{len(explained)} of 10: {', '.join(explained)}")
+    check("the page is short: under 900 words (one page in small print; the count is reported, not hidden)", words < 900, f"{words} words, {len(page.splitlines())} lines")
+
+
 def notes4():
     """The report of fix run 4. It fails until the run's last step, by design."""
     notes = read("docs/phases/phase-01/NOTES.md")
@@ -1275,7 +1316,7 @@ def numbers(rev="2ebaf62"):
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
           "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "O1": o1, "O2": o2, "O3": o3, "MARKS3": marks3, "NOTES3": notes3,
-          "D21": d21, "O4": o4, "O1P": o1p, "NEAR": near, "PROV": prov, "MARKS4": marks4, "NOTES4": notes4, "NUMBERS": numbers,
+          "D21": d21, "O4": o4, "O1P": o1p, "NEAR": near, "PROV": prov, "PLAIN": plain, "MARKS4": marks4, "NOTES4": notes4, "NUMBERS": numbers,
           "NUMBERS2": lambda: numbers("fe78bcd"),       # the same report against the text that review 2 read (fix run 2)
           "NUMBERS3": lambda: numbers(REV2),            # and against the text that fix run 3 started from
           "NUMBERS4": lambda: numbers(REV3)}            # and against the text that fix run 4 started from
