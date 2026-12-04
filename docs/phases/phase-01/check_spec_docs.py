@@ -885,8 +885,67 @@ def o3():
                  "ok   square on, box, capsule and hull: the UPPER bound (the plate's speed + 0.1 m/s) is NOT met with the solver as MATH 8.5, 8.6 and 9.6 write it. OPEN (O-4): outside in 107 + 109 + 90 = 306 of 900, by up to 2.15 m/s",
                  "ok   the speed rule is right for this scene: with the solve run to the end and no restitution pass at e = 0, every body has the plate's speed: 0 of 120 outside",
                  "ok   two causes, both in the solver as it is written: one pass per substep (the larger part), and the pass of 9.6 run for a pair with restitution 0",
-                 "ok   a sphere in this model and the one-dimensional model of section J agree on the speed after the push"):
+                 "ok   a sphere in this model and the one-dimensional model of section J agree on the speed after the push",
+                 "ok   in every case that ends a tick more than TOI_ALLOWED_OVERLAP deep, the body moves more than SPECULATIVE_MARGIN in that tick: it is a swept body there (MATH 10.2), "
+                 "so the depth is this model's and not the engine's: 11 turned boxes and 1 square-on case: the body's travel along the plate's normal in that tick is 40 mm or more; "
+                 "the deepest turned box is 175.7 mm inside the plate with no sweep"):
         check(f"the saved script output has: {line[5:100]}...", line in out)
+
+
+def marks3():
+    """The user's rule for fix run 3: changed text is marked "unreviewed (fix run 3)". Fix run 2's report said of its own
+    marks "by my reading. No script checks that none was missed". This group is that check for fix run 3.
+    A block is: a paragraph (lines up to a blank line), with an indented formula block that follows it; inside a list, one
+    top-level item with its continuation lines and sub-items; in a table, one row. Every block of a spec document or of
+    DECISIONS.md that differs from fix run 2's text (136140d) must hold the words "fix run 3", or stand under a heading
+    that is itself new in fix run 3 and holds them (D-020)."""
+    import difflib
+    for rel in ("docs/spec/MATH.md", "docs/spec/ACCEPTANCE.md", "docs/spec/ARCHITECTURE.md", "docs/spec/NETCODE.md", "docs/DECISIONS.md"):
+        old, new_ = at_rev(rel, REV2).replace("\r\n", "\n").split("\n"), read(rel).split("\n")
+        changed = set()
+        for tag, _, _, j1, j2 in difflib.SequenceMatcher(None, old, new_, autojunk=False).get_opcodes():
+            if tag in ("replace", "insert"):
+                changed.update(range(j1, j2))
+        starts, prev_blank = [], True
+        for k, line in enumerate(new_):
+            # a block starts at a heading, at a list item, numbered item or table row in column 0, and at a paragraph
+            # that begins in column 0 after a blank line; indented lines and sub-items stay with the block above them
+            if line.strip() and (re.match(r"(- |\| |#|\d+\. )", line) or (prev_blank and not line.startswith(" "))):
+                starts.append(k)
+            prev_blank = not line.strip()
+        starts.append(len(new_))
+        new_heads = {k for k in changed if new_[k].startswith("#") and "fix run 3" in new_[k]}
+        bad = []
+        for a, b in zip(starts, starts[1:]):
+            if not any(a <= k < b for k in changed):
+                continue
+            text = " ".join(new_[a:b])
+            head = max((k for k in range(a + 1) if new_[k].startswith("#")), default=None)
+            if "fix run 3" not in text and head not in new_heads:
+                bad.append(f"line {a + 1}: {new_[a][:60]}")
+        check(f"{rel}: every block that fix run 3 changed is marked ({sum(1 for a, b in zip(starts, starts[1:]) if any(a <= k < b for k in changed))} changed blocks)",
+              not bad, "; ".join(bad[:6]))
+
+
+def notes3():
+    """The report of fix run 3. It fails until the run's last step, by design."""
+    notes = read("docs/phases/phase-01/NOTES.md")
+    check("NOTES is fix run 3's report", bool(re.search(r"^- Run type: \*\*fix\*\* \(fix run 3", notes, re.M)))
+    for i in (1, 2, 3):
+        check(f"NOTES has a filled row for O-{i}", bool(re.search(r"^\| O-%d \| [^|\n]{40,}\| [^|\n]{20,}\|$" % i, notes, re.M)))
+    check("NOTES is complete: nothing is 'not started' and the file does not say it is half written",
+          "| not started |" not in notes and "is being written as fix run 3 goes" not in notes)
+    for head in ("## Result in three lines", "## Gate criteria and evidence", "## Review findings handled (fix runs only)", "## Deviations from the spec or plan", "## BLOCKED",
+                 "## Known limits", "## Benchmarks", "## Scenes to open", "## What I am least sure about", "## Questions for the user", "## Plain-language explanation"):
+        check(f"NOTES has the template's section '{head[3:]}'", ("\n" + head + "\n") in notes)
+    check("NOTES shows the output of the final gate check of fix run 3", "gate.py check --phase 1 --type fix" in notes and "FINAL GATE CHECK OF FIX RUN 3" in notes)
+    rows = {m.group(1) for m in re.finditer(r"^\| (G1\.\d)[^\n]*", notes, re.M)}
+    check("NOTES has a row for each gate item G1.1 to G1.8", all(f"G1.{i}" in rows for i in range(1, 9)), " ".join(sorted(rows)))
+    check("NOTES lists what this run found and did not fix (O-4), and says what is blocked", bool(re.search(r"^\| O-4 \| ", notes, re.M)) and "\n## BLOCKED\n" in notes and "\n## Known limits\n" in notes
+          and "O-4" in between(notes, "\n## BLOCKED\n", "\n## Known limits\n"))
+    check("NOTES has the list of changed files, and what is still unfixed, each written as a known limit",
+          "## Files changed in fix run 3" in notes and "## Still unfixed" in notes and notes[notes.index("## Still unfixed"):].count("**Known limit") >= 4)
+    check("NOTES claims nothing about Rust", "No Rust test ran" in notes or "no Rust test ran" in notes)
 
 
 def numbers(rev="2ebaf62"):
@@ -917,8 +976,9 @@ def numbers(rev="2ebaf62"):
 
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
-          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "O1": o1, "O2": o2, "O3": o3, "NUMBERS": numbers,
-          "NUMBERS2": lambda: numbers("fe78bcd")}       # the same report against the text that review 2 read (fix run 2)
+          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "O1": o1, "O2": o2, "O3": o3, "MARKS3": marks3, "NOTES3": notes3, "NUMBERS": numbers,
+          "NUMBERS2": lambda: numbers("fe78bcd"),       # the same report against the text that review 2 read (fix run 2)
+          "NUMBERS3": lambda: numbers(REV2)}            # and against the text that fix run 3 started from
 
 
 def main():

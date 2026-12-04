@@ -1303,6 +1303,9 @@ is about the lab, not the engine.**
     fixes the point matrix); anything in an engine.
 - What would make us change it: the user. For O-1: the user's answer on option (b); a
   prototype in Phase 8 that shows whether a real engine has the corner cases at all.
+  For O-3 and O-4: the user's choice among the four options of point 4; the same
+  prototypes, which will show whether a real engine leaves a pushed box faster than the
+  plate.
 - Approved by user: yes, 2026-12-03, for the four points as worded above. What the run
   chose inside them (listed above as "chosen by me") and the texts that carry them out
   are proposals and stay "not yet".

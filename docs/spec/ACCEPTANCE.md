@@ -961,7 +961,8 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
   right at a tick end (0.874 s/m: `v0` 1.03, `mu` 0.9, at 60 Hz). The model is 1.86%
   short there, inside the 2%. An engine that shows the whole `v0 h / 7` would fail this
   test there by 0.08% of `d`. A second term, `v0 h / 7` on the near side, would close
-  that. It was not ordered and is not added; it is a question in NOTES.md.
+  that. It was not ordered and is not added; it is a question in NOTES.md and in
+  section 10, item 14.
   "The slip is gone" has no number in this test. In the model it is a slip speed under
   `1e-6 v0`: the stick branch of `MATH.md` 9.1 takes the slip out whole, so it is zero
   but for rounding.
@@ -2327,7 +2328,9 @@ Added in fix run 2 (unreviewed (fix run 2)):
     of the three ways listed then is the one that needs no new number. **A turned body
     is in no test:** in the model 210 of 389 boxes turned at random are outside the
     speed rule, and in 11 of 400 the box is more than 15 mm inside the plate at a tick
-    end, where the sweep, which the model does not have, would act. A test for turned
+    end (at most 175.7 mm). The model has no sweep. In each of those cases the body
+    moves 40 mm or more in that tick, so in an engine it is a swept body there
+    (`MATH.md` 10.2); what the sweep then does was not modelled. A test for turned
     bodies would need its own rule and a model with the sweep.
     **O-4, open: for a box, a capsule and a hull hit square on, the model says the
     solver as `MATH.md` 8.5, 8.6 and 9.6 write it does not give the plate's speed.**

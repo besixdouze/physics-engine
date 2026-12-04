@@ -1,0 +1,8 @@
+check_spec_docs.py: text checks for the Phase 1 fix run
+
+NUMBERS3
+    AT-08-01: new since 136140d: 0.006 0.08 0.477 0.48 0.87 0.874 0.997 1.03 1.86 120 128 17.0 1e-6 2.08 2026 3 300 308 36.2 43 45 60 65 8
+    AT-08-03: new since 136140d: 0 0.014 0.26 0.43 10 120 16 2026 240 275 3 33 43 5.5 60 8 9 9.3
+    AT-10-08: new since 136140d: 0.017 0.9998 1,200 1.000000 1.156 10 10.1 107 109 11 16 17 18.8 2.15 2026 210 300 389 450 64 8 8.5 8.6 9.1 9.3 9.6 90
+    tests that lost a number since 136140d: 0 of 93; tests with a new number: 3
+
