@@ -885,6 +885,22 @@ is about the lab, not the engine.**
       item of this list named it until review 3 found it. It matters: default damping
       can help a stack pass KT-2's creep rule. The sentence was not changed in fix
       run 5. It is named here, not altered.
+  **Changed in fix run 6 of 2026-12-04, on the user's decision D-023, point 1
+  (unreviewed (fix run 6)); before any engine result. Unlike items 13 to 20, this one
+  changes a rule:**
+  21. KT-2's settle check measures each cube's centre from its **settled pose**, the
+      centre at the end of tick 60 of the settle, the same tick for every engine. Until
+      fix run 5 it measured from where the cube started. D-002 has no settle check;
+      item 2 added one, and this item changes its reference. The 0.05 m, the two speed
+      limits, the 300 and 600 ticks, the one retry and the stack heights (10 and 20)
+      are unchanged, and so is every other number and rule of KT-2 and KT-3. Why
+      (review 4, finding M1): soft contacts sink under load by design (`MATH.md` 8.2
+      and 8.4), and the top cube of `n` cubes sinks `n^2 g / w^2 + n LINEAR_SLOP`:
+      47.6 mm for 10 cubes and 150.4 mm for 20 with contacts at 30 Hz, 26.9 mm and
+      67.6 mm at 60 Hz. Measured from the start, a stack of 20 that sinks and then
+      lies still could not pass. KT-2 is about drift and falling, not about the static
+      sink. Tick 60 is the user's kind of rule (a fixed tick); the number 60 was
+      chosen by me (D-023).
   I read section 2 against D-002's tests 2 and 3 line by line to make items 13 to 18.
   Item 20 shows that the reading missed a sentence, so the next line still holds.
   The list can still have a gap; what gets locked is section 2's text.
@@ -911,9 +927,26 @@ is about the lab, not the engine.**
   direction settles far more slowly than one that pulls along the error. An outside
   engine could fail there for that reason. That would be a true result of the rule as
   D-002 wrote it, and it is reported as such.
-- Approved by user: not yet. **Read the twenty differences before you lock the file.**
+- **Expected result of this engine in KT-2, stated before any engine is run** (fix run
+  6; the user's decision D-023, point 1 c; unreviewed (fix run 6)). **The engine as
+  `docs/spec/MATH.md` specifies it is expected to FAIL KT-2's run with 20 cubes, by
+  tipping over at the settle check.** Review 4's statics and its model: a stack of 0.5 m
+  cubes with contacts at 30 Hz (`CONTACT_HERTZ`, the default) stands up to 12 cubes, and
+  up to 19 at 60 Hz. The project's model agrees (check script V: 5.6 m from the settled
+  pose at tick 300). The run with 10 cubes settles in the model; whether it passes
+  under corrections is not modelled. This is a **known limit for Phase 9**, judged as
+  written and not PROVISIONAL (`ACCEPTANCE.md`, the start of Phase 9, AT-09-01 and
+  AT-14-04). **The G2.7 decision between Path A and Path B must take into account that
+  our own design is expected to fail this run too.** An outside engine that fails KT-2
+  with 20 cubes fails where this design is expected to fail as well; that failure
+  alone does not show that this engine would do better. G2.7 must report this engine's
+  expected result next to the outside engines' results (`docs/STATUS.md`, "Before
+  Phase 2"). From models and statics; no engine exists.
+- Approved by user: not yet. **Read the twenty-one differences before you lock the file.**
   (Twelve until fix run 2; seven more are listed since, unreviewed (fix run 2); one
-  more, item 20, since fix run 5, unreviewed (fix run 5).)
+  more, item 20, since fix run 5, unreviewed (fix run 5); one more, item 21, since fix
+  run 6, unreviewed (fix run 6): the rule of item 21 is the user's decision D-023, and
+  its tick, 60, waits for your yes.)
   Review findings R1, R2, R8 and R11 are fixed in the text, and the fixes are
   unreviewed (fix run). The file's own first lines say whether it is ready to lock.
 
@@ -1776,6 +1809,50 @@ is about the lab, not the engine.**
   neither and made it a known limit for Phase 9.
 - Why: the user's choice.
 - How each point was carried out is written below this line as each item is committed.
+- **Point 3 (O-5), carried out.** AT-09-01 has a note, "Known limit for Phase 9": the
+  engine as `MATH.md` specifies it is expected to fail the test; what the models say;
+  why; that the varied runs go past the stable height too; that a stiffer contact alone
+  does not pass it in the models. Phase 9 of `ACCEPTANCE.md` section 3 starts with a
+  paragraph that names both known limits. `docs/STATUS.md` has it under "In Phase 9",
+  which is the Phase 9 reminder list (the roadmap is locked and has no line for it).
+  Section 10, item 20 says what was decided. **Not changed:** the contact softness, every
+  rule of `MATH.md`, and every limit, range and number of AT-09-01. The test is judged as
+  written and is not PROVISIONAL.
+- **Point 1 (KT-2), carried out.**
+  - 1 a. KT-2's "Settle" now reads: a cube's settled pose is its centre at the end of
+    tick 60 of the settle, and at the end of the settle its centre must be within 0.05 m
+    of its settled pose. The reason, the static sinks and the choice of the tick are
+    written under it. `ACCEPTANCE.md` section 2 has the change in its statement block
+    and as Diff-21; D-015 has it as item 21. Check script V is new: the static sink by
+    statics and by a model of the sink alone (47.6 and 150.4 mm at 30 Hz, 26.9 and
+    67.6 mm at 60 Hz, for 10 and 20 cubes), the old rule and the new one on the same
+    traces, and KT-2's own scene.
+  - **Chosen by me, not yet approved: the tick, 60.** Why 60: in the model of the sink
+    alone a stack of 20 with contacts at 30 Hz has 0.88 mm of its 150.4 mm left at the
+    end of tick 60 and moves at 0.0046 m/s; what is left falls to about 0.42 of itself
+    every 10 ticks. The other choice I looked at is tick 120: 0.005 mm left, and 180
+    ticks in place of 240 for a drift to show in the first try. With the softest contact
+    of the list in `MATH.md` 8.7 (20 Hz) 10.6 mm are left at tick 60 and 0.33 mm at
+    tick 120. If you want 120, it is one number in KT-2, Diff-21, item 21 of D-015 and
+    the check script.
+  - **Also chosen by me:** in the retry with 600 settle ticks the settled pose is again
+    the centre at the end of tick 60, and the three limits are read at the end of the
+    600 ticks. And the settled pose is the cube's centre only; the rule compares no
+    rotation, as before.
+  - 1 b. The stack heights are 10 and 20 as before. No other number or rule of KT-2 or
+    KT-3 was changed.
+  - 1 c. The expected failure of the 20-cube run by tipping is written in KT-2
+    ("Expected result of this engine"), in D-015, in AT-14-04 and in `docs/STATUS.md`,
+    with review 4's numbers (12 cubes at 30 Hz, 19 at 60 Hz), as a known limit for
+    Phase 9, and with the sentence that the G2.7 decision must take it into account.
+    `docs/STATUS.md`, "Before Phase 2", has the line "G2.7 must report this engine's
+    expected result next to the outside engines' results".
+  - 1 d. KT-2 and this entry say that the change was made before any outside engine
+    has been run.
+  - **What the changed rule no longer catches** (stated in KT-2): a stack that sinks
+    deep in the first second and then lies still. KT-2 judges no depth. For this engine
+    AT-09-01 limits the overlap to 10 mm; for an outside engine no kill test limits
+    the static sink of a stack.
 - What would make us change it: the user; for point 1, only by a new, separately labeled
   run once `docs/spec/ACCEPTANCE.md` is locked (D-015).
 - Approved by user: yes, 2026-12-04, for the five points and the rules as worded above.

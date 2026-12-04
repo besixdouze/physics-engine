@@ -1,5 +1,18 @@
 # Status
 
+- **FIX RUN 6 IS NOT FINISHED (2026-12-04; the session's usage limit was reached).**
+  Done and committed: D-023 (your decisions, recorded); item 3 (O-5, a known limit for
+  Phase 9); item 1 (KT-2's settle check measured from the settled pose, tick 60; the
+  expected failure with 20 cubes written down). **Not done:** item 2 (the O-1 group as
+  PROVISIONAL; the model can already read the contact depth as MATH 8.4 writes it and
+  gives 5 of 950 at 60 Hz and 0 of 950 at 120 Hz, but section U6 and the documents
+  still quote 11 of 950), item 4 (m2, m3, m4, m5, `--full`), item 5 (G1.8, E8, E11),
+  the update of the text-check script (it reports FAIL lines now: it does not know the
+  mark "unreviewed (fix run 6)" or D-023), the saved outputs, the full NOTES.md and the
+  gate check (NOT RUN after these commits). The rest of this file below is fix run 5's
+  status with the fix run 6 parts added where they belong. Details:
+  `docs/phases/phase-01/NOTES.md`, first section.
+
 - Current phase: 1 (architecture, math and acceptance specs; documents only)
 - Last run: Phase 1 **fix run 5** of 2026-12-04, on your decisions of that day (D-022)
   about the third fresh-context review (`P01-fresh-context-REVIEW-3.md`: FAIL, two
@@ -236,6 +249,14 @@
   speed bound for a box, a capsule and a hull: O-4) is decided for now by D-021, point
   1: the bound is PROVISIONAL for those shapes and Phase 8 has to set it.
 - Before Phase 2:
+  - **G2.7 must report this engine's expected result next to the outside engines'
+    results** (your decision of 2026-12-04, D-023, point 1 c; unreviewed (fix run 6)).
+    **The engine as `MATH.md` specifies it is expected to FAIL KT-2's run with 20 cubes,
+    by tipping over at the settle check** (review 4's model and statics: a stack of
+    0.5 m cubes stands up to 12 cubes with contacts at 30 Hz and up to 19 at 60 Hz; the
+    project's model, check script V, agrees). The run with 10 cubes settles in the
+    model. It is a known limit for Phase 9. **The G2.7 decision between Path A and Path
+    B must take into account that our own design is expected to fail this run too.**
   - Install Rust on this PC (`rustc` and `cargo` were not found on 2026-12-02).
   - Prompt 2 in `docs/prompts/PROMPTS.md` has no step for G2.7 yet. Name it when you start
     the Phase 2 runs, or point to this line.
@@ -288,6 +309,11 @@
      settings that gate G8.1 chooses do better than the models, or you decide what
      changes. Scene 1 of the solver comparison (`MATH.md` 8.7) is the same stack, so the
      Phase 8 prototypes will show it first.
+  2. **KT-2's run with 20 cubes, and with it AT-14-04 (gate G14.4). Expected to FAIL at
+     the settle check, by tipping,** for the same reason: 20 cubes are more than the 12
+     that stand at 30 Hz. KT-2's settle check itself was changed by your decision (it
+     measures from the settled pose, the centre at the end of tick 60, so the static
+     sink is no longer counted); the tipping is not a matter of that check.
 - Later (your list of 2026-12-02; not part of Phase 0 or 1):
   - P25: LEGO Voyagers as a numbered problem in PROBLEMS.md.
   - A proper assessment of Klotho (only its README was read).
