@@ -191,12 +191,27 @@ These are the numbers D-002 left [PROPOSED]. They are fixed here, **before any r
 > addition to D-002 that the list did not name. The list now has Diff-20. **No scene,
 > number, pass rule or sentence of KT-2 or KT-3 was changed in fix run 5**: Diff-20 names
 > a sentence that has stood in this section since the first fix run.
+>
+> **Changed in fix run 6 (2026-12-04), still before any result exists
+> (unreviewed (fix run 6)).** A fourth fresh-context review
+> (`docs/phases/phase-01/P01-fresh-context-REVIEW-4.md`, finding M1) showed that KT-2's
+> run with 20 cubes could not pass its settle check on an engine with soft contacts, even
+> with a stack that stands still: the check measured each cube from where it started, and
+> the stack's own sink under its weight is larger than the 0.05 m. By the user's decision
+> of that day (D-023, point 1) the settle check now measures each cube from its **settled
+> pose**, its centre at the end of tick 60. **This is the one rule of KT-2 that changed.
+> The 0.05 m is unchanged, the stack heights stay 10 and 20, and no other scene, number,
+> pass rule or sentence of KT-2 or KT-3 was changed in fix run 6.** The list now has
+> Diff-21. KT-2 also says now what this engine is expected to do in it. No engine, this
+> one or another, has been run on these scenes, and G2.7 has not run.
 
 **Who must pass what.**
 - An **outside engine** passes a kill test if **any one** point of that test's settings grid
   passes **every** part of it. One passing engine removes the differentiator (ROADMAP G2.7).
 - **This engine**, when it exists, must pass at its shipped defaults (AT-13-01 to AT-13-03,
-  AT-14-04). That is stricter on purpose.
+  AT-14-04). That is stricter on purpose. Added in fix run 6 (D-023, point 1 c;
+  unreviewed (fix run 6)): as `MATH.md` specifies it, it is **expected to fail KT-2's run
+  with 20 cubes**. KT-2 says why, under "Expected result of this engine".
 - Every run records: engine and version, settings, machine, and all the measured values
   listed, pass or fail. A scene that an engine cannot build through its public API is
   recorded as "could not be built", with the reason. That is not a pass and not a fail.
@@ -270,10 +285,19 @@ cannot special-case these: the ranges are in AT-09-01, AT-13-01 to AT-13-03 and 
   with its default damping. It matters: default damping can help a stack pass KT-2's
   creep rule. The sentence is as old as the first fix run; this item names it and
   changes nothing.
+- Diff-21 (fix run 6, review 4 finding M1; the user's decision D-023, point 1; unreviewed
+  (fix run 6)). KT-2's settle check measures each cube's centre from its **settled
+  pose**, the centre at the end of tick 60 of the settle. Until fix run 5 it measured
+  from where the cube started. D-002 has no settle check; Diff-2 added one, and this item
+  changes its reference. The 0.05 m, the two speed limits, the 300 and 600 ticks and the
+  one retry are unchanged. **Unlike Diff-13 to Diff-20 this item changes a rule.** It was
+  made before any engine was run on the scene.
 
 I read this section against D-002's tests 2 and 3 line by line in fix run 2 to make the
 list. It can still have a gap: review 3 found one, Diff-20 (added in fix run 5;
-unreviewed (fix run 5)). What you lock is this section's text, not the list.
+unreviewed (fix run 5)). Diff-21 is not a gap that was found: it is a rule that was
+changed in fix run 6 (unreviewed (fix run 6)). What you lock is this section's text, not
+the list.
 
 ### KT-2. An awake stack under rounded network states (D-002 test 2)
 
@@ -283,10 +307,73 @@ unreviewed (fix run 5)). What you lock is this section's text, not the list.
   kinetic the same where an engine has both), restitution 0. Gravity (0, -9.81, 0).
   `n` is 10 and 20. Sleeping is **disabled**.
 - **Step.** 60 Hz ticks. Substeps and iterations come from the settings grid.
-- **Settle.** 300 ticks. Then every cube must have linear speed below 0.01 m/s, angular speed
-  below 0.01 rad/s, and its centre within 0.05 m of where it started. If not, the whole run
-  is repeated once with 600 settle ticks. If it still does not hold, the result is "did not
-  settle", which is a fail for that grid point.
+- **Settle.** 300 ticks. A cube's **settled pose** is its centre at the end of tick 60 of
+  the settle: the same tick for every engine and every grid point. At the end of the 300
+  ticks every cube must have linear speed below 0.01 m/s, angular speed below 0.01 rad/s,
+  and its centre within 0.05 m of its settled pose. If not, the whole run is repeated
+  once with 600 settle ticks; the settled pose is again the centre at the end of tick 60,
+  and the three limits are read at the end of the 600 ticks. If it still does not hold,
+  the result is "did not settle", which is a fail for that grid point.
+  - **Changed in fix run 6** (the user's decision of 2026-12-04, D-023, point 1; review
+    4, finding M1; unreviewed (fix run 6)). Until fix run 5 the centre had to be within
+    0.05 m "of where it started". **Made before any outside engine has been run**: on
+    2026-12-04 no engine, this one or another, had been run on this scene, and G2.7 had
+    not run. Nothing else in KT-2 changed: not the 0.05 m, not the two speed limits, not
+    the 300 and 600 ticks, not the one retry, not the stack heights.
+  - **Why.** Soft contacts sink under load by design (`MATH.md` 8.2 and 8.4). A soft
+    contact row is a spring: under a steady force `F` it rests `F k / w^2` deep, and
+    `LINEAR_SLOP` deeper (`MATH.md` 8.3). In a stack the sinks add up: the top cube of
+    `n` cubes ends `n^2 g / w^2 + n LINEAR_SLOP` below where it was placed, at any cube
+    size and mass. That is the **static sink**. It happens once, in the first second,
+    and then the stack lies still. KT-2 is about drift and falling under corrections. It
+    is not about the static sink. The check as it stood counted the static sink
+    against the 0.05 m, so it measured how soft the contacts are.
+  - **The static sink** of the top cube, from statics, and reproduced by a model of the
+    sink alone (check script V; `w = 2 pi` times the contact frequency; `MATH.md` has 30
+    Hz as its default, and 60 Hz is the stiffest value of the solver comparison's list
+    in `MATH.md` 8.7 and is not a default): **10 cubes: 47.6 mm at 30 Hz, 26.9 mm at
+    60 Hz. 20 cubes: 150.4 mm at 30 Hz, 67.6 mm at 60 Hz.** So measured from the start
+    a stack of 20 that sinks and then lies perfectly still "did not settle" at either
+    value, and a stack of 10 at 30 Hz had 2.4 mm of the 50 mm left for everything
+    else. Measured from the settled pose the same four stacks are within 0.9 mm
+    (0.46, 0.004, 0.88 and 0.40 mm): the static sink is no longer counted.
+  - **Why tick 60.** The sink has to be over, and enough ticks have to be left in which
+    a drift can show. In the model of the sink alone, a stack of 20 with contacts at 30
+    Hz has sunk 149.56 mm of its 150.44 mm at the end of tick 60. It has 0.88 mm left and
+    moves at 0.0046 m/s, below this check's own 0.01 m/s; what is left falls to about
+    0.42 of itself every 10 ticks (11.9 mm at tick 30, 0.16 mm at tick 80). At 60 Hz
+    0.40 mm is left at tick 60. What is left after tick 60 still counts against the
+    0.05 m: for these stacks it is under 2% of it. With the softest contact of the
+    list in `MATH.md` 8.7, 20 Hz, the stack sinks 288 mm and has 10.6 mm left at tick
+    60. A later tick would leave fewer ticks for a drift to show: 240 are left in the
+    first try and 540 in the retry. The tick is a fixed number in this text. It is not
+    read from an engine and not chosen for one.
+  - **What the check still catches, and what it no longer does.** A stack that leans,
+    creeps or falls after tick 60 is caught as before, and so is one that is still
+    moving at the end. What is no longer caught: a stack that sinks deep in the first
+    second and then lies still. KT-2 judges no depth. For this engine AT-09-01 limits
+    the overlap of a resting stack to 10 mm. For an outside engine no kill test limits
+    the static sink of a stack.
+  - **Expected result of this engine** (D-023, point 1 c). **The engine as `MATH.md`
+    specifies it is expected to FAIL KT-2's run with 20 cubes, at this settle check, by
+    tipping over.** Not by sinking: by review 4's statics and its model, a stack of 0.5 m
+    cubes with contacts at 30 Hz stands up to 12 cubes, and up to 19 at 60 Hz; each
+    interface is a soft hinge, and a tall stack buckles (the note in AT-09-01 says
+    more). In the project's model (check script V) the 20 cubes are 5.6 m from their
+    settled pose at tick 300, and the retry fails as well; with contacts at 60 Hz they
+    tip more slowly (0.24 m at tick 300, 7 m at tick 600). In the same model the run
+    with 10 cubes settles at the first try: 16 mm from the settled pose at tick 300,
+    with 48.8 mm from the start, 1.2 mm inside the limit as it stood. Whether the 10
+    cubes then pass rules 1 to 4 under corrections is not modelled. All of this is
+    from models and statics; no engine exists.
+    **This is a known limit for Phase 9** (section 3, the paragraph at the start of
+    Phase 9). It is judged as written, here and in AT-14-04, and it is not PROVISIONAL.
+    **The G2.7 decision between Path A and Path B must take into account that our own
+    design is expected to fail this run too:** an outside engine that fails KT-2 with
+    20 cubes fails where this design is expected to fail as well, so that failure
+    alone does not show that this engine would do better. G2.7 must report this
+    engine's expected result next to the outside engines' results (`docs/STATUS.md`,
+    "Before Phase 2").
 - **Reference run.** 600 more ticks with no corrections. Record every cube's centre at every
   tick. Run it twice. If the two runs differ by more than 0.1 mm anywhere, the engine is
   recorded as "not repeatable in one process" and the comparison uses the first run.
@@ -2247,6 +2334,17 @@ grab"; added in the fix run for review finding R16; unreviewed; no gate item of 
 - Negative check: as KT-2 (section 2). N-mutation: wake on every state write. The sleeping
   part must fail. N-mutation: put the changed-body bits into the hashed bytes. The two
   runs' hashes must then differ.
+- Known limit for Phase 9 (the user's decision of 2026-12-04, D-023, point 1; unreviewed
+  (fix run 6)). KT-2's settle check changed in fix run 6: it measures each cube from its
+  settled pose, the centre at the end of tick 60. This test uses KT-2's procedure and so
+  uses the changed check; nothing in this test's own text changed. **The engine as
+  `MATH.md` specifies it is expected to FAIL this test in KT-2's run with 20 cubes, by
+  tipping** (section 2, KT-2, "Expected result of this engine"). The varied runs go past
+  the stable height as well: by review 4's statics a stack with contacts at 30 Hz stands
+  up to 10 cubes of 0.3 m, 12 of 0.5 m and 14 of 0.8 m, and the ranges here go to 20
+  cubes at every side. From models and statics; no engine exists. The test is judged as
+  written and is not PROVISIONAL: a failure at gate G14.4 is a failure. Phase 9 has to
+  deal with the cause first (the paragraph at the start of Phase 9).
 
 **AT-14-05. The network lab re-runs** (G14.5)
 - Setup: `tools/netlab` is run twice with one command.
@@ -2703,3 +2801,17 @@ Added in fix run 2 (unreviewed (fix run 2)):
     models leave out what `stack_run` lists, so an engine may stand taller or shorter
     than 12 cubes; and neither model explains why 15 cubes at 60 Hz keep moving 20 mm
     in every 1,000 ticks.
+21. **KT-2's settle check after fix run 6** (the user's decision of 2026-12-04, D-023,
+    point 1; unreviewed (fix run 6)). Three things. (a) **The tick, 60, is my choice.**
+    It rests on a model of the sink alone (one contact point under the centres at each
+    interface; check script V) with contacts as `MATH.md` writes them. An outside
+    engine's stack may sink more slowly than that; what it still sinks after tick 60
+    counts against its 0.05 m. With the softest contact of the list in `MATH.md` 8.7
+    that is 10.6 mm in the model. (b) **No kill test judges how deep a stack sinks
+    any more.** That is what the user ordered, and it is said in KT-2. (c) **The
+    expected failure with 20 cubes comes from models and statics,** the project's and
+    review 4's. They agree with each other and are not an engine. In the same models
+    the run with 10 cubes is not safe at every setting: with contacts at 60 Hz, which
+    is not a default, the 10 cubes keep moving near the check's 0.01 m/s (0.0095 m/s
+    at tick 300 in the project's model, 0.0110 m/s in review 4's), so that run could
+    end as "did not settle" on the speed limit.

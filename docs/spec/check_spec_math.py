@@ -2910,7 +2910,7 @@ def cube_limit_force(rule, deg, m=20.0, a=0.25):
 
 
 def contact_run(half, mu_s, mu_k, v0, grav, rule, ticks, hz=60, nsub=4, stop_speed=None, radius=None, trace=None, branches=None,
-                start_depth=R_SLOP, sorting="two", kin_trace=None, grav_first=None, row="shifted"):
+                start_depth=R_SLOP, sorting="two", kin_trace=None, grav_first=None, row="shifted", sep="tick"):
     """A rigid body on the static plane y = 0, in double precision. A box with half extents `half`, its four bottom corners
     as the manifold (what face clipping gives, MATH 6.5); or, with `radius`, a sphere with one point under its centre (the
     round-shape anchor of MATH 8.4). Density 1000. Per tick (MATH 8.5): prepare K per point; sort each point as static or
@@ -2936,6 +2936,17 @@ def contact_run(half, mu_s, mu_k, v0, grav, rule, ticks, hz=60, nsub=4, stop_spe
                 more); for s <= 0 the soft row with bias_rate (s + LINEAR_SLOP), which is a positive (approach) speed
                 inside the band; the relax pass takes out all approach speed of a point with s <= 0.
       The two are the same for s <= -LINEAR_SLOP.
+    sep: from which rotation the separation s of a box corner is read (review 4, finding m1; fix run 6):
+      'current' MATH 8.4 as it is written: "each substep the separation is recomputed from the current poses". The
+                anchor is turned by the body's rotation as it is when the pass starts (before the solve pass: at the
+                start of the substep; before the relax pass: after the move);
+      'tick'    as this model had it up to fix run 5: the anchor turned by the rotation at the START OF THE TICK, so a
+                corner of a box that tips inside a tick is read up to three substeps late. A departure from 8.4. It is
+                kept, and it is the default of this function, only so that the lines of sections R and U that
+                reproduce earlier findings give the numbers that were reported then. Everything that is counted for
+                the documents from fix run 6 on passes sep='current' and row='math84' (READ_84 below).
+      The lever arm of the impulses and the matrices K and K_t are from the tick start in both: MATH 8.5 prepares
+      them once per tick. A sphere has no such choice (its anchor is its centre, MATH 8.4).
     Returns (displacement of the centre, velocity, angular velocity, ticks run)."""
     def cr(a, b): return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
     def dt(a, b): return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -2995,11 +3006,12 @@ def contact_run(half, mu_s, mu_k, v0, grav, rule, ticks, hz=60, nsub=4, stop_spe
             w[0] += dw[0]; w[1] += dw[1]; w[2] += dw[2]
 
         def solve(bias):
+            now_y = qmat(q)[1] if sep == "current" and radius is None else None     # MATH 8.4: the current pose
             for i, c in enumerate(anchors):
                 kn, k11, k12, k22 = pre[i]
                 r = arm(c)
                 vn = v[1] + w[2] * r[0] - w[0] * r[2]
-                s = x[1] + r[1] + R_SLOP
+                s = x[1] + (r[1] if now_y is None else dt(now_y, c)) + R_SLOP
                 if row == "math84" and s > R_SLOP:
                     dj = -(vn + (s - R_SLOP) / h) / kn
                 elif row != "math84" and s > 0.0:
@@ -3034,7 +3046,7 @@ def contact_run(half, mu_s, mu_k, v0, grav, rule, ticks, hz=60, nsub=4, stop_spe
     return (x[0] - x0[0], x[1] - x0[1], x[2] - x0[2]), tuple(v), tuple(w), done
 
 
-def at0804_runs(rule, rows=None, sorting="two", row="shifted"):
+def at0804_runs(rule, rows=None, sorting="two", row="shifted", sep="tick"):
     """The 63 runs of review 2 (three boxes that cannot tip, three pairs of speed and friction, 0 to 90 degrees in steps of
     15). Returns (runs, failures with the tolerance as AT-08-04 writes it: h is the SUBSTEP; failures with v0 times the
     tick, as the review's script took it; largest distance error over each tolerance; largest drift over 0.5% of d).
@@ -3047,7 +3059,7 @@ def at0804_runs(rule, rows=None, sorting="two", row="shifted"):
             ref = v0 * v0 / (2 * mu * g)
             for deg in range(0, 91, 15):
                 ux, uz = math.cos(math.radians(deg)), math.sin(math.radians(deg))
-                d, _, _, _ = contact_run(half, mu, mu, (v0 * ux, 0.0, v0 * uz), (0.0, -g, 0.0), rule, 20000, stop_speed=1e-3, sorting=sorting, row=row)
+                d, _, _, _ = contact_run(half, mu, mu, (v0 * ux, 0.0, v0 * uz), (0.0, -g, 0.0), rule, 20000, stop_speed=1e-3, sorting=sorting, row=row, sep=sep)
                 along, side = d[0] * ux + d[2] * uz, -d[0] * uz + d[2] * ux
                 e_h, e_tick = abs(along - ref) / (0.01 * ref + v0 / 240), abs(along - ref) / (0.01 * ref + v0 / 60)
                 e_side = abs(side) / (0.005 * abs(along))
@@ -3088,7 +3100,7 @@ def incline_cases(rng, count, edge=False):
 
 
 def incline_run(case, rule, hz=60, start_depth=R_SLOP, sorting="two", settle=0.5, loaded=False, kin_trace=None, row="shifted",
-                along=False, both=False):
+                along=False, both=False, sep="tick"):
     """Returns for a stay case: (the largest distance between the centre of mass and the place it had at the end of the
     settling, over the 5 s that follow; the largest distance from where it was placed, during the settling). Distances
     are in all three directions, so sinking into the soft contact counts. That is AT-08-03 from fix run 3 on: the first
@@ -3110,7 +3122,7 @@ def incline_run(case, rule, hz=60, start_depth=R_SLOP, sorting="two", settle=0.5
         pre, n = (hz // 2 if loaded else 0), int(round(settle * hz))
         trace, kins = [], []
         contact_run(half, mu_s, mu_k, (0.0, 0.0, 0.0), grav, rule, pre + n + 5 * hz, hz=hz, start_depth=start_depth, sorting=sorting,
-                    trace=trace, kin_trace=kins, grav_first=((0.0, -g, 0.0), pre) if loaded else None, row=row)
+                    trace=trace, kin_trace=kins, grav_first=((0.0, -g, 0.0), pre) if loaded else None, row=row, sep=sep)
         if kin_trace is not None:
             kin_trace.extend(kins[pre:])
         place = [(0.0, half[1] - start_depth, 0.0)] + [x for x, _, _ in trace]          # index k: after k ticks
@@ -3122,13 +3134,13 @@ def incline_run(case, rule, hz=60, start_depth=R_SLOP, sorting="two", settle=0.5
             out += (max(far(q_, p1, True) for q_ in place[pre + n:]), max(far(q_, p0, True) for q_ in place[pre:pre + n + 1]))
         return out
     trace = []
-    contact_run(half, mu_s, mu_k, (0.0, 0.0, 0.0), grav, rule, 2 * hz, hz=hz, trace=trace, sorting=sorting, row=row)
+    contact_run(half, mu_s, mu_k, (0.0, 0.0, 0.0), grav, rule, 2 * hz, hz=hz, trace=trace, sorting=sorting, row=row, sep=sep)
     va, vb, xb = trace[hz // 2 - 1][1], trace[2 * hz - 1][1], trace[2 * hz - 1][0]
     acc = ((vb[0] - va[0]) * ux + (vb[2] - va[2]) * uz) / 1.5
     return acc / (g * (math.sin(th) - mu_k * math.cos(th))) - 1.0, abs(-xb[0] * uz + xb[2] * ux) / (xb[0] * ux + xb[2] * uz)
 
 
-def stay_count(cases, rule, sorting, hz=60, settle=0.5, loaded=False, row="shifted", start_depth=R_SLOP, along_out=None):
+def stay_count(cases, rule, sorting, hz=60, settle=0.5, loaded=False, row="shifted", start_depth=R_SLOP, along_out=None, sep="tick"):
     """Stay cases of AT-08-03 run with one rule at the limit and one sorting rule. Returns (boxes that move 1 mm or more
     in the 5 s after the settling, the largest such move, boxes that move 1 mm or more during the settling, the largest
     such move, boxes in which a point was sorted kinetic in any tick, boxes that fail the stay rule as AT-08-03 reads
@@ -3139,7 +3151,7 @@ def stay_count(cases, rule, sorting, hz=60, settle=0.5, loaded=False, row="shift
     for c in cases:
         kins = []
         res = incline_run(c, rule, hz=hz, sorting=sorting, settle=settle, loaded=loaded, kin_trace=kins, row=row, start_depth=start_depth,
-                          both=along_out is not None)
+                          both=along_out is not None, sep=sep)
         a, d = res[0], res[1]
         if along_out is not None:
             along_out.append(max(res[2], res[3]))
@@ -4343,7 +4355,7 @@ def law_table_f32(kappa, rng, count, steps_list):
 
 
 def stack_run(count, side, mu_s, mu_k, rule, ticks, hz=60, nsub=4, start_depth=0.0, density=1000.0, trace=None, row="shifted",
-              hertz=None, branches=None):
+              hertz=None, branches=None, column=False, speed_trace=None):
     """`count` cubes of side `side` stacked on the static plane y = 0: KT-2's and AT-09-01's scene, in double precision.
     Interface i lies between cube i - 1 (the ground for i = 0) and cube i. Its manifold is four points, the corners of the
     upper cube's bottom face (what face clipping gives while the cubes are aligned, MATH 6.5), each with one anchor fixed
@@ -4354,7 +4366,13 @@ def stack_run(count, side, mu_s, mu_k, rule, ticks, hz=60, nsub=4, start_depth=0
     Simplifications, stated: the anchors and the normal are never rebuilt (an engine clips again every tick); the
     normal stays +y when the cubes lean; no sleeping; double precision.
     trace: receives the list of cube centres per tick end. Returns (deepest overlap of any point at a tick end, largest
-    linear speed at the end, largest angular speed at the end)."""
+    linear speed at the end, largest angular speed at the end).
+    column=True (fix run 6, section V): THE SINK ALONE. Each interface has ONE contact point, under the centres of the
+    cubes, in place of the four corners. A row through the centres has k = 1/m at the ground and 2/m between two cubes
+    (MATH 8.1), it carries the whole load, and so it rests F k / w^2 deep: exactly as deep as the four corner rows, which
+    have four times the k and a quarter of the load each (MATH 8.3). No impulse has a lever arm, so no cube can turn or
+    move sideways. This is not KT-2's scene (a real manifold has the corners): it shows how fast a stack sinks to its
+    rest depth when it does not lean. speed_trace: receives (largest linear speed, largest angular speed) per tick end."""
     a = side / 2.0
     mass = density * side ** 3
     inv_m, inv_i = 1.0 / mass, 6.0 / (mass * side * side)        # a cube's inertia tensor is (m s^2 / 6) times the identity
@@ -4368,6 +4386,8 @@ def stack_run(count, side, mu_s, mu_k, rule, ticks, hz=60, nsub=4, start_depth=0
     v = [[0.0, 0.0, 0.0] for _ in range(count)]
     w = [[0.0, 0.0, 0.0] for _ in range(count)]
     pts = [(i, cx, cz) for i in range(count) for cx in (-a, a) for cz in (-a, a)]          # (upper body, corner)
+    if column:
+        pts = [(i, 0.0, 0.0) for i in range(count)]                                         # one point under the centres
     jn = [0.0] * len(pts)
     stored = [(0.0, 0.0, 0.0)] * len(pts)
     was_above = [None] * len(pts)                                 # MATH 9.3's flag; None: the point is new
@@ -4458,6 +4478,8 @@ def stack_run(count, side, mu_s, mu_k, rule, ticks, hz=60, nsub=4, start_depth=0
         deepest = max(deepest, -min(separations()))
         if trace is not None:
             trace.append([tuple(p_) for p_ in x])
+        if speed_trace is not None:
+            speed_trace.append((max(norm(tuple(vv)) for vv in v), max(norm(tuple(ww)) for ww in w)))
     return deepest, max(norm(tuple(vv)) for vv in v), max(norm(tuple(ww)) for ww in w)
 
 
@@ -4492,11 +4514,11 @@ def stack_stable(count, hertz, side=0.5, g=9.81):
     return True
 
 
-def stay_fails(cases, rule, hz):
+def stay_fails(cases, rule, hz, row="shifted", sep="tick"):
     """Stay cases of AT-08-03 run with one rule at one tick rate. Returns (the indices that fail the stay rule: 1 mm or
     more in the settling or in the 5 s after it; of those, the ones that still move 1 mm or more after the settling;
     the runs: (largest move after the settling, largest move in the settling) per case)."""
-    runs = [incline_run(c, rule, hz=hz) for c in cases]
+    runs = [incline_run(c, rule, hz=hz, row=row, sep=sep) for c in cases]
     fail = [i for i, (after, during) in enumerate(runs) if after >= 1e-3 or during >= 1e-3]
     return fail, [i for i in fail if runs[i][0] >= 1e-3], runs
 
@@ -4875,12 +4897,143 @@ def section_u():
           f"{max(v[4] for key, v in stack.items() if key[1] == 'spec'):.1e} degrees; kappa at most {max(v[5] for key, v in stack.items() if key[1] == 'spec'):.2f}")
 
 
+# ================================================================= V. KT-2's settle rule (review 4, finding M1; D-023; fix run 6)
+KT2_SETTLED_TICK = 60          # ACCEPTANCE.md, KT-2, "Settle": a cube's settled pose is its centre at the end of this tick
+KT2_SETTLE_LIMIT = 0.05        # KT-2: the centre within 0.05 m. Not changed by D-023
+KT2_SETTLE_SPEED = 0.01        # KT-2: linear speed below 0.01 m/s, angular speed below 0.01 rad/s. Not changed
+
+
+def kt2_stack(count, hertz, ticks, column=False):
+    """KT-2's stack in stack_run (cubes of 0.5 m, friction 0.6, placed touching, 60 Hz ticks), with the normal row and
+    the separation read as MATH 8.4 writes them. hertz: the contact frequency. column: stack_run's sink-alone variant.
+    Returns (centres per tick end, (linear, angular) speed per tick end, the start centres)."""
+    trace, speeds = [], []
+    stack_run(count, 0.5, 0.6, 0.6, "spec", ticks, trace=trace, row="math84", hertz=hertz, column=column, speed_trace=speeds)
+    return trace, speeds, [(0.0, 0.25 + 0.5 * i, 0.0) for i in range(count)]
+
+
+def kt2_settle(run, at_tick, ref_tick):
+    """KT-2's settle rule read at the end of tick `at_tick` (300, or 600 for the one retry) on a run of kt2_stack.
+    ref_tick = 0: the rule as it stood up to fix run 5, every centre within 0.05 m of where the cube STARTED.
+    ref_tick > 0: the rule from fix run 6 on (D-023), every centre within 0.05 m of where it was at the end of that
+    tick, the settled pose. The two speed limits are the same in both.
+    Returns (settled or not, the largest distance, the largest linear speed, the largest angular speed)."""
+    trace, speeds, start = run
+    ref = start if ref_tick == 0 else trace[ref_tick - 1]
+    far = max(norm(sub(c, r)) for c, r in zip(trace[at_tick - 1], ref))
+    lin, ang = speeds[at_tick - 1]
+    return (far <= KT2_SETTLE_LIMIT and lin < KT2_SETTLE_SPEED and ang < KT2_SETTLE_SPEED), far, lin, ang
+
+
+def kt2_static_sink(count, hertz, g=9.81):
+    """Statics, apart from every model run: how far the top cube of `count` cubes sinks by MATH 8.3 and 8.4. The ground
+    contact carries count cubes and rests count g / w^2 deep; the contact under cube i carries count - i cubes and rests
+    2 (count - i) g / w^2 deep; summed that is count^2 g / w^2. Each of the count interfaces also rests LINEAR_SLOP deep."""
+    w2 = (2 * math.pi * hertz) ** 2
+    return (count * g + sum(2 * (count - i) * g for i in range(1, count))) / w2 + count * R_SLOP
+
+
+def section_v():
+    print("\nV. KT-2's settle rule (review 4, finding M1; the user's decision D-023, point 1; ACCEPTANCE.md section 2, KT-2)")
+    print("   KT-2's stack is run in stack_run of section U with MATH 8.4 read word for word. Two variants: the stack as KT-2 builds")
+    print("   it (four corner points per interface), and the SINK ALONE (one point under the centres per interface: the same rest")
+    print("   depth, and no cube can lean). Models in double precision; no engine. CONTACT_HERTZ is 30 (MATH 1); 60 Hz is the top")
+    print("   value of Soft Step's list in MATH 8.7 and is not a default.")
+    ts = KT2_SETTLED_TICK
+    marks = (15, 30, 60, 90, 120, 300)
+
+    # ---- V1. the static sink, and how fast a stack reaches it when it does not lean
+    column = {(n, hz): kt2_stack(n, hz, 300, column=True) for n in (10, 20) for hz in (30.0, 60.0)}
+    print("  [model] V1. THE STATIC SINK: how far the top cube sinks before anything else happens. Statics (MATH 8.3: depth = F k / w^2 for")
+    print("          each row, plus LINEAR_SLOP per interface, MATH 8.4), and the sink-alone model at the end of ticks " + ", ".join(str(t) for t in marks) + ":")
+    worst_static = worst_left = worst_speed = 0.0
+    for (n, hz), (trace, speeds, start) in sorted(column.items()):
+        static = kt2_static_sink(n, hz)
+        sinks = {t: start[-1][1] - trace[t - 1][-1][1] for t in marks}
+        left = max(norm(sub(a_, b_)) for a_, b_ in zip(trace[ts - 1], trace[299]))
+        worst_static = max(worst_static, abs(sinks[300] - static))
+        if n == 20:
+            worst_left, worst_speed = max(worst_left, left), max(worst_speed, speeds[ts - 1][0])
+        print(f"      n = {n:2d}, contact at {hz:.0f} Hz: statics {1000 * static:7.2f} mm; model " + ", ".join(f"{1000 * sinks[t]:.2f}" for t in marks)
+              + f" mm; after tick {ts} the stack sinks {1000 * left:.3f} mm more, and at tick {ts} it moves at {speeds[ts - 1][0]:.4f} m/s")
+    check("the sink-alone model comes to rest at the statics of MATH 8.3 and 8.4: the top cube of n cubes sinks n^2 g / w^2 + n LINEAR_SLOP "
+          "(47.6 mm for 10 cubes and 150.4 mm for 20 at 30 Hz; 26.9 mm and 67.6 mm at 60 Hz)",
+          worst_static < 1e-5 and abs(kt2_static_sink(10, 30.0) - 0.04761) < 5e-6 and abs(kt2_static_sink(20, 30.0) - 0.15044) < 5e-6
+          and abs(kt2_static_sink(10, 60.0) - 0.02690) < 5e-6 and abs(kt2_static_sink(20, 60.0) - 0.06761) < 5e-6,
+          f"largest difference between the model at tick 300 and the statics: {1000 * worst_static:.4f} mm")
+    check(f"tick {ts} is long enough for the sink of a stack of 20: at the end of tick {ts} it has less than 1 mm of its sink left (2% of the "
+          f"0.05 m) and moves slower than KT-2's own 0.01 m/s, at 30 Hz and at 60 Hz",
+          worst_left < 1e-3 and worst_speed < KT2_SETTLE_SPEED,
+          f"left after tick {ts}: at most {1000 * worst_left:.3f} mm; speed at tick {ts}: at most {worst_speed:.4f} m/s")
+    trace30, _, start30 = column[(20, 30.0)]
+    left30 = {t: kt2_static_sink(20, 30.0) - (start30[-1][1] - trace30[t - 1][-1][1]) for t in (30, 40, 50, 60, 80)}
+    fall = (left30[60] / left30[30]) ** (1.0 / 3.0)
+    left30[120] = kt2_static_sink(20, 30.0) - (start30[-1][1] - trace30[119][-1][1])
+    print(f"      how fast: 20 cubes at 30 Hz have " + ", ".join(f"{1000 * left30[t]:.3f} mm left at tick {t}" for t in (30, 40, 50, 60, 80, 120))
+          + f": what is left falls to about {fall:.2f} of itself every 10 ticks")
+    soft = {}
+    for hz in (20.0, 45.0):                    # the other two contact frequencies of Soft Step's list (MATH 8.7); not defaults
+        trace, speeds, start = kt2_stack(20, hz, 300, column=True)
+        soft[hz] = (kt2_static_sink(20, hz), max(norm(sub(a_, b_)) for a_, b_ in zip(trace[ts - 1], trace[299])), kt2_settle((trace, speeds, start), 300, ts))
+        late = max(norm(sub(a_, b_)) for a_, b_ in zip(trace[119], trace[299]))
+        print(f"      the other values of the list in MATH 8.7, n = 20, contact at {hz:.0f} Hz: statics {1000 * soft[hz][0]:.2f} mm; after tick {ts} the stack sinks "
+              f"{1000 * soft[hz][1]:.2f} mm more (after tick 120: {1000 * late:.3f} mm); by the rule of D-023 it is {'settled' if soft[hz][2][0] else 'NOT settled'}")
+    check(f"a softer contact sinks more slowly, and tick {ts} still leaves most of the 0.05 m: with the softest contact of the list in MATH 8.7 (20 Hz) "
+          f"a stack of 20 sinks 288 mm and has about 11 mm of that left after tick {ts}",
+          abs(soft[20.0][0] - 0.28849) < 5e-6 and 0.009 < soft[20.0][1] < 0.012 and soft[20.0][2][0] and soft[45.0][1] < 1e-3 and 0.40 < fall < 0.44,
+          f"{1000 * soft[20.0][1]:.2f} mm at 20 Hz, {1000 * soft[45.0][1]:.3f} mm at 45 Hz")
+
+    # ---- V2. the rule as it was and the rule as it is, on a stack that sinks and does nothing else
+    print("  [model] V2. THE TWO RULES ON THE SINK ALONE (a stack that never leans). Largest distance of a centre at tick 300, limit 50 mm:")
+    old, new = {}, {}
+    for key, run in sorted(column.items()):
+        old[key], new[key] = kt2_settle(run, 300, 0), kt2_settle(run, 300, ts)
+        print(f"      n = {key[0]:2d}, {key[1]:.0f} Hz: from where it started {1000 * old[key][1]:7.2f} mm ({'settled' if old[key][0] else 'DID NOT SETTLE'} by the rule up to fix "
+              f"run 5); from its pose at tick {ts} {1000 * new[key][1]:.3f} mm ({'settled' if new[key][0] else 'DID NOT SETTLE'} by the rule of D-023)")
+    check("the rule up to fix run 5 counted the static sink: a stack of 20 that only sinks and then lies still 'did not settle' (150 mm at 30 Hz "
+          "and 68 mm at 60 Hz against 50 mm), and a stack of 10 at 30 Hz used all but 2.4 mm of the 50 mm",
+          all(not old[(20, hz)][0] and old[(20, hz)][1] > KT2_SETTLE_LIMIT and old[(20, hz)][2] < 1e-6 for hz in (30.0, 60.0))
+          and old[(10, 30.0)][0] and 0.047 < old[(10, 30.0)][1] < 0.048)
+    check(f"measured from the pose at tick {ts} the static sink is no longer counted: the same stacks are settled, each centre within 1 mm",
+          all(new[key][0] and new[key][1] < 1e-3 for key in new),
+          "largest distance " + ", ".join(f"{1000 * new[key][1]:.3f}" for key in sorted(new)) + " mm")
+
+    # ---- V3. KT-2's own scene with the engine as MATH specifies it
+    free = {(n, hz): kt2_stack(n, hz, 600) for n in (10, 20) for hz in (30.0, 60.0)}
+    tallest = {hz: max(n for n in range(1, 60) if stack_stable(n, hz)) for hz in (30.0, 60.0)}
+    print("  [model] V3. KT-2'S SCENE (four corner points per interface; the stack can lean), the rule of D-023, first try (300 ticks) and retry (600):")
+    res = {}
+    for key, run in sorted(free.items()):
+        res[key] = (kt2_settle(run, 300, ts), kt2_settle(run, 600, ts), kt2_settle(run, 300, 0))
+        side = max(math.hypot(c[0], c[2]) for c in run[0][299])
+        print(f"      n = {key[0]:2d}, {key[1]:.0f} Hz: at tick 300 {1000 * res[key][0][1]:9.1f} mm from the pose at tick {ts}, {res[key][0][2]:.4f} m/s, {res[key][0][3]:.4f} rad/s: "
+              f"{'settled' if res[key][0][0] else 'did not settle'}; at tick 600 {1000 * res[key][1][1]:9.1f} mm, {res[key][1][2]:.4f} m/s: "
+              f"{'settled' if res[key][1][0] else 'did not settle'}; farthest sideways at tick 300: {1000 * side:.1f} mm; from the start at tick 300: {1000 * res[key][2][1]:.1f} mm")
+    print(f"      statics (stack_stable, section U): a stack of 0.5 m cubes stands up to {tallest[30.0]} cubes at 30 Hz and up to {tallest[60.0]} at 60 Hz")
+    print("      Once a stack has fallen in this model its numbers are not physical (the contact points are never rebuilt): what counts is that it fell.")
+    check("KT-2 with 10 cubes at CONTACT_HERTZ 30: the stack settles by the rule of D-023 at the first try; by the rule up to fix run 5 it was "
+          "within 2 mm of failing on the sink alone",
+          res[(10, 30.0)][0][0] and res[(10, 30.0)][2][0] and 0.048 < res[(10, 30.0)][2][1] < KT2_SETTLE_LIMIT,
+          f"{1000 * res[(10, 30.0)][0][1]:.1f} mm from the pose at tick {ts}; {1000 * res[(10, 30.0)][2][1]:.2f} mm from the start")
+    check("EXPECTED TO FAIL, a known limit for Phase 9: KT-2 with 20 cubes at CONTACT_HERTZ 30 'did not settle' at the first try and at the retry, "
+          "by TIPPING and not by sinking: the stack moves metres sideways, and the statics put the tallest standing stack at 12 cubes",
+          not res[(20, 30.0)][0][0] and not res[(20, 30.0)][1][0] and res[(20, 30.0)][0][1] > 1.0
+          and max(math.hypot(c[0], c[2]) for c in free[(20, 30.0)][0][299]) > 1.0 and tallest[30.0] == 12 and not stack_stable(20, 30.0),
+          f"{1000 * res[(20, 30.0)][0][1]:.0f} mm from the pose at tick {ts} at tick 300; the sink alone would leave {1000 * new[(20, 30.0)][1]:.3f} mm")
+    check("at 60 Hz, the stiffest contact of Soft Step's list and not a default, 20 cubes tip as well (the statics: up to 19), more slowly",
+          not res[(20, 60.0)][0][0] and not res[(20, 60.0)][1][0] and KT2_SETTLE_LIMIT < res[(20, 60.0)][0][1] < res[(20, 30.0)][0][1]
+          and tallest[60.0] == 19,
+          f"{1000 * res[(20, 60.0)][0][1]:.0f} mm from the pose at tick {ts} at tick 300, {1000 * res[(20, 60.0)][1][1]:.0f} mm at tick 600")
+    print(f"      (10 cubes at 60 Hz, reported and not a check: at tick 300 {res[(10, 60.0)][0][2]:.4f} m/s and {res[(10, 60.0)][0][3]:.4f} rad/s against the 0.01; review 4's own")
+    print("       model had 0.0110 m/s there. The motion at 60 Hz does not die away in either model; the speed limit, not the distance, decides that run.)")
+
+
 def main():
     print("check_spec_math.py: numeric checks for the Phase 1 specifications")
     print(f"Python {sys.version.split()[0]}")
     sections = (section_a, section_b, section_c, section_d, section_e, section_f, section_g, section_h,
                 section_i, section_j, section_k, section_l, section_m, section_n, section_o, section_p, section_q,
-                section_r, section_s, section_t, section_u)
+                section_r, section_s, section_t, section_u, section_v)
     wanted = [a.lower() for a in sys.argv[1:]]          # for example "o" runs section O only
     for section in sections:
         if not wanted or section.__name__[-1] in wanted:

@@ -1,5 +1,28 @@
 # Phase 01 notes (written by Claude Code; rewritten every run)
 
+## FIX RUN 6: NOT FINISHED (stopped on 2026-12-04, the session's usage limit was reached)
+
+Everything below this section is still fix run 5's report. This section is the state of
+fix run 6 (review 4, `P01-fresh-context-REVIEW-4.md`; your decisions D-023). Marked text
+is "unreviewed (fix run 6)". No engine code; Rust is not installed; nothing compiled.
+
+| Item | State | Evidence |
+|---|---|---|
+| D-023 recorded | done, commit 92a1fab | `docs/DECISIONS.md` D-023 |
+| 3. O-5 known limit for Phase 9 | done, committed | AT-09-01's note; start of Phase 9 and section 10 item 20 of `ACCEPTANCE.md`; STATUS "In Phase 9". Nothing else changed |
+| 1. KT-2 (M1) | done, committed; **the tick, 60, is my choice and waits for your yes** | KT-2 "Settle", Diff-21, D-015 item 21, AT-14-04's note, section 10 item 21; check script V: `python -I docs/spec/check_spec_math.py v` printed "CHECKS OF SECTION(S) V PASSED" (9 checks, 15 s). Static sink of the top cube: 47.6 and 150.4 mm (10 and 20 cubes, 30 Hz), 26.9 and 67.6 mm (60 Hz); from the pose at tick 60 the same stacks are within 0.9 mm. 20 cubes at 30 Hz: 5.6 m from the settled pose at tick 300, "did not settle" by tipping (expected FAIL) |
+| 2. O-1 PROVISIONAL group | **NOT DONE.** Reproduced only: with the depth read as MATH 8.4 writes it (`contact_run(..., sep="current", row="math84")`, new parameter, not yet used by any section) the 950 cases give 5 fail at 60 Hz (C[94], D2[15], K11[32], K12[24], K13[28]; 2 slide away) and 0 at 120 Hz, as review 4's m1 says | scratch runs only; not in the saved output. Section U6, the PROVISIONAL row and every "11 of 950" in the documents are unchanged |
+| 4. m2, m3, m4 | **NOT DONE** | |
+| 4. m5 | **NOT DONE in this tree.** A sub-agent was auditing sections A to D and G to Q in a separate git worktree under `.claude/worktrees/`; its work is not merged and not checked by me | |
+| 4. `--full` | **NOT DONE.** Timings taken: sections A to Q and S about 80 s together; R 647 s, T 226 s, U 704 s (run side by side) | |
+| 5. G1.8, E8, E11 | **NOT DONE** | |
+| Text checks, saved outputs, gate check | **NOT DONE / NOT RUN.** `check_spec_docs.py` fails now (unknown mark, D-023, the count "twenty" in D-015); `check_spec_math.out.txt` does not have section V | |
+
+Known wrinkle in the commits: D-023's lines on how point 3 was carried out, and the
+unused `sep` parameter of the model script (part of item 2), ride in the item 1 commit.
+What I am least sure about so far: the choice of tick 60 (D-023 lists tick 120 as the
+other choice), and that the model of the sink alone has one contact point per interface.
+
 - Run type: **fix** (fix run 5), on the third fresh-context review
   (`docs/phases/phase-01/P01-fresh-context-REVIEW-3.md`: FAIL, findings M1, M2 and m1 to
   m5) and on the user's decisions of 2026-12-04 about it (D-022). The report of fix run
