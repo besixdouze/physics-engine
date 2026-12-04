@@ -464,6 +464,10 @@ slop the stack is at 9.7 mm: no margin. So either the contact frequency rises to
 60 Hz (which needs substeps of 240 Hz or faster to stay stable: INFERENCE; Box2D limits
 the contact frequency to a quarter of the substep rate, UNVERIFIED, from memory), or the
 limit is missed and reported. The prototypes decide (8.7, scene 1).
+**Depth is not the only thing softness costs a stack: open point O-5 (fix run 5;
+unreviewed (fix run 5)).** In a model of the 15-box stack the stack does not stand at
+30 Hz. It leans and falls, because every interface is a hinge with the spring stiffness
+above. The numbers are in 8.7 under scene 1. No value of this section was changed.
 
 **8.4 The contact row.** Per manifold point: anchors stored in each body's frame; each
 substep the separation is recomputed from the current poses,
@@ -622,6 +626,26 @@ exists and no number of any candidate has been seen.
   scene 5's hurdle with these 50 cases. That is a model of 50 cases and not a result:
   in the dense sweep of 9.1 a few of the tallest boxes near the end of the stay range
   still fail at 60 Hz.
+  Scene 1 looked at in fix run 5 (the user's order for a resting stack case; unreviewed
+  (fix run 5); check script U, `stack_run`: cubes on four corner points per interface;
+  a model that this run wrote, no engine). **New open point O-5.** With Soft Step at
+  30 Hz and 4 substeps, 8 and 10 cubes of 0.5 m rest inside the hurdle's numbers (10
+  cubes: 0.11 mm of drift, 7.2 mm of overlap). 12 cubes creep 15 mm in the 1,000 ticks.
+  13 and 15 cubes fall over, with the friction rule of 9.1 as it is now and with the
+  one before it alike, so friction is not the cause. INFERENCE, from a statics estimate
+  that is apart from the model (`stack_stable` in the script): the contact points of an
+  interface are springs of the stiffness of 8.3, so the interface is a soft hinge, and
+  a stack of 0.5 m cubes buckles above 9, 12, 15 and 19 cubes at Soft Step's four
+  contact frequencies of 20, 30, 45 and 60 Hz. The sentence above that the 30 Hz value
+  "has 0.27 mm of room" is arithmetic for the depth alone. It did not ask whether the
+  stack stands. The 15 cubes were also run in the model at 45 and at 60 Hz: they do not
+  fall and stay under 10 mm deep, and they still move 5.8 mm and 20.4 mm in the
+  1,000 ticks, more than the hurdle's 2 mm. The estimate explains the falls and not
+  this movement. 20 Hz was not run. So in this model no value of Soft Step's list that
+  was run lets the 15 cubes clear scene 1's hurdle.
+  **Nothing was changed for it:** no hurdle, no list of values, no setting. The
+  prototypes of scene 1 will show it or not. It is the user's to decide whether
+  anything is done before them.
 - **Ranking** among the candidates left, each with its chosen value: on each of scenes 1
   to 8 they are ranked on the ranked measure. Values are sorted from best to worst, and a
   value shares the rank of the one before it when it is within 10% of the best value that
