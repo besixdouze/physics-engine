@@ -1001,6 +1001,16 @@ it at or below.
   coefficient; 0.07 m/s at 60 Hz for `mu_s - mu_k = 0.45` on flat ground). The slide
   cases of AT-08-03 measure the acceleration after the settling and are not changed by
   it: 0 of 37 outside 2% in the model, largest error 0.0003%, before and after.
+  **The other half of the cost, which this bullet left out (review 3, finding m2; fix
+  run 5; unreviewed (fix run 5)).** From fix run 3 to fix run 4, in the ticks before a
+  point became kinetic it was "over the limit and not sliding", so it ran on the third
+  branch of 9.1 as it then was, and its impulse was not against its slip either: up to
+  22 degrees off for a cube's corner and up to 48.6 for the most uneven box (M2; the
+  0-steps column of the table in 9.1). The text gave the speed and not the direction.
+  With 9.1 as it is now there is no such branch. In those ticks the point gets the
+  exact impulse of size `mu_s j_n`. So the two-tick rule now costs the larger
+  coefficient for one tick, and nothing in the direction. The 0 of 37 holds with the
+  new rule too (check script U).
 - **Why two tick starts and not more** (fix run 3; unreviewed (fix run 3)). Two needs one
   bit and no new number. Waiting for three, four or ten in a row needs a counter and a
   number, and does not close O-1 either (below).
