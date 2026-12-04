@@ -14,6 +14,17 @@ After the lock, a change to a test, range or tolerance needs your approval (BRIE
 Fix run 2 did not lock this file. It also found three open points that no review named
 and that are not fixed: section 10, items 13, 14 and 17.
 
+**Fix run 4 (2026-12-04)** changed this file on the user's decisions of that day (D-021),
+after fix run 3 (2026-12-03) had changed AT-08-01, AT-08-03, AT-10-08 and section 10 on
+the decisions of D-020. Every change of fix run 4 is marked "unreviewed (fix run 4)"
+where it stands, or stands under a heading that is, and **nobody has reviewed it**. Fix
+run 4 did not lock this file. What it changed: AT-08-01's distance has a second derived
+term, on the near side. **Two things are marked PROVISIONAL and are not judged until
+Phase 8 has settled them:** the upper speed bound of AT-10-08 for a box, a capsule and a
+hull, and the stay cases at the corner of AT-08-03's stay range. Section 1 ends with
+what PROVISIONAL means and a table of every such item. A gate counts them neither as
+failures nor as passes.
+
 No engine code exists. No test in this file has been run on any engine, this one or another.
 Rust is not installed on this PC.
 
@@ -954,6 +965,14 @@ of its own)
 ### Phase 8. Solver, friction, bouncing
 
 Gate G8.1 (choose the solver from prototypes) is in section 4.
+
+**Phase 8 must settle the PROVISIONAL items (fix run 4; the user's decisions of
+2026-12-04, D-021; unreviewed (fix run 4)).** The table at the end of section 1 lists
+them, and both name this phase: the stay cases at the corner of AT-08-03's stay range,
+below, and the upper speed bound of AT-10-08 for a box, a capsule and a hull, which is a
+Phase 10 test and is easy to miss from here. The prototypes of gate G8.1 give the
+numbers, the user decides, and `docs/DECISIONS.md` records it. The roadmap is locked and
+has no line for this; the reminder is also in `docs/STATUS.md` and in D-021.
 
 **AT-08-01. Sliding sphere starts to roll** (G8.2)
 - Setup: a sphere set sliding on flat static ground with no spin; gravity 9.81.
