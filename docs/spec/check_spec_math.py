@@ -2984,6 +2984,23 @@ def stay_count(cases, rule, sorting, hz=60, settle=0.5, loaded=False, row="shift
             sum(a >= 1e-3 or d >= 1e-3 for a, d in zip(after, during)))
 
 
+def incline_band(rng, count, lo, hi, kinetic=(0.5, 1.0), room=(1.0, 4.0)):
+    """Stay cases of AT-08-03 drawn as incline_cases draws them, with tan(theta) / mu_s limited to [lo, hi] (review 3,
+    finding M1: its probe `probe_edge_band.py`; the same draws in the same order, so its seeds give its cases).
+    kinetic: the range of mu_k / mu_s; room: the range of (base over height) / (1.5 max(tan, mu_k)), 1 is the limit at
+    which the test still says the box does not tip. A range (x, x) pins that value."""
+    out = []
+    for _ in range(count):
+        th = math.radians(rng.uniform(5, 50))
+        tan = math.tan(th)
+        mu_s = tan / rng.uniform(lo, hi)
+        mu_k = mu_s * rng.uniform(*kinetic)
+        b1, b2 = rng.uniform(0.2, 2.0), rng.uniform(0.2, 2.0)
+        height = min(b1, b2) / (1.5 * max(tan, mu_k) * rng.uniform(*room))
+        out.append(("stay", th, mu_s, mu_k, (b1 / 2, height / 2, b2 / 2), rng.uniform(0, 2 * math.pi)))
+    return out
+
+
 def section_r():
     print("\nR. Friction at the limit (review 2, finding N1; MATH 9.1 to 9.3; AT-08-01, AT-08-03, AT-08-04; MATH 8.7 scene 5)")
     print("   From fix run 3 on the models follow MATH 9.3 as it reads now (a point is kinetic only after two tick starts in a row")
@@ -3275,6 +3292,67 @@ def section_r():
     check("O-1 does not depend on it either: corner boxes slide away before fix run 3, fewer after it, some with no point ever kinetic",
           lit_before > 0 and 0 < lit_now[0] <= lit_now[5] < lit_before and lit_never[0] > 0 and lit_never[4] == 0 and lit_exact[5] < lit_now[5],
           f"{lit_before} of 60, then {lit_now[5]}; never kinetic: {lit_never[0]} slide away (this model: {len(slid['spec'])}, {now['spec'][5]}, {sweep['never'][0]})")
+
+    # ---- review 3, findings M1 and M2 (fix run 5): reproduced first, on the rule as fix run 4 left it
+    print("  [model] review 3, finding M1, reproduced on MATH 9.1 to 9.3 as fix run 4 left them (rule 'spec'), before any change:")
+    c44 = scene5[44]
+    tan44 = math.tan(c44[1])
+    room44 = 2 * min(c44[4][0], c44[4][2]) / (2 * c44[4][1]) / (1.5 * max(tan44, c44[3]))
+    run44 = {hz: incline_run(c44, "spec", hz=hz) for hz in (60, 120)}
+    print(f"    scene 5, case [44]: slope {math.degrees(c44[1]):.4f} deg; tan / mu_s = {tan44 / c44[2]:.6f} (stay range: below 0.9); mu_k / mu_s = {c44[3] / c44[2]:.6f} "
+          f"(range 0.5 to 1); base over height = {room44:.4f} times 1.5 max(tan, mu_k) (range: at least 1)")
+    for hz in (60, 120):
+        print(f"      {hz:3d} Hz: moves {1000 * run44[hz][1]:.3f} mm in the settling and {1000 * run44[hz][0]:.3f} mm in the 5 s after it")
+    check("M1 reproduced: scene 5's case [44] is a stay case inside every range of AT-08-03, not at the corner, and it slides away at 60 and at 120 Hz",
+          c44[0] == "stay" and 0.85 < tan44 / c44[2] < 0.9 and 0.5 < c44[3] / c44[2] < 1.0 and room44 > 1.0
+          and all(abs(1000 * run44[hz][1] - d_) < 0.001 and abs(1000 * run44[hz][0] - a_) < 0.001 for hz, d_, a_ in ((60, 15.479, 4864.203), (120, 27.847, 5045.323))),
+          "the review's numbers: 15.479 mm and 4864.203 mm at 60 Hz, 27.847 mm and 5045.323 mm at 120 Hz")
+    bands = {(lo, hi): incline_band(random.Random(int(lo * 1000)), 40, lo, hi) for lo, hi in ((0.85, 0.9), (0.8, 0.85), (0.2, 0.8))}
+    m1 = {(key, hz): [incline_run(c, "spec", hz=hz) for c in bands[key]] for key, hz in (((0.85, 0.9), 60), ((0.85, 0.9), 120), ((0.8, 0.85), 60), ((0.2, 0.8), 60))}
+    fail = {k: [i for i, r_ in enumerate(v_) if max(r_) >= 1e-3] for k, v_ in m1.items()}
+    for (key, hz), idx in fail.items():
+        print(f"    tan / mu_s in [{key[0]}, {key[1]}), {hz} Hz: {len(idx)} of 40 stay cases fail the stay rule"
+              + ("".join(f"; tan/mu_s {math.tan(bands[key][i][1]) / bands[key][i][2]:.3f} mu_k/mu_s {bands[key][i][3] / bands[key][i][2]:.2f} moved {1000 * max(m1[(key, hz)][i]):.1f} mm"
+                         for i in idx) if hz == 60 else ""))
+    kin_of = [bands[(0.85, 0.9)][i][3] / bands[(0.85, 0.9)][i][2] for i in fail[((0.85, 0.9), 60)]]
+    check("M1 reproduced: 6 of 40 stay cases with tan / mu_s in [0.85, 0.9) fail at 60 Hz and 6 of 40 at 120 Hz; none fails in the two bands below",
+          [len(fail[k]) for k in (((0.85, 0.9), 60), ((0.85, 0.9), 120), ((0.8, 0.85), 60), ((0.2, 0.8), 60))] == [6, 6, 0, 0]
+          and abs(1000 * max(m1[((0.85, 0.9), 60)][fail[((0.85, 0.9), 60)][0]]) - 12452.5) < 0.1,
+          f"the failing cases have mu_k from {min(kin_of):.2f} to {max(kin_of):.2f} of mu_s: none is near the corner value 0.5")
+    in_band = [sum(math.tan(c[1]) / c[2] >= 0.85 for c in cs if c[0] == "stay") for cs in (cases, scene5)]
+    check("M1, why '0 of 43' said little: of the 43 random stay cases only 1 has tan / mu_s at or above 0.85, and of scene 5's 23 only 3",
+          in_band == [1, 3], f"{in_band[0]} of {n_stay} and {in_band[1]} of {n5}; the largest tan / mu_s among the 43 is {max(math.tan(c[1]) / c[2] for c in cases if c[0] == 'stay'):.4f}")
+    # M2: branch 3 (the limit along the solved vector) against the exact one-point law. The review's sample, drawn as its
+    # script draws it (appendix B of the review: Random(3); 2,000 box points; the limit between 1.0001 and 100 times under |j*|).
+    rng = random.Random(3)
+    bins = {(1.1, 2.0): [], (2.0, 10.0): [], (10.0, 100.0): []}
+    for _ in range(2000):
+        mass = rng.uniform(0.1, 100.0)
+        ext = [rng.uniform(0.05, 2.0) for _ in range(3)]
+        inertia = (mass / 12 * (ext[1] ** 2 + ext[2] ** 2), mass / 12 * (ext[0] ** 2 + ext[2] ** 2), mass / 12 * (ext[0] ** 2 + ext[1] ** 2))
+        arm_ = tuple(rng.uniform(-0.5, 0.5) * e for e in ext)
+        nrm = unit(tuple(rng.gauss(0, 1) for _ in range(3)))
+        kp = point_k(mass, inertia, (0.0, 0.0, 0.0, 1.0), arm_)
+        t1, t2 = tangent_basis(nrm)
+        k11, k12, k22 = dot(t1, mat_vec(kp, t1)), dot(t1, mat_vec(kp, t2)), dot(t2, mat_vec(kp, t2))
+        js = (rng.gauss(0, 1), rng.gauss(0, 1))
+        size = math.hypot(*js)
+        lim = size / rng.uniform(1.0001, 100.0)
+        ex = exact_limit(k11, k12, k22, js, lim)
+        off = math.degrees(math.atan2(abs(js[0] * ex[1] - js[1] * ex[0]), js[0] * ex[0] + js[1] * ex[1]))
+        for (lo, hi), rows_ in bins.items():
+            if lo < size / lim <= hi:
+                rows_.append(off)
+    print("  [model] review 3, finding M2: branch 3 of MATH 9.1 as fix run 4 left it (the limit along the solved vector j*) against the exact")
+    print("          law for one point (bisection); the review's 2,000 random box points, by how far |j*| is over the limit L:")
+    for (lo, hi), rows_ in bins.items():
+        rows_.sort()
+        print(f"    |j*| / L in ({lo}, {hi}]: {len(rows_)} points, median {rows_[len(rows_) // 2]:.2f} degrees off, largest {rows_[-1]:.2f}")
+    check("M2 reproduced: branch 3 is NOT where the exact law ends. For a box point it is off by up to 11 degrees at |j*| under 2 L and by up to 38 further over",
+          [len(bins[k]) for k in bins] == [30, 167, 1801] and abs(bins[(1.1, 2.0)][-1] - 10.98) < 0.01 and abs(bins[(2.0, 10.0)][-1] - 31.69) < 0.01
+          and abs(bins[(10.0, 100.0)][-1] - 37.69) < 0.01,
+          "the review's numbers: 30 points up to 10.98 degrees, 167 up to 31.69, 1801 up to 37.69. MATH 9.1 said 'branch 3 is where branch 2 ends'; "
+          "that holds only at |j*| = L or where K_t is a multiple of the identity")
 
     # ---- AT-08-01: one point that slides, then sticks
     def sphere_roll(v0, mu, rad, ang, hz=60):
