@@ -1443,6 +1443,17 @@ has no line for this; the reminder is also in `docs/STATUS.md` and in D-021.
 
 ### Phase 9. Islands, sleeping, stacks, piles
 
+**Known limits that Phase 9 has to deal with (the user's decisions of 2026-12-04, D-023,
+points 1 c and 3; unreviewed (fix run 6)).** In models, an engine built to `MATH.md` at
+its defaults does not keep a tall stack of cubes standing: a stack of 0.5 m cubes stands
+up to 12 cubes with `CONTACT_HERTZ` 30 (up to 19 at 60 Hz). Two tests run into that. Both
+are judged as written, and neither is PROVISIONAL. The first is **AT-09-01, the stack of
+15 cubes (O-5)**: expected to fail by tipping; the note is in the test, below. The second
+is **KT-2's run with 20 cubes** (section 2), and with it AT-14-04, which runs KT-2 on
+this engine: expected to fail at the settle step, by tipping. The roadmap is locked and
+has no line for this. The reminder is also in `docs/STATUS.md` ("In Phase 9") and in
+D-023. No contact softness and no rule of `MATH.md` was changed for either.
+
 **AT-09-01. 15-box stack** (G9.1)
 - Setup: as KT-2 with n = 15. Settle 600 ticks. Then 1,000 ticks. With sleeping off and on.
 - Step and platforms: defaults; all four.
@@ -1463,6 +1474,35 @@ has no line for this; the reminder is also in `docs/STATUS.md` and in D-021.
 - Catches: one-point manifolds, no warm starting, forced sleep (sleeping off must pass too).
 - Negative check: N-mutation: manifold cut to one point (AT-08-10). N-oracle: a trace that
   creeps 3 mm in the 1,000 ticks and a trace that rests 12 mm deep must be rejected.
+- Known limit for Phase 9 (the user's decision of 2026-12-04, D-023, point 3; unreviewed
+  (fix run 6)): **O-5. The engine as `MATH.md` specifies it is expected to FAIL this
+  test.** All of this is from models and statics; no engine exists.
+  - What the models say. With `CONTACT_HERTZ` 30 a stack of 0.5 m cubes stands up to 12
+    cubes and tips over above that; this test's own scene has 15. Two models written
+    apart from each other agree (check script U, `stack_run`; review 4's
+    `review4_stack.py`), and so does a statics estimate: 10 cubes rest, 12 creep 15 to
+    19 mm in the 1,000 ticks, 13 and 15 fall over.
+  - Why. A soft contact point is a spring whose stiffness comes from the mass at the
+    point and not from the load on it (`MATH.md` 8.2 and 8.3). So each interface is a
+    soft hinge, the hinges do not get stiffer with the weight above them, and a tall
+    stack buckles. The friction rule is not the cause.
+  - The varied runs go past the stable height as well. By review 4's statics the tallest
+    stable stack at 30 Hz is 10 cubes of 0.3 m, 12 of 0.5 m and 14 of 0.8 m; density
+    drops out. The ranges here go to 15 cubes at every side.
+  - A stiffer contact alone does not pass it in the models. At 45 Hz the 15 cubes stand
+    and move 5.8 to 9.3 mm in the 1,000 ticks, against the 2 mm; in review 4's longer
+    run they come to rest later (0.04 mm in the fourth 1,000 ticks). At 60 Hz they
+    move about 20 mm in every 1,000 ticks and do not come to rest; neither model
+    explains that. `MATH.md` has neither value as a default.
+  - What was NOT done, as the user ordered: the contact softness is unchanged and so is
+    every rule of `MATH.md`. No limit, range or number of this test changed, and no
+    case was taken out.
+  - **This test is judged as written. It is not PROVISIONAL.** A failure at gate G9.1 is
+    a failure and is reported as one. Phase 9 has to deal with it: either the solver
+    and settings that gate G8.1 chooses do better than these models, or the user
+    decides what changes. Scene 1 of `MATH.md` 8.7 is the same stack, so the
+    prototypes of Phase 8 will show it first. KT-2's stack of 20 cubes tips for the
+    same reason (section 2, KT-2).
 
 **AT-09-02. High mass ratio stacks** (G9.2)
 - Setup: a heavy box on a light one, on the ground of KT-2; and a 10-box stack with the
@@ -2653,3 +2693,13 @@ Added in fix run 2 (unreviewed (fix run 2)):
     `stack_run` lists (the manifold is never rebuilt, the normal stays vertical when
     the cubes lean, no sleeping). It bears on scene 1 of `MATH.md` 8.7 and on the
     choice of `CONTACT_HERTZ`. It is the user's to decide what to do with it.
+    **O-5 after fix run 6: a known limit for Phase 9 (the user's decision of
+    2026-12-04, D-023, point 3; unreviewed (fix run 6)).** Review 4 built the stack
+    again in a model of its own and got the same picture: at 30 Hz 12 cubes stand and
+    13 fall, and its statics give 9, 12, 15 and 19 cubes at 20, 30, 45 and 60 Hz. The
+    user decided: no change to the contact softness or to any rule; the limit is
+    written in AT-09-01's notes, in `docs/STATUS.md` and at the start of Phase 9. The
+    test is judged as written and is not PROVISIONAL. What stays uncertain: both
+    models leave out what `stack_run` lists, so an engine may stand taller or shorter
+    than 12 cubes; and neither model explains why 15 cubes at 60 Hz keep moving 20 mm
+    in every 1,000 ticks.
