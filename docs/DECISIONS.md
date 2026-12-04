@@ -992,122 +992,159 @@ is about the lab, not the engine.**
   of that model; what the backstop of point 2 would do there was not modelled.
 - Approved by user: not yet.
 
-### D-018: Friction: one 2x2 solve per point; at the limit a sliding point's impulse opposes its slip; the stored tangent impulse is a world vector (proposed; unreviewed (fix run); point 1 rewritten in fix run 2, unreviewed (fix run 2))
+### D-018: Friction: one 2x2 solve per point; at the limit the exact law for one point, by five Newton steps; the stored tangent impulse is a world vector (proposed; point 1 rewritten in fix run 5 on the user's decision D-022; unreviewed (fix run 5))
 - Phase: 1. First written in the fix run of 2026-12-02 (review finding R19). Point 1 was
-  rewritten in fix run 2 of 2026-12-03 for review 2's finding N1 (a blocker), on the
-  user's decision recorded in D-019. All of it is unreviewed.
-- Decision (proposed), `docs/spec/MATH.md` 9.1 and 9.2:
+  rewritten in fix run 2 of 2026-12-03 for review 2's finding N1, on the user's decision
+  D-019, and again in fix run 5 of 2026-12-04 for review 3's findings M1 and M2, on the
+  user's decision D-022. **This entry was rewritten as a whole in fix run 5 and all of
+  it is unreviewed (fix run 5).** The entry as fix run 4 left it:
+  `git show 34a57de:docs/DECISIONS.md`.
+- Decision (proposed where it says so), `docs/spec/MATH.md` 9.1 and 9.2:
   1. The two tangent directions of a contact point are solved together, with the 2x2
      matrix `K_t` of that point: `j* = j_t - K_t^-1 s`, where `s` is the slip the row
-     reads. Then one of three things happens (**rewritten in fix run 2**):
-     - `|j*| <= mu j_n`: `j_t <- j*`. The point sticks. Unchanged from the fix run.
-     - over the limit and the point slides: `j_t <- -mu j_n s / |s|`. **Against the
-       slip.** This is the user's decision (D-019).
-     - over the limit and the point does not slide: `j_t <- mu j_n j* / |j*|`.
-     "The point slides" means: `MATH.md` 9.3 sorted it as kinetic for this tick, and
-     `|s| > STATIC_FRICTION_SPEED`. The third line is also the answer to "which
-     direction when the slip is zero or tiny".
-     The text of the fix run had the third line for every point over the limit. That was
-     the fault: `-K_t^-1 s` is not along `-s` for a point away from the centre of mass.
+     reads, and `L = mu j_n`.
+     - `|j*| <= L`: `j_t <- j*`. The point sticks. Unchanged since the first fix run.
+     - `|j*| > L`: `j_t` becomes the impulse of size `L` that opposes the slip it
+       leaves, the exact Coulomb law for one point: `(K_t + a I) j = K_t j*` with the
+       `a >= 0` that makes `|j| = L`. **This is the user's decision (D-022, point 1):
+       option (b) below, solved by a root search with a fixed number of steps and a
+       fixed starting value, with no exit that depends on the data.**
+     How the root search is written is **my proposal inside that decision** (chosen by
+     me; `MATH.md` 9.1 has the lines):
+     - the equation is divided by `|j*|`, so that nothing divides by `L` and `L = 0`
+       needs no special case: `w(c) = (ell K_t + c I)^-1 K_t u` with `u = j* / |j*|`
+       and `ell = L / |j*|`, and the root of `|w(c)| = 1` is wanted;
+     - Newton's method on `1 / |w(c)| = 1`, which is rising and concave, from the fixed
+       start `c = 0`; it cannot pass the root, so it needs no bracket;
+     - **five steps** (`FRICTION_NEWTON_STEPS = 5`), the first one in closed form;
+     - the result is scaled to the size `L` at the end, so the size is exact whatever
+       error the steps leave in the direction.
+     The rule has no "slides" test. It does not read `STATIC_FRICTION_SPEED` or the
+     sorting of 9.3; 9.3 only chooses `mu`.
   2. The friction impulse kept for the warm start is a world vector (three numbers per
-     point). Each tick it is projected on that tick's tangents and applied as stored. The
-     rows then apply point 1. The first text kept the two tangent numbers.
-  3. The snapshot's manifold record grows by 4 bytes per point: 264 bytes for four points
-     in the layout arithmetic, 248 before (`NETCODE.md` 3, `ARCHITECTURE.md` 4.1). Fix
-     run 2 adds no state: the sorting of 9.3 is computed again each tick.
-     (Fix run 3, unreviewed (fix run 3): that sentence describes fix run 2. The sorting
-     of 9.3 now keeps one flag per point, which is state: D-020 point 1, D-013.)
+     point). Each tick it is projected on that tick's tangents and applied as stored.
+     The rows then apply point 1. The first text kept the two tangent numbers.
+     Unchanged in fix run 5.
+  3. The snapshot's manifold record grows by 4 bytes per point: 264 bytes for four
+     points in the layout arithmetic, 248 before (`NETCODE.md` 3, `ARCHITECTURE.md`
+     4.1). The sorting of 9.3 keeps one flag per point, which is state (D-020 point 1,
+     D-013). Fix run 5 adds no state: the rule of point 1 has no memory.
 - Options considered:
-  - Keep two single rows and only withdraw the sentence "the physics does not depend on
-    which basis is picked" (the first review offered this). Cheaper by one 2x2 inverse
-    per point. Not taken: the result of friction would then depend on the world axes, by
-    18.7% in the median case after one pass in the model. It is the fallback if the
-    phase 8 prototype shows a cost or a stability problem with the 2x2 solve.
+  - Keep two single rows and only withdraw the sentence "the physics does not depend
+    on which basis is picked" (the first review offered this). Cheaper by one 2x2
+    inverse per point. Not taken: the result of friction would then depend on the
+    world axes, by 18.7% in the median case after one pass in the model.
   - Keep the two stored numbers and turn them when the basis changes. Not taken: the
     world vector does the same with no special case.
   - **At the limit, review 2 gave three options.** (a) the impulse against the current
-    slip; (b) the exact law for one point: the impulse of size `mu j_n` that opposes the
-    slip it leaves, `(K_t + a I) j = K_t j*`; (c) keep the old rule and widen AT-08-04.
-    **The user chose (a)** (D-019). (c) would accept a box that drifts 19% of its path
-    sideways.
-  - **(a) for every point over the limit, however small its slip** (the review's control
-    rule). Not taken, on evidence from this run: 19 of 43 modelled boxes that must stay
-    on an incline slid away. A resting point that is over the limit for a moment has a
-    small slip whose direction means nothing. Hence the third line of point 1.
-  - **"Slides" decided by `|s| > STATIC_FRICTION_SPEED` alone, without the sorting of
-    9.3.** Not taken, and the models do not separate the two: both pass the 63 flat runs
-    and the 80 incline cases. They differ only on O-1 (below): this variant holds the one
-    scene 5 box that the chosen rule loses, and loses 24 of the 60 corner boxes where the
-    chosen rule loses 16. I kept the sorting because it protects a point that was at rest
-    at the start of the tick for the whole tick. That is a judgement, not a result.
-  - **(b), modelled in this run, after the user's decision.** With 8 Newton steps per
-    point and pass it passes the same 63 flat runs (largest drift 0.10 of the limit,
-    against 0.29) and the same 80 incline cases, holds the scene 5 box, and loses 5 of
-    the 60 corner boxes. It needs no "slides" test and it has no known limit of the kind
-    described under "Not checked". Its cost is a root search per point over the limit in
-    every pass, with a step count that would be a new fixed number; the cost is not
-    measured. **Not taken because the user decided (a).** It is question 2 in
-    `docs/phases/phase-01/NOTES.md`: on these models (b) does at least as well.
-    (My first run of (b) used too few Newton steps and seemed to fail 27 of the 63 runs.
-    That was my error, found by comparing with a bisection before anything was written
-    down. The script now makes that comparison.)
+    slip; (b) the exact law for one point; (c) keep the first rule and widen AT-08-04.
+    The user chose (a) on 2026-12-03 (D-019). Fix runs 2 to 4 wrote (a) with a second
+    branch for points that are over the limit and not sliding (the solved vector scaled
+    to the limit), because (a) for every point let 19 of 43 modelled boxes slide off
+    an incline. Review 3 showed that this second branch is not the exact law for a box
+    corner (M2) and that the rule fails judged stay cases of AT-08-03 (M1). **On
+    2026-12-04 the user replaced it by (b) (D-022).**
+  - **The step count.** Three, four, five, six and eight steps were modelled (check
+    script U, in double and in single precision). Three leave 0.002 degrees at a box's
+    most uneven `K_t`. Four are at the rounding of single precision for every box and
+    leave 0.006 degrees at a condition number of 30. Five are at that rounding up to
+    30. Six and eight change nothing that single precision can hold up to 30; they
+    only help bodies with a more uneven `K_t` than any single uniform shape that was
+    sampled. Five is proposed. Four would be the choice if only boxes mattered.
+  - **A bisection with a fixed count.** It has the same guarantees and needs about 50
+    halvings for single precision, each as dear as a Newton step. Not taken.
+  - **A closed form.** `|j(a)| = L` is a quartic in `a`. Its closed solution needs cube
+    roots and case splits. Not taken: more operations whose rounding differs between
+    platforms, and no gain in speed that was shown.
+  - **A start taken from the last tick** (warm-starting the root search). Not taken:
+    it would be new state per point, and the user ordered a fixed starting value.
+  - **Doing the steps in `K_t`'s own axes** (one more square root in the prepare step,
+    then far fewer multiplications per step). Not written out and not checked. It is
+    the first thing to try if Phase 8 measures the cost as too high.
 - Why: the first text claimed something its rule did not deliver, and its stored
   impulse pointed in another direction after a basis switch (fix run). The rule of the
-  fix run then pointed a sliding point's friction the wrong way (fix run 2).
+  fix run pointed a sliding point's friction the wrong way (fix run 2, N1). The rule of
+  fix runs 2 to 4 was right for a sliding point and wrong for every other point over
+  the limit whose `K_t` is uneven (fix run 5, M1 and M2). The exact law has no such
+  case: it is one rule for every point over the limit.
 - Evidence, fix run (`python -I docs/spec/check_spec_math.py e`), 1,000 random contact
   points of a box, no limit. Two rows in turn: the impulse changes with the basis by
   18.7% (median) after one pass; the worst case still differs by 14.8% after 16 passes.
   The 2x2 solve: the same vector to 7e-15. Stored pair across the switch at
-  `|n.x| = 0.57735`: turned by up to 179 degrees; the projected world vector: by no more
-  than the normal turned.
-- Evidence, fix run 2 (`python -I docs/spec/check_spec_math.py e r`; models in Python,
-  double precision, no engine):
-  - The review's script `friction_at0804.py`, copied from the review's appendix and run
-    unchanged: the old rule fails AT-08-04 in 53 of 63 runs; its control rule in 0.
-  - This script's own model (a 3D box on four corner points, soft normal rows of 8.2,
-    the order of 8.5, 60 Hz, 4 substeps), the same 63 runs. Old rule: 54 fail; distance
-    error up to 16.58 times the tolerance, drift up to 59.4 times. New rule: 0 fail;
-    0.44 of the tolerance (with `h` the substep, as ACCEPTANCE section 1 defines `h`;
-    0.12 with the tick, as the review took it), drift 0.29. AT-08-04's limits are
-    unchanged. The 54 against 53 is one run, the cube at 1 m/s along a face axis, where
-    the old rule's sideways push cancels by symmetry and the rest depends on rounding
-    (INFERENCE: the two models differ in how they integrate rotation).
-  - AT-08-03, 80 random cases in its ranges: old rule 27 of 37 slide cases outside 2%;
-    new rule 0 of 37, and 0 of 43 stay cases move 1 mm or more. The stay cases move
-    exactly as with the old rule.
-  - `MATH.md` 8.7 scene 5, 50 cases: sliding half of the hurdle failed in 11 of 27 with
-    the old rule, in 0 with the new. Resting half: 1 of 23 fails with both. See O-1.
-  - AT-08-01 (a sphere slides, then rolls), 12 cases: inside its speed and time limits.
-  - The limit and the basis: 3,000 random points with the limit active, all three
-    branches, the same world vector in turned bases to 6e-15. The fix run's check ran
-    with no limit, and one line printed "1.000 / 1.000 / 1.000" as a fixed string. Both
-    are replaced: the script now computes 1.000 for the new rule, 0.936 for the old one
-    and 1.414 for a per-axis clamp.
-- Not checked: stacks and piles; anything in an engine; the cost of the 2x2 solve.
-  **Known limit of the second line of point 1** (`MATH.md` 9.1, model of one point): for
-  a point a few times over the limit with a very uneven `K_t`, applying it again and
-  again does not settle on the exact direction (worst of 1,000 random points at
-  `|j*| = 2 mu j_n`: 114 degrees off after four applications; median 1.7). No acceptance
-  test looks at that range alone. No test moves a normal across the basis switch.
-- **Open, found in fix run 2, not fixed: O-1.** A box that must stay near the edge of
-  AT-08-03's stay range slides away in the model, with the old rule and the new one
-  alike (16 of 60 at the corner `tan = 0.9 mu_s`, `mu_k = 0.5 mu_s`; 1 of 23 in scene 5).
-  The cause is in 9.3, not in point 1: after a first tick with no stored impulse a
-  corner slips at more than `STATIC_FRICTION_SPEED`, is sorted kinetic, and `mu_k`
-  cannot stop it. It is in NOTES.md with options. It needs the user's decision.
-- **O-1 after fix run 3 (unreviewed (fix run 3); D-020 point 1): still open, and the
-  sentence above about the cause was wrong.** The user had AT-08-03 state its start and
-  9.3 changed. The corner count went from 16 of 60 to 10 of 60, not to 0. With no point
-  ever sorted kinetic 3 of 60 boxes still slide away on `mu_s`, through the third line
-  of point 1, so part of the cause is in point 1. Option (b) with the same 9.3: 1 of
-  60; on four sets of 60, 8 of 240 against 33 of 240 at 60 Hz, and 0 against 8 at
-  120 Hz. Point 1 is unchanged: the user kept rule (a), and (b) is offered again in
-  NOTES.md, not adopted.
-- What would make us change it: the phase 8 prototype (G8.1); a measured cost; the
-  user's answer on option (b); how O-1 is settled.
+  `|n.x| = 0.57735`: turned by up to 179 degrees; the projected world vector: by no
+  more than the normal turned.
+- Evidence, fix runs 2 to 4, for the rule they had (check script R, which now runs
+  that rule under the name `run4` so that every number stays reproducible): the first
+  rule fails AT-08-04 in 54 of 63 modelled runs, the rule of fix run 4 in 0; at the
+  corner of AT-08-03's stay range 16 of 60 boxes slid away before fix run 3 and 10 of
+  60 after it (33 of 240 on four sets; 8 of 240 at 120 Hz).
+- Evidence, fix run 5 (`python -I docs/spec/check_spec_math.py e r u`; models in
+  Python, double precision unless it says single; no engine):
+  - **Reproduced first, on the rule of fix run 4, before any change** (check script
+    R). M1: scene 5's case [44] moves 15.479 mm in the settling and 4864.203 mm after
+    it at 60 Hz, 27.847 mm and 5045.323 mm at 120 Hz; 6 of 40 stay cases with
+    `tan / mu_s` in [0.85, 0.9) fail at 60 Hz and 6 of 40 at 120 Hz; 0 of 40 in each
+    of the two bands below. M2: on the review's 2,000 box points the third branch is
+    up to 10.98, 31.69 and 37.69 degrees off the exact direction. These are the
+    review's numbers to the last digit.
+  - **The rule against a bisection** (check script U): the table in `MATH.md` 9.1.
+    Worst remaining error after five steps, double precision: 1e-13 degrees at a
+    condition number of 7 (the most a box can have, DERIVED in 9.1), 7e-10 at 16, 1e-6
+    at 30, 0.004 at 100, 0.98 at 1,000, 4.3 at 10,000, 5.9 at 1,000,000. With every
+    operation rounded to single precision the result is at the rounding of single
+    precision up to 30. No step makes the direction worse and no iterate passes the
+    root (44,000 solves). The size is `L` to rounding in every case.
+  - **AT-08-04**, the 63 runs: 0 fail; largest distance error 0.44 of the tolerance;
+    largest drift 0.095 of its limit (0.29 with fix run 4's rule). The limits are
+    unchanged.
+  - **AT-08-03**, 80 random cases: 0 of 43 stay cases move 1 mm or more; 0 of 37 slide
+    cases outside 2%. **Scene 5** of `MATH.md` 8.7: both halves of the hurdle are
+    cleared; case [44] moves 0.306 mm in the settling and 0.010 mm after it. The
+    review's 40 cases in the band: 0 fail at 60 Hz and 0 at 120 Hz.
+  - **The dense sweep the user ordered** (D-022, point 2): 950 stay cases of AT-08-03,
+    each at 60 Hz and at 120 Hz, with the band 0.85 to 0.9, the three faces, the three
+    edges and the corner of the stay range, and `mu_k` from 0.5 to 1.0 of `mu_s`.
+    **At 120 Hz 0 of 950 fail. At 60 Hz 11 of 950 fail**: 8 of 240 at the corner
+    (33 with fix run 4's rule), 1 of 100 on the face `tan = 0.9 mu_s`, 2 of 40 on the
+    face where the box is as tall as the test allows, 0 of 570 everywhere else. Six
+    of the 11 slide away for good.
+  - **A resting stack** (D-022, point 2; a new model, `stack_run`): 8 and 10 cubes of
+    0.5 m rest inside AT-09-01's limits with the rule, and the rule of fix run 4 gives
+    the same stack to 0.01 mm. Friction is at the limit in fewer than 1 solve in
+    1,000. **15 cubes, AT-09-01's own scene, do not rest in the model, with either
+    rule.** That is not a result of the friction rule. It is the new open point O-5
+    (`MATH.md` 8.3 and 8.7; `ACCEPTANCE.md` section 10, item 20).
+  - The limit and the basis: 3,000 random points with the limit active, the same world
+    vector in turned bases to 6e-15 (check script E).
+- **Cost** (counted from the rule; nothing is measured): 166 arithmetic operations per
+  pass for a point over the limit, 12 of them divisions and 6 square roots, where the
+  rule of fix run 4 used under a dozen; 8 passes per tick at the defaults. INFERENCE:
+  about 1 microsecond per tick for each point at the limit. `MATH.md` 9.1 has the
+  count and what it could mean for scene 9's 4 ms.
+- Known limits of the rule as written (`MATH.md` 9.1): the error that five steps leave
+  above a condition number of 30 (the numbers above); and the two ends of the number
+  range, where `|j*|^2` rounds to zero (the rule returns `j*`, an impulse below 2.6e-23
+  in single precision) or overflows (above 1.8e19 in single precision: the result is
+  not finite). Check script U pins both ends as they are.
+- Not checked: anything in an engine; any measured cost; piles; a body whose `K_t` is
+  more uneven than 7 in a whole scene (only in the table of single solves); the rule
+  in single precision inside a whole scene (the scenes are modelled in double; only
+  single solves were run in single precision). No test moves a normal across the
+  basis switch.
+- **Still open after fix run 5: O-1.** The dense sweep does not show 0 failures at
+  60 Hz. With no point ever sorted kinetic, no corner box slides away any more, so the
+  direction at the limit is no longer a cause; what is left is the first ticks of a
+  very tall box and the sorting of 9.3 (`MATH.md` 9.3 has the numbers). By the user's
+  order nothing was made PROVISIONAL, nothing was taken from the PROVISIONAL table and
+  no range was changed. It is the user's decision.
+- What would make us change it: the phase 8 prototype (G8.1); a measured cost; a body
+  in a real scene whose `K_t` is more uneven than the table allows for; how O-1 is
+  settled.
 - Under Path B: unused.
-- Approved by user: not yet. (The direction at the limit is the user's decision, D-019.
-  How it is written out here, the "slides" test and the third line, is proposed.)
+- Approved by user: point 1's rule at the limit, **yes, 2026-12-04 (D-022, point 1)**:
+  option (b), a root search with a fixed number of steps and a fixed start, no exit
+  that depends on the data. **Not yet approved:** how it is written out (the division
+  by `|j*|`, Newton's method, five steps, the scaling at the end), and points 2 and 3.
 
 ### D-019: The user's decisions on review 2's findings N1 and N2 (2026-12-03)
 - Phase: 1 (fix run 2, `docs/phases/phase-01/P01-fresh-context-REVIEW-2.md`).
@@ -1492,6 +1529,36 @@ is about the lab, not the engine.**
   - D-021 point 2 ("do not write option (b), do not change any rule"): replaced. The
     rest of that point stands until point 3 above is decided by the dense sweep: the
     corner is PROVISIONAL, and the range is not narrowed.
+- **Point 1 (the rule at the limit): how it was carried out** (the run's work; unreviewed
+  (fix run 5)). `MATH.md` 9.1 has the new rule and its derivation. D-018 was rewritten as
+  a whole. 9.2 and 9.3 were reworded where they described the old branches. The check
+  script has the rule as `friction_law` (rule name `spec`) and keeps the rule of fix
+  runs 2 to 4 as `run4`, so that N1, O-1, M1 and M2 stay reproducible (sections E, R and
+  U). What the user asked to be stated:
+  - **The iteration count:** five Newton steps (`FRICTION_NEWTON_STEPS = 5`), the first
+    in closed form, from the fixed start `c = 0`. No test ends them early.
+  - **Why it is enough:** the `K_t` of a box has a condition number of at most 7
+    (derived in 9.1). There five steps are exact to rounding, in double precision and in
+    single precision alike. The other single bodies that were sampled stay under 16.
+  - **The worst remaining error** (the angle between the rule's impulse and the exact
+    one; its size is `L` in every case): 1e-13 degrees at a condition number of 7, 7e-10
+    at 16, 1e-6 at 30, 0.004 at 100, 0.98 at 1,000, 4.3 at 10,000, 5.9 at 1,000,000, in
+    double precision. In single precision the result is at the rounding of single
+    precision itself, under 0.0002 degrees, up to 30.
+  - **The cost per sliding point:** 166 arithmetic operations per pass for a point at
+    the limit (96 multiplications, 52 additions and subtractions, 12 divisions, 6 square
+    roots), where the old rule used under a dozen. 8 passes per tick, so 1,328 per tick.
+    Counted, not measured. INFERENCE: about 1 microsecond per tick for each point at the
+    limit; 1,000 boxes that slide on four points each would use about the 4 ms that
+    `MATH.md` 8.7 gives scene 9 for its whole solve.
+  - **Chosen by me inside that** (proposals, "not yet"): Newton's method on
+    `1 / |w(c)| = 1`, and not a bisection or the closed form of the quartic; the
+    division by `|j*|`; the count five (four would do for boxes); the scaling to `L` at
+    the end; that 9.1 no longer reads the sorting of 9.3. D-018 lists the options that
+    were not taken.
+  - **Known limits of the rule as written:** the error that is left above a condition
+    number of 30, and the two ends of the number range, where `|j*|^2` rounds to zero or
+    overflows (`MATH.md` 9.1).
 - Options considered: for M1 the review's three, (a) confirm the exact-corner reading and
   record that the Phase 8 gate is expected to fail AT-08-03, (b) extend PROVISIONAL to a
   band, (c) change the rule at the limit in `MATH.md` 9.1. The user took (c).
