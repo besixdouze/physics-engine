@@ -1526,7 +1526,22 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
   the axis. The centre of mass therefore stays at least 2.67 m from the sphere, and no
   point of a body that fits in a 1 m cube is farther than 1.73 m from its centre of
   mass: 0.94 m or more stay between the two. This holds for any orientation of the
-  pushed body. (This test does not say what that orientation is; see section 10.)
+  pushed body. (Fix run 2's text ended here with "This test does not say what that
+  orientation is". From fix run 3 on it does: the next paragraph.)
+  **How the pushed body is turned, stated in fix run 3 (open point O-3; the user's
+  decision of 2026-12-03, D-020; unreviewed (fix run 3)).** The pushed body is **square
+  on** to the plate and is not turned in any other way. Sphere: nothing to state. Box:
+  its edges are along the world axes, so one face is parallel to the plate's face.
+  Capsule: its axis is along z, parallel to the plate's face, so it meets the plate
+  along its side. Hull: the convex hull of two rectangles with sides along y and z, one
+  in each of two planes of constant x, both centred on the plate's axis; the one nearer
+  the plate is the face that meets it. Every extent is drawn from "Ranges". With the centre
+  of mass on the plate's axis, the part of the body that meets the plate is centred on
+  the push. Of the three ways fix run 2 listed, this is the one that needs no new
+  number. A limit on the body's spin would be a new number, and the model shows that
+  spin does not tell the cases apart. Keeping the speed rule for every orientation does
+  not hold: in check script T a box turned at random is outside it in 210 of 389
+  modelled cases. **A body that is turned is not in this test** (section 10, item 17).
 - Step and platforms: 60 and 120 Hz; all four.
 - Ranges: plate speed 1 to 20 m/s; body 0.05 to 1 m (sphere, box, capsule, hull), 0.1 to
   100 kg; start distance random within two ticks of the plate's travel; restitution 0;
@@ -1542,11 +1557,47 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
   between the pushed body's centre of mass and the sphere, measured by the test from the
   recorded poses, is at least 2.67 m. Less means the body got more sideways impulse than
   friction allows, and then the sphere's rule shows nothing.
+  Added in fix run 3 (O-3; unreviewed (fix run 3)): First contact is the first tick at
+  whose end the pushed body's velocity is not zero. The body starts at rest and nothing
+  else acts on it, so that is the first tick in which the plate pushed it. The term had
+  no definition before, and it needs one: the row of `MATH.md` 10.1 pushes the body
+  before the two touch, and a point that was pushed in one substep can end the tick
+  with no stored impulse. The pushed body's spin 30 ticks after first contact is
+  measured and reported, with no limit.
 - Tolerance: none on pass-throughs. [PROPOSED] The speed is at least 0.98 of the plate's
   and at most the plate's plus 0.1 m/s. Reason: with restitution 0 and a pusher of
-  unlimited mass the body can only take the plate's speed; the check script's
-  one-dimensional model gives 1.0000. More than that means the pair overlapped and was
-  pushed out, or a stored impulse was applied twice.
+  unlimited mass the body can only take the plate's speed. A body that is hit square on
+  also does not turn: after the hit every point of the part that touches moves with the
+  plate. More than the plate's speed means the pair overlapped and was pushed out, or a
+  stored impulse was applied twice.
+  **The rule checked in a model of the scene (fix run 3, open point O-3; the user's
+  decision D-020; unreviewed (fix run 3)).** Until fix run 3 this reason cited "the
+  check script's one-dimensional model gives 1.0000". Check script T now has the scene
+  in three dimensions: the rows of `MATH.md` 8.4 in the order of 8.5 with one pass per
+  substep (8.6), friction 0.5 by 9.1 to 9.3, the pass of 9.6, the margin of 10.1; no
+  sweep; 300 cases of each shape, square on, at 60 and 120 Hz. What it shows:
+  - Sphere (one contact point): 0 of 300 outside the rule. 1.000000 of the plate's
+    speed, no spin, no overlap, as in one dimension.
+  - The lower bound, every shape: it holds. The lowest speed is 0.9998 of the plate's
+    (lowest 0.9998 in 1,200 cases), and the body is ahead of the plate.
+  - **The upper bound, box, capsule and hull: the model does NOT support it for the
+    solver as `MATH.md` writes it.** 107, 109 and 90 of 300 are more than 0.1 m/s above
+    the plate's speed, by up to 2.15 m/s (1.156 of the plate's speed), and they spin at
+    up to 18.8 rad/s although they are hit square on. With the plate at 1 to 2 m/s it
+    is 10 of 450: the excess is a share of the plate's speed.
+  - Why, in the model: with 64 solve and relax passes per substep and no pass of 9.6
+    for this pair, 0 of 120 are outside and none is more than 0.017 m/s above the
+    plate's speed. So the rule is right for the scene, and the miss is the solver's:
+    one pass per substep does not take back all of the stored impulse that 8.5 applies
+    again in each substep (107 of 300 with one pass and no pass of 9.6), and the pass
+    of 9.6 is run for a pair with restitution 0 (11 of 300 with 16 passes and that
+    pass).
+  **The rule was not widened, and no shape was taken out of it.** Either would make
+  the test pass by changing the test. As this test and `MATH.md` 8.5, 8.6 and 9.6
+  stand, the model says the engine as specified fails this rule for about a third of
+  the boxes, capsules and hulls. That is the new open point O-4 (section 10, item 17),
+  and it is the user's to settle. A model is not an engine: Phase 8's prototypes will
+  show whether a real one does this.
 - Catches: a kinematic body that passes through slow bodies because only the slow body's
   own motion decides the sweep (review R3 c); a pair margin that ignores a kinematic
   body's speed; a margin so long that it moves bodies the plate never reaches.
@@ -2267,16 +2318,32 @@ Added in fix run 2 (unreviewed (fix run 2)):
     to `0.875 g h_tick` (0.14 m/s at 60 Hz) above the speed of the ideal fall. Reporting
     "the closing speed at the moment of the hit" instead keeps the old bound in the model,
     and needs new state; it is question 3 in NOTES.md.
-17. **O-3, open: AT-10-08 does not say how the pushed body is turned, and its speed rule
-    comes from a one-dimensional model.** Found while writing the scene out for finding
-    N8. It is not one of review 2's findings and it is not fixed. A body hit off its
-    centre of mass turns. A thin rod hit by the plate at one end and then at the other
-    has 0.25 and then 0.625 of the plate's speed at its centre (hand calculation, each
-    hit inelastic; check script S; INFERENCE). Whether every shape in every orientation
-    is at 0.98 of the plate's speed 30 ticks after first contact is not known: it was not
-    modelled. Ways to settle it: say that the body is not rotated and hit centrally; or
-    judge the speed only when the body's spin is under a stated limit; or model it and
-    keep the rule. Each is yours.
+17. **O-3 after fix run 3: AT-10-08 says how the pushed body is turned, and its speed
+    rule was checked in a model of the scene. The check found a new open point, O-4.**
+    (Rewritten in fix run 3; unreviewed (fix run 3). Numbers from check script T, a
+    model in three dimensions, no engine, no sweep.) Fix run 2 found that the test did
+    not say how the body is turned and that its speed rule came from a one-dimensional
+    model. On the user's decision (D-020) the body is now square on to the plate, which
+    of the three ways listed then is the one that needs no new number. **A turned body
+    is in no test:** in the model 210 of 389 boxes turned at random are outside the
+    speed rule, and in 11 of 400 the box is more than 15 mm inside the plate at a tick
+    end, where the sweep, which the model does not have, would act. A test for turned
+    bodies would need its own rule and a model with the sweep.
+    **O-4, open: for a box, a capsule and a hull hit square on, the model says the
+    solver as `MATH.md` 8.5, 8.6 and 9.6 write it does not give the plate's speed.**
+    Outside the rule's upper bound (the plate's speed + 0.1 m/s) in 107 + 109 + 90 =
+    306 of 900 cases, by up to 2.15 m/s, with spin up to 18.8 rad/s. The sphere holds
+    (0 of 300) and so does the lower bound (lowest 0.9998). Two causes in the model:
+    one solve pass per substep, and the pass of 9.6 run for a pair with restitution 0.
+    With the solve run to the end and without that pass the rule holds (0 of 120). The
+    rule's two numbers are unchanged. Ways to settle it, and none is adopted:
+    (a) change the solver's defaults or the rule of 9.6 (more passes; no pass of 9.6
+    where restitution is 0), which is a change to D-014's fixed settings and to the
+    solver; (b) keep the solver and write the upper bound for the sphere only, with the
+    other shapes measured and reported; (c) keep the solver and give the other shapes a
+    derived, much weaker bound (no speed gained in the plate's frame: at most twice the
+    plate's speed); (d) leave the test as it is and let Phase 8's prototypes show
+    whether a real engine does this. Until one is chosen, (d) is what the documents say.
 18. **AT-13-09 covers one kind of yank** (finding N7): a pull through the centre of mass,
     straight at the wall, on a body that is not rotated, with no gravity. The test says
     what it leaves out and why two of those cases are outside the envelope. No test

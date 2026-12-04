@@ -598,12 +598,18 @@ def n8():
                          ("friction", "Friction is 0.5 on all three bodies"), ("why the pushed body cannot reach the sphere", "stays at least 2.67 m from the sphere")):
         check(f"AT-10-08's setup states {name}", phrase in set_now)
     check("AT-10-08 checks the scene's own assumption (the distance between the two bodies)", "is at least 2.67 m" in field(now["AT-10-08"], "Expected"))
-    check("AT-10-08: 'Tolerance' is word for word what review 2 read, and 'Expected' and 'Ranges' only gained text",
-          field(now["AT-10-08"], "Tolerance") == field(then["AT-10-08"], "Tolerance") != ""
-          and all(field(now["AT-10-08"], n).startswith(field(then["AT-10-08"], n)) for n in ("Expected", "Ranges")))
+    # Fix run 3 (open point O-3; the user's decision D-020) rewrote the reason of AT-10-08's speed rule and added the
+    # definition of "first contact" to 'Expected'. "Word for word what review 2 read" is a statement about fix run 2, so
+    # it is checked on fix run 2's text (136140d). Group O3 checks the fields as they are now; the two numbers of the
+    # rule are the same.
+    end2 = dict(at_blocks(at_rev("docs/spec/ACCEPTANCE.md", REV2)))
+    check("AT-10-08: 'Tolerance' was word for word what review 2 read at the end of fix run 2 (136140d), and 'Expected' and 'Ranges' have only gained text, then and since",
+          field(end2["AT-10-08"], "Tolerance") == field(then["AT-10-08"], "Tolerance") != ""
+          and all(field(end2["AT-10-08"], n).startswith(field(then["AT-10-08"], n)) and field(now["AT-10-08"], n).startswith(field(then["AT-10-08"], n)) for n in ("Expected", "Ranges")))
     out = read("docs/phases/phase-01/check_spec_math.out.txt")
     check("the saved script output has the cone bound", "scan 2.6736 m, formula 2.6736 m" in out and "2.67 m - 1.73 m = 0.94 m" in out and "ok   N8 reproduced" in out)
-    check("the open point found on the way (O-3) is in ACCEPTANCE section 10", "**O-3, open: AT-10-08 does not say how the pushed body is turned" in flat(read("docs/spec/ACCEPTANCE.md")))
+    check("the open point found on the way (O-3) was in ACCEPTANCE section 10 at the end of fix run 2 (136140d), and item 17 is still about it",
+          "**O-3, open: AT-10-08 does not say how the pushed body is turned" in flat(at_rev("docs/spec/ACCEPTANCE.md", REV2)) and "17. **O-3" in flat(read("docs/spec/ACCEPTANCE.md")))
 
 
 def n9():
@@ -825,6 +831,64 @@ def o2():
         check(f"the saved script output has: {line[5:95]}...", line in out)
 
 
+def o3():
+    """Open point O-3 (fix run 3; the user's decision D-020, point 4): AT-10-08 says how the pushed body is turned, and
+    its speed rule was checked in a model of the scene. The model does not support the rule's upper bound for three of
+    the four shapes; the rule was not widened; that is the new open point O-4."""
+    acc, acc2 = read("docs/spec/ACCEPTANCE.md"), at_rev("docs/spec/ACCEPTANCE.md", REV2)
+    now, end2 = dict(at_blocks(acc))["AT-10-08"], dict(at_blocks(acc2))["AT-10-08"]
+    setup, exp, tol = field(now, "Setup"), field(now, "Expected"), field(now, "Tolerance")
+    tol2 = field(end2, "Tolerance")
+    check("O-3 reproduced on fix run 2's text (136140d): the setup does not say how the body is turned, and the rule's reason is a one-dimensional model",
+          "square on" not in field(end2, "Setup") and "This test does not say what that orientation is" in field(end2, "Setup") and "one-dimensional model gives 1.0000" in tol2)
+    check("AT-10-08 states how the pushed body is turned, for each of the four shapes",
+          "**square on**" in setup and all(w in setup for w in ("Sphere:", "Box:", "Capsule:", "Hull:")) and "unreviewed (fix run 3)" in setup)
+    check("AT-10-08 says which of the three ways was taken and why (no new number), and what the test no longer covers",
+          "needs no new number" in setup and "A body that is turned is not in this test" in setup)
+    check("AT-10-08 defines first contact", "First contact is the first tick at whose end the pushed body's velocity is not zero" in exp)
+    rule = "The speed is at least 0.98 of the plate's and at most the plate's plus 0.1 m/s."
+    check("AT-10-08: the two numbers of the speed rule are the ones fix run 2's text had: not widened", rule in tol and rule in tol2)
+    check("AT-10-08: the rule's reason is the scene's physics and a model of the scene, no longer the one-dimensional model alone",
+          "Check script T now has the scene in three dimensions" in flat(tol) and "one-dimensional model gives 1.0000\". Check script T" in flat(tol)
+          and "unreviewed (fix run 3)" in tol)
+    check("AT-10-08 says for which shapes the model supports the rule and for which it does not, and that the rule was not widened",
+          "0 of 300" in tol and "lowest 0.9998" in tol and "107, 109 and 90 of 300" in tol and "**The rule was not widened" in tol and "O-4" in tol)
+    for name in ("Step and platforms", "Ranges", "Catches", "Negative check"):
+        check(f"AT-10-08: '{name}' is word for word what fix run 2 left", field(now, name) == field(end2, name) != "")
+    check("AT-10-08: 'Setup' and 'Expected' kept everything fix run 2 had on the plate, the second body and the distance check",
+          all(w in setup for w in ("whose face is a square of side 6 m", "centre of mass on the plate's axis", "a sphere of radius 0.1 m and 1 kg", "stays at least 2.67 m from the sphere"))
+          and "is at least 2.67 m" in exp and "0 pass-throughs" in exp)
+    sec10 = flat(acc[acc.index("## 10. What I am least sure about"):])
+    check("ACCEPTANCE section 10, item 17: O-3 as it stands, and the new open point O-4 with its numbers and ways",
+          "17. **O-3 after fix run 3" in sec10 and "**O-4, open" in sec10 and "306 of 900" in sec10 and "none is adopted" in sec10)
+    math_, math2 = read("docs/spec/MATH.md"), at_rev("docs/spec/MATH.md", REV2)
+    s86 = flat(between(math_, "**8.6 Defaults", "**8.7 The solver comparison plan"))
+    s101 = flat(between(math_, "**10.1 Speculative contacts.**", "**10.2 The sweep.**"))
+    check("MATH 8.6 and 10.1 carry the model's result as a note, marked", "open point O-4" in s86 and "unreviewed (fix run 3)" in s86 and "script T" in s101 and "unreviewed (fix run 3)" in s101)
+
+    def same(a, b):
+        return between(math_, a, b) == between(math2, a, b)
+    check("no rule of the solver was changed: MATH 8.4, 8.5 and 9.6 are character for character what fix run 2 left, and 8.6's defaults line too",
+          same("**8.4 The contact row.**", "**8.5 Order of one tick's solve**") and same("**8.5 Order of one tick's solve**", "**8.6 Defaults")
+          and same("**9.6 Restitution.**", "**9.7 Two bodies head-on**") and same("**8.6 Defaults", "`PhysicsSettings.h`). They are not comparable one to one."))
+    dec = read("docs/DECISIONS.md")
+    d20 = flat(between(dec, "### D-020", "## Questions to post"))
+    check("D-020 says which option was chosen for O-3 and why, what the model showed, and that nothing was widened",
+          "**Point 4 (O-3)" in d20 and "needs no new number" in d20 and "306 of 900" in d20 and "did not widen the rule" in d20 and "O-4" in d20)
+    check("D-017 has its note of fix run 3 and is still not approved", "Note of fix run 3" in between(dec, "### D-017", "### D-018") and "Approved by user: not yet." in between(dec, "### D-017", "### D-018"))
+    script = read("docs/spec/check_spec_math.py")
+    check("the check script has the model of the scene in three dimensions", "def push_run" in script and "def section_t" in script and "def push_body" in script)
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    for line in ("ok   O-3 reproduced in a model of the scene: a box that is hit off its centre of mass does not have the plate's speed 30 ticks later: 210 of 389",
+                 "ok   square on, the sphere (one contact point): the speed rule holds in the model of the scene, as it did in one dimension: 0 of 300 outside",
+                 "ok   square on, every shape: the LOWER bound of the speed rule (0.98 of the plate's speed) holds, and the body is ahead of the plate: lowest share 0.9998 in 1200 cases",
+                 "ok   square on, box, capsule and hull: the UPPER bound (the plate's speed + 0.1 m/s) is NOT met with the solver as MATH 8.5, 8.6 and 9.6 write it. OPEN (O-4): outside in 107 + 109 + 90 = 306 of 900, by up to 2.15 m/s",
+                 "ok   the speed rule is right for this scene: with the solve run to the end and no restitution pass at e = 0, every body has the plate's speed: 0 of 120 outside",
+                 "ok   two causes, both in the solver as it is written: one pass per substep (the larger part), and the pass of 9.6 run for a pair with restitution 0",
+                 "ok   a sphere in this model and the one-dimensional model of section J agree on the speed after the push"):
+        check(f"the saved script output has: {line[5:100]}...", line in out)
+
+
 def numbers(rev="2ebaf62"):
     """A report, not a check: for every test, the numbers it had at git revision `rev` and no longer has,
     and the numbers it has now and did not have then. Used in the fix run to see that no range or limit
@@ -853,7 +917,7 @@ def numbers(rev="2ebaf62"):
 
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
-          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "O1": o1, "O2": o2, "NUMBERS": numbers,
+          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "O1": o1, "O2": o2, "O3": o3, "NUMBERS": numbers,
           "NUMBERS2": lambda: numbers("fe78bcd")}       # the same report against the text that review 2 read (fix run 2)
 
 

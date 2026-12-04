@@ -504,6 +504,22 @@ index: one fixed order.
 relax pass per substep; values of section 1. Rapier's default is 4 solver iterations
 (VERIFIED, Rapier 0.36 docs); Jolt's is 10 velocity and 2 position steps (VERIFIED,
 `PhysicsSettings.h`). They are not comparable one to one.
+**What one pass per substep does to a hard push: open point O-4 (fix run 3; unreviewed
+(fix run 3); check script T, a model of AT-10-08's scene in three dimensions, no
+engine).** A kinematic plate at 1 to 20 m/s hits a resting body square on, restitution
+0. A sphere leaves at the plate's speed, as in one dimension. A box, a capsule and a
+hull leave faster than the plate in 306 of 900 modelled cases, by up to 2.15 m/s (1.156
+of the plate's speed), and spinning at up to 18.8 rad/s. Two causes were found
+(INFERENCE, from the count beside each). (1) The warm start of 8.5 applies the stored
+impulse again in every substep. After a hard push that impulse is large, and one pass
+over the points of a manifold does not take all of it back: 107 of 300 with one pass
+and no pass of 9.6. (2) The pass of 9.6 is run for a pair with restitution 0. It then
+stops a point that has not touched yet, and it goes through the points once: 11 of 300
+with 16 passes and that pass. With 64 passes per substep and no pass of 9.6 for such a
+pair, 0 of 120 are outside AT-10-08's rule. **No rule of 8.4, 8.5, 8.6 or 9.6 was
+changed for this.** A change to the solver is the user's decision (CLAUDE.md rule 13),
+the work counts and the passes are fixed in 8.7 for the comparison, and this is a
+model. It is in `docs/phases/phase-01/NOTES.md`.
 
 **8.7 The solver comparison plan (gate G1.2). Criteria fixed now, before any prototype.**
 
@@ -927,7 +943,13 @@ the tick, and that needs a row before they touch. Its velocity holds for the who
 so `reach_K` is exact. Check script J (one dimension, the row of 8.4 in the order of 8.5,
 3,000 cases at 1 to 20 m/s): with the 20 mm margin alone the plate ends a tick up to
 301 mm inside the body, and beyond the centre of the small ones; with `reach_K` the overlap
-is 0.00 mm and the body leaves at the plate's speed. The margin of every other pair does
+is 0.00 mm and the body leaves at the plate's speed. (Fix run 3, unreviewed (fix run 3):
+script J is one-dimensional, which is a sphere. Check script T has the scene in three
+dimensions, without the sweep. For a sphere it gives the same. For a box, a capsule and
+a hull hit square on it does not: at a tick end the body is up to 5.4, 0.4 and 29.3 mm
+inside the plate, in 1 of 1,200 cases deeper than `TOI_ALLOWED_OVERLAP`, and afterwards
+up to 2.15 m/s faster than the plate. The cause is in the solve, not in the margin: 8.6,
+open point O-4. The rule of this section is unchanged.) The margin of every other pair does
 **not** grow with speed. A long margin makes ghost contacts (10.5 b), and the sweep covers
 those pairs.
 
@@ -1049,7 +1071,7 @@ no contact row acting. That is the sweep alone, not an engine.
 | a body that is not swept | it moves at most 20 mm, so it reaches only shapes it has rows with | the rule itself |
 | a pair that starts the tick apart, body swept | the body stops with a gap | script J: smallest gap 2.51 mm in 5,125 cases; the first text left 13 of them up to 163 mm inside |
 | a pair in contact at the start, convex shape | steps 1 to 3 of 10.2: overlap at most 15 mm, centre never across | script J: deepest 14.95 mm in 4,000 cases |
-| a moving kinematic shape and a slower body | rows from `reach_K` (10.1) | script J, one dimension: 0.00 mm |
+| a moving kinematic shape and a slower body | rows from `reach_K` (10.1) | script J, one dimension: 0.00 mm. Script T, three dimensions, square on, no sweep (fix run 3, unreviewed (fix run 3)): sphere 0.00 mm; box up to 5.4 mm, capsule 0.4 mm, hull 29.3 mm (one case of 1,200 deeper than 15 mm). A box turned at random, no sweep: deeper than 15 mm in 11 of 400; the sweep's part there is not modelled |
 | a fast body and a moving kinematic shape | the sweep in the kinematic shape's frame (10.4) | none: not modelled |
 | a bullet and a dynamic body | 10.4 | none: not modelled; see section 18 |
 
