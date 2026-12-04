@@ -1310,6 +1310,51 @@ is about the lab, not the engine.**
   chose inside them (listed above as "chosen by me") and the texts that carry them out
   are proposals and stay "not yet".
 
+### D-021: The user's decisions on O-4, O-1, AT-08-01's near side and AT-08-03's two limits (2026-12-04, fix run 4)
+- Phase: 1 (fix run 4). These answer questions 1 to 4 of fix run 3's report, which is in
+  git: `git show 8453f1b:docs/phases/phase-01/NOTES.md`. No review named them.
+- Decision (the user's, 2026-12-04, in the user's words; copied by the run, and the copy
+  is unreviewed (fix run 4)):
+  1. O-4: "choice (d) with a safeguard. AT-10-08's upper speed bound stays for the sphere
+     only. For the box, capsule and hull cases mark the upper bound PROVISIONAL (set in
+     Phase 8 from prototypes; do not change the solver), keep the lower bound. Say in
+     ACCEPTANCE.md and in the Phase 8 section of the roadmap notes that Phase 8 must
+     settle it. Do not edit ROADMAP.md (locked); put the reminder in STATUS.md and
+     DECISIONS.md."
+  2. O-1: "leave the corner as a known limit; mark the corner cases of AT-08-03's stay
+     range PROVISIONAL (revisit in Phase 8); do not narrow the range, do not write option
+     (b), do not change any rule."
+  3. AT-08-01: "add the second term v0 h / 7 on the near side, with the derivation;
+     re-check that the modelled sphere at the 1.86% place passes."
+  4. AT-08-03: "keep the two 1 mm limits as written."
+  5. For the run: "Add to ACCEPTANCE.md a short table of every PROVISIONAL item (test,
+     case, reason, phase that settles it), so the gates for those phases cannot treat
+     them as failures by accident."
+- Options considered: for O-4 the four ways (a) to (d) of D-020, point 4; the user took
+  (d) and added the safeguard. For O-1 the three ways of fix run 3's question 2 (option
+  (b) written out as a proposal; the stay range narrowed; the corner left as a known
+  failure until Phase 8); the user took the third. For AT-08-01's near side: a second
+  term, or none. For AT-08-03: the two limits as written, or one limit of 1 mm from the
+  placing over the whole 5.5 s (the stricter option of D-020); the user kept the two.
+- Why: the user's choice.
+- **Reminder for Phase 8 (the user's order in point 1; unreviewed (fix run 4)).**
+  `docs/ROADMAP.md` is locked and was not edited, and no roadmap line says this. So it
+  lives here and in `docs/STATUS.md` under "Before Phase 8", as D-004's lint entries do.
+  **Phase 8 must settle the two PROVISIONAL items** of `docs/spec/ACCEPTANCE.md`
+  (section 1 has the table):
+  1. AT-10-08, the upper speed bound for a box, a capsule and a hull: set from the
+     prototypes of gate G8.1. The solver is not changed for it now.
+  2. AT-08-03, the stay cases at the corner of the stay range: revisited.
+  An item is settled when the user has decided it and the decision is recorded in this
+  file. Until then the item is measured and reported, and it is neither a pass nor a
+  failure.
+- What would make us change it: the user. For points 1 and 2: what the prototypes of
+  Phase 8 show.
+- Approved by user: yes, 2026-12-04, for the five points as worded above. What the run
+  chose inside them (listed in this entry as "chosen by me") and the texts that carry
+  them out are proposals and stay "not yet". Every other entry keeps the approval line
+  it had: D-009 to D-018 are still "not yet".
+
 ---
 
 ## Questions to post to developers of co-op games
