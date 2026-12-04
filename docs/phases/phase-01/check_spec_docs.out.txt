@@ -87,7 +87,7 @@ R10
 
 R11
     ok   section 2 names D-015
-    ok   section 2 lists every difference from D-002 (at least the seven of D-015): 19 listed
+    ok   section 2 lists every difference from D-002 (at least the seven of D-015): 20 listed
     ok   the kill tests are the fixed scenes only: section 7 no longer adds 'n 12 to 18' runs to KT-2 and KT-3
     ok   section 2 says the kill tests have no varied runs
     ok   AT-09-01's varied runs are defined in the test and do not go above 15 boxes
@@ -160,7 +160,7 @@ R19
     ok   MATH 9.2 says what happened at the basis switch in the first text
     ok   ARCHITECTURE 4.1 and NETCODE 3 store the tangent impulse as a world vector
     ok   the check script compares the two solves in turned bases
-    ok   the change is recorded as a decision that is not approved (D-018)
+    ok   the change is recorded as a decision (D-018): its rule at the limit is the user's (D-022) and the rest is not approved
 
 R20
     ok   a capacity test covers shapes: AT-04-04
@@ -187,46 +187,41 @@ R21
     ok   P01-brief.patch does not label the accepted position [PROPOSED]
 
 R22
-    ok   docs/phases/phase-01/NOTES.md has no unfilled placeholder
-    ok   docs/STATUS.md has no unfilled placeholder
-    ok   NOTES (first fix run, at fe78bcd) has a row for each gate item G1.1 to G1.7: G1.1 G1.2 G1.3 G1.4 G1.5 G1.6 G1.7 G1.8
-    ok   NOTES shows the output of the final gate check of this run
-    ok   NOTES is the fix run's report, and complete
-    ok   NOTES has a filled row for each finding R1 to R22
+    ok   docs/phases/phase-01/NOTES.md is there and has no unfilled placeholder
+    ok   docs/STATUS.md is there and has no unfilled placeholder
 
 N1
-    ok   MATH 9.1: at the limit a sliding point's impulse is against the slip
+    ok   MATH 9.1 (fix run 5, D-022): over the limit the impulse is the exact law for one point, by five Newton steps from a fixed start with no early exit
     ok   MATH 9.1 keeps the 2x2 solve inside the limit
     ok   MATH 9.1 no longer scales the solved vector for every point over the limit
-    ok   MATH 9.1 says which direction when the slip is zero or tiny, and that nothing divides by a small number
-    ok   MATH 9.1 defines 'the point slides' with a named constant (now and in fix run 2), and fix run 2's text added no state (136140d)
-    ok   MATH 9.1 states the known limit of the rule and the open point O-1
+    ok   MATH 9.1 says that nothing divides by a small number, and what the rule gives when L is zero
+    ok   MATH 9.1 no longer asks whether a point 'slides': it reads neither STATIC_FRICTION_SPEED nor the sorting of 9.3, and adds no state
+    ok   MATH 9.1 states the known limits of the rule and the open point O-1
     ok   MATH 9.2 gives the warm-start rule with the limit
     ok   MATH 9.3 says its sorting is used by 9.1 (now and in fix run 2); fix run 2's text also said it is not stored (136140d)
     ok   MATH 8.7 no longer names 'the cone clamp' as the shared friction rule, and reports scene 5 checked again
     ok   the check script no longer prints '1.000 / 1.000 / 1.000' as a fixed string: 0 line(s)
     ok   the check script tests the basis WITH the limit, and has the friction models of section R
     ok   the saved script output has: N1 reproduced in this script's own model...
-    ok   the saved script output has: the rule of MATH 9.1 passes all 63 with AT-08-04's limi...
-    ok   the saved script output has: MATH 9.1 now: every one of these stay cases stays and e...
+    ok   the saved script output has: the rule of MATH 9.1 of fix run 4 passes all 63 with AT...
+    ok   the saved script output has: AT-08-04: the rule passes all 63 runs with the limits u...
+    ok   the saved script output has: AT-08-03, 80 random cases: every stay case stays and ev...
     ok   the saved script output has: scene 5, sliding half of the hurdle: failed with the fi...
+    ok   the saved script output has: scene 5: both halves of the hurdle are cleared in this ...
     ok   the saved script output has: with the limit the impulse is still the same world vect...
     ok   the saved script output has: O-1 reproduced...
     ok   the saved script output has: O-2 reproduced...
     ok   AT-08-04: 'Ranges' is word for word what review 2 read
     ok   AT-08-04: 'Expected' is word for word what review 2 read
     ok   AT-08-04: 'Tolerance' is word for word what review 2 read
-    ok   AT-08-03: 'Ranges' is word for word what review 2 read
-    ok   AT-08-03: 'Expected' is word for word what review 2 read (fix run 2's text, 136140d; changed in fix run 3)
-    ok   AT-08-03: 'Tolerance' is word for word what review 2 read (fix run 2's text, 136140d; changed in fix run 3)
+    ok   AT-08-03: 'Ranges' is word for word what review 2 read, but for the '<=' of fix run 5 (finding m1) and the note that explains it
     ok   AT-08-01: 'Ranges' is word for word what review 2 read
     ok   AT-08-01: 'Expected' is word for word what review 2 read
-    ok   AT-08-01: 'Tolerance' is word for word what review 2 read (fix run 2's text, 136140d; changed in fix run 3)
     ok   AT-08-04 has a negative check for the rule that scales the solved vector
     ok   AT-08-10 has the mutation 'branch 3 in place of branch 2'
     ok   ACCEPTANCE section 10 listed O-1 and O-2 as open in fix run 2 (136140d), and items 13 to 15 are still theirs and the rule's known limit's
-    ok   D-018 is rewritten, marked, and still not approved
-    ok   D-018 records the options at the limit, the review's (b) with its model result, and O-1
+    ok   D-018 is rewritten for fix run 5, marked, and says what the user decided and what is not approved
+    ok   D-018 records the options at the limit, that the user chose (a) and then replaced it by (b), and that O-1 is still open
     ok   D-019 records the user's decision on N1 with its date and in the user's words
 
 N2
@@ -244,7 +239,8 @@ N2
     ok   MATH 10.4 and 10.5 say which velocity is kept and what follows
     ok   MATH 13.2 says what the approach speed is and its range
     ok   the check script models the drop with the margin and the sweep
-    ok   the saved script output has: N2 reproduced: AT-13-07's upper bound `v` is broken in 2,896 of 4,000 ...
+    ok   the saved script output has: N2 reproduced: AT-13-07's upper bound `v` is broken at every rate, in ...
+    ok   the saved script output has: the review's own counts (a pin on its seed and its order of draws; it ...
     ok   the saved script output has: AT-13-07, new upper bound v + (1 - 1/(2 n_sub)) g h_tick: 0 drops abov...
     ok   the saved script output has: AT-13-07, lower bound v - 1.5 g h_tick (unchanged): 0 drops below it w...
     ok   the saved script output has: AT-13-07's impulse tolerance (2% + 2 m g h_tick, unchanged) holds with...
@@ -255,14 +251,12 @@ N2
     ok   ACCEPTANCE section 10 says the upper bound is wider and the preferred option was not taken
 
 N3
-    ok   N3 reproduced on the text review 2 read: the copy rule had no joint condition
     ok   MATH 12: the copy rule has the joint condition of 5.3
     ok   MATH 12 says what happens to the dropped manifold (an end event, both islands wake) and what is not changed
     ok   AT-09-03 tests the rule both ways (collision off and on) and has a mutation for it
     ok   the saved script output shows the fault and the fix in the walk's model
 
 N4
-    ok   N4 reproduced on the text review 2 read: 10.3 had no rule for bound = 0 and none for the end of the tick
     ok   MATH 10.3 writes the loop out: the test before the division, 'no hit', bound = 0
     ok   MATH 10.3 keeps the rule 'stops early, never late' and its numbers
     ok   the check script's loop is the one MATH now writes (no test of bound on its own)
@@ -272,7 +266,6 @@ N4
     ok   section J of the saved output is line for line what it was before the loop was rewritten: 52 lines
 
 N5
-    ok   N5 reproduced on the text review 2 read: rolling at up to 30 m/s with bodies from 0.05 m and no word on spin
     ok   AT-10-09: rolling cases have a radius of at least v / (50 rad/s) and speeds of 3 to 25 m/s
     ok   AT-10-09: the sizes are said to be full extents, and the sliding cases keep their ranges
     ok   AT-10-09: 'Expected' is word for word what review 2 read
@@ -281,7 +274,6 @@ N5
     ok   the saved script output has the spin arithmetic before and after
 
 N6
-    ok   N6 reproduced on the text review 2 read: 'the mean error', with no word on sign or unit
     ok   AT-08-06 says the mean ABSOLUTE error, of |E - e^2 g H| in J/kg
     ok   AT-08-06 keeps the ratio 0.35 to 0.65 and says which two other readings fail a correct ball
     ok   the saved script output has: N6 reproduced: read as a signed mean...
@@ -289,7 +281,6 @@ N6
     ok   the saved script output has: N6: the mean of |E - e^2 g H| (J/kg) at the default 4 substeps is insi...
 
 N7
-    ok   N7 reproduced on the text review 2 read: the setup names no gravity, anchor, orientation, target direction or wall size: missing: ['ravity', 'centre of mass', 'rotated', 'normal', 'half extents']
     ok   AT-13-09's setup states gravity and ground
     ok   AT-13-09's setup states the wall
     ok   AT-13-09's setup states the body's state and orientation
@@ -303,7 +294,6 @@ N7
     ok   the saved script output has the scene's arithmetic
 
 N8
-    ok   N8 reproduced on the text review 2 read: the plate has no size and the pushed body no place on it
     ok   AT-10-08's setup states the plate's size
     ok   AT-10-08's setup states where the pushed body starts
     ok   AT-10-08's setup states the second body
@@ -316,7 +306,6 @@ N8
     ok   the open point found on the way (O-3) was in ACCEPTANCE section 10 at the end of fix run 2 (136140d), and item 17 is still about it
 
 N9
-    ok   N9 reproduced on the text review 2 read: no spacing or tolerance for the points, and wasm32 left out for the size alone
     ok   AT-07-05: the points have a stated spacing and the distance that follows from it
     ok   AT-07-05 says what it needs of the hull builder's tolerance
     ok   AT-07-05: the largest mesh is built on all four platforms, and a host limit is reported as NOT RUN and is not a pass
@@ -326,9 +315,8 @@ N9
     ok   the saved script output has the point sets before and after
 
 N10
-    ok   N10 reproduced on the text review 2 read: the list has 12 items and names neither KT-2's ground, friction and density nor the state hash
-    ok   ACCEPTANCE section 2 lists Diff-1 to Diff-19, in order: 19 items
-    ok   D-015 lists the same 19 differences, in order: 19 items
+    ok   ACCEPTANCE section 2 lists Diff-1 to Diff-20, in order (Diff-20: fix run 5, review 3 finding m5): 20 items
+    ok   D-015 lists the same 20 differences, in order: 20 items
     ok   the list names KT-2's ground, density and friction
     ok   the list names part A judged on the cube's state where D-002 says state hash
     ok   the list names KT-2's rounding, wake option and NaN rule
@@ -336,63 +324,42 @@ N10
     ok   the list names the third outcome
     ok   this engine is also judged by the state hash (AT-13-01)
     ok   KT-2 and KT-3 are byte for byte what review 2 read, but for the one added paragraph on stiffness: 14718 characters
-    ok   every count of the differences is nineteen now (DECISIONS, STATUS)
+    ok   every count of the differences is twenty now (DECISIONS, STATUS, the plain-language page)
 
 N11
-    ok   N11 reproduced on the text review 2 read: KT-3 has no stiffness, no N/m and no conversion
     ok   KT-3 gives the conversion with its mass, and the numbers are the formula's: 19739.2 N/m, 1256.6 N s/m
     ok   KT-3 says when defaults still apply and that the form used is recorded
     ok   the conversion is in the list of differences (Diff-19) and in D-015 (item 19, with the option not taken)
-    ok   the saved script output shows that the models used these values
-
-NOTES
-    ok   NOTES is fix run 2's report
-    ok   NOTES has a filled row for N1
-    ok   NOTES has a filled row for N2
-    ok   NOTES has a filled row for N3
-    ok   NOTES has a filled row for N4
-    ok   NOTES has a filled row for N5
-    ok   NOTES has a filled row for N6
-    ok   NOTES has a filled row for N7
-    ok   NOTES has a filled row for N8
-    ok   NOTES has a filled row for N9
-    ok   NOTES has a filled row for N10
-    ok   NOTES has a filled row for N11
-    ok   NOTES is complete: no finding is 'not started' and the file does not say it is half written
-    ok   NOTES shows the output of the final gate check of fix run 2
-    ok   NOTES has a row for each gate item G1.1 to G1.7: G1.1 G1.2 G1.3 G1.4 G1.5 G1.6 G1.7 G1.8
-    ok   NOTES lists what this run found and did not fix (O-1, O-2, O-3)
-    ok   NOTES has the list of changed files and what is still unfixed
+    ok   the saved script output holds these values against the equation of motion, and says that the carry models use the same formulas
 
 O1
-    ok   O-1 reproduced on fix run 2's text (136140d): 9.3 sorted a point from one tick start and stored nothing; AT-08-03 did not say how deep the box starts
     ok   MATH 9.3: a point is kinetic only if it was above the speed at the last tick start too
     ok   MATH 9.3 says in words when a point turns kinetic and when it is static again
     ok   MATH 9.3 says the flag is state: kept in the manifold, copied with the impulses, in both snapshot kinds and in the hash
     ok   MATH 9.3 gives the rule for a new point and the cost to a slide that starts from rest
     ok   MATH 9.3 is marked, and says what the change reached and what it did not
     ok   MATH 9.3 gives option (b)'s numbers and says it is not adopted
-    ok   rule (a) stays: the rule of MATH 9.1 is character for character what fix run 2 left
-    ok   MATH 9.1 no longer claims 'no new state', and says that part of O-1's cause is its own third branch
+    ok   rule (a) of D-019 no longer stands in MATH 9.1: fix run 5 replaced the rule at the limit on the user's decision D-022, and 9.1 says so
+    ok   MATH 9.1 (fix run 5): there is no third branch any more, the old sentence about it is called false, and the direction at the limit is no longer a cause of O-1
     ok   MATH 8.7: scene 5 checked again; no hurdle value changed; but for that one paragraph 8.7 is character for character what fix run 2 left
     ok   the N2 redefinition is not written into the specs: MATH 9.6 and 13.2 and AT-13-07 are character for character what fix run 2 left
     ok   the slip flag is in the manifold record (ARCHITECTURE 4.1), in the snapshot's manifold section (NETCODE 3, row 9), and copied in stage 2
     ok   both documents say why the layout arithmetic is still 264 bytes
     ok   AT-08-03 states the start: created at rest, LINEAR_SLOP inside the surface, and the first 0.5 s are settling
     ok   AT-08-03: the stay rule limits the settling and the 5 s after it, each by the 1 mm the test had
-    ok   AT-08-03: no limit was widened: 1 mm, 5 s, 2% and '0.5 rad/s within 2 s' are the numbers fix run 2's text had, and 'Ranges' is word for word the same
+    ok   AT-08-03: no limit was widened: 1 mm, 5 s, 2% and '0.5 rad/s within 2 s' are the numbers fix run 2's text had, and 'Ranges' is word for word the same but for the '<=' of fix run 5 (finding m1)
     ok   AT-08-03 says what 'settles first' costs and names the stricter option
     ok   AT-08-03 has a negative check for the limit on the settling
-    ok   AT-08-03 says O-1 is still open, with the counts, and that no limit was widened
+    ok   AT-08-03 says O-1 is still open after fix run 5, with the counts of the old rule and of the new one, and that no limit was widened
     ok   ACCEPTANCE section 10, item 13: still open, 10 of 60 and not 0, option (b) offered and not adopted
     ok   D-020 records the user's decisions with the date, in the user's words
     ok   D-020 says that 0 of 60 was not reached, gives option (b) as not adopted, and approves only the user's own points
-    ok   D-013, D-014 and D-018 have their notes of fix run 3 and are still not approved
+    ok   D-013 and D-014 have their notes of fix run 3 and are still not approved (D-018 was rewritten in fix run 5: groups N1 and D22)
     ok   the saved script output has: O-1 reproduced: at the corner of AT-08-03's stay range the modelled box slides away, the s...
     ok   the saved script output has: O-1 after fix run 3: the change to 9.3 lowers the count and does NOT reach 0 with MATH 9.1...
-    ok   the saved script output has: no sorting rule can reach 0 with MATH 9.1 as it is: with NO point ever sorted kinetic, box...
-    ok   the saved script output has: O-1 with MATH 9.1 on four sets of corner boxes: not 0 at 60 Hz and not 0 at 120 Hz: 33 of ...
-    ok   the saved script output has: option (b), NOT adopted, with the same 9.3 and the same settling: fewer boxes fail, and at...
+    ok   the saved script output has: no sorting rule can reach 0 with MATH 9.1 of fix run 4: with NO point ever sorted kinetic,...
+    ok   the saved script output has: O-1 with MATH 9.1 of fix run 4 on four sets of corner boxes: not 0 at 60 Hz and not 0 at 1...
+    ok   the saved script output has: option (b), not adopted then, with the same 9.3 and the same settling: fewer boxes fail, a...
     ok   the saved script output has: option (b) reaches 0 of 240 at 120 Hz...
     ok   the saved script output has: AT-08-04 checked again after fix run 3: the 63 runs pass with MATH 9.3 as changed...
     ok   the saved script output has: AT-08-03 checked again after fix run 3: these 80 cases passed with 9.3 and the test as rev...
@@ -403,13 +370,11 @@ O1
     ok   the saved output has the numbers that the documents quote for the waiting rules and for option (b) at the corner
 
 O2
-    ok   O-2 reproduced on fix run 2's text (136140d): the distance had 2% and no term for the tick
     ok   AT-08-01: the distance had one tick term, on the far side, at the end of fix run 3 (8453f1b); the far-side term and the mark are still there
     ok   AT-08-01: the speed and time limits are the ones fix run 2's text had
     ok   AT-08-01 gives the derivation: when the slip ends, when the place is read, and what the sphere does meanwhile
     ok   the sizes the test quotes for the term are the formula's: 0.4769, 42.9%, 0.477%
     ok   AT-08-01 says what the tick term costs (now and in fix run 3); fix run 3's text also said that the near side has no term, with the place where its margin is small (8453f1b)
-    ok   the near-side numbers are the formula's: v0 h / 7 over d at the place where the slip ends at a tick end: v0 1.0301 m/s, mu / v0 0.874 s/m, 2.08% of d
     ok   AT-08-01: 'Setup' is word for word what fix run 2 left
     ok   AT-08-01: 'Step and platforms' is word for word what fix run 2 left
     ok   AT-08-01: 'Ranges' is word for word what fix run 2 left
@@ -422,12 +387,11 @@ O2
     ok   the saved script output has: O-2 reproduced: a correct sphere misses AT-08-01's 2% on d in part of the test's range: 11...
     ok   the saved script output has: O-2 reproduced on the whole range: with no term for the tick a correct sphere is outside t...
     ok   the saved script output has: the derivation's first step: the slip is seen to end less than one tick after 2 v0 / (7 mu...
-    ok   the saved script output has: the derivation's second step: at that tick the sphere is behind the analytic path by at mo...
+    ok   the saved script output has: the derivation's second step: at that tick every sphere is behind the analytic path, by at...
     ok   the saved script output has: O-2 fixed: every sphere is between d - 2% and d + 2% + 5 v0 h_tick / 7 (one tick of rollin...
     ok   the saved script output has: the near side at its worst (the slip ends just before a tick end, at the largest mu / v0 w...
 
 O3
-    ok   O-3 reproduced on fix run 2's text (136140d): the setup does not say how the body is turned, and the rule's reason is a one-dimensional model
     ok   AT-10-08 states how the pushed body is turned, for each of the four shapes
     ok   AT-10-08 says which of the three ways was taken and why (no new number), and what the test no longer covers
     ok   AT-10-08 defines first contact
@@ -454,41 +418,6 @@ O3
     ok   the saved script output has: a sphere in this model and the one-dimensional model of section J agree on the speed after the ...
     ok   the saved script output has: in every case that ends a tick more than TOI_ALLOWED_OVERLAP deep, the body moves more than SPE...
 
-MARKS3
-    ok   docs/spec/MATH.md: every block that fix run 3 changed is marked (14 changed blocks; fix run 3's text, 8453f1b)
-    ok   docs/spec/MATH.md: as it is now, every block that differs from fix run 2's text holds the mark of fix run 3 or of fix run 4 (14 blocks)
-    ok   docs/spec/ACCEPTANCE.md: every block that fix run 3 changed is marked (12 changed blocks; fix run 3's text, 8453f1b)
-    ok   docs/spec/ACCEPTANCE.md: as it is now, every block that differs from fix run 2's text holds the mark of fix run 3 or of fix run 4 (28 blocks)
-    ok   docs/spec/ARCHITECTURE.md: every block that fix run 3 changed is marked (3 changed blocks; fix run 3's text, 8453f1b)
-    ok   docs/spec/ARCHITECTURE.md: as it is now, every block that differs from fix run 2's text holds the mark of fix run 3 or of fix run 4 (3 blocks)
-    ok   docs/spec/NETCODE.md: every block that fix run 3 changed is marked (2 changed blocks; fix run 3's text, 8453f1b)
-    ok   docs/spec/NETCODE.md: as it is now, every block that differs from fix run 2's text holds the mark of fix run 3 or of fix run 4 (2 blocks)
-    ok   docs/DECISIONS.md: every block that fix run 3 changed is marked (16 changed blocks; fix run 3's text, 8453f1b)
-    ok   docs/DECISIONS.md: as it is now, every block that differs from fix run 2's text holds the mark of fix run 3 or of fix run 4 (29 blocks)
-
-NOTES3
-    ok   NOTES is fix run 3's report
-    ok   NOTES has a filled row for O-1
-    ok   NOTES has a filled row for O-2
-    ok   NOTES has a filled row for O-3
-    ok   NOTES is complete: nothing is 'not started' and the file does not say it is half written
-    ok   NOTES has the template's section 'Result in three lines'
-    ok   NOTES has the template's section 'Gate criteria and evidence'
-    ok   NOTES has the template's section 'Review findings handled (fix runs only)'
-    ok   NOTES has the template's section 'Deviations from the spec or plan'
-    ok   NOTES has the template's section 'BLOCKED'
-    ok   NOTES has the template's section 'Known limits'
-    ok   NOTES has the template's section 'Benchmarks'
-    ok   NOTES has the template's section 'Scenes to open'
-    ok   NOTES has the template's section 'What I am least sure about'
-    ok   NOTES has the template's section 'Questions for the user'
-    ok   NOTES has the template's section 'Plain-language explanation'
-    ok   NOTES shows the output of the final gate check of fix run 3
-    ok   NOTES has a row for each gate item G1.1 to G1.8: G1.1 G1.2 G1.3 G1.4 G1.5 G1.6 G1.7 G1.8
-    ok   NOTES lists what this run found and did not fix (O-4), and says what is blocked
-    ok   NOTES has the list of changed files, and what is still unfixed, each written as a known limit
-    ok   NOTES claims nothing about Rust
-
 D21
     ok   D-021 is there, dated 2026-12-04, and its heading names fix run 4
     ok   D-021 has the user's words on O-4
@@ -499,18 +428,18 @@ D21
     ok   D-021 has the user's words on the table
     ok   D-021 approves the user's own points and nothing the run chose
     ok   D-021 has the reminder that Phase 8 must settle the two PROVISIONAL items, and says the roadmap was not edited
-    ok   all else is still 'not yet approved': D-009 to D-018 each say 'Approved by user: not yet'
-    ok   DECISIONS.md is fix run 3's text (8453f1b) with D-021 added: D-001 to D-020 and the questions at the end are character for character the same
+    ok   all else is still 'not yet approved': D-009 to D-017 each say 'Approved by user: not yet' (D-018: group N1; fix run 5, D-022)
+    ok   DECISIONS.md against fix run 4's text (34a57de): fix run 5 changed D-014, D-015, D-017, D-018 and D-020 and added D-022; every other entry, and the questions at the end, are character for character the same: differ: D-014 D-015 D-017 D-018 D-020; 24 parts now
+    ok   D-014, D-017 and D-020 have only gained text in fix run 5: every line fix run 4 left is still there, in order
     ok   docs/ROADMAP.md is character for character what fix run 3 left
     ok   docs/BRIEF.md is character for character what fix run 3 left
     ok   README.md is character for character what fix run 3 left
     ok   CLAUDE.md is character for character what fix run 3 left
 
 O4
-    ok   O-4 as fix run 3 left it (8453f1b): the upper bound was asked of all four shapes, the test had no PROVISIONAL line, and the point was the user's to settle
     ok   AT-10-08: the two numbers of the speed rule are the ones fix run 3's text had
     ok   AT-10-08: the lower bound is judged for all four shapes and the upper bound for the sphere only
-    ok   AT-10-08: 'Tolerance' has only gained text: without the note after the rule and the last paragraph it is word for word what fix run 3 left: 833 characters added
+    ok   AT-10-08: 'Tolerance' has only gained text: without the note after the rule, fix run 5's paragraph on the model and the last paragraph it is word for word what fix run 3 left: 1594 characters added
     ok   AT-10-08 has a PROVISIONAL line for the upper bound of the box, the capsule and the hull, and it is marked
     ok   the PROVISIONAL line says what is reported meanwhile, that a value above the bound is no failure and one below it no pass, and what is still judged
     ok   the PROVISIONAL line says that Phase 8 must settle it, from the prototypes, and that the user decides
@@ -520,12 +449,11 @@ O4
     ok   AT-10-08: 'Expected' is word for word what fix run 3 left
     ok   AT-10-08: 'Catches' is word for word what fix run 3 left
     ok   AT-10-08: 'Negative check' is word for word what fix run 3 left
-    ok   the solver and the rest of the specs are not changed: docs/spec/MATH.md is character for character what fix run 3 left
-    ok   the solver and the rest of the specs are not changed: docs/spec/ARCHITECTURE.md is character for character what fix run 3 left
-    ok   the solver and the rest of the specs are not changed: docs/spec/NETCODE.md is character for character what fix run 3 left
-    ok   the solver and the rest of the specs are not changed: docs/spec/DETERMINISM.md is character for character what fix run 3 left
-    ok   the solver and the rest of the specs are not changed: docs/spec/FFI.md is character for character what fix run 3 left
-    ok   the solver and the rest of the specs are not changed: docs/benchmarks/BENCHMARKS.md is character for character what fix run 3 left
+    ok   the rest of the specs are not changed: docs/spec/ARCHITECTURE.md is character for character what fix run 3 left
+    ok   the rest of the specs are not changed: docs/spec/NETCODE.md is character for character what fix run 3 left
+    ok   the rest of the specs are not changed: docs/spec/DETERMINISM.md is character for character what fix run 3 left
+    ok   the rest of the specs are not changed: docs/spec/FFI.md is character for character what fix run 3 left
+    ok   the rest of the specs are not changed: docs/benchmarks/BENCHMARKS.md is character for character what fix run 3 left
     ok   ACCEPTANCE section 1 defines PROVISIONAL under a heading that is marked, and its table has a row for AT-10-08 that names Phase 8
     ok   the rule says: still run, reported, not a failure and not a pass, the rest judged as written, the named phase must settle it, only the user marks
     ok   ACCEPTANCE section 10, item 17 says what the user chose for O-4
@@ -533,30 +461,24 @@ O4
     ok   STATUS.md has the reminder for Phase 8, as the roadmap is locked
 
 O1P
-    ok   O-1 as fix run 3 left it (8453f1b): the test had no PROVISIONAL line, and the corner cases were judged like every other stay case
     ok   AT-08-03 has a PROVISIONAL line for the stay cases at the corner of the stay range, and it is marked
     ok   the PROVISIONAL line says which cases the corner cases are, with the three limits the documents have used for the corner since fix run 2
     ok   the PROVISIONAL line says what is reported meanwhile, that the corner is a known limit, and that Phase 8 revisits it
     ok   the PROVISIONAL line says what was not changed: the range, the rules, option (b)
-    ok   AT-08-03: 'Setup' is word for word what fix run 3 left
     ok   AT-08-03: 'Step and platforms' is word for word what fix run 3 left
-    ok   AT-08-03: 'Ranges' is word for word what fix run 3 left (the range is not narrowed)
     ok   AT-08-03: 'Expected' is word for word what fix run 3 left
     ok   AT-08-03: 'Catches' is word for word what fix run 3 left
     ok   AT-08-03: 'Negative check' is word for word what fix run 3 left
+    ok   AT-08-03: 'Ranges' is word for word what fix run 3 left but for the '<=' of fix run 5 (finding m1): the range is not narrowed
+    ok   AT-08-03: 'Setup' is word for word what fix run 3 left down to the reason for the stated depth; the reason was corrected in fix run 5 (finding m4) and is marked
     ok   AT-08-03: the two 1 mm limits are kept as written: 'Tolerance' is fix run 3's text word for word, plus the one sentence that says the user decided it
-    ok   AT-08-03: the line 'Open after fix run 3' is word for word what fix run 3 left
-    ok   no rule is changed: MATH 9.1 to 9.3 are character for character what fix run 3 left
-    ok   option (b) is not written out: D-018 is character for character what fix run 3 left and still names (b) as not taken
     ok   ACCEPTANCE section 1: the table has a row for AT-08-03's corner cases that names Phase 8
     ok   ACCEPTANCE section 10, item 13 says what the user decided, that only the corner itself is marked, and that scene 5 is not PROVISIONAL
     ok   D-021 says how points 2 and 4 were carried out, which cases the run took 'the corner cases' to be, and that scene 5 is not made PROVISIONAL
     ok   STATUS.md has the second item of the reminder for Phase 8
 
 NEAR
-    ok   the near side as fix run 3 left it (8453f1b): `d - 2%` with no term, and the text said the derived lag is 2.08% of d at one place
     ok   AT-08-01: the near side has the term v0 h / 7, the far side has the tick term it had, and the 2% is on both sides
-    ok   AT-08-01: the speed and time limits are the ones fix run 3's text had
     ok   AT-08-01 gives the derivation of the near-side term in four steps, and it is marked
     ok   the sizes the test quotes for the near-side term are the formula's: 0.02384, 2.146%, 0.0238%, 8.58%
     ok   the numbers at the 1.86% place are the formula's: the lag is 2.08% of d, the limit there 4.08%, and one tick of rolling 41.7%: lag 2.083%, limit 4.083%, one tick 41.67%, 1.86 / 4.08 = 0.456
@@ -572,13 +494,15 @@ NEAR
     ok   AT-08-01: 'Negative check' is word for word what fix run 3 left
     ok   ACCEPTANCE section 10, item 14 says the near side now has its term
     ok   D-021 says how point 3 was carried out, that its 'before' is a derived trace and not a failing model run, and what the re-check gave
-    ok   the saved script output has: the near side reproduced on fix run 3's rule: at its worst place the derived lag v0 h / 7 is mo...
+    ok   the saved script output has: (not a check; both conditions are in the check above) The near side on fix run 3's rule: at its wors...
+    ok   the saved script output has: against a limit of 2%, so a sphere that shows all of it is outside `d - 2%` by 0.08% of d. This mode...
     ok   the saved script output has: the derivation of the near-side term: n steps that each take mu g h off the speed and then move...
     ok   the saved script output has: AT-08-01 with the near-side term: every sphere is between d - 2% - v0 h / 7 and d + 2% + 5 v0 h...
-    ok   the saved script output has: the modelled sphere at the 1.86% place passes with the near-side term: 1.86% short of d against...
-    ok   the saved script output has: the near side is not opened as far as the far side: a sphere that is one tick of rolling short ...
+    ok   the saved script output has: (not checks) The modelled sphere at the 1.86% place: 1.86% short of d against a limit of 4.08% of d ...
+    ok   the saved script output has: a sphere that shows the whole lag: 0.51 of it. At that place one tick of rolling is 41.7% of d, so t...
+    ok   the saved script output has: is not opened as far as the far side there....
     ok   the saved script output has: The term at 60 Hz and 4 substeps is 0.0238 mu / v0 of d: 2.15% at v0 1, mu 0.9, and 0.024% at v0 10,...
-    ok   the saved script output is of the whole script and has no failure
+    ok   the saved script output is of the whole script and has no failed check
 
 PROV
     ok   the table has the columns the user asked for: test, case, reason, phase that settles it: Test, and the gate that runs it | Case | What is not judged until it is settled | Reason | Phase that settles it
@@ -591,12 +515,13 @@ PROV
     ok   the Phase 8 part of section 3 says that Phase 8 must settle both items, and names the one that is a Phase 10 test
     ok   the first lines of ACCEPTANCE.md say what fix run 4 changed, that nobody has reviewed it, and that the file is not locked
     ok   section 1 says PROVISIONAL is not [PROPOSED]
-    ok   fix run 4 changed three tests and no other: AT-08-01, AT-08-03 and AT-10-08; none was added or removed: 93 tests; changed: AT-08-01 AT-08-03 AT-10-08
-    ok   KT-2 and KT-3 are character for character what fix run 3 left
+    ok   fix runs 4 and 5 changed five tests and no other: AT-08-01, AT-08-03, AT-08-04, AT-08-10 and AT-10-08; none was added or removed: 93 tests; changed: AT-08-01 AT-08-03 AT-08-04 AT-08-10 AT-10-08
+    ok   KT-2 and KT-3 are character for character what fix run 3 left (from '### KT-2.' to the end of section 2)
+    ok   the list in front of them: Diff-1 to Diff-19 are character for character what fix run 3 left; fix run 5 added Diff-20 after them
 
 PLAIN
-    ok   the page says that it is unreviewed (fix run 4) and that DECISIONS.md is right where the two differ
-    ok   the page has one entry for each of D-009 to D-021, in order: D-009 D-010 D-011 D-012 D-013 D-014 D-015 D-016 D-017 D-018 D-019 D-020 D-021
+    ok   the page says that it is unreviewed (fix run 5) and that DECISIONS.md is right where the two differ
+    ok   the page has one entry for each of D-009 to D-022, in order: D-009 D-010 D-011 D-012 D-013 D-014 D-015 D-016 D-017 D-018 D-019 D-020 D-021 D-022
     ok   D-009: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
     ok   D-010: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
     ok   D-011: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
@@ -610,49 +535,124 @@ PLAIN
     ok   D-019: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (yours, 2026-12-03)
     ok   D-020: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (yours, 2026-12-03)
     ok   D-021: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (yours, 2026-12-04)
+    ok   D-022: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (yours, 2026-12-04)
     ok   the page's numbers are the ones DECISIONS.md has: D-011: 30% of the rotation energy in 10 s
-    ok   the page's numbers are the ones DECISIONS.md has: D-015: nineteen differences
+    ok   the page's numbers are the ones DECISIONS.md has: D-015: twenty differences
     ok   the page's numbers are the ones DECISIONS.md has: D-016: 4 km and MPL-2.0
-    ok   the page's numbers are the ones DECISIONS.md has: D-018: 19% is the model's 18.7%
+    ok   the page's numbers are the ones DECISIONS.md has: D-018: 166 operations against under a dozen; five steps
     ok   the page's numbers are the ones DECISIONS.md has: D-019: 0.14 m/s
-    ok   the page's numbers are the ones DECISIONS.md has: D-020: 16 of 60, then 10
-    ok   the page's numbers are the ones DECISIONS.md has: D-014: the favourite is predicted to fail one hurdle on one case
+    ok   the page's numbers are the ones DECISIONS.md has: D-020: 16 of 60, then 10, with the old rule
+    ok   the page's numbers are the ones DECISIONS.md has: D-014: the stack of 15 does not rest with the favourite (O-5)
+    ok   the page's numbers are the ones DECISIONS.md has: D-022: 0 of 950 at 120 Hz, 11 of 950 at 60 Hz, and the corner stays PROVISIONAL
     ok   each of ten terms of the trade the page uses comes with its explanation: 10 of 10: step, save, drift apart, EPA, convex, solver, kill tests, rollback, PROVISIONAL, friction limit
-    ok   the page is short: under 900 words (one page in small print; the count is reported, not hidden): 829 words, 77 lines
+    ok   the page is short: under 900 words, and it is there: over 600 (one page in small print; the count is reported, not hidden): 898 words, 84 lines
 
-MARKS4
-    ok   docs/spec/MATH.md: every block that fix run 4 changed carries 'unreviewed (fix run 4)' (0 changed blocks; 0 of them carry no mark of their own and stand under a new heading that carries it)
-    ok   docs/spec/ACCEPTANCE.md: every block that fix run 4 changed carries 'unreviewed (fix run 4)' (22 changed blocks; 11 of them carry no mark of their own and stand under a new heading that carries it)
-    ok   docs/spec/ARCHITECTURE.md: every block that fix run 4 changed carries 'unreviewed (fix run 4)' (0 changed blocks; 0 of them carry no mark of their own and stand under a new heading that carries it)
-    ok   docs/spec/NETCODE.md: every block that fix run 4 changed carries 'unreviewed (fix run 4)' (0 changed blocks; 0 of them carry no mark of their own and stand under a new heading that carries it)
-    ok   docs/DECISIONS.md: every block that fix run 4 changed carries 'unreviewed (fix run 4)' (13 changed blocks; 5 of them carry no mark of their own and stand under a new heading that carries it)
+D22
+    ok   D-022 is there, dated 2026-12-04; its heading names fix run 5 and says that what the run wrote is unreviewed
+    ok   D-022 has the user's words on M1 and M2
+    ok   D-022 has the user's words on the reproduction and the sweep
+    ok   D-022 has the user's words on what follows from the sweep
+    ok   D-022 has the user's words on the minor findings
+    ok   D-022 has the user's words on the rules of the run
+    ok   D-022 approves the user's five points and nothing the run chose
+    ok   D-022 says which earlier orders of the user point 1 replaces, and that each of those entries keeps its text
+    ok   D-022 says how each point was carried out: the rule, the reproduction and the sweep, the five minor findings
+    ok   D-022 says which branch of point 3 the run took: the sweep does not show 0 failures, so nothing about PROVISIONAL or the ranges was changed
+    ok   D-022 gives the run's reading of STOP as the run's own, for the user to overrule
+    ok   D-022 reports O-5 as found on the way, outside the review's findings, with nothing changed for it
+    ok   D-018's approval line names the one thing D-022 decides in it, the rule at the limit, and keeps the rest 'not yet'
 
-NOTES4
-    ok   NOTES is fix run 4's report
-    ok   NOTES has a filled row for the item 'D-021'
-    ok   NOTES has a filled row for the item 'O-4'
-    ok   NOTES has a filled row for the item 'O-1'
-    ok   NOTES has a filled row for the item 'AT-08-01'
-    ok   NOTES has a filled row for the item 'AT-08-03'
-    ok   NOTES has a filled row for the item 'PROVISIONAL table'
-    ok   NOTES has a filled row for the item 'DECISIONS-FOR-ANDREW.md'
-    ok   NOTES has a filled row for the item 'Marks and check scripts'
-    ok   NOTES is complete: nothing is 'not started' and the file does not say it is half written
-    ok   NOTES has the template's section 'Result in three lines'
-    ok   NOTES has the template's section 'Gate criteria and evidence'
-    ok   NOTES has the template's section 'Review findings handled (fix runs only)'
-    ok   NOTES has the template's section 'Deviations from the spec or plan'
-    ok   NOTES has the template's section 'BLOCKED'
-    ok   NOTES has the template's section 'Known limits'
-    ok   NOTES has the template's section 'Benchmarks'
-    ok   NOTES has the template's section 'Scenes to open'
-    ok   NOTES has the template's section 'What I am least sure about'
-    ok   NOTES has the template's section 'Questions for the user'
-    ok   NOTES has the template's section 'Plain-language explanation'
-    ok   NOTES shows the output of the final gate check of fix run 4
-    ok   NOTES has a row for each gate item G1.1 to G1.8: G1.1 G1.2 G1.3 G1.4 G1.5 G1.6 G1.7 G1.8
-    ok   NOTES has the list of changed files, and what is still unfixed, each written as a known limit
-    ok   NOTES lists the PROVISIONAL items with the phase that settles them
-    ok   NOTES claims nothing about Rust
+RULE5
+    ok   the step count is one number: FRICTION_NEWTON_STEPS = 5 in the rule of 9.1, in MATH's table of constants, in the model script and in D-018 and D-022
+    ok   the fixed start and no exit that depends on the data, as the user ordered: 9.1 says so, and the model's rule has no test inside its steps
+    ok   the worst remaining error: 9.1's table is the model's saved table, cell by cell: 12 rows of 8; 'rounding' where the model has under 1e-12 degrees, and every other number is the model's to the digits written: 96 cells
+    ok   the same in single precision: 9.1's second table is the model's, cell by cell: 7 rows of 5: 35 cells
+    ok   D-022 states the worst remaining error after five steps, and each of its seven numbers is the model's at that condition number: kappa 7: 1e-13; kappa 16: 7e-10; kappa 30: 1e-6; kappa 100: 0.004; kappa 1,000: 0.98; kappa 10,000: 4.3; kappa 1,000,000: 5.9
+    ok   why five is enough: 9.1 derives kappa <= 7 for a box, the model's sample of boxes stays under it, the other sampled bodies stay under 16, and D-022 says the same: largest in the model's sample of boxes: 6.9941
+    ok   the cost per sliding point: 9.1 states it, and its numbers add up (the four counts to the total per pass; per tick it is the passes times that): 96 + 52 + 12 + 6 = 166 per pass; 8 passes: 1,328 per tick
+    ok   the cost is the model's count, not a count by hand: the saved output has the same four numbers, the same total per pass and the same total per tick
+    ok   D-018 and D-022 give the same cost, and say that it is counted and not timed
+    ok   9.1 says what the rule does not solve, and what it does not add: O-1 stays open; no new state in the snapshot or the hash
+    ok   9.1 names the rule's known limit at the two ends of the number range, and the model pins it
+
+SWEEP5
+    ok   reproduced first, on the rule as fix run 4 left it: 6 of 40 in the band 0.85 to 0.9, and scene 5's case [44], with the review's numbers; D-022 quotes them
+    ok   the saved output has the dense sweep at both rates, and its rows add up: the rows off the corner to their sum, and that with the corner to the whole: 60 Hz: 11 of 950; 120 Hz: 0 of 950
+    ok   the sweep is what the user ordered: at least 500 cases, the band 0.85 to 0.9, the corner, mu_k from 0.5 to 1.0 of mu_s, both 60 and 120 Hz: 950 cases at each rate
+    ok   the sweep's result is the saved output's in ACCEPTANCE.md, first lines
+    ok   the sweep's result is the saved output's in AT-08-03
+    ok   the sweep's result is the saved output's in ACCEPTANCE.md section 10, item 13
+    ok   the sweep's result is the saved output's in MATH.md 9.1
+    ok   the sweep's result is the saved output's in MATH.md 9.3
+    ok   the sweep's result is the saved output's in D-018
+    ok   the sweep's result is the saved output's in D-022
+    ok   the sweep's result is the saved output's in STATUS.md
+    ok   the sweep's result is the saved output's in DECISIONS-FOR-ANDREW.md
+    ok   where the failures are is said with the saved output's numbers: off the corner and at it, in AT-08-03, in section 10 and in D-022
+    ok   AT-08-04's 63 runs: the saved output has them passing with the limits unchanged, and D-022 and AT-08-04 say so
+    ok   solver-comparison scene 5: cleared in the model with the rule; MATH 8.7 and D-014 say so and say that it is a model
+    ok   a resting stack case: the saved output has one that rests (8 and 10 cubes) and reports that AT-09-01's own 15 do not (O-5); section 10 item 20, MATH 8.3, D-022 and STATUS.md report O-5 with the model's numbers and say that nothing was changed for it
+
+T5
+    ok   the saved output has the model's numbers with the rule as it is, and the three counts add up: 108 + 109 + 89 = 306 of 900; up to 2.20 m/s; spin up to 32.3 rad/s
+    ok   ACCEPTANCE.md section 10, item 17, gives them: the count above the bound, the largest excess, the spin, and the turned boxes
+    ok   so do the PROVISIONAL row of AT-10-08, the test itself, and the notes in D-017, D-020 and D-022
+
+MINOR5
+    ok   m1: AT-08-03's stay range reads `tan(theta) <= 0.9 mu_s`; the corner the PROVISIONAL row is defined at, `tan(theta) = 0.9 mu_s`, is inside it; the old wording stands only inside the note that says what it was; the slide range is as it was
+    ok   m1, what it means: stay cases with tan(theta) = 0.9 mu_s that are not at the corner are judged; the model sweeps them, and D-022 gives its count
+    ok   m2: MATH 9.3's cost note has the ticks a point spent on the old third branch, with the model's two angles for it
+    ok   m4, the claim that was never tested: AT-08-03's Setup no longer says that every box placed at a wrong depth slides; its numbers are the model's, for the rule as it is and for the rule of fix run 4
+    ok   m4: what could not fail and was not made a real check is a line of output that says so: the saved output has such lines, and none of them is counted as a check: 16 lines
+    ok   m5: the addition that no item named is on both lists, word for word as the kill tests have it: Diff-20 in section 2 and item 20 in D-015
+
+KEEP5
+    ok   no test was added or removed in fix run 5: the same 93: 93 tests
+    ok   fix run 5 changed four tests and no other, and in each the field that names the rule or carries the finding: AT-08-03 (Setup, Ranges), AT-08-04 (Catches), AT-08-10 (Expected), AT-10-08 (Tolerance): AT-08-03: Setup, Ranges; AT-08-04: Catches; AT-08-10: Expected; AT-10-08: Tolerance
+    ok   no limit was widened: the Tolerance field of every test but AT-10-08 is word for word what fix run 4 left (AT-10-08's gained a paragraph of model numbers and no limit: group O4): 92 of 93 the same
+    ok   no case was removed from a range and no range was narrowed: the Ranges field of every test but AT-08-03 is word for word what fix run 4 left, and AT-08-03's is the same but for finding m1, which takes the value 0.9 mu_s into the stay range
+    ok   nothing was made PROVISIONAL and nothing was taken off the table: the same two rows, AT-10-08 and AT-08-03; test, case, what is not judged and the phase are character for character what fix run 4 left; each row's reason gained one marked note of fix run 5 and is otherwise the same
+    ok   MATH.md: fix run 5 changed the numbered parts 8.3, 8.6, 8.7, 9.1, 9.2, 9.3, 10.1 and 10.4 and no other (and the table of constants in section 1); the rows of 8.4, the order of 8.5 and restitution (9.6) are character for character what fix run 4 left: 8.3 8.6 8.7 9.1 9.2 9.3 10.1 10.4
+    ok   no solver setting was tuned: every row of MATH's table of constants is character for character what fix run 4 left, and there is one new row, FRICTION_NEWTON_STEPS: 19 rows; new or reworded: `FRICTION_NEWTON_STEPS`
+    ok   docs/BRIEF.md is character for character what fix run 4 left
+    ok   docs/ROADMAP.md is character for character what fix run 4 left
+    ok   README.md is character for character what fix run 4 left
+    ok   CLAUDE.md is character for character what fix run 4 left
+    ok   tools/gate/gate.py is character for character what fix run 4 left
+    ok   docs/spec/DETERMINISM.md is character for character what fix run 4 left
+    ok   docs/spec/FFI.md is character for character what fix run 4 left
+    ok   docs/benchmarks/BENCHMARKS.md is character for character what fix run 4 left
+
+NOTES5
+    ok   NOTES.md has the template's eleven sections, in the template's order, and after them the files changed and what is still unfixed: 14 sections
+    ok   NOTES.md says what run this is and what did not happen: a fix run on review 3 and D-022; no engine code; nothing compiled; no Rust test
+    ok   the table of findings has a row for each of M1, M2 and m1 to m5, for D-022, for the stop at point 3 and for O-5: D-022; M1 and M2, reproduced first; M1 and M2, the rule in the model (D-022,; M1 and M2, the rule in the documents (D-; Points 2 and 3 of D-022: the sweep, AT-0; A resting stack (D-022, point 2); **new ; m1; m2; m5; m4; The cost of the rule, counted by the scr; m3
+    ok   the result in three lines reports the stop with the saved output's numbers: the sweep is not clean at 60 Hz, so nothing about PROVISIONAL or the ranges was changed
+    ok   the claim under G1.6 is corrected: not everything the model fails is PROVISIONAL; the row names what is judged and fails in the model
+    ok   'Files changed in fix run 5' lists every file that differs from the end of fix run 4 in git (34a57de), and no locked file is among them: 11 files
+    ok   'Still unfixed' names what is left as known limits: O-1's failures at 60 Hz, O-5, O-4, the parts of the check script nobody audited, and that nobody reviewed this run
+    ok   NOTES.md ends with the final gate check of fix run 5 and its output: the command, a verdict and the lock code that STATUS.md gives
+    ok   STATUS.md: the last run is fix run 5 on D-022; it reports the stop, O-5, and that ACCEPTANCE.md is not locked and nobody has reviewed fix runs 2 to 5
+
+MARKS
+    ok   docs/spec/MATH.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (26 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/MATH.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (26 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/MATH.md: every block that differs from fix run 2's text (136140d) is marked, and every place where lines were only taken out touches a marked block (32 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/ACCEPTANCE.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (17 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/ACCEPTANCE.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (33 changed blocks, 9 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/ACCEPTANCE.md: every block that differs from fix run 2's text (136140d) is marked, and every place where lines were only taken out touches a marked block (37 changed blocks, 9 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/ARCHITECTURE.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/ARCHITECTURE.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/ARCHITECTURE.md: every block that differs from fix run 2's text (136140d) is marked, and every place where lines were only taken out touches a marked block (3 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/NETCODE.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/NETCODE.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/NETCODE.md: every block that differs from fix run 2's text (136140d) is marked, and every place where lines were only taken out touches a marked block (2 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/DECISIONS.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (31 changed blocks, 17 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/DECISIONS.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (44 changed blocks, 22 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/DECISIONS.md: every block that differs from fix run 2's text (136140d) is marked, and every place where lines were only taken out touches a marked block (56 changed blocks, 25 of them under a new heading that carries the mark; 0 places with lines taken out)
+
+SELF
+    ok   every check() of this script has a condition that uses a file as it is today (data-flow pass over the script's own text)
+    ok   with every current file read as empty text, no check of the other 50 groups prints ok (review 3 found 61 such lines): 0 lines
 
 ALL TEXT CHECKS PASSED
