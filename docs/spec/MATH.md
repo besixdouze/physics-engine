@@ -517,8 +517,13 @@ over the points of a manifold does not take all of it back: 107 of 300 with one 
 and no pass of 9.6. (2) The pass of 9.6 is run for a pair with restitution 0. It then
 stops a point that has not touched yet, and it goes through the points once: 11 of 300
 with 16 passes and that pass. With 64 passes per substep and no pass of 9.6 for such a
-pair, 0 of 120 are outside AT-10-08's rule. **No rule of 8.4, 8.5, 8.6 or 9.6 was
-changed for this.** A change to the solver is the user's decision (CLAUDE.md rule 13),
+pair, 0 of 120 are outside AT-10-08's rule. (Fix run 5, unreviewed (fix run 5): those
+are fix run 3's counts, with the friction rule of that run. The model uses 9.1, which
+the user had replaced on 2026-12-04. With the rule as it is now: 306 of 900, by up to
+2.20 m/s (1.156 of the plate's speed), spin up to 32.3 rad/s; 109 of 300 with one pass
+and no pass of 9.6; 11 of 300 with 16 passes and that pass; still 0 of 120 with 64
+passes and no pass of 9.6. The friction rule is not the cause of O-4.) **No rule of
+8.4, 8.5, 8.6 or 9.6 was changed for this.** A change to the solver is the user's decision (CLAUDE.md rule 13),
 the work counts and the passes are fixed in 8.7 for the comparison, and this is a
 model. It is in `docs/phases/phase-01/NOTES.md`.
 
@@ -607,6 +612,16 @@ exists and no number of any candidate has been seen.
   degrees, `tan = 0.90 mu_s`, `mu_k = 0.85 mu_s`), and 0 of 27 slide cases are outside
   2%. With option (b) of D-018, which is not adopted, 0 of 23. So the sentence above
   stands: on this model Soft Step would fail scene 5's hurdle on that one case.
+  Scene 5 checked again in fix run 5 (review 3, finding M1; the user's decision D-022;
+  unreviewed (fix run 5); check script U, the same model and the same 50 cases). That
+  one case is the review's case [44]: with the rule of fix runs 2 to 4 it moves
+  15.479 mm in the settling and 4864.203 mm after it. The user had 9.1 rewritten with
+  option (b), which the lines above call "not adopted". With 9.1 as it is now: 0 of 23
+  stay cases and 0 of 27 slide cases are outside the hurdle, and case [44] moves
+  0.306 mm and 0.010 mm. **No hurdle value changed.** On this model Soft Step clears
+  scene 5's hurdle with these 50 cases. That is a model of 50 cases and not a result:
+  in the dense sweep of 9.1 a few of the tallest boxes near the end of the stay range
+  still fail at 60 Hz.
 - **Ranking** among the candidates left, each with its chosen value: on each of scenes 1
   to 8 they are ranked on the ranked measure. Values are sorted from best to worst, and a
   value shares the rank of the one before it when it is within 10% of the best value that
@@ -1118,7 +1133,9 @@ dimensions, without the sweep. For a sphere it gives the same. For a box, a caps
 a hull hit square on it does not: at a tick end the body is up to 5.4, 0.4 and 29.3 mm
 inside the plate, in 1 of 1,200 cases deeper than `TOI_ALLOWED_OVERLAP`, and afterwards
 up to 2.15 m/s faster than the plate. The cause is in the solve, not in the margin: 8.6,
-open point O-4. The rule of this section is unchanged.) The margin of every other pair does
+open point O-4. The rule of this section is unchanged. Fix run 5, unreviewed (fix run 5):
+with the friction rule of 9.1 as it is now the same model gives the same depths to
+0.1 mm and up to 2.20 m/s.) The margin of every other pair does
 **not** grow with speed. A long margin makes ghost contacts (10.5 b), and the sweep covers
 those pairs.
 
@@ -1240,7 +1257,7 @@ no contact row acting. That is the sweep alone, not an engine.
 | a body that is not swept | it moves at most 20 mm, so it reaches only shapes it has rows with | the rule itself |
 | a pair that starts the tick apart, body swept | the body stops with a gap | script J: smallest gap 2.51 mm in 5,125 cases; the first text left 13 of them up to 163 mm inside |
 | a pair in contact at the start, convex shape | steps 1 to 3 of 10.2: overlap at most 15 mm, centre never across | script J: deepest 14.95 mm in 4,000 cases |
-| a moving kinematic shape and a slower body | rows from `reach_K` (10.1) | script J, one dimension: 0.00 mm. Script T, three dimensions, square on, no sweep (fix run 3, unreviewed (fix run 3)): sphere 0.00 mm; box up to 5.4 mm, capsule 0.4 mm, hull 29.3 mm (one case of 1,200 deeper than 15 mm). A box turned at random, no sweep: deeper than 15 mm in 11 of 400, at most 175.7 mm. In each of these 12 cases the body moves 40 mm or more in that tick, so it is a swept body there (10.2); what the sweep then does is not modelled |
+| a moving kinematic shape and a slower body | rows from `reach_K` (10.1) | script J, one dimension: 0.00 mm. Script T, three dimensions, square on, no sweep (fix run 3, unreviewed (fix run 3)): sphere 0.00 mm; box up to 5.4 mm, capsule 0.4 mm, hull 29.3 mm (one case of 1,200 deeper than 15 mm). A box turned at random, no sweep: deeper than 15 mm in 11 of 400, at most 175.7 mm. In each of these 12 cases the body moves 40 mm or more in that tick, so it is a swept body there (10.2); what the sweep then does is not modelled. Fix run 5, unreviewed (fix run 5), the same model with the friction rule of 9.1 as it is now: square on the same depths; turned boxes deeper than 15 mm in 12 of 400, at most 175.0 mm; each of the 13 cases moves 39 mm or more in that tick |
 | a fast body and a moving kinematic shape | the sweep in the kinematic shape's frame (10.4) | none: not modelled |
 | a bullet and a dynamic body | 10.4 | none: not modelled; see section 18 |
 
