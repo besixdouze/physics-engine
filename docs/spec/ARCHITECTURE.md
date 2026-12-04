@@ -115,7 +115,7 @@ Plain arrays indexed by slot, sized once from the capacities (section 8).
 | body, cold | force and torque sums, principal-frame rotation, centre-of-mass offset, gravity scale, damping, sleep timer, list heads, user tag (`u64`), generation | touched rarely |
 | shape | kind, size data or asset slot, local pose, material, filter, body index, enlarged AABB, generation | one broad-phase entry each |
 | joint | kind, body indices, local anchors and axes, limits, motor and grab targets, accumulated impulses, flags, generation | |
-| manifold (two buffers: last tick, this tick) | key, normal, pair material values, point count, rolling and spinning impulses; 1 to 4 points: both local anchors, separation, feature ID, accumulated normal impulse, tangent impulse as a world vector (`MATH.md` 9.2), approach speed at tick start | sorted by key. The same fields as `NETCODE.md` 3, row 9 (the two lists differed; fix run, review findings R19 and R21) |
+| manifold (two buffers: last tick, this tick) | key, normal, pair material values, point count, rolling and spinning impulses; 1 to 4 points: both local anchors, separation, feature ID, accumulated normal impulse, tangent impulse as a world vector (`MATH.md` 9.2), approach speed at tick start, the slip flag of `MATH.md` 9.3 (one bit; added in fix run 3, unreviewed (fix run 3)) | sorted by key. The same fields as `NETCODE.md` 3, row 9 (the two lists differed; fix run, review findings R19 and R21) |
 | pair scratch | key | rebuilt each tick |
 | event | kind, key or handles, payload | sorted (`MATH.md` 13.1) |
 | broad-phase tree nodes | box, children, parent, height | derived data |
@@ -132,7 +132,9 @@ Plain arrays indexed by slot, sized once from the capacities (section 8).
   record is 156 bytes, a shape record 128, a four-point manifold 264 (248 before the
   tangent impulse became a world vector). 5,000 bodies with one shape and three manifolds
   each come to about 5.4 MB. G9.4 and G14.2 measure the
-  real figures.
+  real figures. (Fix run 3, unreviewed (fix run 3): the four slip flags of `MATH.md` 9.3
+  are counted as four bits of the word that holds the point count, so the 264 did not
+  change. That is a plan for the layout, not a measurement either.)
 
 ### 4.2 `f32`, and how far from the origin
 
@@ -159,7 +161,7 @@ that moves a shape updates its broad-phase entry in the same call.
 |---|---|---|---|
 | 0 | Checks: world not poisoned; floating-point environment as expected (FFI only) | | |
 | 1 | **Find pairs** from the enlarged boxes, and from the motion boxes of moving kinematic shapes, which are built here as scratch (`MATH.md` 5.3) | trees, shapes, kinematic poses and velocities | pair scratch, motion-box scratch |
-| 2 | **Narrow-phase** for each pair, in key order; copy impulses from last tick's manifold with the same key and feature ID. In the same walk, carry over unchanged the manifolds of pairs that are not in the pair list because their bodies sleep (`MATH.md` 12) | shapes, poses, last manifolds | **next** manifold buffer |
+| 2 | **Narrow-phase** for each pair, in key order; copy impulses from last tick's manifold with the same key and feature ID, and with them the point's slip flag (`MATH.md` 9.3; fix run 3, unreviewed (fix run 3)); a point with no match is new, with no impulses and no flag. In the same walk, carry over unchanged the manifolds of pairs that are not in the pair list because their bodies sleep (`MATH.md` 12) | shapes, poses, last manifolds | **next** manifold buffer |
 | | *If the pair scratch or the manifold buffer is too small: stop here. Nothing that is state has been written. Return `CapacityExceeded` with the kind and the count needed (section 8).* | | |
 | 3 | **Commit:** swap manifold buffers | | manifolds |
 | 4 | **Islands and waking** (`MATH.md` 12). A wake adds no pairs: the woken bodies' carried manifolds are solved in this tick | manifolds, joints | awake list, sleep flags |

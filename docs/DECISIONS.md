@@ -734,6 +734,14 @@ is about the lab, not the engine.**
     version. Capacities are not part of it, so `reserve` does not change it (review
     finding R21). This is a new definition. No test restores a snapshot across a
     `reserve` yet.
+- Added in fix run 3 of 2026-12-03 (unreviewed (fix run 3)). The decision is unchanged;
+  the state holds one more thing: the slip flag of `MATH.md` 9.3, one bit per manifold
+  point (was the point's slip above `STATIC_FRICTION_SPEED` at the last tick start). It
+  is in the manifold section of both snapshot kinds and in the hash (`NETCODE.md` 3,
+  row 9), and it is copied and carried over with the point's impulses. It follows from
+  the user's decision on O-1 (D-020 point 1). No test restores a snapshot between the
+  two ticks in which a point turns kinetic; AT-03-08 does compare the saved field list
+  with the hashed one.
 - Approved by user: not yet.
 
 ### D-014: Solver comparison: criteria fixed before any prototype (proposed; gate G1.2)
@@ -770,6 +778,14 @@ is about the lab, not the engine.**
   (then say so before running the others).
 - Risk stated: fairness also depends on how well each prototype is written, which no rule
   here fixes.
+- Note of fix run 3 (2026-12-03; unreviewed (fix run 3); D-020 point 1). No candidate,
+  value list, budget, ranking rule or hurdle value changed. Scene 5 is AT-08-03's scene,
+  and AT-08-03 now states what it left open: each box starts `LINEAR_SLOP` deep and the
+  first 0.5 s are settling. Scene 5 takes that with it: its creep is the larger of the
+  move in the settling and the move in the 5 s after it, and its acceleration is
+  measured from 0.5 s to 2 s. In the model (`MATH.md` 8.7) the same 1 of 23 stay cases
+  still fails the 1 mm, so Soft Step is still predicted to fail scene 5's hurdle on that
+  case. If you read "creep in 5 s" differently, say so before Phase 8 starts.
 - Under Path B: unused; the kill tests choose the engine instead.
 - Approved by user: not yet.
 
@@ -989,6 +1005,8 @@ is about the lab, not the engine.**
   3. The snapshot's manifold record grows by 4 bytes per point: 264 bytes for four points
      in the layout arithmetic, 248 before (`NETCODE.md` 3, `ARCHITECTURE.md` 4.1). Fix
      run 2 adds no state: the sorting of 9.3 is computed again each tick.
+     (Fix run 3, unreviewed (fix run 3): that sentence describes fix run 2. The sorting
+     of 9.3 now keeps one flag per point, which is state: D-020 point 1, D-013.)
 - Options considered:
   - Keep two single rows and only withdraw the sentence "the physics does not depend on
     which basis is picked" (the first review offered this). Cheaper by one 2x2 inverse
@@ -1067,6 +1085,14 @@ is about the lab, not the engine.**
   The cause is in 9.3, not in point 1: after a first tick with no stored impulse a
   corner slips at more than `STATIC_FRICTION_SPEED`, is sorted kinetic, and `mu_k`
   cannot stop it. It is in NOTES.md with options. It needs the user's decision.
+- **O-1 after fix run 3 (unreviewed (fix run 3); D-020 point 1): still open, and the
+  sentence above about the cause was wrong.** The user had AT-08-03 state its start and
+  9.3 changed. The corner count went from 16 of 60 to 10 of 60, not to 0. With no point
+  ever sorted kinetic 3 of 60 boxes still slide away on `mu_s`, through the third line
+  of point 1, so part of the cause is in point 1. Option (b) with the same 9.3: 1 of
+  60; on four sets of 60, 8 of 240 against 33 of 240 at 60 Hz, and 0 against 8 at
+  120 Hz. Point 1 is unchanged: the user kept rule (a), and (b) is offered again in
+  NOTES.md, not adopted.
 - What would make us change it: the phase 8 prototype (G8.1); a measured cost; the
   user's answer on option (b); how O-1 is settled.
 - Under Path B: unused.
@@ -1114,6 +1140,95 @@ is about the lab, not the engine.**
 - What would make us change it: the user.
 - Approved by user: yes, 2026-12-03, for the three points as worded above. The texts
   that carry them out (D-018, D-017 and the specs) are proposals and stay "not yet".
+
+### D-020: The user's decisions on the open points O-1 to O-3 (2026-12-03, fix run 3)
+- Phase: 1 (fix run 3). O-1 to O-3 are the three points that fix run 2 found and left
+  open; no review named them. Fix run 2's report is in git:
+  `git show 136140d:docs/phases/phase-01/NOTES.md`.
+- Decision (the user's, 2026-12-03, in the user's words):
+  1. O-1: "state in AT-08-03 that the box starts LINEAR_SLOP deep and settles first, and
+     write the 9.3 change so that one tick above STATIC_FRICTION_SPEED does not make a
+     point kinetic. Reproduce the 16 of 60 failures first, then show 0 of 60 in the
+     model, and re-check solver-comparison scene 5 and AT-08-04. Do not widen any limit
+     to get there. If 0 cannot be reached, say so with numbers and offer option (b), but
+     do not adopt it."
+  2. "Rule (a) of D-018/D-019 stays. The N2 redefinition stays an option only; do not
+     write it into the specs."
+  3. O-2: "add one derived tick term to AT-08-01's rolling-distance tolerance, with the
+     derivation; reproduce the 11% first."
+  4. O-3: "choose the option for AT-10-08 that needs the fewest new numbers, say which
+     and why, and replace the speed rule that came from a one-dimensional model with one
+     that is checked in a model of the actual scene."
+- Options considered: the ways to settle each point that fix run 2's NOTES.md listed
+  (table "Found in this run, not in the review, NOT fixed"). The user took the first
+  two of O-1's four, O-2's first, and left the choice for O-3 to the run with a rule.
+- Why: the user's choice.
+- **Point 1 (O-1): how it was carried out, and the result. 0 of 60 was NOT reached.**
+  (The run's work; unreviewed (fix run 3). Everything in this block that goes beyond the
+  user's words is proposed and not approved.) Evidence:
+  `python -I docs/spec/check_spec_math.py r`, a model of one box on four corner points.
+  - Reproduced first: with `MATH.md` 9.3 and AT-08-03 as fix run 2 left them, 16 of 60
+    boxes at the corner of the stay range slide away (`tan(theta) = 0.9 mu_s`,
+    `mu_k = 0.5 mu_s`, base over height `1.5 tan(theta)`; 60 Hz).
+  - AT-08-03 now states the start (`LINEAR_SLOP` deep, at rest) and that the first 0.5 s
+    are settling. **Chosen by me inside that:** the 0.5 s (AT-08-02's number, no new
+    one); a limit for the settling itself, the same 1 mm, because otherwise a box could
+    slide any distance in the settling and pass; the move measured as a distance of the
+    centre of mass in any direction; the slide acceleration measured from 0.5 s to 2 s.
+    **Cost, stated in the test:** up to 2 mm from the placing after 5.5 s, where it was
+    1 mm after 5 s. **The stricter option, not taken:** one limit of 1 mm from the
+    placing over the whole 5.5 s. The 43 modelled stay cases would pass it too (they
+    move at most 0.43 mm in the settling and 0.014 mm after it). I did not take it
+    because "settles first" then changes nothing for a stay case. Say so if you want it.
+  - `MATH.md` 9.3 now reads: a point is kinetic only if its slip is above
+    `STATIC_FRICTION_SPEED` at this tick start and was above it at the last one.
+    **Chosen by me inside that:** two tick starts and not more (one bit, no new number);
+    a new point is sorted by its slip alone, so a body that arrives sliding is kinetic at
+    once; one tick start at or below the speed makes the point static again. **This adds
+    state, which fix run 2's rule did not:** one flag per manifold point, in the
+    manifold, in both snapshot kinds and in the hash (`NETCODE.md` 3 row 9,
+    `ARCHITECTURE.md` 4.1 and stage 2; note in D-013). The layout arithmetic keeps 264
+    bytes by counting the four flags as bits of the point-count word.
+  - **Result at the corner: 10 of 60 fail, all 10 slide away for good.** On four sets of
+    60 boxes: 33 of 240 at 60 Hz (32 slide away), 8 of 240 at 120 Hz (6). No limit was
+    widened.
+  - **Why 0 cannot be reached by any change to 9.3:** waiting for 3, 4 or 10 tick starts
+    in a row gives 8 of 60 each time (7, 4 and 3 still moving after the settling), and
+    with no point ever sorted kinetic 8 of 60 fail and 3 slide away for good, up to
+    1.94 m in 5 s. Those slide on `mu_s`, through the third branch of 9.1. So fix run 2's
+    sentence "the cause is in 9.3, not in point 1" (D-018) was wrong: part of the cause
+    is in point 1. Why that branch does not hold them was not found.
+  - **Option (b) of D-018, offered and NOT adopted** (the exact one-point law for every
+    point over the limit, 8 Newton steps per point and pass), with the same 9.3 and the
+    same settling: 1 of 60 fails (1.009 mm in the settling, then it holds; none slides
+    away). On the four sets: 8 of 240 at 60 Hz (5 slide away), 0 of 240 at 120 Hz. If a
+    point also had to be above the speed at three tick starts in a row: 6 of 240 fail at
+    60 Hz and none slides away (they move up to 1.594 mm in the settling, then at most
+    0.057 mm in 5 s). With the contact loaded before the slope pulls, which is not
+    AT-08-03's start: (b) holds 240 of 240, rule (a) loses 12. So (b) is better on every
+    count and does not reach 0 at 60 Hz either. Its cost is as D-018 says: a root search
+    per point over the limit in every pass, not measured.
+  - Re-checked, as asked. AT-08-04: 63 of 63 runs inside its limits, largest error 0.44
+    of the tolerance and drift 0.29, the same as before the change. AT-08-03 in range:
+    0 of 43 stay cases fail, 0 of 37 slide cases outside 2%. Scene 5 of `MATH.md` 8.7:
+    the same 1 of 23 stay cases still slides away; 0 of 27 slide cases outside 2%; with
+    option (b) 0 of 23. No hurdle value changed (note in D-014).
+  - **A cross-check that found a difference between the model and the text.** The box
+    model of script R, like review 2's script, lets a point close freely until it is
+    `LINEAR_SLOP` deep. `MATH.md` 8.4 says the rigid row ends at touching and the soft
+    row takes over there. The two differ only for a point between touching and
+    `LINEAR_SLOP` deep. Run with 8.4 word for word, the results are the same in kind:
+    AT-08-04 0 of 63 outside, the 43 and 37 in-range cases pass, scene 5 loses the same
+    one case, and the corner goes from 13 of 60 before to 8 of 60 now (3 slide away with
+    no kinetic point; 0 fail with option (b)). `MATH.md` 8.4 was not changed.
+- **Point 2:** nothing of N2's redefinition was written into the specs. Rule (a) is
+  unchanged in `MATH.md` 9.1; only its two bullets about state and about O-1 were
+  corrected.
+- What would make us change it: the user. For O-1: the user's answer on option (b); a
+  prototype in Phase 8 that shows whether a real engine has the corner cases at all.
+- Approved by user: yes, 2026-12-03, for the four points as worded above. What the run
+  chose inside them (listed above as "chosen by me") and the texts that carry them out
+  are proposals and stay "not yet".
 
 ---
 

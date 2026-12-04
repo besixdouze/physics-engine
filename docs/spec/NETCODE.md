@@ -69,7 +69,7 @@ come in this order. The state hash runs over sections 2 to 10 (`DETERMINISM.md` 
 | 6 | Shapes | per slot: generation and in-use flag; kind; size data or asset slot; local pose; material (static and kinetic friction, restitution, rolling and spinning terms, combine modes, material ID); filter; trigger flag; body index; next shape of the body; **enlarged AABB** |
 | 7 | Shape free list | as 5 |
 | 8 | Joints, then the joint free list | per slot: generation; kind; bodies; local anchors and axes; limits, spring settings, motor target and limit, grab target and force limit, break limit; **accumulated impulses**; flags (enabled, bodies collide, broken) |
-| 9 | Manifolds | every manifold in the buffer, those carried over for sleeping pairs included (`MATH.md` 12). Count; in ascending key order: key, normal, pair material values, point count; per point: both local anchors, separation, feature ID, **accumulated normal impulse and tangent impulse as a world vector** (`MATH.md` 9.2; the first text stored two tangent numbers: fix run, review finding R19), approach speed at tick start; rolling and spinning impulses |
+| 9 | Manifolds | every manifold in the buffer, those carried over for sleeping pairs included (`MATH.md` 12). Count; in ascending key order: key, normal, pair material values, point count; per point: both local anchors, separation, feature ID, **accumulated normal impulse and tangent impulse as a world vector** (`MATH.md` 9.2; the first text stored two tangent numbers: fix run, review finding R19), approach speed at tick start, **the slip flag of `MATH.md` 9.3** (one bit per point: whether the point's slip was above `STATIC_FRICTION_SPEED` at the last tick start; added in fix run 3 for open point O-1, unreviewed (fix run 3)); rolling and spinning impulses |
 | 10 | Events | the last tick's event list, in order (the game can still read it, so it is state) |
 | 11 | End marker | length check |
 
@@ -107,7 +107,10 @@ the field list from the snapshot schema, so a field that is saved and not hashed
 Size, as arithmetic on these field lists only (check script N): 156 bytes per body, 128
 per shape, 264 per four-point manifold (248 before the fix run: the tangent impulse grew
 from two numbers to three); 1,000 bodies with one shape and three manifolds each is about
-1.1 MB. G14.2 measures the real size.
+1.1 MB. G14.2 measures the real size. (Fix run 3, unreviewed (fix run 3): the slip flags
+of row 9 are counted as four bits in the word of the point count, so the 264 is
+unchanged. They are state like the impulses beside them: saved in both snapshot kinds
+and hashed.)
 
 ## 4. Static assets: by reference
 
