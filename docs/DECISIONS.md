@@ -1310,7 +1310,7 @@ is about the lab, not the engine.**
   chose inside them (listed above as "chosen by me") and the texts that carry them out
   are proposals and stay "not yet".
 
-### D-021: The user's decisions on O-4, O-1, AT-08-01's near side and AT-08-03's two limits (2026-12-04, fix run 4)
+### D-021: The user's decisions on O-4, O-1, AT-08-01's near side and AT-08-03's two limits (2026-12-04, fix run 4; what the run wrote in this entry is unreviewed (fix run 4))
 - Phase: 1 (fix run 4). These answer questions 1 to 4 of fix run 3's report, which is in
   git: `git show 8453f1b:docs/phases/phase-01/NOTES.md`. No review named them.
 - Decision (the user's, 2026-12-04, in the user's words; copied by the run, and the copy

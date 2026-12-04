@@ -1,0 +1,9 @@
+check_spec_docs.py: text checks for the Phase 1 fix run
+
+NUMBERS4
+    AT-08-01: GONE since 8453f1b: 14
+    AT-08-01: new since 8453f1b: 0.0238 0.024 0.15 0.46 2.15 4 4.08 41.7 8.6
+    AT-08-03: new since 8453f1b: 4
+    AT-10-08: new since 8453f1b: 306 4 900
+    tests that lost a number since 8453f1b: 1 of 93; tests with a new number: 3
+
