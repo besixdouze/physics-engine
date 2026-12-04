@@ -1450,6 +1450,59 @@ is about the lab, not the engine.**
   them out are proposals and stay "not yet". Every other entry keeps the approval line
   it had: D-009 to D-018 are still "not yet".
 
+### D-022: The user's decisions on review 3's findings M1, M2 and m1 to m5 (2026-12-04, fix run 5; what the run wrote in this entry is unreviewed (fix run 5))
+- Phase: 1 (fix run 5, `docs/phases/phase-01/P01-fresh-context-REVIEW-3.md`, verdict FAIL:
+  two major findings, M1 and M2, and five minor ones, m1 to m5).
+- Decision (the user's, 2026-12-04, in the user's words; copied by the run, and the copy
+  is unreviewed (fix run 5)):
+  1. M1 and M2: "the review overturned the premise of D-021 point 2 (failures are not
+     confined to the exact corner). I choose option (c): replace the friction rule at the
+     limit in MATH 9.1 with option (b) of D-018, the exact one-point law, solved by a root
+     search with a FIXED number of iterations and a fixed starting value, no
+     data-dependent exit, so it is deterministic and independent of the tangent basis.
+     State the iteration count and why it is enough, show the worst remaining error, and
+     state the cost per sliding point. Rewrite D-018, 9.1, 9.3 as needed, and the tests
+     that rest on them (AT-08-03, AT-08-04, solver-comparison scene 5)."
+  2. "Reproduce the review's M1 result first (6 of 40 sliding away in the 0.85 to 0.9
+     band, and scene 5 case [44]), then show the new rule on a DENSE sweep of the whole
+     stay range of AT-08-03 (at least 500 cases, including the band 0.85 to 0.9 and the
+     corner, mu_k from 0.5 to 1.0 of mu_s, both 60 and 120 Hz), plus AT-08-04's 63 runs,
+     plus a resting stack case. No limit may be widened and no case removed from any
+     range."
+  3. "If the dense sweep shows 0 failures, remove the PROVISIONAL mark and table row for
+     the corner cases (O-1). If it does not, STOP and report the numbers; do not make
+     anything PROVISIONAL yourself and do not narrow ranges."
+  4. "Minor findings: fix all five. The stay range wording "< 0.9 mu_s" against the
+     corner at "= 0.9" must be made consistent; MATH 9.3's cost note must include the
+     branch ticks; every check that cannot fail must become a real check or be removed
+     and listed as a limit; the older kill-test addition that D-015 does not list must be
+     added to the list (the count changes). NOTES.md's G1.6 claim that everything the
+     model fails is PROVISIONAL is false; correct it."
+  5. Rules for the run: "commit after each item; update NOTES.md as you go; mark changed
+     text "unreviewed (fix run 5)". Do not lock ACCEPTANCE.md, do not run gate.py report,
+     lock or unlock, do not run G2.7, do not edit locked files, BRIEF.md or README.md. Do
+     not tune KT-2 or KT-3. Claim nothing about Rust."
+- **What this changes in earlier decisions of the user** (the run's reading; unreviewed
+  (fix run 5)). Point 1 replaces three earlier orders, and each of those entries keeps
+  its text as the record of its day:
+  - D-019 point 1 ("at the friction limit the tangent impulse points AGAINST the slip
+    velocity"): replaced. The impulse at the limit now opposes the slip that it leaves.
+  - D-020 point 2 ("Rule (a) of D-018/D-019 stays"): replaced for the rule at the limit.
+    Its second half stands: the N2 redefinition is still an option only.
+  - D-021 point 2 ("do not write option (b), do not change any rule"): replaced. The
+    rest of that point stands until point 3 above is decided by the dense sweep: the
+    corner is PROVISIONAL, and the range is not narrowed.
+- Options considered: for M1 the review's three, (a) confirm the exact-corner reading and
+  record that the Phase 8 gate is expected to fail AT-08-03, (b) extend PROVISIONAL to a
+  band, (c) change the rule at the limit in `MATH.md` 9.1. The user took (c).
+- Why: the user's choice. The review showed that the rule of fix runs 2 to 4 fails
+  judged stay cases along the whole face `tan(theta) -> 0.9 mu_s`, at any `mu_k`.
+- What would make us change it: the user; the prototypes of Phase 8 (gate G8.1).
+- Approved by user: yes, 2026-12-04, for the five points as worded above. What the run
+  chose inside them (listed in this entry as "chosen by me") and the texts that carry
+  them out are proposals and stay "not yet". Every other entry keeps the approval line
+  it had: D-009 to D-018 are still "not yet".
+
 ---
 
 ## Questions to post to developers of co-op games
