@@ -1073,6 +1073,55 @@ def o4():
           and "The roadmap is locked and has no line for this" in status)
 
 
+def o1p():
+    """Fix run 4, item 3 (the user's decisions D-021, points 2 and 4): O-1 is left as a known limit. The stay cases at the
+    corner of AT-08-03's stay range are PROVISIONAL (revisited in Phase 8); the range is not narrowed, option (b) is not
+    written out, no rule is changed; and the two 1 mm limits stay as written."""
+    acc, acc3 = read("docs/spec/ACCEPTANCE.md"), at_rev("docs/spec/ACCEPTANCE.md", REV3)
+    now, end3 = dict(at_blocks(acc))["AT-08-03"], dict(at_blocks(acc3))["AT-08-03"]
+    prov, tol, tol3 = provisional(now), field(now, "Tolerance"), field(end3, "Tolerance")
+    check("O-1 as fix run 3 left it (8453f1b): the test had no PROVISIONAL line, and the corner cases were judged like every other stay case",
+          "PROVISIONAL" not in end3 and "10 of 60 modelled boxes still slide away" in flat(end3))
+    check("AT-08-03 has a PROVISIONAL line for the stay cases at the corner of the stay range, and it is marked",
+          "**the stay cases at the corner of the stay range.**" in prov and "D-021, point 2" in prov and "unreviewed (fix run 4)" in prov)
+    check("the PROVISIONAL line says which cases the corner cases are, with the three limits the documents have used for the corner since fix run 2",
+          "`tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s` and `b / c = 1.5 tan(theta)`" in prov and "at any slope and base" in prov
+          and "(`tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s`, `b / c = 1.5 tan(theta)`)" in flat(end3))
+    check("the PROVISIONAL line says what is reported meanwhile, that the corner is a known limit, and that Phase 8 revisits it",
+          "how many move 1 mm or more in the settling or in the 5 s after it, and the largest move" in prov and "**known limit** (O-1)" in prov and "**Phase 8 revisits it**" in prov
+          and "is not a failure of this test" in prov and "is not a pass" in prov)
+    check("the PROVISIONAL line says what was not changed: the range, the rules, option (b)",
+          "the stay range is not narrowed" in prov and "no rule of `MATH.md` 9.1 to 9.3 changed" in prov and "option (b) of D-018 is not written out" in prov)
+    for name in ("Setup", "Step and platforms", "Ranges", "Expected", "Catches", "Negative check"):
+        check(f"AT-08-03: '{name}' is word for word what fix run 3 left" + (" (the range is not narrowed)" if name == "Ranges" else ""), field(now, name) == field(end3, name) != "")
+    added = "Decided in fix run 4 (the user, 2026-12-04, D-021, point 4; unreviewed (fix run 4)): the two 1 mm limits stay as written. The stricter option is not taken."
+    check("AT-08-03: the two 1 mm limits are kept as written: 'Tolerance' is fix run 3's text word for word, plus the one sentence that says the user decided it",
+          tol.strip() == (tol3.strip() + " " + added) and "the 1 mm above, for the settling and again for the 5 s after it" in tol)
+    open3 = flat(end3[end3.index("- Open after fix run 3"):])
+    open_now = flat(now[now.index("- Open after fix run 3"):now.index("- PROVISIONAL (")])
+    check("AT-08-03: the line 'Open after fix run 3' is word for word what fix run 3 left", open_now.strip() == open3.strip())
+    math_, math3 = read("docs/spec/MATH.md"), at_rev("docs/spec/MATH.md", REV3)
+    check("no rule is changed: MATH 9.1 to 9.3 are character for character what fix run 3 left",
+          between(math_, "**9.1 Coulomb friction", "**9.4") == between(math3, "**9.1 Coulomb friction", "**9.4"))
+    dec = read("docs/DECISIONS.md")
+    check("option (b) is not written out: D-018 is character for character what fix run 3 left and still names (b) as not taken",
+          between(dec, "### D-018", "### D-019") == between(at_rev("docs/DECISIONS.md", REV3), "### D-018", "### D-019") and "**Not taken because the user decided (a).**" in flat(between(dec, "### D-018", "### D-019")))
+    part, rows = provisional_rule(acc)
+    row = [r for r in rows if r[0].startswith("AT-08-03")]
+    check("ACCEPTANCE section 1: the table has a row for AT-08-03's corner cases that names Phase 8",
+          len(row) == 1 and "`tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s` and `b / c = 1.5 tan(theta)`" in row[0][1] and "Every other stay case is judged" in row[0][2]
+          and "D-021, point 2" in row[0][3] and "Phase 8" in row[0][4])
+    sec10 = flat(acc[acc.index("## 10. What I am least sure about"):])
+    check("ACCEPTANCE section 10, item 13 says what the user decided, that only the corner itself is marked, and that scene 5 is not PROVISIONAL",
+          "**O-1 after fix run 4: left as a known limit" in sec10 and "only the corner itself is marked" in sec10 and "scene 5 of `MATH.md` 8.7 is not PROVISIONAL" in sec10)
+    d21 = flat(between(dec, "### D-021", "## Questions to post"))
+    check("D-021 says how points 2 and 4 were carried out, which cases the run took 'the corner cases' to be, and that scene 5 is not made PROVISIONAL",
+          "**Point 2 (O-1): how it was carried out**" in d21 and "**Chosen by me inside that: which cases \"the corner cases\" are.**" in d21
+          and "**Not made PROVISIONAL: scene 5 of `MATH.md` 8.7.**" in d21 and "**Point 4 (AT-08-03's two limits): how it was carried out**" in d21)
+    status = flat(read("docs/STATUS.md"))
+    check("STATUS.md has the second item of the reminder for Phase 8", "**AT-08-03, the stay cases at the corner of the stay range**" in status and "Phase 8 revisits them" in status)
+
+
 def notes4():
     """The report of fix run 4. It fails until the run's last step, by design."""
     notes = read("docs/phases/phase-01/NOTES.md")
@@ -1122,7 +1171,7 @@ def numbers(rev="2ebaf62"):
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
           "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "O1": o1, "O2": o2, "O3": o3, "MARKS3": marks3, "NOTES3": notes3,
-          "D21": d21, "O4": o4, "MARKS4": marks4, "NOTES4": notes4, "NUMBERS": numbers,
+          "D21": d21, "O4": o4, "O1P": o1p, "MARKS4": marks4, "NOTES4": notes4, "NUMBERS": numbers,
           "NUMBERS2": lambda: numbers("fe78bcd"),       # the same report against the text that review 2 read (fix run 2)
           "NUMBERS3": lambda: numbers(REV2),            # and against the text that fix run 3 started from
           "NUMBERS4": lambda: numbers(REV3)}            # and against the text that fix run 4 started from

@@ -1383,6 +1383,41 @@ is about the lab, not the engine.**
     the engine it will judge.
   - Nothing was run for this point. The numbers quoted for O-4 are fix run 3's (check
     script T, a model, no engine).
+- **Point 2 (O-1): how it was carried out** (the run's work; unreviewed (fix run 4)).
+  - AT-08-03 has a line "- PROVISIONAL" for the stay cases at the corner of the stay
+    range, and the table in `ACCEPTANCE.md` section 1 has the row. The test's Setup,
+    Ranges and Expected are word for word what fix run 3 left: the range is not
+    narrowed. `MATH.md` 9.1 to 9.3 are untouched: no rule changed. Option (b) of D-018
+    is not written out as a proposal; D-018 and D-020 still hold its numbers as an
+    option that was not taken.
+  - **Chosen by me inside that: which cases "the corner cases" are.** The stay cases
+    with all three of `tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s` and
+    `b / c = 1.5 tan(theta)`, at any slope and base. That is the corner the documents
+    have meant since fix run 2 and the one check script R models. A stay case that is
+    near the corner and not at it is judged in full. The other reading, a band around
+    the corner, needs a new number and would in effect narrow the judged range, which
+    the user ruled out. **What that leaves open:** the model does not say how wide the
+    failing region is (0 of 43 random stay cases fail, 10 of 60 at the corner), so a
+    judged case near the corner may fail in an engine. That would be reported as a
+    failure.
+  - **Chosen by me inside that:** what is reported for the corner cases meanwhile (how
+    many move 1 mm or more, and the largest move); and that the user decides in Phase 8
+    whether they are judged and by which rule.
+  - **Not made PROVISIONAL: scene 5 of `MATH.md` 8.7.** It is AT-08-03's scene, and the
+    model says Soft Step fails its hurdle on 1 of 23 stay cases (D-014, D-020). The
+    user said "do not change any rule", and D-014 says no hurdle is moved. So that
+    hurdle is judged as written. If the user wants it otherwise, that is a change to
+    D-014 and has to be made before Phase 8 starts.
+  - Nothing was run for this point. The counts are fix run 3's (check script R, a model
+    of one box on four corner points, no engine).
+- **Point 4 (AT-08-03's two limits): how it was carried out** (the run's work;
+  unreviewed (fix run 4)). The rule is unchanged: less than 1 mm during the settling,
+  and less than 1 mm during the 5 s after it. The test's Tolerance now says that the
+  user decided this and that the stricter option of D-020 (one limit of 1 mm from the
+  placing over the whole 5.5 s) is not taken. With this the user has decided two things
+  that D-020 point 1 lists as "chosen by me": that the settling has a limit of its own,
+  and that it is the same 1 mm. The 0.5 s and the way a move is measured are still
+  "chosen by me" there, and are not approved.
 - What would make us change it: the user. For points 1 and 2: what the prototypes of
   Phase 8 show.
 - Approved by user: yes, 2026-12-04, for the five points as worded above. What the run
