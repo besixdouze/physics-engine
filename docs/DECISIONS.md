@@ -1146,9 +1146,10 @@ is about the lab, not the engine.**
     (`MATH.md` 8.3 and 8.7; `ACCEPTANCE.md` section 10, item 20).
   - The limit and the basis: 3,000 random points with the limit active, the same world
     vector in turned bases to 6e-15 (check script E).
-- **Cost** (counted from the rule; nothing is measured): 166 arithmetic operations per
-  pass for a point over the limit, 12 of them divisions and 6 square roots, where the
-  rule of fix run 4 used under a dozen; 8 passes per tick at the defaults. INFERENCE:
+- **Cost** (counted by check script U on the rule itself; nothing is timed): 166
+  arithmetic operations per pass for a point over the limit, 12 of them divisions and 6
+  square roots, where the rule of fix run 4 used under a dozen; 8 passes per tick at
+  the defaults. INFERENCE:
   about 1 microsecond per tick for each point at the limit. `MATH.md` 9.1 has the
   count and what it could mean for scene 9's 4 ms.
 - Known limits of the rule as written (`MATH.md` 9.1): the error that five steps leave
@@ -1579,7 +1580,8 @@ is about the lab, not the engine.**
   - **The cost per sliding point:** 166 arithmetic operations per pass for a point at
     the limit (96 multiplications, 52 additions and subtractions, 12 divisions, 6 square
     roots), where the old rule used under a dozen. 8 passes per tick, so 1,328 per tick.
-    Counted, not measured. INFERENCE: about 1 microsecond per tick for each point at the
+    Counted by check script U, which runs the rule on numbers that count their
+    operations; not timed. INFERENCE: about 1 microsecond per tick for each point at the
     limit; 1,000 boxes that slide on four points each would use about the 4 ms that
     `MATH.md` 8.7 gives scene 9 for its whole solve.
   - **Chosen by me inside that** (proposals, "not yet"): Newton's method on
@@ -1645,6 +1647,55 @@ is about the lab, not the engine.**
   `CONTACT_HERTZ` or of the solver needs the user (`CLAUDE.md`, rule 13); and KT-2 was
   not touched. The model is this run's own and nobody has reviewed it.
   `ACCEPTANCE.md` section 10, item 20; `MATH.md` 8.3 and 8.7.
+- **Point 4 (the five minor findings and the claim under G1.6): how it was carried
+  out** (the run's work; unreviewed (fix run 5)). Each is its own commit.
+  - **m1.** AT-08-03's stay range reads `tan(theta) <= 0.9 mu_s`. **Chosen by me:** the
+    value belongs to the range. The other way round, keeping `<` and rewording the
+    corner, would have made the PROVISIONAL corner cases a set with nothing in it. No
+    case was taken out and no limit changed. What it means: a stay case at that value
+    which is not at the corner of all three ranges is judged, and in the model 1 of 100
+    such cases fails at 60 Hz. The slide range `> 1.1 mu_s` was not touched.
+  - **m2.** `MATH.md` 9.3's cost note has the half it left out: the ticks a point spent
+    on the old third branch, where its impulse was up to 22 degrees off for a cube's
+    corner. With 9.1 as it is now there is no such branch.
+  - **m3.** `check_spec_docs.py`. Reproduced first: with every current file read as
+    empty text, 61 of its ok lines still printed ok, in the review's seven groups. A
+    data-flow pass over the script found 37 `check()` calls whose condition uses no
+    file as it is today: 36 read only git history and one only constants. All 37 were
+    taken out, with three more comparisons between two old texts that sat inside a
+    loop. The mark checks see deletions now: a place where lines were only taken out
+    must touch a marked block. The script has a group SELF that runs both probes on
+    itself and fails if such a check comes back. Checks that this entry made untrue
+    ("MATH 9.1 to 9.3 are what fix run 3 left", "option (b) is not written out", and
+    the like) were taken out and replaced by checks of what stands now. **Where I do
+    not agree with the review:** it names three checks as reading only constants
+    (script lines 322, 820 and 878). Line 820 does. Lines 322 and 878 read today's
+    files through a helper defined inside the function (`has()` reads the tests,
+    `same()` reads `MATH.md`); both were kept.
+  - **m4.** `check_spec_math.py`. Of the review's nine, four became real checks, four
+    became lines of output, and one, the pin on the review's counts, got the finding
+    beside it as a check of its own. From my own audit of sections E, F, R, S and T
+    three more checks now run the model in place of arithmetic and twelve more became
+    lines of output. **One claim was false and is corrected:** AT-08-03's Setup said
+    that a box placed at a wrong depth "sinks to its rest depth and slides while it
+    sinks". Nothing had tested the sliding. Measured along the incline, 0 to 30 of 43
+    such boxes move 1 mm or more; every one moves 1 mm or more by sinking alone. The
+    reason for stating the depth stands: up to 8 of the 43 never stop.
+  - **m5.** The sentence "Body settings not named here (linear and angular damping,
+    speed limits) stay at the engine's defaults and are recorded" is Diff-20 in
+    `ACCEPTANCE.md` section 2 and item 20 in D-015. The count is twenty. No scene,
+    number, pass rule or sentence of KT-2 or KT-3 changed.
+  - **The claim under G1.6 in NOTES.md** ("everything the model fails is PROVISIONAL")
+    was false when it was written, as review 3 showed, and is false now in another way.
+    The new NOTES.md says what the model fails and what of that is PROVISIONAL: the
+    corner cases of AT-08-03 are; 3 of 710 modelled stay cases off the corner that fail
+    at 60 Hz are not; AT-09-01's stack of 15, which does not rest in the model (O-5),
+    is not.
+  - **Known limits of point 4:** sections A to D and G to Q of `check_spec_math.py`
+    were audited by nobody for checks that cannot fail. The data-flow pass can miss a
+    check (it takes every name bound from a file to depend on that file). The
+    reproductions of earlier findings on the texts they were found in are no longer
+    run; they are in the script's history (`git show 34a57de`).
 - Options considered: for M1 the review's three, (a) confirm the exact-corner reading and
   record that the Phase 8 gate is expected to fail AT-08-03, (b) extend PROVISIONAL to a
   band, (c) change the rule at the limit in `MATH.md` 9.1. The user took (c).
@@ -1653,8 +1704,9 @@ is about the lab, not the engine.**
 - What would make us change it: the user; the prototypes of Phase 8 (gate G8.1).
 - Approved by user: yes, 2026-12-04, for the five points as worded above. What the run
   chose inside them (listed in this entry as "chosen by me") and the texts that carry
-  them out are proposals and stay "not yet". Every other entry keeps the approval line
-  it had: D-009 to D-018 are still "not yet".
+  them out are proposals and stay "not yet". D-009 to D-017 are still "not yet". D-018's
+  line now names the one thing in it that this entry decides, the rule at the limit, and
+  keeps the rest "not yet".
 
 ---
 

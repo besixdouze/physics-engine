@@ -25,6 +25,21 @@ hull, and the stay cases at the corner of AT-08-03's stay range. Section 1 ends 
 what PROVISIONAL means and a table of every such item. A gate counts them neither as
 failures nor as passes.
 
+**Fix run 5 (2026-12-04)** changed this file on the user's decisions of that day (D-022),
+after a third fresh-context review (`docs/phases/phase-01/P01-fresh-context-REVIEW-3.md`:
+FAIL, findings M1, M2 and m1 to m5). Every change of fix run 5 is marked "unreviewed
+(fix run 5)" where it stands, and **nobody has reviewed it**. Fix run 5 did not lock this
+file. What it changed: the friction rule at the limit in `MATH.md` 9.1 was replaced on
+the user's order, and AT-08-03, AT-08-04 and AT-08-10 now name the new rule; AT-08-03's
+stay range reads `tan(theta) <= 0.9 mu_s`, so that its corner value is inside it; the
+list of differences from D-002 has a twentieth item. **No limit was widened and no case
+was taken out of a range.** The user had ordered a dense sweep of AT-08-03's stay range
+and made the removal of the corner's PROVISIONAL mark depend on 0 failures. The sweep
+shows 11 of 950 at 60 Hz and 0 of 950 at 120 Hz in the model (section 10, item 13). So
+both PROVISIONAL items stand as the user set them, and nothing was added to them. Two
+things in section 10 are for the user to decide: item 13 (O-1, with the sweep's numbers)
+and item 20 (O-5, new: the 15-box stack of AT-09-01 does not rest in a model).
+
 No engine code exists. No test in this file has been run on any engine, this one or another.
 Rust is not installed on this PC.
 

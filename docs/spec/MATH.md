@@ -675,7 +675,8 @@ exists and no number of any candidate has been seen.
 
 **9.1 Coulomb friction with two tangents.** At each contact point there are two tangents
 `t1` and `t2 = n x t1` (9.2). The tangent impulse is one 2D vector `j_t = (j_1, j_2)`. Both
-parts are solved together and limited together:
+parts are solved together and limited together (the lines from `if |j*| <= L` on were
+rewritten in fix run 5; unreviewed (fix run 5)):
 
     K_t = [ t1.K t1   t1.K t2 ]        K = the 3x3 point matrix of 11.2 for this contact point
           [ t1.K t2   t2.K t2 ]        v_t = (v.t1, v.t2), the relative velocity at the point
@@ -721,7 +722,8 @@ replaced both branches at the limit by the exact law for one point, solved with 
 number of steps. That is option (b) of D-018, which fix runs 2 to 4 had modelled and not
 taken.
 
-- **Where the law comes from** (DERIVED). After an impulse `j` the slip that is left is
+- **Where the law comes from** (unreviewed (fix run 5))
+  (DERIVED). After an impulse `j` the slip that is left is
   `s' = s + K_t (j - j_t) = K_t (j - j*)`. Coulomb's law at the limit asks for an impulse
   of size `L` against that slip: `j = -L s' / |s'|`. Write `a = |s'| / L`. Then
   `s' = -a j`, and so `(K_t + a I) j = K_t j*` with `a >= 0`. `|j|` falls steadily as `a`
@@ -729,7 +731,8 @@ taken.
   `|j| = L`. That `a` is not zero, because the slip left is not zero. So `j` is along
   `j*` only where `K_t` is a multiple of the identity (a sphere, or a point under the
   centre of mass). For a box corner it is not. That is M2.
-- **How it is solved** (DERIVED; check script U). Divide by `|j*|`: with `u`, `ell` and
+- **How it is solved** (unreviewed (fix run 5))
+  (DERIVED; check script U). Divide by `|j*|`: with `u`, `ell` and
   `e` as above and `c = a ell`, `j = L w(c)` where `w(c) = (ell K_t + c I)^-1 e`, and
   the wanted `c` is the root of `|w(c)| = 1`. In `K_t`'s own axes, where it has the
   eigenvalues `k_1, k_2 > 0` and `e` the parts `e_1, e_2`,
@@ -749,7 +752,8 @@ taken.
   rounding within the 8 steps and `c` then moves by rounding: in 361 of 4,000 samples it
   falls by more than 1e-9 of itself, in double precision. `|w|` is never below 1 by
   more than rounding.)
-- **What five steps leave** [check script U; double precision; the worst of 4,000 random
+- **What five steps leave** (unreviewed (fix run 5))
+  [check script U; double precision; the worst of 4,000 random
   solves per row: any direction of `j*`, `|j*| / L` from 1.001 to 1e6]. The error is
   the angle between the rule's impulse and the exact one, in degrees. Its size is `L`
   in every row, to rounding, because the last line scales it. `kappa` is the condition
@@ -785,7 +789,7 @@ taken.
   | 100 | 2.8 | 3.0e-1 | **4.0e-3** | 4.7e-4 | 4.3e-4 |
   | 1,000 | 1.0e1 | 4.0 | **1.0** | 9.3e-2 | 1.0e-2 |
 
-- **Why five is enough, and where it is not exact.**
+- **Why five is enough, and where it is not exact.** (unreviewed (fix run 5))
   - *Every box.* For a uniform box and a contact point `r` on its surface, in the box's
     axes, `e . K e = 1/m + sum_i (r x e)_i^2 / I_i` for a unit vector `e`. With half
     extents `(h_x, h_y, h_z)`: `(r x e)_x^2 <= (h_y^2 + h_z^2)(e_y^2 + e_z^2)` and
@@ -815,7 +819,8 @@ taken.
     are enough for boxes. Three leave 0.002 degrees at a box's `kappa` 7. I propose
     five. The user ordered a fixed count and its reason (D-022); the count itself is my
     choice and is in D-018 as proposed.
-- **Deterministic, and free of the tangent basis.** There is one comparison
+- **Deterministic, and free of the tangent basis.** (unreviewed (fix run 5))
+  There is one comparison
   (`|j*|^2 <= L^2`) and then the same operations for every point: additions,
   multiplications, 12 divisions and 6 square roots, all correctly rounded in IEEE
   arithmetic. No trigonometric function, no loop that ends on the data, no starting
@@ -824,7 +829,8 @@ taken.
   which tangent pair is used. Check script E: 3,000 random points with the limit
   active, 870 inside it and 2,130 over it, in the basis of 9.2 and in that basis turned
   by 15 to 75 degrees: the same world vector to 6e-15.
-- **No division by a small number.** On this branch `|j*| > L >= 0`, so `1 / |j*|` is
+- **No division by a small number.** (unreviewed (fix run 5))
+  On this branch `|j*| > L >= 0`, so `1 / |j*|` is
   defined. `u . K_t^-1 u > 0` because `K_t` is positive definite. After step 1 `c > 0`
   (or `c = 0` when `ell` rounds to 1, and then `ell K_t` alone is positive definite),
   so `ell K_t + c I` is positive definite, its determinant is positive and
@@ -837,7 +843,8 @@ taken.
   result is finite and has the size `L` to 2e-16 (63 combinations). In the
   single-precision model, over the ranges of the table, no result is infinite or NaN
   and the size is `L` to 2e-7.
-- **Known limit: the two ends of the number range** [check script U pins both]. The
+- **Known limit: the two ends of the number range** (unreviewed (fix run 5))
+  [check script U pins both]. The
   comparison is made on squares. (1) Where `|j*|^2` rounds to zero, the first line
   holds whatever `L` is, and the rule returns `j*` itself. That is an impulse below
   2.6e-23 in single precision (1.5e-162 in double). It is over the limit only if `L`
@@ -849,13 +856,15 @@ taken.
   was changed: a guard for either would be a second rule. The model of the rule of
   fix runs 2 to 4 compared squares too and had end (1); at end (2) its third branch
   gave a zero impulse where this rule gives a non-finite one.
-- **No new constant but the step count, and no new state.** The rule no longer asks
+- **No new constant but the step count, and no new state.** (unreviewed (fix run 5))
+  The rule no longer asks
   whether a point "slides", so 9.1 no longer reads `STATIC_FRICTION_SPEED` or the
   sorting of 9.3. 9.3 still chooses `mu`. `FRICTION_NEWTON_STEPS` is in the table of
   section 1. Nothing is added to the snapshot or the hash: the rule has no memory
   beyond the stored impulse of 9.2. The solver keeps `K_t` beside `K_t^-1` for the
   tick (three more numbers per point of working memory).
-- **The two old branches are its two ends** (DERIVED from `(K_t + a I) j = K_t j*`;
+- **The two old branches are its two ends** (unreviewed (fix run 5))
+  (DERIVED from `(K_t + a I) j = K_t j*`;
   check scripts E and U). Far over the limit `a` is large and `j` goes to
   `-L s' / |s'|` with `s'` close to `s`: against the slip. A cube sliding at 1,000 m/s
   gets `mu N` along its motion to 2e-10 (check script E). Just over the limit `a` is
@@ -864,7 +873,9 @@ taken.
   over the limit with an uneven `K_t` did not close on the exact direction when the
   row was applied again and again) is gone with the branch: the rule returns the exact
   impulse for the point in one application, to the table above.
-- **What it costs** [counted from the lines above; nothing is measured, there is no
+- **What it costs** (unreviewed (fix run 5))
+  [counted by check script U, which runs the rule on numbers that count their
+  operations; the count is the same for every input; nothing is timed, there is no
   engine]. Every point, as before: the 2x2 solve and the test, 12 operations. A point
   over the limit, in addition, per pass: 96 multiplications, 52 additions and
   subtractions, 12 divisions and 6 square roots, 166 operations. Fix run 4's rule used
@@ -880,7 +891,8 @@ taken.
   whose `kappa` is known to be small (four are enough for boxes), and doing the steps
   in `K_t`'s own axes, which removes most of the multiplications. Neither is written
   out or checked here.
-- **What the models show** [check script U: one box on four corner points, the rows of
+- **What the models show** (unreviewed (fix run 5))
+  [check script U: one box on four corner points, the rows of
   8.4 in the order of 8.5, 60 Hz and 4 substeps unless a rate is named; double
   precision; no engine]. AT-08-04, the 63 runs of review 2: 0 fail, largest distance
   error 0.44 of the tolerance, largest drift 0.095 of its limit (0.29 with fix run

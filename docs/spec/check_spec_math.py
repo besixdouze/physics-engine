@@ -2728,6 +2728,76 @@ def friction_law(jt, s, k11, k12, k22, lim, steps=FRICTION_NEWTON_STEPS, trace=N
     return (g * w0, g * w1), "limit"
 
 
+REAL_SQRT = math.sqrt          # friction_law_ops puts Counted in the place of `math` for one call; Counted.sqrt still needs the real one
+
+
+class Counted:
+    """A number that counts the arithmetic done on it. Section U runs friction_law on such numbers to count the
+    operations of MATH 9.1's rule, so that the cost the documents state is counted by a machine and not by hand
+    (fix run 5; D-022, point 1: "state the cost per sliding point"). A count, not a measurement of time."""
+    ops = {"mul": 0, "add": 0, "div": 0, "sqrt": 0, "neg": 0, "cmp": 0}
+
+    def __init__(self, v):
+        self.v = float(v)
+
+    @staticmethod
+    def of(x):
+        return x.v if isinstance(x, Counted) else float(x)
+
+    def _op(self, kind, value):
+        Counted.ops[kind] += 1
+        return Counted(value)
+
+    def __mul__(self, o):
+        return self._op("mul", self.v * Counted.of(o))
+    __rmul__ = __mul__
+
+    def __add__(self, o):
+        return self._op("add", self.v + Counted.of(o))
+    __radd__ = __add__
+
+    def __sub__(self, o):
+        return self._op("add", self.v - Counted.of(o))          # a subtraction is counted with the additions
+
+    def __rsub__(self, o):
+        return self._op("add", Counted.of(o) - self.v)
+
+    def __truediv__(self, o):
+        return self._op("div", self.v / Counted.of(o))
+
+    def __rtruediv__(self, o):
+        return self._op("div", Counted.of(o) / self.v)
+
+    def __neg__(self):
+        return self._op("neg", -self.v)
+
+    def __le__(self, o):
+        Counted.ops["cmp"] += 1
+        return self.v <= Counted.of(o)
+
+    @staticmethod
+    def sqrt(x):
+        Counted.ops["sqrt"] += 1
+        return Counted(REAL_SQRT(Counted.of(x)))
+
+
+def friction_law_ops(lim):
+    """The operations of one call of friction_law (rule 'spec') with the limit `lim`, counted by Counted: (branch, counts).
+    K_t^-1 comes from the prepare step (MATH 9.1), so the 2 multiplications, 1 subtraction, 3 divisions and 1 change of
+    sign that friction_law spends on it at its top are taken off: what is left is one pass for one point."""
+    global math
+    real = math
+    for kind in Counted.ops:
+        Counted.ops[kind] = 0
+    math = Counted                                              # friction_law calls math.sqrt and nothing else of math
+    try:
+        _, branch = friction_law((Counted(0.3), Counted(-0.2)), (Counted(1.0), Counted(0.7)), Counted(4.0), Counted(-1.5), Counted(4.0), Counted(lim))
+    finally:
+        math = real
+    prepare = {"mul": 2, "add": 1, "div": 3, "neg": 1}
+    return branch, {kind: n - prepare.get(kind, 0) for kind, n in Counted.ops.items()}
+
+
 def friction_limit(rule, jt, s, k11, k12, k22, lim, kinetic):
     """One friction update for one contact point, in a tangent basis, by one of several rules. jt: the accumulated
     tangent impulse; s: the slip the row reads; K_t = [[k11, k12], [k12, k22]]; lim = mu j_n; kinetic: MATH 9.3's sorting
@@ -4506,6 +4576,21 @@ def section_u():
     check("step 1 written out, c = (1 - ell) / (u . K_t^-1 u), is Newton's first step from c = 0 (slope by a central difference); "
           "the same line with K_t in place of its inverse is not", worst_c1 < 1e-6 and worst_wrong > 0.1,
           f"largest relative difference {worst_c1:.1e}; with u . K_t u in the line: {worst_wrong:.2f}")
+    # The cost of the rule, counted by running it on numbers that count (fix run 5, with finding m4 in mind: the documents'
+    # count was made by hand from the lines of 9.1, and nothing held it against the rule).
+    (b_in, ops_in), (b_over, ops_over) = friction_law_ops(1e9), friction_law_ops(0.5)
+    extra = {kind: ops_over[kind] - ops_in[kind] for kind in ops_over}
+    four = lambda c: c["mul"] + c["add"] + c["div"] + c["sqrt"]
+    passes = 2 * 4                 # 4 substeps (MATH 8.6); one solve pass and one relax pass in each substep (MATH 8.5, 8.6)
+    check("the cost of the rule, counted by running it on numbers that count their operations: inside the limit 12 per pass and one "
+          "comparison; over the limit 166 more per pass (96 multiplications, 52 additions and subtractions, 12 divisions, 6 square "
+          "roots), which is 1,328 per tick at 8 passes; the count does not depend on the data (no branch but the one comparison)",
+          b_in == "stick" and b_over == "limit" and four(ops_in) == 12 and ops_in["cmp"] == ops_over["cmp"] == 1 and ops_in["neg"] == ops_over["neg"] == 0
+          and (extra["mul"], extra["add"], extra["div"], extra["sqrt"]) == (96, 52, 12, 6) and four(extra) == 166 and passes == 8 and passes * four(extra) == 1328
+          and friction_law_ops(1e-9)[1] == ops_over and friction_law_ops(0.0)[1] == ops_over,
+          f"inside: {ops_in['mul']} multiplications and {ops_in['add']} additions and subtractions; over, in addition: {extra['mul']} + {extra['add']} + "
+          f"{extra['div']} + {extra['sqrt']} = {four(extra)} per pass, {passes * four(extra):,} per tick at {passes} passes ({passes * extra['div']} divisions, "
+          f"{passes * extra['sqrt']} square roots). Counted, not timed")
     k11, k12, k22 = kt_of(2.2, 0.7)
     sizes, factors = (1e-150, 1e-30, 1.0, 1e30, 1e100, 1e150), (1e-6, 1.0, 1e6)
     zero_ok, worst_size, n_zero, n_size = True, 0.0, 0, 0
