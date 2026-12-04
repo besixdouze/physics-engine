@@ -140,8 +140,8 @@ and it is judged. A test that has a PROVISIONAL item says so in a line of its ow
 
 | Test, and the gate that runs it | Case | What is not judged until it is settled | Reason | Phase that settles it |
 |---|---|---|---|---|
-| AT-10-08 (G10.4, Phase 10) | The pushed body is a box, a capsule or a hull | The upper speed bound, the plate's speed plus 0.1 m/s. The lower bound and every other rule of the test are judged for these shapes, and both bounds are judged for the sphere | In a model of the scene the solver as `MATH.md` 8.5, 8.6 and 9.6 write it leaves 306 of 900 such bodies above the bound, by up to 2.15 m/s (open point O-4). A model is not an engine. The user decided not to change the solver and not to widen the bound on that evidence (D-021, point 1) | **Phase 8.** It sets the bound from the prototypes of gate G8.1 |
-| AT-08-03 (G8.2, Phase 8) | Stay cases at the corner of the stay range: all three of `tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s` and `b / c = 1.5 tan(theta)`, at any slope and base | The stay rule for these cases: less than 1 mm in the settling and less than 1 mm in the 5 s after it. Every other stay case is judged, however near the corner it is, and so are the slide and the tip cases | In a model 10 of 60 such boxes slide away at 60 Hz with friction as `MATH.md` 9.1 to 9.3 write it (33 of 240 on four sets; 8 of 240 at 120 Hz; open point O-1). The user left the corner as a known limit: the range is not narrowed, no rule is changed and option (b) is not written out (D-021, point 2) | **Phase 8.** It revisits the corner with the prototypes of gate G8.1, before its own gate is reported |
+| AT-10-08 (G10.4, Phase 10) | The pushed body is a box, a capsule or a hull | The upper speed bound, the plate's speed plus 0.1 m/s. The lower bound and every other rule of the test are judged for these shapes, and both bounds are judged for the sphere | In a model of the scene the solver as `MATH.md` 8.5, 8.6 and 9.6 write it leaves 306 of 900 such bodies above the bound, by up to 2.15 m/s (open point O-4; with the friction rule of fix run 5 the same model gives 306 of 900 and up to 2.20 m/s: unreviewed (fix run 5)). A model is not an engine. The user decided not to change the solver and not to widen the bound on that evidence (D-021, point 1) | **Phase 8.** It sets the bound from the prototypes of gate G8.1 |
+| AT-08-03 (G8.2, Phase 8) | Stay cases at the corner of the stay range: all three of `tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s` and `b / c = 1.5 tan(theta)`, at any slope and base | The stay rule for these cases: less than 1 mm in the settling and less than 1 mm in the 5 s after it. Every other stay case is judged, however near the corner it is, and so are the slide and the tip cases | In a model 10 of 60 such boxes slide away at 60 Hz with friction as `MATH.md` 9.1 to 9.3 write it (33 of 240 on four sets; 8 of 240 at 120 Hz; open point O-1). The user left the corner as a known limit: the range is not narrowed, no rule is changed and option (b) is not written out (D-021, point 2). Fix run 5 (unreviewed (fix run 5)): those counts are for the friction rule of fix runs 2 to 4. On 2026-12-04 the user had the rule at the limit replaced by option (b) (D-022, point 1). With `MATH.md` 9.1 as it is now the model gives 8 of 240 such boxes at 60 Hz (5 slide away) and 0 of 240 at 120 Hz. D-022, point 3, has this row removed only if a dense sweep shows 0 failures; it shows 11 of 950 at 60 Hz, so the row stands as the user wrote it | **Phase 8.** It revisits the corner with the prototypes of gate G8.1, before its own gate is reported |
 
 ## 2. The two kill tests (gate G2.7; D-002 tests 2 and 3)
 
@@ -1118,14 +1118,30 @@ has no line for this; the reminder is also in `docs/STATUS.md` and in D-021.
   rejected. Added in fix run 3 (unreviewed (fix run 3)): N-oracle with a box that slides
   5 mm down the incline in its first 0.5 s and then does not move. It must be rejected,
   by the limit on the settling.
-- Open after fix run 3 (unreviewed (fix run 3)): O-1, section 10 item 13. The start and
-  the settling are stated above and `MATH.md` 9.3 was changed, as the user decided. In
-  the model the random stay cases of these ranges hold: 0 of 43 fail. At the corner of
-  the stay range (`tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s`, `b / c = 1.5 tan(theta)`)
-  10 of 60 modelled boxes still slide away at 60 Hz, where 16 did before; on four sets
-  of 60 it is 33 of 240 at 60 Hz and 8 of 240 at 120 Hz. **No limit of this test was
-  widened to hide that.** As this test and `MATH.md` 9.1 to 9.3 stand, the model says the
-  engine as specified fails this test near that corner.
+- Open after fix run 3, and still open after fix run 5 (rewritten in fix run 5;
+  unreviewed (fix run 5)): O-1, section 10 item 13. All numbers are from a model, check
+  scripts R and U; no engine.
+  With the friction rule of fix runs 2 to 4: 0 of 43 random stay cases failed; at the
+  corner of the stay range (`tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s`,
+  `b / c = 1.5 tan(theta)`) 10 of 60 boxes slid away at 60 Hz, 33 of 240 on four sets,
+  8 of 240 at 120 Hz; and review 3 found what those 43 cases had missed: 6 of 40 stay
+  cases with `tan(theta)` from 0.85 to 0.9 of `mu_s` failed at 60 Hz and 6 of 40 at
+  120 Hz, at any `mu_k` (finding M1).
+  With `MATH.md` 9.1 as the user had it rewritten on 2026-12-04 (D-022): the review's
+  40 cases all hold, at both rates. The dense sweep the user ordered, 950 stay cases,
+  each at 60 Hz and at 120 Hz: **at 120 Hz 0 of 950 fail; at 60 Hz 11 of 950 fail.** By
+  where they are: 0 of 350 random cases over the whole range and over the band 0.85 to
+  0.9; 1 of 100 with `tan(theta) = 0.9 mu_s`; 2 of 40 with the box as tall as the range
+  allows (`b / c` at its limit) and `tan(theta)` from 0.85 to 0.9 of `mu_s`; 0 of 220
+  on the other face, on the three edges and with the tallest box below the band; 8 of
+  240 at the corner. Six of the 11 slide away for good. The other five move 1.0 to
+  1.2 mm in the settling and then hold. Every failing box is within 6% of the tallest
+  the range allows and stands on a slope under 19 degrees.
+  **No limit of this test was widened and no case was removed to hide that.** As this
+  test and `MATH.md` 9.1 to 9.3 stand, the model says the engine as specified passes
+  this test at 120 Hz and fails it at 60 Hz for a few of the tallest boxes near the end
+  of the stay range: at the corner, where the line below applies, and in 3 of 710
+  modelled cases off the corner, which are judged.
 - PROVISIONAL (fix run 4; the user's decision of 2026-12-04, D-021, point 2; unreviewed
   (fix run 4)): **the stay cases at the corner of the stay range.** These are the stay
   cases with all three of `tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s` and
@@ -1136,9 +1152,18 @@ has no line for this; the reminder is also in `docs/STATUS.md` and in D-021.
   the largest move. Such a box is not a failure of this test, and a corner box that
   stays is not a pass that anything is claimed from (section 1, "PROVISIONAL limits and
   cases"). The corner is left as a **known limit** (O-1): in the model 10 of 60 such
-  boxes slide away at 60 Hz. **Not changed, as the user ordered:** the stay range is
-  not narrowed, so every other stay case is judged in full, however near the corner it
-  is; no rule of `MATH.md` 9.1 to 9.3 changed; option (b) of D-018 is not written out.
+  boxes slide away at 60 Hz. **Not changed in fix run 4, as the user ordered then:** the
+  stay range is not narrowed, so every other stay case is judged in full, however near
+  the corner it is; no rule of `MATH.md` 9.1 to 9.3 changed; option (b) of D-018 is not
+  written out.
+  (Fix run 5; the user's decision of 2026-12-04, D-022; unreviewed (fix run 5). The
+  last two points of that order were replaced by the user: the rule at the limit of
+  `MATH.md` 9.1 is now option (b) of D-018, written out with a fixed number of steps.
+  The stay range is still not narrowed. With the new rule 8 of 240 corner boxes fail
+  at 60 Hz in the model, 5 of them sliding away, and 0 of 240 at 120 Hz. The user's
+  condition for removing this line and the row in section 1 was a dense sweep with 0
+  failures. The sweep shows 11 of 950 at 60 Hz. So this line and the row stand, and
+  fix run 5 marked nothing else PROVISIONAL.)
   **Phase 8 revisits it** with the prototypes of gate G8.1 and the solver it chooses.
   The user then decides whether the corner cases are judged, and by which rule;
   DECISIONS.md records it, and this line and the row in section 1 are removed. This
@@ -1159,8 +1184,13 @@ has no line for this; the reminder is also in `docs/STATUS.md` and in D-021.
   limit that does not oppose the slip. The rule of D-018 as first written (the solved
   vector scaled to the limit) lets a cube slide 6.4% too far along a face axis and a thin
   box drift 19% of its path sideways at 30 degrees (check script R: 54 of 63 modelled
-  runs outside these limits; 0 of 63 with `MATH.md` 9.1 as it is now). The limits above
+  runs outside these limits; 0 of 63 with the rule of fix runs 2 to 4). The limits above
   are unchanged.
+  Fix run 5 (the user's decision D-022; unreviewed (fix run 5)): `MATH.md` 9.1 now has
+  the exact law for one point at the limit, the impulse that opposes the slip it leaves.
+  The same 63 runs in check script U: 0 outside these limits, largest distance error
+  0.44 of the tolerance, largest sideways drift 0.095 of its limit (0.29 with the rule
+  of fix runs 2 to 4). What this test catches is unchanged, and so are its limits.
 - Negative check: N-oracle with a per-axis friction model. Added in fix run 2 (unreviewed
   (fix run 2)): N-oracle with the model that scales the solved vector to the limit, at
   5 m/s with `mu` 0.5: a cube of 0.5 m sliding along a face axis (`d` 6.4% long) and a
@@ -1270,9 +1300,12 @@ has no line for this; the reminder is also in `docs/STATUS.md` and in D-021.
 - Step and platforms: those of each named test; one native platform is enough.
 - Ranges: those of each named test.
 - Expected: each change must fail the named test: tangent 2 removed (AT-08-04); cone clamp
-  replaced by a box (AT-08-04, 05); the impulse of a sliding point at the limit put along
-  the solved vector instead of against the slip, that is, branch 3 of `MATH.md` 9.1 used
-  in place of branch 2 (AT-08-04; added in fix run 2, unreviewed (fix run 2)); the sphere's inertia replaced by `m r^2`
+  replaced by a box (AT-08-04, 05); the impulse of a point at the limit put along the
+  solved vector `j*`, that is, the Newton steps of `MATH.md` 9.1 left out
+  (AT-08-04; added in fix run 2, unreviewed (fix run 2); worded for the rule of fix
+  run 5, unreviewed (fix run 5): it read "branch 3 of `MATH.md` 9.1 used in place of
+  branch 2", and 9.1 has no such branches now. The mutated engine is the same one: its
+  impulse at the limit is `L j* / |j*|`); the sphere's inertia replaced by `m r^2`
   (AT-08-01, 02) and a box's tensor replaced by one number (AT-03-04, AT-08-08); manifold
   cut to one point (AT-06-02, AT-09-01); restitution applied to resting contacts
   (AT-08-14).
@@ -1695,6 +1728,15 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
   the boxes, capsules and hulls. That is the new open point O-4 (section 10, item 17),
   and it is the user's to settle. A model is not an engine: Phase 8's prototypes will
   show whether a real one does this.
+  **The model run again in fix run 5 (unreviewed (fix run 5)).** Check script T uses the
+  friction rule of `MATH.md` 9.1, which the user had replaced on 2026-12-04 (D-022). The
+  numbers above are fix run 3's, with the friction rule of that run. With the rule as it
+  is now the same model gives: sphere 0 of 300; box, capsule and hull 108, 109 and 89 of
+  300 above the upper bound (306 of 900), by up to 2.20 m/s (1.156 of the plate's
+  speed), with spin up to 32.3 rad/s; the lower bound holds for every shape; 109 of 300
+  with one pass and no pass of 9.6, 11 of 300 with 16 passes and that pass; a box turned
+  at random is outside the rule in 225 of 400 cases. Nothing of this test changed in fix
+  run 5. O-4 is as open as it was, and the friction rule is not its cause.
   **Which shapes each bound is judged for (fix run 4; the user's decision of 2026-12-04,
   D-021, point 1: option (d) with a safeguard; unreviewed (fix run 4)).** The lower
   bound, 0.98 of the plate's speed, is judged for all four shapes. The upper bound, the
@@ -2425,6 +2467,28 @@ Added in fix run 2 (unreviewed (fix run 2)):
     a failure of the test and would be reported as one. And scene 5 of `MATH.md` 8.7
     is not PROVISIONAL: its hurdle is judged as D-014 fixes it, and the model still
     says that Soft Step fails it on one stay case.
+    **O-1 after fix run 5: the rule at the limit was replaced, the count fell, and it
+    is still not 0 (the user's decision of 2026-12-04, D-022; unreviewed (fix run 5)).**
+    Review 3 mapped what the paragraph above called uncertain. With the rule of fix
+    runs 2 to 4, judged stay cases failed well away from the corner: 6 of 40 with
+    `tan(theta)` from 0.85 to 0.9 of `mu_s`, at any `mu_k` (M1), because the third
+    branch of that rule was not the exact law for a box corner (M2). The user had
+    `MATH.md` 9.1 rewritten with the exact law for one point, solved by a fixed number
+    of Newton steps (five; D-018), and ordered a dense sweep with the condition "0
+    failures" for removing the corner's PROVISIONAL mark. **The sweep, 950 stay cases
+    in check script U: 0 of 950 fail at 120 Hz; 11 of 950 fail at 60 Hz.** 0 of 350
+    random cases (whole range, and the band 0.85 to 0.9); 1 of 100 on the face
+    `tan(theta) = 0.9 mu_s`; 2 of 40 on the face where the box is as tall as the range
+    allows; 0 of 220 in the other rows; 8 of 240 at the corner (33 with the old rule).
+    Six of the 11 slide away; five move 1.0 to 1.2 mm in the settling and then hold.
+    Scene 5 of `MATH.md` 8.7 is cleared in the model: 0 of 23 and 0 of 27. **What is
+    left of the cause:** with no point ever sorted kinetic, no corner box slides away
+    (6 of 240 still move 1.0 to 1.6 mm in the settling). So the direction at the limit
+    is no longer a cause. What is left is the first ticks of a very tall box at 60 Hz
+    and the sorting of `MATH.md` 9.3. **As ordered, nothing was done about it:** the
+    PROVISIONAL mark and its row stand, nothing else was marked, no range was narrowed
+    and no limit widened. The 3 failing cases off the corner are judged cases. It is
+    the user's to decide. The numbers by row are in `docs/phases/phase-01/NOTES.md`.
 14. **O-2, fixed in fix run 3 with one thing left: AT-08-01's `d` has a term for the
     tick.** (Rewritten in fix run 3; unreviewed (fix run 3).) Fix run 2 found that the
     slip ends at a tick boundary, up to one tick after the analytic time, and the sphere
@@ -2494,6 +2558,12 @@ Added in fix run 2 (unreviewed (fix run 2)):
     lower bound is judged for every shape. The solver was not changed and neither
     number of the rule changed. What stays uncertain: whether a real engine shows the
     excess at all, and so whether Phase 8 will keep the 0.1 m/s or need another bound.
+    **O-4 after fix run 5 (unreviewed (fix run 5)): unchanged.** The model uses the
+    friction rule of `MATH.md` 9.1. With the rule of fix run 5 it gives 108 + 109 + 89 =
+    306 of 900 above the bound, by up to 2.20 m/s, with spin up to 32.3 rad/s; a box
+    turned at random is outside the rule in 225 of 400 cases and more than 15 mm inside
+    the plate at a tick end in 12 of 400 (at most 175.0 mm). The counts above are fix
+    run 3's. The friction rule is not the cause.
 18. **AT-13-09 covers one kind of yank** (finding N7): a pull through the centre of mass,
     straight at the wall, on a body that is not rotated, with no gravity. The test says
     what it leaves out and why two of those cases are outside the envelope. No test

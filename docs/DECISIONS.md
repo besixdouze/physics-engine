@@ -786,6 +786,13 @@ is about the lab, not the engine.**
   measured from 0.5 s to 2 s. In the model (`MATH.md` 8.7) the same 1 of 23 stay cases
   still fails the 1 mm, so Soft Step is still predicted to fail scene 5's hurdle on that
   case. If you read "creep in 5 s" differently, say so before Phase 8 starts.
+- Note of fix run 5 (2026-12-04; unreviewed (fix run 5); D-022). No candidate, value
+  list, budget, ranking rule or hurdle value changed. The user had the friction rule at
+  the limit replaced (`MATH.md` 9.1). With it the model of scene 5 clears both halves of
+  the hurdle on the same 50 cases: 0 of 23 stay cases and 0 of 27 slide cases are
+  outside. So the prediction of fix run 3's note no longer holds for scene 5. It is a
+  model of 50 cases: in the dense sweep of AT-08-03's stay range a few of the tallest
+  boxes near the end of the range still fail at 60 Hz (`MATH.md` 9.3).
 - Under Path B: unused; the kill tests choose the engine instead.
 - Approved by user: not yet.
 
@@ -990,6 +997,9 @@ is about the lab, not the engine.**
   leaves up to 2.15 m/s faster than the plate (open point O-4). A box turned at random
   is more than `TOI_ALLOWED_OVERLAP` inside the plate at a tick end in 11 of 400 cases
   of that model; what the backstop of point 2 would do there was not modelled.
+  (Fix run 5, unreviewed (fix run 5): check script T uses the friction rule of D-018,
+  which the user replaced on 2026-12-04, D-022. With it the same model gives the same
+  depths, up to 2.20 m/s, and 12 of 400.)
 - Approved by user: not yet.
 
 ### D-018: Friction: one 2x2 solve per point; at the limit the exact law for one point, by five Newton steps; the stored tangent impulse is a world vector (proposed; point 1 rewritten in fix run 5 on the user's decision D-022; unreviewed (fix run 5))
@@ -1319,7 +1329,8 @@ is about the lab, not the engine.**
     passes) and no pass of `MATH.md` 9.6 for a pair with restitution 0: 0 of 120
     outside. So the rule fits the scene and the solver as written misses it. One pass
     per substep and no pass of 9.6: 107 of 300. 16 passes and the pass of 9.6: 11 of
-    300.
+    300. (Fix run 5, unreviewed (fix run 5): with the friction rule of D-022 the same
+    model gives 108 + 109 + 89 = 306 of 900, up to 2.20 m/s, 109 of 300 and 11 of 300.)
   - **I did not widen the rule and did not take the three shapes out of it.** Either
     makes the test pass by changing the test, and rule 6 of CLAUDE.md forbids loosening
     a tolerance or weakening a test. So AT-10-08 now stands as a test that the model
@@ -1559,6 +1570,48 @@ is about the lab, not the engine.**
   - **Known limits of the rule as written:** the error that is left above a condition
     number of 30, and the two ends of the number range, where `|j*|^2` rounds to zero or
     overflows (`MATH.md` 9.1).
+- **Points 2 and 3 (reproduction, sweep, AT-08-04, stack; the PROVISIONAL mark): how
+  they were carried out** (the run's work; unreviewed (fix run 5)). All numbers are from
+  models in Python (check scripts R and U). There is no engine.
+  - **Reproduced first** (commit `22e247d`, before any rule was changed; check script R
+    on the rule of fix run 4): 6 of 40 stay cases with `tan / mu_s` in [0.85, 0.9) fail
+    at 60 Hz and 6 of 40 at 120 Hz; scene 5's case [44] moves 15.479 mm in the settling
+    and 4864.203 mm after it; M2's three angles are 10.98, 31.69 and 37.69 degrees.
+    These are the review's numbers.
+  - **The dense sweep** (check script U): 950 stay cases of AT-08-03, each at 60 Hz and
+    at 120 Hz. Rows: 150 random over the whole range; 200 random in the band 0.85 to
+    0.9; 100 on the face `tan = 0.9 mu_s`; 40 on the face `mu_k = 0.5 mu_s` and 40 on the
+    face where the box is as tall as the range allows, both inside the band; 40 on each
+    of the three edges; 60 with the tallest box below the band; 240 at the corner.
+    `mu_k` runs from 0.5 to 1.0 of `mu_s` wherever a row does not pin it.
+    **At 120 Hz 0 of 950 fail. At 60 Hz 11 of 950 fail**: 1 of 100 on the face
+    `tan = 0.9 mu_s`, 2 of 40 on the face of the tallest boxes, 8 of 240 at the corner,
+    0 of 570 in the other rows. Six of the 11 slide away for good. Five move 1.0 to
+    1.2 mm in the settling and then hold. With the rule of fix run 4 the same rows gave
+    17 of 200 in the band, 17 of 100 and 3 of 40 on those two faces, and 33 of 240 at
+    the corner.
+  - **AT-08-04's 63 runs:** 0 fail; the largest error is 0.44 of the tolerance.
+  - **Point 3: the sweep does not show 0 failures, so the run took the second branch of
+    the order.** The PROVISIONAL mark of AT-08-03's corner cases and its row in the
+    table stand as the user set them in D-021. Nothing was made PROVISIONAL. No range
+    was narrowed, no limit was widened and no case was removed. The numbers are in
+    `docs/phases/phase-01/NOTES.md`.
+  - **My reading of "STOP", stated because it decided what this run did** (mine; say so
+    if it is wrong). I read it as: stop at this decision, change nothing about
+    PROVISIONAL or the ranges, and report. I did not read it as: leave point 4 undone.
+    So the five minor findings were fixed after it. Each is its own commit and can be
+    taken back alone.
+  - **What is left of O-1, for the user to decide** (not decided here): in the model 3
+    of 710 judged stay cases off the corner fail at 60 Hz, and 8 of 240 at the corner.
+    With no point ever sorted kinetic, no corner box slides away, so the direction at
+    the limit is no longer a cause (`MATH.md` 9.3).
+  - **The tests that rest on the rule.** AT-08-04 and AT-08-10 name the new rule; no
+    limit of either changed. AT-08-03's text has the sweep. Scene 5 of `MATH.md` 8.7 is
+    cleared in the model. Check script T (the model of AT-10-08) uses 9.1, so its
+    numbers moved with the rule: 108 + 109 + 89 = 306 of 900 above the bound, where it
+    was 107 + 109 + 90; by up to 2.20 m/s, where it was 2.15; spin up to 32.3 rad/s,
+    where it was 18.8. The numbers that D-017, D-020 and D-021 quote from that script
+    are fix run 3's. O-4 is as open as it was.
 - Options considered: for M1 the review's three, (a) confirm the exact-corner reading and
   record that the Phase 8 gate is expected to fail AT-08-03, (b) extend PROVISIONAL to a
   band, (c) change the rule at the limit in `MATH.md` 9.1. The user took (c).
