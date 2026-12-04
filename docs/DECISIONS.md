@@ -1224,6 +1224,30 @@ is about the lab, not the engine.**
 - **Point 2:** nothing of N2's redefinition was written into the specs. Rule (a) is
   unchanged in `MATH.md` 9.1; only its two bullets about state and about O-1 were
   corrected.
+- **Point 3 (O-2): how it was carried out** (the run's work; unreviewed (fix run 3)).
+  Evidence: `python -I docs/spec/check_spec_math.py r`, a model of one sphere on one
+  contact point.
+  - Reproduced first: a correct sphere is 11.0% off `d` in fix run 2's 12 cases. On the
+    8 corners of AT-08-01's ranges and 300 random cases it is outside the 2% in 128 of
+    308 at 60 Hz (worst 36.2%) and in 65 of 308 at 120 Hz (worst 17.0%).
+  - AT-08-01 now asks for `d` between `d - 2%` and `d + 2% + 5 v0 h_tick / 7`. The
+    derivation is in the test: the place is read at the end of the first tick that finds
+    the slip gone, which is less than one tick after `2 v0 / (7 mu g)` and never before
+    it, and the sphere rolls at `5 v0 / 7` meanwhile. The model shows both steps (0.006
+    to 0.997 ticks late) and every sphere inside the new limit (far side at most 0.87).
+    The term was written from the step scheme; the 2%, the speed limit and the time
+    limit are unchanged.
+  - **Chosen by me inside that:** the term is on the far side only, because the
+    derivation gives it one sign. A term on both sides would also be "one term" and
+    would let a sphere pass that stops a tick of rolling short.
+  - **Found on the way, not changed:** the near side. The step scheme leaves the sphere
+    `v0 h / 7` behind the analytic path (`h` the substep), which is 2.08% of `d` at one
+    place in the ranges (`v0` 1.03, `mu` 0.9: the slip ends right at a tick end). The
+    model is 1.86% short there, so it passes with little room. A second term,
+    `v0 h / 7` on the near side, is a twentieth of the tick term at 4 substeps and
+    would close it. The user ordered one term, so it is a question in NOTES.md.
+  - The test has no number for "the slip is gone"; the model uses a slip under
+    `1e-6 v0`. Stated in the test, not changed.
 - What would make us change it: the user. For O-1: the user's answer on option (b); a
   prototype in Phase 8 that shows whether a real engine has the corner cases at all.
 - Approved by user: yes, 2026-12-03, for the four points as worded above. What the run

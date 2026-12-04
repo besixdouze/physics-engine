@@ -199,10 +199,10 @@ N1
     ok   MATH 9.1 keeps the 2x2 solve inside the limit
     ok   MATH 9.1 no longer scales the solved vector for every point over the limit
     ok   MATH 9.1 says which direction when the slip is zero or tiny, and that nothing divides by a small number
-    ok   MATH 9.1 defines 'the point slides' with a named constant and adds no state
+    ok   MATH 9.1 defines 'the point slides' with a named constant (now and in fix run 2), and fix run 2's text added no state (136140d)
     ok   MATH 9.1 states the known limit of the rule and the open point O-1
     ok   MATH 9.2 gives the warm-start rule with the limit
-    ok   MATH 9.3 says its sorting is used by 9.1 and is not stored
+    ok   MATH 9.3 says its sorting is used by 9.1 (now and in fix run 2); fix run 2's text also said it is not stored (136140d)
     ok   MATH 8.7 no longer names 'the cone clamp' as the shared friction rule, and reports scene 5 checked again
     ok   the check script no longer prints '1.000 / 1.000 / 1.000' as a fixed string: 0 line(s)
     ok   the check script tests the basis WITH the limit, and has the friction models of section R
@@ -217,14 +217,14 @@ N1
     ok   AT-08-04: 'Expected' is word for word what review 2 read
     ok   AT-08-04: 'Tolerance' is word for word what review 2 read
     ok   AT-08-03: 'Ranges' is word for word what review 2 read
-    ok   AT-08-03: 'Expected' is word for word what review 2 read
-    ok   AT-08-03: 'Tolerance' is word for word what review 2 read
+    ok   AT-08-03: 'Expected' is word for word what review 2 read (fix run 2's text, 136140d; changed in fix run 3)
+    ok   AT-08-03: 'Tolerance' is word for word what review 2 read (fix run 2's text, 136140d; changed in fix run 3)
     ok   AT-08-01: 'Ranges' is word for word what review 2 read
     ok   AT-08-01: 'Expected' is word for word what review 2 read
-    ok   AT-08-01: 'Tolerance' is word for word what review 2 read
+    ok   AT-08-01: 'Tolerance' is word for word what review 2 read (fix run 2's text, 136140d; changed in fix run 3)
     ok   AT-08-04 has a negative check for the rule that scales the solved vector
     ok   AT-08-10 has the mutation 'branch 3 in place of branch 2'
-    ok   ACCEPTANCE section 10 lists O-1, O-2 and the rule's known limit as open
+    ok   ACCEPTANCE section 10 listed O-1 and O-2 as open in fix run 2 (136140d), and items 13 to 15 are still theirs and the rule's known limit's
     ok   D-018 is rewritten, marked, and still not approved
     ok   D-018 records the options at the limit, the review's (b) with its model result, and O-1
     ok   D-019 records the user's decision on N1 with its date and in the user's words
@@ -363,5 +363,67 @@ NOTES
     ok   NOTES has a row for each gate item G1.1 to G1.7: G1.1 G1.2 G1.3 G1.4 G1.5 G1.6 G1.7 G1.8
     ok   NOTES lists what this run found and did not fix (O-1, O-2, O-3)
     ok   NOTES has the list of changed files and what is still unfixed
+
+O1
+    ok   O-1 reproduced on fix run 2's text (136140d): 9.3 sorted a point from one tick start and stored nothing; AT-08-03 did not say how deep the box starts
+    ok   MATH 9.3: a point is kinetic only if it was above the speed at the last tick start too
+    ok   MATH 9.3 says in words when a point turns kinetic and when it is static again
+    ok   MATH 9.3 says the flag is state: kept in the manifold, copied with the impulses, in both snapshot kinds and in the hash
+    ok   MATH 9.3 gives the rule for a new point and the cost to a slide that starts from rest
+    ok   MATH 9.3 is marked, and says what the change reached and what it did not
+    ok   MATH 9.3 gives option (b)'s numbers and says it is not adopted
+    ok   rule (a) stays: the rule of MATH 9.1 is character for character what fix run 2 left
+    ok   MATH 9.1 no longer claims 'no new state', and says that part of O-1's cause is its own third branch
+    ok   MATH 8.7: scene 5 checked again; no hurdle value changed; but for that one paragraph 8.7 is character for character what fix run 2 left
+    ok   the N2 redefinition is not written into the specs: MATH 9.6 and 13.2 and AT-13-07 are character for character what fix run 2 left
+    ok   the slip flag is in the manifold record (ARCHITECTURE 4.1), in the snapshot's manifold section (NETCODE 3, row 9), and copied in stage 2
+    ok   both documents say why the layout arithmetic is still 264 bytes
+    ok   AT-08-03 states the start: created at rest, LINEAR_SLOP inside the surface, and the first 0.5 s are settling
+    ok   AT-08-03: the stay rule limits the settling and the 5 s after it, each by the 1 mm the test had
+    ok   AT-08-03: no limit was widened: 1 mm, 5 s, 2% and '0.5 rad/s within 2 s' are the numbers fix run 2's text had, and 'Ranges' is word for word the same
+    ok   AT-08-03 says what 'settles first' costs and names the stricter option
+    ok   AT-08-03 has a negative check for the limit on the settling
+    ok   AT-08-03 says O-1 is still open, with the counts, and that no limit was widened
+    ok   ACCEPTANCE section 10, item 13: still open, 10 of 60 and not 0, option (b) offered and not adopted
+    ok   D-020 records the user's decisions with the date, in the user's words
+    ok   D-020 says that 0 of 60 was not reached, gives option (b) as not adopted, and approves only the user's own points
+    ok   D-013, D-014 and D-018 have their notes of fix run 3 and are still not approved
+    ok   the saved script output has: O-1 reproduced: at the corner of AT-08-03's stay range the modelled box slides away, the s...
+    ok   the saved script output has: O-1 after fix run 3: the change to 9.3 lowers the count and does NOT reach 0 with MATH 9.1...
+    ok   the saved script output has: no sorting rule can reach 0 with MATH 9.1 as it is: with NO point ever sorted kinetic, box...
+    ok   the saved script output has: O-1 with MATH 9.1 on four sets of corner boxes: not 0 at 60 Hz and not 0 at 120 Hz: 33 of ...
+    ok   the saved script output has: option (b), NOT adopted, with the same 9.3 and the same settling: fewer boxes fail, and at...
+    ok   the saved script output has: option (b) reaches 0 of 240 at 120 Hz...
+    ok   the saved script output has: AT-08-04 checked again after fix run 3: the 63 runs pass with MATH 9.3 as changed...
+    ok   the saved script output has: AT-08-03 checked again after fix run 3: these 80 cases passed with 9.3 and the test as rev...
+    ok   the saved script output has: scene 5 checked again after fix run 3: the change to 9.3 and the settling do not clear the...
+    ok   the saved script output has: O-1, second part: a box placed LINEAR_SLOP deep stays; placed touching, 1 mm deep or 1 mm ...
+    ok   the saved script output has: the results of this section do not depend on that reading...
+    ok   the saved script output has: O-1 does not depend on it either...
+    ok   the saved output has the numbers that the documents quote for the waiting rules and for option (b) at the corner
+
+O2
+    ok   O-2 reproduced on fix run 2's text (136140d): the distance had 2% and no term for the tick
+    ok   AT-08-01: the distance has one tick term, on the far side, and the 2% is still there on both sides
+    ok   AT-08-01: the speed and time limits are the ones fix run 2's text had
+    ok   AT-08-01 gives the derivation: when the slip ends, when the place is read, and what the sphere does meanwhile
+    ok   the sizes the test quotes for the term are the formula's: 0.4769, 42.9%, 0.477%
+    ok   AT-08-01 says what the term costs and that the near side has no term, with the place where its margin is small
+    ok   the near-side numbers are the formula's: v0 h / 7 over d at the place where the slip ends at a tick end: v0 1.0301 m/s, mu / v0 0.874 s/m, 2.08% of d
+    ok   AT-08-01: 'Setup' is word for word what fix run 2 left
+    ok   AT-08-01: 'Step and platforms' is word for word what fix run 2 left
+    ok   AT-08-01: 'Ranges' is word for word what fix run 2 left
+    ok   AT-08-01: 'Expected' is word for word what fix run 2 left
+    ok   AT-08-01: 'Catches' is word for word what fix run 2 left
+    ok   AT-08-01: 'Negative check' is word for word what fix run 2 left
+    ok   AT-08-01 no longer says that O-2 is open and not fixed
+    ok   ACCEPTANCE section 10, item 14: fixed, and what is left is said
+    ok   D-020 says how point 3 was carried out, what was chosen inside it, and what was found and not changed
+    ok   the saved script output has: O-2 reproduced: a correct sphere misses AT-08-01's 2% on d in part of the test's range: 11...
+    ok   the saved script output has: O-2 reproduced on the whole range: with no term for the tick a correct sphere is outside t...
+    ok   the saved script output has: the derivation's first step: the slip is seen to end less than one tick after 2 v0 / (7 mu...
+    ok   the saved script output has: the derivation's second step: at that tick the sphere is behind the analytic path by at mo...
+    ok   the saved script output has: O-2 fixed: every sphere is between d - 2% and d + 2% + 5 v0 h_tick / 7 (one tick of rollin...
+    ok   the saved script output has: the near side at its worst (the slip ends just before a tick end, at the largest mu / v0 w...
 
 ALL TEXT CHECKS PASSED
