@@ -954,14 +954,14 @@ def marks3():
 def marks4():
     """The user's rule for fix run 4: every changed block carries "unreviewed (fix run 4)". Every block of a spec document
     or of DECISIONS.md that differs from fix run 3's text (8453f1b) must hold those words, or stand under a heading that
-    is itself new in fix run 4 and holds "fix run 4" (D-021: the user's own words there are not the run's to mark)."""
+    is itself new in fix run 4 and holds those words (D-021, and the part of ACCEPTANCE.md section 1 on PROVISIONAL)."""
     for rel in MARKED_FILES:
         blocks, changed, new_ = changed_blocks(at_rev(rel, REV3), read(rel))
-        new_heads = {k for k in changed if new_[k].startswith("#") and "fix run 4" in new_[k]}
+        new_heads = {k for k in changed if new_[k].startswith("#") and "unreviewed (fix run 4)" in new_[k]}
         bad = [f"line {a + 1}: {lines[0][:60]}" for a, lines, head in blocks if "unreviewed (fix run 4)" not in flat(" ".join(lines)) and head not in new_heads]
         under = sum(1 for a, lines, head in blocks if "unreviewed (fix run 4)" not in flat(" ".join(lines)) and head in new_heads)
         check(f"{rel}: every block that fix run 4 changed carries 'unreviewed (fix run 4)' ({len(blocks)} changed blocks; "
-              f"{under} of them carry no mark of their own and stand under a heading that is new in fix run 4)", not bad, "; ".join(bad[:6]))
+              f"{under} of them carry no mark of their own and stand under a new heading that carries it)", not bad, "; ".join(bad[:6]))
 
 
 def notes3():
