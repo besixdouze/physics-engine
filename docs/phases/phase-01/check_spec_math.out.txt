@@ -581,6 +581,7 @@ R. Friction at the limit (review 2, finding N1; MATH 9.1 to 9.3; AT-08-01, AT-08
     ok   the derivation's first step: the slip is seen to end less than one tick after 2 v0 / (7 mu g), and never before it: 0.006 to 0.997 ticks late
     ok   the derivation's second step: at that tick the sphere is behind the analytic path by at most v0 h / 7 (h the substep), not ahead of it: at most 0.995 of v0 h / 7
     ok   O-2 fixed: every sphere is between d - 2% and d + 2% + 5 v0 h_tick / 7 (one tick of rolling, on the far side only): far side: at most 0.87 of the tolerance; near side: at most 0.19 of the 2%
+    ok   the near side at its worst (the slip ends just before a tick end, at the largest mu / v0 where that can happen in the ranges): still inside the 2%: v0 1.0299, mu 0.9: 1.86% short of d. The bound v0 h / 7 is 2.08% of d there, so the 2% holds in this model by a small margin only
 
 S. Small rules of review 2: carried manifolds and joints (N3), the advancement with no closing speed (N4), spin of a rolling ball (N5),
    and the scenes of AT-13-09 (N7), AT-10-08 (N8), AT-07-05 (N9) and KT-3's spring (N11)
@@ -625,5 +626,38 @@ S. Small rules of review 2: carried manifolds and joints (N3), the advancement w
     ok   N9: with the spacing rule every point of 64, 65, 128 and 256 is at least 5.6 mm outside the hull of the others
   [arithmetic] N11: KT-3's spring as stiffness and damping: k = m (2 pi f)^2 = 19,739 N/m, c = 2 z m (2 pi f) = 1,257 N s/m, m = 20 kg for each grabber
     ok   N11: these are the values the carry models of sections O and P already used for each grabber (MATH 11.5: against the body's mass)
+
+T. AT-10-08 in three dimensions: a kinematic plate pushes a body (fix run 3, open point O-3; MATH 8.4 to 8.6, 9.1 to 9.3, 9.6, 10.1)
+    ok   the capsule's moments of inertia (cylinder and two half balls) agree with a numeric integral over slices: largest difference 1.9e-08
+  [model] the engine as MATH describes it, seen from the plate (the plate moves at a constant velocity, so its frame is
+          inertial): the normal row of 8.4, friction 0.5 by 9.1 to 9.3, the order of 8.5 with 4 substeps and one solve pass and one
+          relax pass in each (8.6), the pass of 9.6 with restitution 0, the pair margin of 10.1 with reach_K. NOT in the model: the
+          sweep of 10.2. Plate speed 1 to 20 m/s; bodies of 0.05 to 1 m and 0.1 to 100 kg; start gap up to two ticks of travel; 60
+          and 120 Hz. The speed rule of AT-10-08: 30 ticks after first contact the body's speed along the plate's normal is at
+          least 0.98 of the plate's and at most the plate's plus 0.1 m/s. First contact: the first tick that changes the body's velocity.
+    a box TURNED AT RANDOM (400 cases): outside the speed rule in 220; share of the plate's speed from 0.633 to 1.109; spin up to 20.9 rad/s.
+      In 11 of them the body is more than TOI_ALLOWED_OVERLAP deep at some tick end; there the sweep, which this model does not
+      have, would act. Of the other 389, 210 are outside the rule.
+    ok   O-3 reproduced in a model of the scene: a box that is hit off its centre of mass does not have the plate's speed 30 ticks later: 210 of 389 outside the rule that came from the one-dimensional model
+    the body SQUARE ON to the plate, as AT-10-08 reads from fix run 3 on; 300 cases of each shape:
+      sphere  : outside the speed rule in 0 of 300 (below 0.98: 0); share of the plate's speed from 1.000000 to 1.000000; at most 0.000 m/s above it; spin at most 0.00e+00 rad/s; deepest overlap 0.000 mm
+      box     : outside the speed rule in 107 of 300 (below 0.98: 0); share of the plate's speed from 0.999804 to 1.089873; at most 1.504 m/s above it; spin at most 1.88e+01 rad/s; deepest overlap 5.395 mm
+      capsule : outside the speed rule in 109 of 300 (below 0.98: 0); share of the plate's speed from 0.999815 to 1.108082; at most 1.016 m/s above it; spin at most 1.24e+01 rad/s; deepest overlap 0.390 mm
+      hull    : outside the speed rule in 90 of 300 (below 0.98: 0); share of the plate's speed from 0.999806 to 1.156318; at most 2.153 m/s above it; spin at most 7.47e+00 rad/s; deepest overlap 29.256 mm
+    ok   square on, the sphere (one contact point): the speed rule holds in the model of the scene, as it did in one dimension: 0 of 300 outside; share 1.000000 to 1.000000; no spin; no overlap
+    ok   square on, every shape: the LOWER bound of the speed rule (0.98 of the plate's speed) holds, and the body is ahead of the plate: lowest share 0.9998 in 1200 cases; first contact in tick 2 at the latest
+    ok   square on, box, capsule and hull: the UPPER bound (the plate's speed + 0.1 m/s) is NOT met with the solver as MATH 8.5, 8.6 and 9.6 write it. OPEN (O-4): outside in 107 + 109 + 90 = 306 of 900, by up to 2.15 m/s (up to 1.156 of the plate's speed); they spin at up to 18.8 rad/s although they are hit square on
+    ok   in the square-on runs the sweep that this model leaves out would have had almost nothing to do, and the count does not rest on those cases: more than TOI_ALLOWED_OVERLAP (15 mm) deep at some tick end in 1 of 1200 (deepest: box 5.40 mm, capsule 0.39 mm, hull 29.26 mm); of the other cases of the three shapes 305 are outside
+    the same three shapes with the plate at 1 to 2 m/s only (150 cases each): outside in 3 + 2 + 5; up to 1.190 of the plate's speed. The excess is a share of the plate's speed, so fewer cases pass 0.1 m/s.
+    why (the same three shapes; the first 40 cases of each for the first line, the first 100 for the others). The first three
+    lines are NOT the solver MATH describes; they are here to find the cause:
+      64 solve and relax passes per substep, and no pass of 9.6 for this pair (restitution 0): outside in 0 of 120; at most 0.017 m/s above the plate's speed; spin at most 0.8 rad/s; deepest overlap 0.03 mm
+      16 solve and relax passes per substep, the pass of 9.6 as it is written: outside in 11 of 300; at most 0.551 m/s above the plate's speed; spin at most 4.1 rad/s; deepest overlap 0.11 mm
+      one pass per substep (MATH 8.6), and no pass of 9.6 for this pair: outside in 107 of 300; at most 1.529 m/s above the plate's speed; spin at most 12.6 rad/s; deepest overlap 9.40 mm
+      one pass per substep and the pass of 9.6: the solver as MATH has it: outside in 97 of 300; at most 1.529 m/s above the plate's speed; spin at most 18.8 rad/s; deepest overlap 13.53 mm
+    ok   the speed rule is right for this scene: with the solve run to the end and no restitution pass at e = 0, every body has the plate's speed: 0 of 120 outside; from 1.00000 of the plate's speed to 0.017 m/s above it
+    ok   two causes, both in the solver as it is written: one pass per substep (the larger part), and the pass of 9.6 run for a pair with restitution 0: one pass and no pass of 9.6: 107 of 300; 16 passes with the pass of 9.6: 11 of 300; both as MATH has them: 97 of 300
+    ok   the same with the other reading of the normal row inside the slop band (section R): the sphere holds, the three other shapes do not: outside: sphere 0, box 34, capsule 38, hull 27 of 100 each
+    ok   a sphere in this model and the one-dimensional model of section J agree on the speed after the push (20 m/s, 0.3 m, 60 Hz): 1.000000 and 1.000000 of the plate's speed
 
 ALL CHECKS PASSED

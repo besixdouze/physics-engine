@@ -3337,6 +3337,15 @@ def section_r():
           0.0 <= lag <= 1.0 + 1e-9, f"at most {lag:.3f} of v0 h / 7")
     check("O-2 fixed: every sphere is between d - 2% and d + 2% + 5 v0 h_tick / 7 (one tick of rolling, on the far side only)",
           far <= 1.0 and near <= 1.0, f"far side: at most {far:.2f} of the tolerance; near side: at most {near:.2f} of the 2%")
+    # The near side at its worst. The slip ends just before a tick end, so nothing is added on the far side, and the sphere is
+    # behind the analytic path by up to v0 h / 7, which is (7 mu g h / (12 v0)) of d. In AT-08-01's ranges the slip can end at a
+    # tick end with mu / v0 = 120 / (7 g k) at 60 Hz for k ticks: 0.874 s/m for k = 2 (v0 1.03, mu 0.9); k = 1 is outside the ranges.
+    v_edge = 0.9999 * (7 * 0.9 * g / 2) * 2 / 60
+    t_ref, d_ref, t_roll, d_roll, _ = sphere_roll(v_edge, 0.9, 0.1, 0.3)
+    short, bound = (d_ref - d_roll) / d_ref, (v_edge / 240 / 7) / d_ref
+    check("the near side at its worst (the slip ends just before a tick end, at the largest mu / v0 where that can happen in the ranges): still inside the 2%",
+          abs(t_roll * 60 - 2) < 1e-9 and t_ref * 60 > 1.999 and 0.015 < short < 0.02 < bound,
+          f"v0 {v_edge:.4f}, mu 0.9: {100 * short:.2f}% short of d. The bound v0 h / 7 is {100 * bound:.2f}% of d there, so the 2% holds in this model by a small margin only")
 
 
 # ================================================================= S. small rules of review 2 (N3, N4, N5)
@@ -3554,12 +3563,281 @@ def section_s():
           abs(k_conv - KT3_KS) < 1e-9 and abs(c_conv - KT3_CS) < 1e-9 and round(k_conv) == 19739 and round(c_conv) == 1257)
 
 
+# ================================================================= T. AT-10-08 in three dimensions (fix run 3, O-3)
+def capsule_inertia(mass, rad, length):
+    """A solid capsule of uniform density: a cylinder of length `length` and radius `rad` with a half ball on each end, its
+    axis along the body's z. Returns the principal moments (x, y, z) through the centre. DERIVED: the cylinder has
+    m_c (L^2 / 12 + r^2 / 4) across and m_c r^2 / 2 along; a half ball has 83/320 m r^2 about a cross axis through its
+    own centre of mass, which lies 3 r / 8 from its flat face, and 2/5 m r^2 about its axis. Checked against a
+    numeric integral in section T."""
+    vol_c, vol_h = math.pi * rad * rad * length, 2.0 / 3.0 * math.pi * rad ** 3
+    m_c, m_h = mass * vol_c / (vol_c + 2 * vol_h), mass * vol_h / (vol_c + 2 * vol_h)
+    across = m_c * (length ** 2 / 12 + rad ** 2 / 4) + 2 * m_h * (83.0 / 320.0 * rad ** 2 + (length / 2 + 3 * rad / 8) ** 2)
+    return across, across, m_c * rad ** 2 / 2 + 2 * m_h * 0.4 * rad ** 2
+
+
+def push_body(kind, rng):
+    """One pushed body of AT-10-08, every full extent between 0.05 and 1 m, in its own frame with the centre of mass at
+    the origin and the body axes as principal axes. The plate's normal is +y. Returns (contact candidates as a list of
+    (point, radius), principal moments for unit mass).
+      sphere   one candidate: the centre, with the radius (the round-shape anchor of MATH 8.4)
+      box      its 8 corners; not rotated, a face lies against the plate
+      capsule  its axis along z, across the push: the two centres of the round ends, with the radius
+      hull     a frustum, the hull of two unequal rectangles, mirrored in both planes through the push axis: the face
+               against the plate is a rectangle centred on the axis, and the centre of mass is on the axis"""
+    if kind == "sphere":
+        rad = rng.uniform(0.025, 0.5)
+        return [((0.0, 0.0, 0.0), rad)], (0.4 * rad * rad,) * 3
+    if kind == "box":
+        ex, ey, ez = (rng.uniform(0.05, 1.0) for _ in range(3))
+        pts = [((sx * ex / 2, sy * ey / 2, sz * ez / 2), 0.0) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+        return pts, ((ey * ey + ez * ez) / 12, (ex * ex + ez * ez) / 12, (ex * ex + ey * ey) / 12)
+    if kind == "capsule":
+        rad = rng.uniform(0.025, 0.5)
+        length = rng.uniform(2 * rad, 1.0) - 2 * rad
+        return [((0.0, 0.0, -length / 2), rad), ((0.0, 0.0, length / 2), rad)], capsule_inertia(1.0, rad, length)
+    a0, b0, a1, b1 = (rng.uniform(0.025, 0.5) for _ in range(4))
+    hy = rng.uniform(0.025, 0.5)
+    verts = [(-a0, -hy, -b0), (a0, -hy, -b0), (a0, -hy, b0), (-a0, -hy, b0), (-a1, hy, -b1), (a1, hy, -b1), (a1, hy, b1), (-a1, hy, b1)]
+    quads = [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]      # outward
+    tris = []
+    for f in quads:
+        tris += [(f[0], f[1], f[2]), (f[0], f[2], f[3])]
+    mass, com, ic = mesh_mass_properties(verts, tris, 1.0)
+    assert mass > 0 and abs(com[0]) < 1e-12 and abs(com[2]) < 1e-12 and max(abs(ic[0][1]), abs(ic[0][2]), abs(ic[1][2])) < 1e-12 * mass
+    return [(sub(p, com), 0.0) for p in verts], (ic[0][0] / mass, ic[1][1] / mass, ic[2][2] / mass)
+
+
+def push_run(pts, unit_inertia, mass, quat, v_k, dist, hz, ticks=40, nsub=4, row="math84", mu=0.5, passes=1, rest_pass="96"):
+    """AT-10-08 in three dimensions, seen from the plate. The plate moves at a constant velocity and does not turn, so its
+    own frame is as good as the world's: there its face is the fixed plane y = 0 and the body, at rest in the world,
+    comes at (0, -v_k, 0). No gravity. `dist` is the gap between the face and the body's nearest point at the start.
+    The engine as MATH describes it, in double precision:
+      - the manifold of a tick is every candidate point closer than the pair margin of MATH 10.1, SPECULATIVE_MARGIN +
+        reach_K with reach_K = h_tick v_k, at most the 4 nearest (for a box turned at random that stands in for face
+        clipping, MATH 6.5; for a face against the plate it is the face's corners). A point keeps what it stored while
+        it stays in the manifold;
+      - per tick: K per point from the pose at the tick start; MATH 9.3's sorting (as changed in fix run 3);
+      - per substep (MATH 8.5): warm start; normal row of MATH 8.4 with the separation from the CURRENT pose, then
+        friction by MATH 9.1, for each point in ascending index; positions; the same again without bias (relax);
+      - after the substeps the restitution pass of MATH 9.6 with e = 0.
+    row: 'math84' is MATH 8.4 word for word, 'shifted' the reading of section R's box model (see there).
+    passes: how often the points of the manifold are gone through in each solve and in each relax. MATH 8.6: once.
+    rest_pass: '96' runs the pass of MATH 9.6 as it is written, also for a pair with restitution 0 (this scene's);
+      'skip' leaves it out, which is NOT what MATH says and is here to show what that pass does.
+    NOT modelled: the sweep of MATH 10.2. The run returns the deepest overlap so that the caller can see that the sweep's
+    backstop (step 2: accept the end pose unless it is more than TOI_ALLOWED_OVERLAP deep) would have had nothing to do.
+    Returns (per tick: the body's speed along the plate's normal in the WORLD, as a share of v_k; its spin; the overlap
+    of its deepest point at the tick end; the height of its centre of mass over the face), the tick of first contact).
+    First contact is the first tick at whose end the body's velocity is no longer the one it started with: the body
+    starts at rest in the world and there is no gravity, so that is the first tick in which the plate pushed it. (The
+    stored normal impulse does not show it: a point that was pushed in one substep and separates in the next ends the
+    tick with a stored impulse of 0.)"""
+    def cr(a, b): return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    def dt(a, b): return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    h_tick = 1.0 / hz
+    h = h_tick / nsub
+    bias_rate, mass_scale, impulse_scale = soft(R_HERTZ, R_ZETA, h)
+    margin = SPEC_MARGIN + h_tick * v_k
+    ib = tuple(mass * u for u in unit_inertia)
+    q = quat
+    rot = qmat(q)
+    x = [0.0, dist - min(mat_vec(rot, c)[1] - rad for c, rad in pts), 0.0]
+    v, w = [0.0, -v_k, 0.0], [0.0, 0.0, 0.0]
+    n = (0.0, 1.0, 0.0)
+    t1, t2 = tangent_basis(n)
+    kept = {}                                               # point index -> (normal impulse, world tangent impulse, slip flag)
+    out, first = [], None
+    for tick in range(1, ticks + 1):
+        rot = qmat(q)
+        rot_t = mat_t(rot)
+
+        def inv_inertia(a):
+            loc = mat_vec(rot_t, a)
+            return mat_vec(rot, (loc[0] / ib[0], loc[1] / ib[1], loc[2] / ib[2]))
+
+        def kk(r, a, b): return dt(a, b) / mass + dt(cr(r, a), inv_inertia(cr(r, b)))
+        arms = [add(mat_vec(rot, c), (0.0, -rad, 0.0)) for c, rad in pts]
+        gaps = [x[1] + r[1] for r in arms]
+        ids = sorted(i for _, i in sorted((g_, i) for i, g_ in enumerate(gaps) if g_ <= margin)[:4])
+        kept = {i: kept.get(i, (0.0, (0.0, 0.0, 0.0), None)) for i in ids}
+        pre, kin, approach, jn, jt = {}, {}, {}, {}, {}
+        for i in ids:
+            r = arms[i]
+            pre[i] = (kk(r, n, n), kk(r, t1, t1), kk(r, t1, t2), kk(r, t2, t2))
+            vp = (v[0] + w[1] * r[2] - w[2] * r[1], v[1] + w[2] * r[0] - w[0] * r[2], v[2] + w[0] * r[1] - w[1] * r[0])
+            above = math.hypot(dt(vp, t1), dt(vp, t2)) > STATIC_FRICTION_SPEED
+            kin[i] = above and (kept[i][2] is None or kept[i][2])                      # MATH 9.3
+            kept[i] = (kept[i][0], kept[i][1], above)
+            approach[i] = -vp[1]
+            jn[i], jt[i] = kept[i][0], (dt(kept[i][1], t1), dt(kept[i][1], t2))        # MATH 9.2
+
+        def apply(r, p):
+            v[0] += p[0] / mass; v[1] += p[1] / mass; v[2] += p[2] / mass
+            dw = inv_inertia(cr(r, p))
+            w[0] += dw[0]; w[1] += dw[1]; w[2] += dw[2]
+
+        def solve(bias):
+            now = qmat(q)
+            for i in [j for _ in range(passes) for j in ids]:
+                kn, k11, k12, k22 = pre[i]
+                r = arms[i]
+                vn = v[1] + w[2] * r[0] - w[0] * r[2]
+                s = x[1] + mat_vec(now, pts[i][0])[1] - pts[i][1]                      # MATH 8.4: from the current pose
+                if row != "math84":
+                    s += R_SLOP
+                if s > 0.0:
+                    dj = -(vn + s / h) / kn
+                elif bias:
+                    dj = -mass_scale / kn * (vn + max(bias_rate * (s + (R_SLOP if row == "math84" else 0.0)), -R_PUSH)) - impulse_scale * jn[i]
+                else:
+                    dj = -vn / kn
+                new = max(jn[i] + dj, 0.0)
+                apply(r, (0.0, new - jn[i], 0.0))
+                jn[i] = new
+                vp = (v[0] + w[1] * r[2] - w[2] * r[1], v[1] + w[2] * r[0] - w[0] * r[2], v[2] + w[0] * r[1] - w[1] * r[0])
+                nj, _ = friction_limit("spec", jt[i], (dt(vp, t1), dt(vp, t2)), k11, k12, k22, mu * jn[i], kin[i])
+                apply(r, tuple(t1[k] * (nj[0] - jt[i][0]) + t2[k] * (nj[1] - jt[i][1]) for k in range(3)))
+                jt[i] = nj
+        for _ in range(nsub):
+            for i in ids:
+                apply(arms[i], tuple(n[k] * jn[i] + t1[k] * jt[i][0] + t2[k] * jt[i][1] for k in range(3)))
+            solve(True)
+            x[0] += v[0] * h; x[1] += v[1] * h; x[2] += v[2] * h
+            q = qnorm(qmul(qexp(w, h), q))
+            solve(False)
+        for i in ids if rest_pass != "skip" else ():        # MATH 9.6 with e = 0: the target normal speed is 0
+            if approach[i] > 1.0 and jn[i] > 0.0:
+                r = arms[i]
+                new = max(jn[i] - (v[1] + w[2] * r[0] - w[0] * r[2]) / pre[i][0], 0.0)
+                apply(r, (0.0, new - jn[i], 0.0))
+                jn[i] = new
+        kept = {i: (jn[i], tuple(jt[i][0] * t1[k] + jt[i][1] * t2[k] for k in range(3)), kept[i][2]) for i in ids}
+        if first is None and (v[0] != 0.0 or v[1] != -v_k or v[2] != 0.0 or any(w)):
+            first = tick                                    # see the docstring: a stored impulse may be back at 0 by the tick end
+        end = qmat(q)
+        out.append((1.0 + v[1] / v_k, math.sqrt(dt(w, w)), -min(x[1] + mat_vec(end, c)[1] - rad for c, rad in pts), x[1]))
+    return out, first
+
+
+def section_t():
+    print("\nT. AT-10-08 in three dimensions: a kinematic plate pushes a body (fix run 3, open point O-3; MATH 8.4 to 8.6, 9.1 to 9.3, 9.6, 10.1)")
+    # the capsule's moments against a numeric integral over slices
+    worst = 0.0
+    for rad, length in ((0.025, 0.0), (0.1, 0.3), (0.5, 0.0), (0.05, 0.9)):
+        slices, vol, iz, ix = 20000, 0.0, 0.0, 0.0
+        for k in range(slices):
+            z = (k + 0.5) / slices * (length + 2 * rad) - (length / 2 + rad)
+            rho2 = rad * rad if abs(z) <= length / 2 else rad * rad - (abs(z) - length / 2) ** 2
+            dv = math.pi * rho2
+            vol, iz, ix = vol + dv, iz + dv * rho2 / 2, ix + dv * (rho2 / 4 + z * z)
+        formula = capsule_inertia(1.0, rad, length)
+        worst = max(worst, abs(formula[0] - ix / vol) / (ix / vol), abs(formula[2] - iz / vol) / (iz / vol))
+    check("the capsule's moments of inertia (cylinder and two half balls) agree with a numeric integral over slices", worst < 1e-6, f"largest difference {worst:.1e}")
+
+    def cases(kind, count, seed, turned=False, v_max=20.0):
+        rng = random.Random(seed)
+        for _ in range(count):
+            pts, unit = push_body(kind, rng)
+            hz = rng.choice((60, 120))
+            v_k = rng.uniform(1.0, v_max)
+            yield (pts, unit, math.exp(rng.uniform(math.log(0.1), math.log(100.0))), rand_quat(rng) if turned else (0.0, 0.0, 0.0, 1.0),
+                   v_k, rng.uniform(0.0, 2.0 * v_k / hz), hz)
+
+    def judge(runs, **how):
+        """AT-10-08's speed rule, read 30 ticks after first contact: the body's speed along the plate's normal is at least 0.98
+        of the plate's and at most the plate's plus 0.1 m/s. Returns a dict of counts and extremes over the runs."""
+        r = dict(n=0, outside=0, low=0, lo=9.0, hi=-9.0, over=-9.0, spin=0.0, deep=-9.0, late=0, behind=0, deep15=0, outside15=0)
+        for pts, unit, mass, quat, v_k, dist, hz in runs:
+            out, first = push_run(pts, unit, mass, quat, v_k, dist, hz, **how)
+            share, w_, _, height = out[first + 30 - 1]
+            bad, deep = not (share >= 0.98 and (share - 1.0) * v_k <= 0.1), max(o[2] for o in out)
+            r["n"] += 1
+            r["outside"] += bad
+            r["low"] += share < 0.98
+            r["lo"], r["hi"], r["over"], r["spin"] = min(r["lo"], share), max(r["hi"], share), max(r["over"], (share - 1.0) * v_k), max(r["spin"], w_)
+            r["deep"], r["late"], r["behind"] = max(r["deep"], deep), max(r["late"], first), r["behind"] + (height <= 0.0)
+            r["deep15"] += deep > TOI_OVERLAP
+            r["outside15"] += bad and deep <= TOI_OVERLAP
+        return r
+
+    shapes = (("sphere", 1), ("box", 2), ("capsule", 3), ("hull", 4))
+    print("  [model] the engine as MATH describes it, seen from the plate (the plate moves at a constant velocity, so its frame is")
+    print("          inertial): the normal row of 8.4, friction 0.5 by 9.1 to 9.3, the order of 8.5 with 4 substeps and one solve pass and one")
+    print("          relax pass in each (8.6), the pass of 9.6 with restitution 0, the pair margin of 10.1 with reach_K. NOT in the model: the")
+    print("          sweep of 10.2. Plate speed 1 to 20 m/s; bodies of 0.05 to 1 m and 0.1 to 100 kg; start gap up to two ticks of travel; 60")
+    print("          and 120 Hz. The speed rule of AT-10-08: 30 ticks after first contact the body's speed along the plate's normal is at")
+    print("          least 0.98 of the plate's and at most the plate's plus 0.1 m/s. First contact: the first tick that changes the body's velocity.")
+    # ---- O-3 reproduced: a box turned at random
+    turned = judge(list(cases("box", 400, 1008, turned=True)))
+    print(f"    a box TURNED AT RANDOM (400 cases): outside the speed rule in {turned['outside']}; share of the plate's speed from {turned['lo']:.3f} to {turned['hi']:.3f}; "
+          f"spin up to {turned['spin']:.1f} rad/s.")
+    print(f"      In {turned['deep15']} of them the body is more than TOI_ALLOWED_OVERLAP deep at some tick end; there the sweep, which this model does not")
+    print(f"      have, would act. Of the other {turned['n'] - turned['deep15']}, {turned['outside15']} are outside the rule.")
+    check("O-3 reproduced in a model of the scene: a box that is hit off its centre of mass does not have the plate's speed 30 ticks later",
+          turned["outside15"] > 100, f"{turned['outside15']} of {turned['n'] - turned['deep15']} outside the rule that came from the one-dimensional model")
+    # ---- the body square on
+    print("    the body SQUARE ON to the plate, as AT-10-08 reads from fix run 3 on; 300 cases of each shape:")
+    square = {}
+    for kind, seed in shapes:
+        square[kind] = r = judge(list(cases(kind, 300, 1080 + seed)))
+        print(f"      {kind:8s}: outside the speed rule in {r['outside']} of 300 (below 0.98: {r['low']}); share of the plate's speed from {r['lo']:.6f} to {r['hi']:.6f}; at most "
+              f"{max(r['over'], 0.0):.3f} m/s above it; spin at most {r['spin']:.2e} rad/s; deepest overlap {1000 * max(r['deep'], 0.0):.3f} mm")
+    sph, rest = square["sphere"], [square[k] for k in ("box", "capsule", "hull")]
+    check("square on, the sphere (one contact point): the speed rule holds in the model of the scene, as it did in one dimension",
+          sph["outside"] == 0 and abs(sph["lo"] - 1.0) < 1e-9 and abs(sph["hi"] - 1.0) < 1e-9 and sph["spin"] == 0.0 and sph["deep"] < 1e-9,
+          f"0 of 300 outside; share {sph['lo']:.6f} to {sph['hi']:.6f}; no spin; no overlap")
+    check("square on, every shape: the LOWER bound of the speed rule (0.98 of the plate's speed) holds, and the body is ahead of the plate",
+          all(r["low"] == 0 and r["behind"] == 0 for r in square.values()), f"lowest share {min(r['lo'] for r in square.values()):.4f} in 1200 cases; first contact in tick {max(r['late'] for r in square.values())} at the latest")
+    n_out = sum(r["outside"] for r in rest)
+    check("square on, box, capsule and hull: the UPPER bound (the plate's speed + 0.1 m/s) is NOT met with the solver as MATH 8.5, 8.6 and 9.6 write it. OPEN (O-4)",
+          n_out > 0 and all(r["outside"] > 0 for r in rest),
+          f"outside in {' + '.join(str(r['outside']) for r in rest)} = {n_out} of 900, by up to {max(r['over'] for r in rest):.2f} m/s (up to {max(r['hi'] for r in rest):.3f} of the plate's speed); "
+          f"they spin at up to {max(r['spin'] for r in rest):.1f} rad/s although they are hit square on")
+    d15 = sum(r["deep15"] for r in square.values())
+    check("in the square-on runs the sweep that this model leaves out would have had almost nothing to do, and the count does not rest on those cases",
+          d15 <= 5 and sum(r["outside15"] for r in rest) > 0.9 * n_out,
+          f"more than TOI_ALLOWED_OVERLAP ({1000 * TOI_OVERLAP:.0f} mm) deep at some tick end in {d15} of 1200 (deepest: box {1000 * square['box']['deep']:.2f} mm, capsule "
+          f"{1000 * square['capsule']['deep']:.2f} mm, hull {1000 * square['hull']['deep']:.2f} mm); of the other cases of the three shapes {sum(r['outside15'] for r in rest)} are outside")
+    slow = [judge(list(cases(kind, 150, 1080 + seed, v_max=2.0))) for kind, seed in shapes[1:]]
+    print(f"    the same three shapes with the plate at 1 to 2 m/s only (150 cases each): outside in {' + '.join(str(r['outside']) for r in slow)}; up to "
+          f"{max(r['hi'] for r in slow):.3f} of the plate's speed. The excess is a share of the plate's speed, so fewer cases pass 0.1 m/s.")
+    # ---- why: what the two parts of the solver do (not what MATH says; to find the cause)
+    print("    why (the same three shapes; the first 40 cases of each for the first line, the first 100 for the others). The first three")
+    print("    lines are NOT the solver MATH describes; they are here to find the cause:")
+    sub = {key: [judge(list(cases(kind, n, 1080 + seed)), **how) for kind, seed in shapes[1:]]
+           for key, n, how in (("many, no 9.6", 40, dict(passes=64, rest_pass="skip")), ("many", 100, dict(passes=16)),
+                               ("one, no 9.6", 100, dict(rest_pass="skip")), ("math", 100, dict()))}
+    for key, label in (("many, no 9.6", "64 solve and relax passes per substep, and no pass of 9.6 for this pair (restitution 0)"),
+                       ("many", "16 solve and relax passes per substep, the pass of 9.6 as it is written"),
+                       ("one, no 9.6", "one pass per substep (MATH 8.6), and no pass of 9.6 for this pair"),
+                       ("math", "one pass per substep and the pass of 9.6: the solver as MATH has it")):
+        rs = sub[key]
+        print(f"      {label}: outside in {sum(r['outside'] for r in rs)} of {sum(r['n'] for r in rs)}; at most {max(max(r['over'] for r in rs), 0.0):.3f} m/s above the "
+              f"plate's speed; spin at most {max(r['spin'] for r in rs):.1f} rad/s; deepest overlap {1000 * max(r['deep'] for r in rs):.2f} mm")
+    count = {key: sum(r["outside"] for r in rs) for key, rs in sub.items()}
+    check("the speed rule is right for this scene: with the solve run to the end and no restitution pass at e = 0, every body has the plate's speed",
+          count["many, no 9.6"] == 0 and max(r["over"] for r in sub["many, no 9.6"]) < 0.05 and min(r["lo"] for r in sub["many, no 9.6"]) > 0.999,
+          f"0 of 120 outside; from {min(r['lo'] for r in sub['many, no 9.6']):.5f} of the plate's speed to {max(r['over'] for r in sub['many, no 9.6']):.3f} m/s above it")
+    check("two causes, both in the solver as it is written: one pass per substep (the larger part), and the pass of 9.6 run for a pair with restitution 0",
+          count["one, no 9.6"] > 3 * count["many"] > 0 and count["math"] > 3 * count["many"],
+          f"one pass and no pass of 9.6: {count['one, no 9.6']} of 300; 16 passes with the pass of 9.6: {count['many']} of 300; both as MATH has them: {count['math']} of 300")
+    other = {kind: judge(list(cases(kind, 100, 1080 + seed)), row="shifted") for kind, seed in shapes}
+    check("the same with the other reading of the normal row inside the slop band (section R): the sphere holds, the three other shapes do not",
+          other["sphere"]["outside"] == 0 and all(other[k]["outside"] > 0 for k in ("box", "capsule", "hull")),
+          f"outside: sphere {other['sphere']['outside']}, box {other['box']['outside']}, capsule {other['capsule']['outside']}, hull {other['hull']['outside']} of 100 each")
+    flat = push_run([((0.0, 0.0, 0.0), 0.5)], (0.1,) * 3, 1.0, (0.0, 0.0, 0.0, 1.0), 20.0, 0.3, 60)
+    one_d = plate_push(20.0, 0.3, 1.0, 1.0 / 60, 4, SPEC_MARGIN + 20.0 / 60)
+    check("a sphere in this model and the one-dimensional model of section J agree on the speed after the push (20 m/s, 0.3 m, 60 Hz)",
+          abs(flat[0][-1][0] - one_d[2] / 20.0) < 1e-9, f"{flat[0][-1][0]:.6f} and {one_d[2] / 20.0:.6f} of the plate's speed")
+
+
 def main():
     print("check_spec_math.py: numeric checks for the Phase 1 specifications")
     print(f"Python {sys.version.split()[0]}")
     sections = (section_a, section_b, section_c, section_d, section_e, section_f, section_g, section_h,
                 section_i, section_j, section_k, section_l, section_m, section_n, section_o, section_p, section_q,
-                section_r, section_s)
+                section_r, section_s, section_t)
     wanted = [a.lower() for a in sys.argv[1:]]          # for example "o" runs section O only
     for section in sections:
         if not wanted or section.__name__[-1] in wanted:

@@ -931,10 +931,40 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
   rolling resistance off.
 - Expected: rolls without slipping at `v = 5 v0 / 7`, at `t = 2 v0 / (7 mu g)`, after
   `d = 12 v0^2 / (49 mu g)` (check script section E).
-- Tolerance: v within 1% + `mu g h`; t within 2 ticks; d within 2%. Reason: friction acts
-  in whole steps.
-- Open, found in fix run 2 and NOT fixed (unreviewed (fix run 2)): O-2, section 10 item
-  14. The 2% on `d` has no term for the tick. The test is unchanged.
+- Tolerance: v within 1% + `mu g h`; t within 2 ticks; `d` between `d - 2%` and
+  `d + 2% + 5 v0 h_tick / 7`. Reason: friction acts in whole steps.
+  **The tick term on `d` (fix run 3, open point O-2; the user's decision of 2026-12-03,
+  D-020; unreviewed (fix run 3)).** Before, this read "d within 2%": `v` and `t` each had
+  a term for the step and `d` had none. DERIVED:
+  1. While it slides, the sphere slows at `mu g` and the slip of its contact point
+     shrinks at `7 mu g / 2`. The slip ends at `t* = 2 v0 / (7 mu g)`, after the distance
+     `d`. From then on the sphere rolls at `5 v0 / 7`.
+  2. The test reads the sphere at tick ends only. The place is read at the end of the
+     first tick that finds the slip gone. That is at `t* + tau` with `0 <= tau < h_tick`:
+     never before `t*`, and less than one tick after it.
+  3. During `tau` the sphere rolls on at `5 v0 / 7`. So the place that is read is up to
+     `5 v0 h_tick / 7` beyond `d`, and for this reason never short of it. Hence one
+     term, on the far side only.
+  Its size at 60 Hz is `0.477 mu / v0` of `d` (`v0` in m/s): 43% at `v0` 1, `mu` 0.9 and
+  0.48% at `v0` 10, `mu` 0.1. Check script R (one sphere on one contact point; the 8
+  corners of the ranges and 300 random cases, at 60 and at 120 Hz): with no term a
+  correct sphere is outside the 2% in 128 of 308 cases at 60 Hz (worst 36.2%) and in 65
+  of 308 at 120 Hz (worst 17.0%); the slip is seen to end 0.006 to 0.997 ticks after
+  `t*`; with the term every sphere is inside, the far side at most 0.87 of its limit.
+  **What the term costs, stated:** where `mu / v0` is large the far side is wide (up to
+  45% beyond `d` at `v0` 1, `mu` 0.9), so there this limit shows little. The negative
+  checks below are caught by the speed limit, which did not change.
+  **The near side has no term, and at one place its margin is small.** The step scheme
+  moves the velocity before the position, so after sliding for `t*` the sphere is
+  `mu g h t* / 2 = v0 h / 7` behind the analytic path (`h` the substep; DERIVED). That
+  is 2.08% of `d` at the largest `mu / v0` in these ranges at which the slip can end
+  right at a tick end (0.874 s/m: `v0` 1.03, `mu` 0.9, at 60 Hz). The model is 1.86%
+  short there, inside the 2%. An engine that shows the whole `v0 h / 7` would fail this
+  test there by 0.08% of `d`. A second term, `v0 h / 7` on the near side, would close
+  that. It was not ordered and is not added; it is a question in NOTES.md.
+  "The slip is gone" has no number in this test. In the model it is a slip speed under
+  `1e-6 v0`: the stick branch of `MATH.md` 9.1 takes the slip out whole, so it is zero
+  but for rounding.
 - Catches: a wrong or missing inertia, friction with no torque.
 - Negative check: N-oracle with a hoop's inertia `m r^2` (it gives `v = v0 / 2`) and with a
   friction model that applies no torque (the sphere stops). Both must be rejected.
@@ -2212,13 +2242,20 @@ Added in fix run 2 (unreviewed (fix run 2)):
     60 (1.009 mm in the settling, then it holds), on the four sets 8 of 240 at 60 Hz with
     5 sliding away, and 0 of 240 at 120 Hz. So (b) does not reach 0 at 60 Hz either. It
     is the user's choice: rule (a) of D-019 stays until then.
-14. **O-2, open: AT-08-01's 2% on `d`.** Found with the same model. The slip ends at a
-    tick boundary, up to one tick after the analytic time, and the sphere rolls on
-    meanwhile. One tick of rolling is `0.477 mu / v0` of `d` (with `v0` in m/s): 43% at
-    `v0` 1, `mu` 0.9; 0.5% at `v0` 10, `mu` 0.1; under 2% only where `mu / v0` is under
-    0.042 s/m. In the model a correct sphere was off by 11.0%. The speed and time limits
-    of the test have a term for the step; the distance has none. Not fixed: widening it
-    needs your yes and a derivation, and neither review named it.
+14. **O-2, fixed in fix run 3 with one thing left: AT-08-01's `d` has a term for the
+    tick.** (Rewritten in fix run 3; unreviewed (fix run 3).) Fix run 2 found that the
+    slip ends at a tick boundary, up to one tick after the analytic time, and the sphere
+    rolls on meanwhile. One tick of rolling is `0.477 mu / v0` of `d` (with `v0` in
+    m/s): 43% at `v0` 1, `mu` 0.9; 0.5% at `v0` 10, `mu` 0.1; under 2% only where
+    `mu / v0` is under 0.042 s/m. In the model a correct sphere was off by 11.0%, and
+    128 of 308 were outside the 2% at 60 Hz. On the user's decision (D-020) the far side
+    of the limit now has that one term, `5 v0 h_tick / 7`, with its derivation in the
+    test, and every modelled sphere is inside. **Left:** the near side has no term. The
+    sphere is behind the analytic path by up to `v0 h / 7`, which is 2.08% of `d` at one
+    place in the ranges; the model is 1.86% short there. A second, smaller term would
+    close it and is the user's to decide. And where `mu / v0` is large the far side is
+    wide, so the distance limit shows little there; the speed limit carries the
+    negative checks.
 15. **Friction at the limit for a point that is only a little over it** (`MATH.md` 9.1,
     "known limit of branch 2"). The boxes and the sphere of AT-08-01, 03 and 04 pass
     through that range in the model and stay inside their limits. No test looks at it

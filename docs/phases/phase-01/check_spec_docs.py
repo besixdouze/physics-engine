@@ -783,6 +783,48 @@ def o1():
           and "option (b), 60 Hz, three tick starts in a row (not in 9.3): 1 + 2 + 1 + 2 = 6 of 240; 0 slide away; 1.594 mm" in out)
 
 
+def o2():
+    """Open point O-2 (fix run 3; the user's decision D-020, point 3): one derived tick term on AT-08-01's distance."""
+    acc, acc2 = read("docs/spec/ACCEPTANCE.md"), at_rev("docs/spec/ACCEPTANCE.md", REV2)
+    now, end2 = dict(at_blocks(acc))["AT-08-01"], dict(at_blocks(acc2))["AT-08-01"]
+    tol, tol2 = field(now, "Tolerance"), field(end2, "Tolerance")
+    check("O-2 reproduced on fix run 2's text (136140d): the distance had 2% and no term for the tick", "d within 2%" in tol2 and "h_tick" not in tol2 and "5 v0" not in tol2)
+    check("AT-08-01: the distance has one tick term, on the far side, and the 2% is still there on both sides",
+          "`d` between `d - 2%` and `d + 2% + 5 v0 h_tick / 7`" in tol and "unreviewed (fix run 3)" in tol)
+    check("AT-08-01: the speed and time limits are the ones fix run 2's text had", tol.startswith("- Tolerance: v within 1% + `mu g h`; t within 2 ticks; ")
+          and tol2.startswith("- Tolerance: v within 1% + `mu g h`; t within 2 ticks; "))
+    check("AT-08-01 gives the derivation: when the slip ends, when the place is read, and what the sphere does meanwhile",
+          "DERIVED" in tol and "`t* = 2 v0 / (7 mu g)`" in tol and "`0 <= tau < h_tick`" in tol and "rolls on at `5 v0 / 7`" in tol and "on the far side only" in tol)
+    g = 9.81
+    share = lambda v0, mu: (5 * v0 / 7 / 60) / (12 * v0 * v0 / (49 * mu * g))
+    check("the sizes the test quotes for the term are the formula's", "`0.477 mu / v0` of `d`" in tol and "43% at `v0` 1, `mu` 0.9" in tol and "0.48% at `v0` 10, `mu` 0.1" in tol
+          and round(share(1.0, 1.0), 3) == 0.477 and round(100 * share(1.0, 0.9)) == 43 and round(100 * share(10.0, 0.1), 2) == 0.48,
+          f"{share(1.0, 1.0):.4f}, {100 * share(1.0, 0.9):.1f}%, {100 * share(10.0, 0.1):.3f}%")
+    check("AT-08-01 says what the term costs and that the near side has no term, with the place where its margin is small",
+          "What the term costs, stated" in tol and "45% beyond `d`" in tol and "The near side has no term" in tol and "2.08% of `d`" in tol and "1.86% short" in tol
+          and "is not added" in tol)
+    v_edge = (7 * 0.9 * g / 2) * 2 / 60
+    check("the near-side numbers are the formula's: v0 h / 7 over d at the place where the slip ends at a tick end", abs(v_edge - 1.03) < 0.001
+          and round(100 * (v_edge / 240 / 7) / (12 * v_edge ** 2 / (49 * 0.9 * g)), 2) == 2.08 and round(0.9 / v_edge, 3) == 0.874,
+          f"v0 {v_edge:.4f} m/s, mu / v0 {0.9 / v_edge:.3f} s/m, {100 * (v_edge / 240 / 7) / (12 * v_edge ** 2 / (49 * 0.9 * g)):.2f}% of d")
+    for name in ("Setup", "Step and platforms", "Ranges", "Expected", "Catches", "Negative check"):
+        check(f"AT-08-01: '{name}' is word for word what fix run 2 left", field(now, name) == field(end2, name) != "")
+    check("AT-08-01 no longer says that O-2 is open and not fixed", "NOT fixed" not in now and "NOT fixed" in end2)
+    sec10 = flat(acc[acc.index("## 10. What I am least sure about"):])
+    check("ACCEPTANCE section 10, item 14: fixed, and what is left is said", "14. **O-2, fixed in fix run 3 with one thing left" in sec10 and "**Left:** the near side has no term" in sec10)
+    d20 = flat(between(read("docs/DECISIONS.md"), "### D-020", "## Questions to post"))
+    check("D-020 says how point 3 was carried out, what was chosen inside it, and what was found and not changed",
+          "**Point 3 (O-2): how it was carried out**" in d20 and "128 of 308 at 60 Hz" in d20 and "the term is on the far side only" in d20 and "**Found on the way, not changed:** the near side" in d20)
+    out = read("docs/phases/phase-01/check_spec_math.out.txt")
+    for line in ("ok   O-2 reproduced: a correct sphere misses AT-08-01's 2% on d in part of the test's range: 11.0%",
+                 "ok   O-2 reproduced on the whole range: with no term for the tick a correct sphere is outside the 2% in a large part of it: 128 of 308 at 60 Hz (worst 36.2%), 65 of 308 at 120 Hz (worst 17.0%)",
+                 "ok   the derivation's first step: the slip is seen to end less than one tick after 2 v0 / (7 mu g), and never before it: 0.006 to 0.997 ticks late",
+                 "ok   the derivation's second step: at that tick the sphere is behind the analytic path by at most v0 h / 7 (h the substep), not ahead of it",
+                 "ok   O-2 fixed: every sphere is between d - 2% and d + 2% + 5 v0 h_tick / 7 (one tick of rolling, on the far side only): far side: at most 0.87 of the tolerance; near side: at most 0.19 of the 2%",
+                 "ok   the near side at its worst (the slip ends just before a tick end, at the largest mu / v0 where that can happen in the ranges): still inside the 2%: v0 1.0299, mu 0.9: 1.86% short of d. The bound v0 h / 7 is 2.08% of d there"):
+        check(f"the saved script output has: {line[5:95]}...", line in out)
+
+
 def numbers(rev="2ebaf62"):
     """A report, not a check: for every test, the numbers it had at git revision `rev` and no longer has,
     and the numbers it has now and did not have then. Used in the fix run to see that no range or limit
@@ -811,7 +853,7 @@ def numbers(rev="2ebaf62"):
 
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
-          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "O1": o1, "NUMBERS": numbers,
+          "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "O1": o1, "O2": o2, "NUMBERS": numbers,
           "NUMBERS2": lambda: numbers("fe78bcd")}       # the same report against the text that review 2 read (fix run 2)
 
 
