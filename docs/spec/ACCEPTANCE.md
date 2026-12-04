@@ -130,6 +130,7 @@ and it is judged. A test that has a PROVISIONAL item says so in a line of its ow
 | Test, and the gate that runs it | Case | What is not judged until it is settled | Reason | Phase that settles it |
 |---|---|---|---|---|
 | AT-10-08 (G10.4, Phase 10) | The pushed body is a box, a capsule or a hull | The upper speed bound, the plate's speed plus 0.1 m/s. The lower bound and every other rule of the test are judged for these shapes, and both bounds are judged for the sphere | In a model of the scene the solver as `MATH.md` 8.5, 8.6 and 9.6 write it leaves 306 of 900 such bodies above the bound, by up to 2.15 m/s (open point O-4). A model is not an engine. The user decided not to change the solver and not to widen the bound on that evidence (D-021, point 1) | **Phase 8.** It sets the bound from the prototypes of gate G8.1 |
+| AT-08-03 (G8.2, Phase 8) | Stay cases at the corner of the stay range: all three of `tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s` and `b / c = 1.5 tan(theta)`, at any slope and base | The stay rule for these cases: less than 1 mm in the settling and less than 1 mm in the 5 s after it. Every other stay case is judged, however near the corner it is, and so are the slide and the tip cases | In a model 10 of 60 such boxes slide away at 60 Hz with friction as `MATH.md` 9.1 to 9.3 write it (33 of 240 on four sets; 8 of 240 at 120 Hz; open point O-1). The user left the corner as a known limit: the range is not narrowed, no rule is changed and option (b) is not written out (D-021, point 2) | **Phase 8.** It revisits the corner with the prototypes of gate G8.1, before its own gate is reported |
 
 ## 2. The two kill tests (gate G2.7; D-002 tests 2 and 3)
 
@@ -1065,6 +1066,8 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
   in the 5 s after it. With the test as it was they moved at most 0.26 mm along the
   incline in 5 s. So the model does not need the second millimetre; a rule with one 1 mm
   from the placing over the whole 5.5 s is the stricter option and is in D-020.
+  Decided in fix run 4 (the user, 2026-12-04, D-021, point 4; unreviewed (fix run 4)):
+  the two 1 mm limits stay as written. The stricter option is not taken.
 - Catches: no static friction (the box creeps); one coefficient used for both; a box that
   cannot tip because its normal force always acts at the centre.
 - Negative check: N-oracle with a kinetic-only friction model (the stay cases with
@@ -1080,6 +1083,23 @@ Gate G8.1 (choose the solver from prototypes) is in section 4.
   of 60 it is 33 of 240 at 60 Hz and 8 of 240 at 120 Hz. **No limit of this test was
   widened to hide that.** As this test and `MATH.md` 9.1 to 9.3 stand, the model says the
   engine as specified fails this test near that corner.
+- PROVISIONAL (fix run 4; the user's decision of 2026-12-04, D-021, point 2; unreviewed
+  (fix run 4)): **the stay cases at the corner of the stay range.** These are the stay
+  cases with all three of `tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s` and
+  `b / c = 1.5 tan(theta)`, at any slope and base: each of the three at the limit of
+  its range. It is the corner the model was run at, and section 1 has every test
+  include the corner values of its ranges. For these cases the stay rule is measured
+  and reported: how many move 1 mm or more in the settling or in the 5 s after it, and
+  the largest move. Such a box is not a failure of this test, and a corner box that
+  stays is not a pass that anything is claimed from (section 1, "PROVISIONAL limits and
+  cases"). The corner is left as a **known limit** (O-1): in the model 10 of 60 such
+  boxes slide away at 60 Hz. **Not changed, as the user ordered:** the stay range is
+  not narrowed, so every other stay case is judged in full, however near the corner it
+  is; no rule of `MATH.md` 9.1 to 9.3 changed; option (b) of D-018 is not written out.
+  **Phase 8 revisits it** with the prototypes of gate G8.1 and the solver it chooses.
+  The user then decides whether the corner cases are judged, and by which rule;
+  DECISIONS.md records it, and this line and the row in section 1 are removed. This
+  test is run at the Phase 8 gate, so that has to happen before that gate is reported.
 
 **AT-08-04. Friction is the same in every direction** (G8.2; BC-11)
 - Setup: a box slides on flat ground from speed v0 until it stops; ground and box are
@@ -2351,6 +2371,17 @@ Added in fix run 2 (unreviewed (fix run 2)):
     60 (1.009 mm in the settling, then it holds), on the four sets 8 of 240 at 60 Hz with
     5 sliding away, and 0 of 240 at 120 Hz. So (b) does not reach 0 at 60 Hz either. It
     is the user's choice: rule (a) of D-019 stays until then.
+    **O-1 after fix run 4: left as a known limit (the user, 2026-12-04, D-021, point 2;
+    unreviewed (fix run 4)).** The stay cases at that corner are PROVISIONAL: measured
+    and reported, not judged, until Phase 8 has revisited them (section 1, the table).
+    The stay range was not narrowed, no rule changed and option (b) is not written out.
+    The two 1 mm limits stay as written (D-021, point 4). What stays uncertain: only
+    the corner itself is marked. The model has not mapped how far from the corner a box
+    still slides away (0 of 43 random cases in the range fail, 10 of 60 at the corner).
+    A judged case close to the corner could therefore fail in an engine; that would be
+    a failure of the test and would be reported as one. And scene 5 of `MATH.md` 8.7
+    is not PROVISIONAL: its hurdle is judged as D-014 fixes it, and the model still
+    says that Soft Step fails it on one stay case.
 14. **O-2, fixed in fix run 3 with one thing left: AT-08-01's `d` has a term for the
     tick.** (Rewritten in fix run 3; unreviewed (fix run 3).) Fix run 2 found that the
     slip ends at a tick boundary, up to one tick after the analytic time, and the sphere

@@ -196,6 +196,11 @@
      it from the prototypes of gate G8.1. For that the prototypes have to run
      AT-10-08's scene with those three shapes square on, as a measurement beside the
      comparison (no hurdle, not ranked). The Phase 8 plan run must write that down.
+  2. **AT-08-03, the stay cases at the corner of the stay range** (`tan(theta) = 0.9
+     mu_s`, `mu_k = 0.5 mu_s`, `b / c = 1.5 tan(theta)`). Left as a known limit (O-1).
+     Phase 8 revisits them with the prototypes, before its own gate is reported: that
+     gate runs AT-08-03. Only the corner itself is marked. A stay case near it is
+     judged in full, and scene 5 of the solver comparison is not PROVISIONAL.
   An item is settled when you have decided it and DECISIONS.md records it. Until then
   it is measured and reported, and it is neither a pass nor a failure.
 - Later (your list of 2026-12-02; not part of Phase 0 or 1):
