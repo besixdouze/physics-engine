@@ -2977,7 +2977,9 @@ def at0804_runs(rule, rows=None, sorting="two", row="shifted"):
 def incline_cases(rng, count, edge=False):
     """Cases in AT-08-03's ranges for 'stays' and 'slides' (no tipping case): slope 5 to 50 degrees; both base sides 0.2
     to 2 m; height so that the smaller base over the height is at least 1.5 times tan(theta) and mu_k; mu_k 0.5 to 1
-    times mu_s; stay: tan < 0.9 mu_s; slide: tan > 1.1 mu_s. The downhill direction has any angle to the box's sides.
+    times mu_s; stay: tan <= 0.9 mu_s (AT-08-03 from fix run 5 on, finding m1; this function draws tan / mu_s from 0.2 to 0.9, and
+    the value 0.9 itself is run in section U's rows C, E1, E2 and K); slide: tan > 1.1 mu_s. The downhill direction has any angle
+    to the box's sides.
     edge=True: only stay cases, on the corner of the ranges that leaves the least room: tan = 0.9 mu_s, mu_k = 0.5 mu_s,
     base over height exactly 1.5 times tan."""
     out = []
@@ -3370,7 +3372,7 @@ def section_r():
     tan44 = math.tan(c44[1])
     room44 = 2 * min(c44[4][0], c44[4][2]) / (2 * c44[4][1]) / (1.5 * max(tan44, c44[3]))
     run44 = {hz: incline_run(c44, "run4", hz=hz) for hz in (60, 120)}
-    print(f"    scene 5, case [44]: slope {math.degrees(c44[1]):.4f} deg; tan / mu_s = {tan44 / c44[2]:.6f} (stay range: below 0.9); mu_k / mu_s = {c44[3] / c44[2]:.6f} "
+    print(f"    scene 5, case [44]: slope {math.degrees(c44[1]):.4f} deg; tan / mu_s = {tan44 / c44[2]:.6f} (stay range: up to 0.9); mu_k / mu_s = {c44[3] / c44[2]:.6f} "
           f"(range 0.5 to 1); base over height = {room44:.4f} times 1.5 max(tan, mu_k) (range: at least 1)")
     for hz in (60, 120):
         print(f"      {hz:3d} Hz: moves {1000 * run44[hz][1]:.3f} mm in the settling and {1000 * run44[hz][0]:.3f} mm in the 5 s after it")

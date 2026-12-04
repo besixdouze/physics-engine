@@ -1082,8 +1082,15 @@ has no line for this; the reminder is also in `docs/STATUS.md` and in D-021.
   stay cases then moves 1 mm or more, by up to 275 mm, and up to 9 of the 43 never stop.
 - Step and platforms: defaults; all four.
 - Ranges: slope 5 to 50 degrees; base `b` 0.2 to 2 m, height `c` with `b / c` at least 1.5
-  times both `tan(theta)` and `mu_k` (so it does not tip). Stay cases: `tan(theta) < 0.9
+  times both `tan(theta)` and `mu_k` (so it does not tip). Stay cases: `tan(theta) <= 0.9
   mu_s`. Slide cases: `tan(theta) > 1.1 mu_s`. `mu_k` is 0.5 to 1 times `mu_s`.
+  (Fix run 5, review 3 finding m1; unreviewed (fix run 5). The stay range read
+  `tan(theta) < 0.9 mu_s`. Read to the letter, that left the value `tan(theta) = 0.9
+  mu_s` outside the range, while section 1 has every test include the corner values of
+  its ranges and the PROVISIONAL line below is defined at that value. The value belongs
+  to the range: a stay case may have `tan(theta) = 0.9 mu_s`, and section 1 has it
+  drawn. No case was taken out and no limit changed. Cases with that value which are
+  not at the corner of all three ranges are judged like every other stay case.)
   Tipping cases (found missing): `b / c` from 0.3 to 0.8 times `tan(theta)` and high
   friction, drawn only where the pivot equation of `MATH.md` 9.8 reaches 0.5 rad/s within
   1 s. (Changed in the fix run, review finding R15, unreviewed: as first written a
