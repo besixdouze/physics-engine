@@ -146,7 +146,7 @@
     Fix run: a note (what the state holds changed in four places).
   - D-014: the solver comparison criteria, fixed before any prototype. Fix run: each
     candidate's own settings, a fixed 4 ms budget, the ranking and the tie rule.
-  - D-015: the kill-test numbers, with **nineteen** stated differences from D-002's text
+  - D-015: the kill-test numbers, with **twenty** stated differences from D-002's text
     (seven from the docs run, five from the fix run, seven listed in fix run 2: six that
     the text already had and the list did not, and the spring as a stiffness).
   - D-016: tools and smaller choices. Fix run: the tools' licenses. `cbindgen` is MPL-2.0.
@@ -177,7 +177,7 @@
      turned bodies and the three questions open since fix run 2. Then decide whether
      fix runs 2, 3 and 4 get a fresh-context review (recommended).
   2. Read `docs/spec/ACCEPTANCE.md`: section 2 (the kill tests), section 10, and D-015
-     with its nineteen differences. Then lock the file with your outside copy of the gate,
+     with its twenty differences. Then lock the file with your outside copy of the gate,
      or say what to change. `gate.py check` reports "NEEDS YOUR APPROVAL" until then.
   3. Decide D-009 to D-018, BC-36 and BC-37. D-017 and D-018 are design changes made in
      the fix run, and D-018's rule at the limit was rewritten in fix run 2. CLAUDE.md

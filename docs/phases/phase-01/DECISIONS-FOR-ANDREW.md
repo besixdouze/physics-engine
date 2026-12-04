@@ -34,9 +34,9 @@ before Phase 8; the locked roadmap requires the contest. **I recommend yes.** My
 says the favourite fails one hurdle on one case.
 
 **D-015:** the exact numbers of the two kill tests (run on other engines, they decide
-whether we build our own), with nineteen differences from your wording. **If no:** say
+whether we build our own), with twenty differences from your wording. **If no:** say
 which to change; until then the test file cannot be locked. **I recommend that you read
-the nineteen yourself first.**
+the twenty yourself first.**
 
 **D-016:** small choices: test tools, no outside code in the core, 32-bit numbers, a
 4 km working range. **If no:** name the item; each stands alone. **I recommend yes.**

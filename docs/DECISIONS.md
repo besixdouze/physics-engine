@@ -875,7 +875,18 @@ is about the lab, not the engine.**
       share of the mass for each grabber (`m / n`), so that n grabbers together give
       5 Hz; not taken, because this engine's joint does not do that, and one grabber's
       spring would then depend on how many others hold the cube.
+  20. (Fix run 5, review 3 finding m5; unreviewed (fix run 5).) "Body settings not named
+      here (linear and angular damping, speed limits) stay at the engine's defaults and
+      are recorded." The sentence stands in KT-3, under "What counts as a grabber".
+      D-002 says nothing about such settings. KT-2's settings grid starts from "(G0)
+      defaults" and names no body setting either, so an outside engine runs both kill
+      tests with its default damping. The sentence has stood in section 2 since the
+      first fix run (it is absent at commit `b0e220a` and present at `fe78bcd`), and no
+      item of this list named it until review 3 found it. It matters: default damping
+      can help a stack pass KT-2's creep rule. The sentence was not changed in fix
+      run 5. It is named here, not altered.
   I read section 2 against D-002's tests 2 and 3 line by line to make items 13 to 18.
+  Item 20 shows that the reading missed a sentence, so the next line still holds.
   The list can still have a gap; what gets locked is section 2's text.
   Also in the fix run: the kill tests have no varied runs (the first text's section 7
   said they had, without defining them); this engine's own tests carry the varied scenes.
@@ -900,8 +911,9 @@ is about the lab, not the engine.**
   direction settles far more slowly than one that pulls along the error. An outside
   engine could fail there for that reason. That would be a true result of the rule as
   D-002 wrote it, and it is reported as such.
-- Approved by user: not yet. **Read the nineteen differences before you lock the file.**
-  (Twelve until fix run 2; seven more are listed since, unreviewed (fix run 2).)
+- Approved by user: not yet. **Read the twenty differences before you lock the file.**
+  (Twelve until fix run 2; seven more are listed since, unreviewed (fix run 2); one
+  more, item 20, since fix run 5, unreviewed (fix run 5).)
   Review findings R1, R2, R8 and R11 are fixed in the text, and the fixes are
   unreviewed (fix run). The file's own first lines say whether it is ready to lock.
 
