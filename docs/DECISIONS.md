@@ -980,6 +980,16 @@ is about the lab, not the engine.**
   struck inside the tick, and taking off the dropped time's gravity would be wrong for a
   body that rests on something); (2) leave the body as it is and report the speed at the
   moment of the hit (needs the same record, and a value kept to the next tick).
+- Note of fix run 3 (2026-12-03; unreviewed (fix run 3)), for open point O-3 (D-020,
+  point 4). No rule of this decision changed. Point 3's evidence for the kinematic
+  reach was one-dimensional. Check script T now has AT-10-08's scene in three
+  dimensions, without the sweep. For a sphere the result is the same: no overlap, the
+  plate's speed. For a box, a capsule and a hull hit square on, the rows that
+  `reach_K` gives are there in time, and the one solve pass per substep does not make
+  full use of them: up to 5.4, 0.4 and 29.3 mm of overlap at a tick end, and the body
+  leaves up to 2.15 m/s faster than the plate (open point O-4). A box turned at random
+  is more than `TOI_ALLOWED_OVERLAP` inside the plate at a tick end in 11 of 400 cases
+  of that model; what the backstop of point 2 would do there was not modelled.
 - Approved by user: not yet.
 
 ### D-018: Friction: one 2x2 solve per point; at the limit a sliding point's impulse opposes its slip; the stored tangent impulse is a world vector (proposed; unreviewed (fix run); point 1 rewritten in fix run 2, unreviewed (fix run 2))
@@ -1248,6 +1258,49 @@ is about the lab, not the engine.**
     would close it. The user ordered one term, so it is a question in NOTES.md.
   - The test has no number for "the slip is gone"; the model uses a slip under
     `1e-6 v0`. Stated in the test, not changed.
+- **Point 4 (O-3): which option, why, and what the model of the scene showed** (the
+  run's choice, as the point asks; unreviewed (fix run 3)). Evidence:
+  `python -I docs/spec/check_spec_math.py t`, a model of AT-10-08's scene in three
+  dimensions (the rows of `MATH.md` 8.4 in the order of 8.5, one pass per substep,
+  friction by 9.1 to 9.3, the pass of 9.6, the margin of 10.1; no sweep; no engine).
+  - **Chosen: the first of fix run 2's three ways. AT-10-08 says how the pushed body is
+    turned: square on to the plate.** It needs no new number. The second way, a limit
+    on the body's spin, is a new number, and the model shows that spin does not tell
+    the cases apart (bodies hit square on spin at up to 18.8 rad/s). The third way,
+    keeping the speed rule for any orientation, was modelled and does not hold: 210 of
+    389 boxes turned at random are outside it. **A turned body is now in no test.**
+  - **Chosen by me inside that:** what "square on" means for each shape (box: edges
+    along the axes; capsule: its axis parallel to the face, the case with two contact
+    points; hull: the hull of two centred rectangles); "first contact" is the first
+    tick that changes the body's velocity; the body's spin is reported with no limit.
+  - **The speed rule: its two numbers are unchanged (0.98 of the plate's speed; the
+    plate's speed + 0.1 m/s). Its reason no longer rests on the one-dimensional model.
+    The rule was checked in the model of the scene, and the model supports only part
+    of it.** Sphere: 0 of 300 outside, 1.000000 of the plate's speed. Lower bound, all
+    four shapes: holds, lowest 0.9998. **Upper bound, box, capsule and hull: outside in
+    107 + 109 + 90 = 306 of 900, by up to 2.15 m/s.** With the solve run to the end (64
+    passes) and no pass of `MATH.md` 9.6 for a pair with restitution 0: 0 of 120
+    outside. So the rule fits the scene and the solver as written misses it. One pass
+    per substep and no pass of 9.6: 107 of 300. 16 passes and the pass of 9.6: 11 of
+    300.
+  - **I did not widen the rule and did not take the three shapes out of it.** Either
+    makes the test pass by changing the test, and rule 6 of CLAUDE.md forbids loosening
+    a tolerance or weakening a test. So AT-10-08 now stands as a test that the model
+    says the engine as specified fails for about a third of the boxes, capsules and
+    hulls. That is new open point O-4. It is the same kind of result as
+    O-1, and it is handled the way the user ordered for O-1: said with numbers, options
+    offered, none adopted.
+  - **Options for O-4, none adopted:** (a) change the solver: more passes per substep,
+    and no pass of 9.6 where restitution is 0 (a change to `MATH.md` 8.6 and 9.6 and to
+    the settings D-014 fixes for the comparison); (b) keep the solver; write the upper
+    bound for the sphere only and report the other shapes with no limit; (c) keep the
+    solver; give the other shapes a derived, much weaker bound (no speed gained in the
+    plate's frame, so at most twice the plate's speed); (d) change nothing and let
+    Phase 8's prototypes show whether a real engine does this.
+  - Not modelled: the sweep of `MATH.md` 10.2 together with the rows (1 of 1,200
+    square-on cases goes deeper than `TOI_ALLOWED_OVERLAP`, 11 of 400 turned boxes do);
+    lever arms updated inside a tick (the model fixes them at the tick start, as it
+    fixes the point matrix); anything in an engine.
 - What would make us change it: the user. For O-1: the user's answer on option (b); a
   prototype in Phase 8 that shows whether a real engine has the corner cases at all.
 - Approved by user: yes, 2026-12-03, for the four points as worded above. What the run

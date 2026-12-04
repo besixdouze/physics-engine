@@ -311,9 +311,9 @@ N8
     ok   AT-10-08's setup states friction
     ok   AT-10-08's setup states why the pushed body cannot reach the sphere
     ok   AT-10-08 checks the scene's own assumption (the distance between the two bodies)
-    ok   AT-10-08: 'Tolerance' is word for word what review 2 read, and 'Expected' and 'Ranges' only gained text
+    ok   AT-10-08: 'Tolerance' was word for word what review 2 read at the end of fix run 2 (136140d), and 'Expected' and 'Ranges' have only gained text, then and since
     ok   the saved script output has the cone bound
-    ok   the open point found on the way (O-3) is in ACCEPTANCE section 10
+    ok   the open point found on the way (O-3) was in ACCEPTANCE section 10 at the end of fix run 2 (136140d), and item 17 is still about it
 
 N9
     ok   N9 reproduced on the text review 2 read: no spacing or tolerance for the points, and wasm32 left out for the size alone
@@ -425,5 +425,32 @@ O2
     ok   the saved script output has: the derivation's second step: at that tick the sphere is behind the analytic path by at mo...
     ok   the saved script output has: O-2 fixed: every sphere is between d - 2% and d + 2% + 5 v0 h_tick / 7 (one tick of rollin...
     ok   the saved script output has: the near side at its worst (the slip ends just before a tick end, at the largest mu / v0 w...
+
+O3
+    ok   O-3 reproduced on fix run 2's text (136140d): the setup does not say how the body is turned, and the rule's reason is a one-dimensional model
+    ok   AT-10-08 states how the pushed body is turned, for each of the four shapes
+    ok   AT-10-08 says which of the three ways was taken and why (no new number), and what the test no longer covers
+    ok   AT-10-08 defines first contact
+    ok   AT-10-08: the two numbers of the speed rule are the ones fix run 2's text had: not widened
+    ok   AT-10-08: the rule's reason is the scene's physics and a model of the scene, no longer the one-dimensional model alone
+    ok   AT-10-08 says for which shapes the model supports the rule and for which it does not, and that the rule was not widened
+    ok   AT-10-08: 'Step and platforms' is word for word what fix run 2 left
+    ok   AT-10-08: 'Ranges' is word for word what fix run 2 left
+    ok   AT-10-08: 'Catches' is word for word what fix run 2 left
+    ok   AT-10-08: 'Negative check' is word for word what fix run 2 left
+    ok   AT-10-08: 'Setup' and 'Expected' kept everything fix run 2 had on the plate, the second body and the distance check
+    ok   ACCEPTANCE section 10, item 17: O-3 as it stands, and the new open point O-4 with its numbers and ways
+    ok   MATH 8.6 and 10.1 carry the model's result as a note, marked
+    ok   no rule of the solver was changed: MATH 8.4, 8.5 and 9.6 are character for character what fix run 2 left, and 8.6's defaults line too
+    ok   D-020 says which option was chosen for O-3 and why, what the model showed, and that nothing was widened
+    ok   D-017 has its note of fix run 3 and is still not approved
+    ok   the check script has the model of the scene in three dimensions
+    ok   the saved script output has: O-3 reproduced in a model of the scene: a box that is hit off its centre of mass does not have ...
+    ok   the saved script output has: square on, the sphere (one contact point): the speed rule holds in the model of the scene, as i...
+    ok   the saved script output has: square on, every shape: the LOWER bound of the speed rule (0.98 of the plate's speed) holds, an...
+    ok   the saved script output has: square on, box, capsule and hull: the UPPER bound (the plate's speed + 0.1 m/s) is NOT met with...
+    ok   the saved script output has: the speed rule is right for this scene: with the solve run to the end and no restitution pass a...
+    ok   the saved script output has: two causes, both in the solver as it is written: one pass per substep (the larger part), and th...
+    ok   the saved script output has: a sphere in this model and the one-dimensional model of section J agree on the speed after the ...
 
 ALL TEXT CHECKS PASSED
