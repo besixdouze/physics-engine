@@ -907,13 +907,21 @@ def section_e():
     print("          together at 0/30/45 degrees to a face axis, far above the limit, no stored impulse. Friction force along the")
     print("          motion, in units of mu N (1.000 is Coulomb), and the angle between the total force and the motion:")
     table = {}
-    for rule in ("spec", "first", "axis"):
+    for rule in ("spec", "bisect", "run4", "first", "axis"):
         table[rule] = [cube_limit_force(rule, d) for d in (0, 30, 45)]
-        label = {"spec": "against the slip (MATH 9.1 now)      ", "first": "solved vector scaled (D-018 as first written)",
+        label = {"spec": "the exact law for one point, 5 Newton steps (MATH 9.1 now, fix run 5)", "bisect": "the exact law for one point, by bisection (the reference)",
+                 "run4": "against the slip (MATH 9.1 of fix runs 2 to 4)", "first": "solved vector scaled (D-018 as first written)",
                  "axis": "each tangent clamped alone (forbidden)"}[rule]
         print(f"    {label}: " + " / ".join(f"{f:.3f}" for f, _ in table[rule])
               + "   off the motion by " + " / ".join(f"{a:.2f}" for _, a in table[rule]) + " degrees")
-    check("against the slip: the force is mu N along the motion at every angle", all(abs(f - 1.0) < 1e-12 and a < 1e-9 for f, a in table["spec"]))
+    # Fix run 5: the rule of MATH 9.1 is the exact law for one point. It opposes the slip the impulse LEAVES, so at a slip of
+    # 1000 m/s it is against the motion to within the share of the slip that the impulse takes away, about 2e-10 here.
+    short = max(1.0 - f for f, _ in table["spec"])
+    check("MATH 9.1 now (fix run 5): the force is mu N along the motion at every angle, and equal to the bisection's",
+          all(abs(1.0 - f) < 1e-9 and a < 1e-6 for f, a in table["spec"])
+          and all(abs(f - fb) < 1e-12 for (f, _), (fb, _) in zip(table["spec"], table["bisect"])),
+          f"short of mu N by at most {short:.1e}; largest difference from the bisection {max(abs(f - fb) for (f, _), (fb, _) in zip(table['spec'], table['bisect'])):.1e}")
+    check("against the slip (MATH 9.1 of fix runs 2 to 4): the force is mu N along the motion at every angle", all(abs(f - 1.0) < 1e-12 and a < 1e-9 for f, a in table["run4"]))
     check("the solved vector scaled to the limit gives less than mu N along a face axis (the finding: 0.936)",
           abs(table["first"][0][0] - 0.9363) < 1e-4, f"{table['first'][0][0]:.4f}, so a cube stops {100 * (1 / table['first'][0][0] - 1):.2f}% late")
     check("a per-axis clamp gives up to 1.414 times mu N (forbidden: BRIEF 5.6.4, CLAUDE.md rule 4)", abs(table["axis"][2][0] - math.sqrt(2)) < 1e-9,
@@ -953,9 +961,10 @@ def section_e():
           f"9 cases in 10 below {100 * per_case[9 * len(per_case) // 10]:.1f}%")
     check("first text: before the clamp the result depends on the basis (the finding)", worst_rows[1] > 0.01)
     check("one 2x2 solve gives the same impulse in every basis", worst_block < 1e-9, f"largest change {worst_block:.1e}")
-    # review 2, finding N1: the check above runs with no clamp. The same question WITH the limit, for every branch of MATH 9.1.
+    # review 2, finding N1: the check above runs with no clamp. The same question WITH the limit, for both branches of MATH 9.1
+    # as it is from fix run 5 on (inside the limit; at the limit by the exact law for one point).
     rng = random.Random(2020)
-    worst_clamped, seen = 0.0, {"stick": 0, "slide": 0, "edge": 0}
+    worst_clamped, seen = 0.0, {"stick": 0, "limit": 0}
     cases = 3000
     for _ in range(cases):
         m = rng.uniform(1.0, 10.0)
@@ -983,11 +992,11 @@ def section_e():
             u1 = add(mul(t1, c), mul(t2, s_))
             got, branch2 = world_impulse(u1, cross(n, u1))
             worst_clamped = max(worst_clamped, norm(sub(got, base)) / max(norm(base), 1e-6 * slip * m), float(branch2 != branch))
-    print(f"  [model] review 2, finding N1: the same comparison WITH the limit (MATH 9.1 as it is now), {cases} cases:")
-    print(f"          the 2x2 solve was inside the limit in {seen['stick']}, a sliding point at the limit in {seen['slide']}, "
-          f"a point at the limit that does not slide in {seen['edge']}")
-    check("every branch of the rule is exercised", min(seen.values()) >= 100)
-    check("with the limit the impulse is still the same world vector in every basis, in every branch", worst_clamped < 1e-9,
+    print(f"  [model] review 2, finding N1: the same comparison WITH the limit (MATH 9.1 as it is from fix run 5 on), {cases} cases:")
+    print(f"          the 2x2 solve was inside the limit in {seen['stick']} and over it in {seen['limit']} (the arms and normals are random, so")
+    print(f"          K_t is far more uneven here than at a box corner: section U has the numbers)")
+    check("both branches of the rule are exercised", min(seen.values()) >= 100)
+    check("with the limit the impulse is still the same world vector in every basis, in both branches", worst_clamped < 1e-9,
           f"largest change {worst_clamped:.1e}")
     turned = kept = between_normals = 0.0
     for _ in range(1000):
@@ -2658,20 +2667,76 @@ def section_q():
 STATIC_FRICTION_SPEED, R_SLOP, R_HERTZ, R_ZETA, R_PUSH = 0.01, 0.002, 30.0, 10.0, 3.0   # MATH section 1
 
 
+FRICTION_NEWTON_STEPS = 5      # MATH 9.1 from fix run 5 on: the number of Newton steps at the limit. Fixed; no test ends it early.
+LAW_PROBE = None               # section U puts a LawProbe here to see every solve of rule 'spec' that ends at the limit
+
+
+def friction_law(jt, s, k11, k12, k22, lim, steps=FRICTION_NEWTON_STEPS, trace=None):
+    """MATH 9.1 from fix run 5 on (D-022), written as the text writes it. One friction update for one contact point, in
+    a tangent basis. jt: the accumulated tangent impulse; s: the slip the row reads; K_t = [[k11, k12], [k12, k22]];
+    lim = L = mu j_n >= 0. Returns (new jt, 'stick' or 'limit').
+    Inside the limit the 2x2 solve j* = j_t - K_t^-1 s is taken as it is. Over it the result is the impulse of size L
+    that opposes the slip it leaves (the exact Coulomb law for one point): (K_t + a I) j = K_t j* with a >= 0 such
+    that |j| = L. With u = j* / |j*|, ell = L / |j*| < 1, e = K_t u and c = a ell, j = L w(c), where
+    w(c) = (ell K_t + c I)^-1 e, and c is the root of |w(c)| = 1. 1 / |w(c)| is increasing and concave in c, so Newton's
+    method on 1 / |w| = 1 from c = 0 never passes the root. The first step is written out, c = (1 - ell) / (u . K_t^-1 u),
+    and `steps` - 1 more follow. There is no early exit and no test on the data: the same operations for every point.
+    Only + - * / and sqrt are used. At L = 0 the result is (0, 0) with no special case, and nothing divides by L.
+    trace: a list that receives c after each step (for the checks of section U)."""
+    det = k11 * k22 - k12 * k12
+    i11, i12, i22 = k22 / det, -k12 / det, k11 / det                              # K_t^-1, from the prepare step
+    n0, n1 = jt[0] - (i11 * s[0] + i12 * s[1]), jt[1] - (i12 * s[0] + i22 * s[1])   # j* = j_t - K_t^-1 s
+    size2 = n0 * n0 + n1 * n1
+    if size2 <= lim * lim:
+        return (n0, n1), "stick"
+    inv = 1.0 / math.sqrt(size2)                                                  # size2 > lim^2 >= 0: no division by zero
+    u0, u1, ell = n0 * inv, n1 * inv, lim * inv                                   # ell = L / |j*|, in [0, 1)
+    e0, e1 = k11 * u0 + k12 * u1, k12 * u0 + k22 * u1                             # e = K_t u
+    c = (1.0 - ell) / (u0 * (i11 * u0 + i12 * u1) + u1 * (i12 * u0 + i22 * u1))   # Newton step 1, from c = 0
+    a11, a12, a22 = ell * k11, ell * k12, ell * k22
+    if trace is not None:
+        trace.append(c)
+    for _ in range(steps - 1):
+        m11, m22 = a11 + c, a22 + c
+        r = 1.0 / (m11 * m22 - a12 * a12)
+        w0, w1 = (m22 * e0 - a12 * e1) * r, (m11 * e1 - a12 * e0) * r             # w = (ell K_t + c I)^-1 e
+        p00, p01, p11 = w0 * w0, w0 * w1, w1 * w1
+        nw2 = p00 + p11
+        c = c + (math.sqrt(nw2) - 1.0) * nw2 / ((m22 * p00 - 2.0 * a12 * p01 + m11 * p11) * r)
+        if trace is not None:
+            trace.append(c)
+    m11, m22 = a11 + c, a22 + c
+    r = 1.0 / (m11 * m22 - a12 * a12)
+    w0, w1 = (m22 * e0 - a12 * e1) * r, (m11 * e1 - a12 * e0) * r
+    g = lim / math.sqrt(w0 * w0 + w1 * w1)                                        # the size is L exactly, whatever the error left
+    return (g * w0, g * w1), "limit"
+
+
 def friction_limit(rule, jt, s, k11, k12, k22, lim, kinetic):
-    """One friction update of MATH 9.1 for one contact point, in a tangent basis. jt: the accumulated tangent impulse;
-    s: the slip the row reads; K_t = [[k11, k12], [k12, k22]]; lim = mu j_n; kinetic: MATH 9.3's sorting of the point
-    for this tick (its slip speed at the start of the tick was above STATIC_FRICTION_SPEED).
+    """One friction update for one contact point, in a tangent basis, by one of several rules. jt: the accumulated
+    tangent impulse; s: the slip the row reads; K_t = [[k11, k12], [k12, k22]]; lim = mu j_n; kinetic: MATH 9.3's sorting
+    of the point for this tick (its slip speed at the start of the tick was above STATIC_FRICTION_SPEED).
     Returns (new jt, branch). 'stick': the 2x2 solve is inside the limit and is taken as it is. Over the limit:
-      'spec'    MATH 9.1 now: against the slip if the point slides (kinetic, and |s| above STATIC_FRICTION_SPEED: 'slide'),
-                otherwise the solved vector scaled to the limit ('edge');
+      'spec'    MATH 9.1 from fix run 5 on (D-022): the exact law for one point by a fixed number of Newton steps
+                (friction_law above; 'limit'). It does not read `kinetic`: 9.3 only chooses the coefficient;
+      'run4'    MATH 9.1 as fix runs 2 to 4 had it (this was 'spec' until fix run 5), kept so that N1, O-1, M1 and M2 stay
+                reproducible: against the slip if the point slides (kinetic, and |s| above STATIC_FRICTION_SPEED:
+                'slide'), otherwise the solved vector scaled to the limit ('edge');
+      'bisect'  the exact law for one point by bisection (exact_limit below, 200 halvings): the reference that 'spec' is
+                compared with. Not a rule for an engine: far too slow ('limit');
       'first'   D-018 as first written: always the solved vector scaled to the limit;
       'control' the control rule of review 2: against the slip whatever its size (below 1e-12 m/s as 'first');
       'speed'   a variant: 'slide' whenever |s| is above STATIC_FRICTION_SPEED, whatever the sorting of 9.3;
-      'exact'   the review's option (b), not taken: the exact law for one point (exact_limit) at every point over the limit;
-      'rest'    not taken, modelled in fix run 3: branches 1 and 2 as 'spec'; a point over the limit that is NOT sliding
+      'exact'   the review's option (b) as fix runs 2 to 4 modelled it when it was not taken: the exact law for one point
+                by 8 Newton steps on the unscaled equation, with an early exit. Kept for the lines of those runs;
+      'rest'    not taken, modelled in fix run 3: branches 1 and 2 as 'run4'; a point over the limit that is NOT sliding
                 gets the exact law for one point in place of branch 3 (option (b) for the resting points only);
       'axis'    forbidden, for comparison: each tangent clamped on its own (it has no 'stick' test)."""
+    if rule == "spec":
+        out = friction_law(jt, s, k11, k12, k22, lim)
+        if LAW_PROBE is not None and out[1] == "limit":
+            LAW_PROBE(jt, s, k11, k12, k22, lim, out[0])        # section U only looks; the result is not touched
+        return out
     det = k11 * k22 - k12 * k12
     d0, d1 = -(k22 * s[0] - k12 * s[1]) / det, -(k11 * s[1] - k12 * s[0]) / det
     n0, n1 = jt[0] + d0, jt[1] + d1                       # j* = j_t - K_t^-1 s
@@ -2682,8 +2747,10 @@ def friction_limit(rule, jt, s, k11, k12, k22, lim, kinetic):
         return (n0, n1), "stick"
     if rule == "exact":
         return (exact_limit(k11, k12, k22, (n0, n1), lim, newton=8) if lim > 0.0 else (0.0, 0.0)), "slide"
+    if rule == "bisect":
+        return (exact_limit(k11, k12, k22, (n0, n1), lim) if lim > 0.0 else (0.0, 0.0)), "limit"
     slip = math.hypot(s[0], s[1])
-    if rule in ("spec", "rest"):
+    if rule in ("run4", "rest"):
         slides = kinetic and slip > STATIC_FRICTION_SPEED
     elif rule == "speed":
         slides = slip > STATIC_FRICTION_SPEED
@@ -3002,10 +3069,14 @@ def incline_band(rng, count, lo, hi, kinetic=(0.5, 1.0), room=(1.0, 4.0)):
 
 
 def section_r():
-    print("\nR. Friction at the limit (review 2, finding N1; MATH 9.1 to 9.3; AT-08-01, AT-08-03, AT-08-04; MATH 8.7 scene 5)")
-    print("   From fix run 3 on the models follow MATH 9.3 as it reads now (a point is kinetic only after two tick starts in a row")
-    print("   above STATIC_FRICTION_SPEED) and AT-08-03 as it reads now (the box starts LINEAR_SLOP deep; the first 0.5 s are")
-    print("   settling). Where a line is about the text before fix run 3, it says so.")
+    print("\nR. Friction at the limit as fix runs 2 to 4 had it (review 2, finding N1; review 3, findings M1 and M2; AT-08-01)")
+    print("   HISTORY, kept so that every finding stays reproducible. Up to the lines on M1 and M2 this section runs the rule at")
+    print("   the limit that MATH 9.1 had from fix run 2 to fix run 4 (rule 'run4': against the slip for a sliding point, the solved")
+    print("   vector scaled for the others), and where it says so the rule before that. The user replaced that rule on 2026-12-04")
+    print("   (D-022). The rule of MATH 9.1 as it is now is rule 'spec'; it is checked in section U, with AT-08-03, AT-08-04, scene 5")
+    print("   and the dense sweep. MATH 9.3's sorting (kinetic only after two tick starts in a row above STATIC_FRICTION_SPEED) and")
+    print("   AT-08-03's start (LINEAR_SLOP deep, 0.5 s of settling) are unchanged by fix run 5 and are what this section runs,")
+    print("   except where a line says it is about the text before fix run 3.")
     g = 9.81
     # the review's rederivation: where the first rule points
     m, a = 20.0, 0.25
@@ -3057,7 +3128,7 @@ def section_r():
                     off.append(angle(j, ex))
             cold[ratio].append(off)
     print("  [model] the exact Coulomb law for one point at the limit (the impulse opposes the slip it leaves; bisection), 1000 random")
-    print("          contact points of a box, against MATH 9.1's two branches at the limit:")
+    print("          contact points of a box, against the two branches at the limit of MATH 9.1 of fix run 4:")
     check("just over the limit (|j*| = L (1 + 1e-9)) the exact impulse points along j*: branch 3 is where branch 2 ends",
           near < 1e-3, f"largest angle {near:.1e} degrees")
     check("with the exact impulse stored, branch 2 gives the exact impulse again (|j*| = 2, 10 and 100 times L)",
@@ -3084,9 +3155,9 @@ def section_r():
     print("  [model] AT-08-04: a box slides on flat ground until it stops. 3D box, four corner points, soft normal rows, the")
     print("          order of MATH 8.5, 60 Hz, 4 substeps; the 63 runs of review 2 (3 boxes, v0/mu (1, 0.9) (5, 0.5) (10, 0.1),")
     print("          0 to 90 degrees). Limits as AT-08-04 writes them: d within 1% + v0 h, drift under 0.5% of d.")
-    rows = {"first": {}, "spec": {}, "exact": {}}
-    res = {rule: at0804_runs(rule, rows[rule]) for rule in ("first", "spec", "exact")}
-    for rule, label in (("first", "D-018 as first written (the solved vector scaled)"), ("spec", "MATH 9.1 now (against the slip)")):
+    rows = {"first": {}, "run4": {}, "exact": {}}
+    res = {rule: at0804_runs(rule, rows[rule]) for rule in ("first", "run4", "exact")}
+    for rule, label in (("first", "D-018 as first written (the solved vector scaled)"), ("run4", "MATH 9.1 of fix run 4 (against the slip)")):
         r = res[rule]
         print(f"    {label}:")
         for key in (((0.25, 0.25, 0.25), 5.0, 0), ((0.5, 0.1, 0.25), 5.0, 30), ((0.5, 0.1, 0.25), 5.0, 90)):
@@ -3102,17 +3173,17 @@ def section_r():
     check("N1 reproduced in this script's own model: the first rule fails AT-08-04 in most of the 63 runs, by the review's amounts",
           res["first"][0] == 63 and res["first"][2] >= 50 and abs(res["first"][4] - 16.58) < 0.02 and abs(res["first"][5] - 59.41) < 0.05,
           f"{res['first'][2]} of 63 (review: 53); largest error / tolerance {res['first'][4]:.2f} (review: 16.58); drift {res['first'][5]:.2f} (review: 59.41)")
-    check("the rule of MATH 9.1 passes all 63 with AT-08-04's limits unchanged, under either reading of h",
-          res["spec"][1] == 0 and res["spec"][2] == 0,
-          f"{63 - res['spec'][1]} of 63; largest error / tolerance {res['spec'][3]:.2f} (h = substep), {res['spec'][4]:.2f} (tick); drift {res['spec'][5]:.2f}")
-    before93 = at0804_runs("spec", sorting="tick")
+    check("the rule of MATH 9.1 of fix run 4 passes all 63 with AT-08-04's limits unchanged, under either reading of h",
+          res["run4"][1] == 0 and res["run4"][2] == 0,
+          f"{63 - res['run4'][1]} of 63; largest error / tolerance {res['run4'][3]:.2f} (h = substep), {res['run4'][4]:.2f} (tick); drift {res['run4'][5]:.2f}")
+    before93 = at0804_runs("run4", sorting="tick")
     check("AT-08-04 checked again after fix run 3: the 63 runs pass with MATH 9.3 as changed, as they did with 9.3 as review 2 read it",
-          res["spec"][1] == 0 and before93[1] == 0 and before93[2] == 0,
-          f"largest error / tolerance {res['spec'][3]:.2f} now and {before93[3]:.2f} then; largest drift / (0.5% of d) {res['spec'][5]:.2f} now and {before93[5]:.2f} then")
+          res["run4"][1] == 0 and before93[1] == 0 and before93[2] == 0,
+          f"largest error / tolerance {res['run4'][3]:.2f} with 9.3 of fix run 3 and {before93[3]:.2f} before it; largest drift / (0.5% of d) {res['run4'][5]:.2f} and {before93[5]:.2f}")
     r = res["exact"]
-    print(f"    the review's option (b), NOT taken (the exact one-point law at every point over the limit; 8 Newton steps per point and pass):")
+    print(f"    the review's option (b) as fix runs 2 to 4 modelled it, when it was not taken (the exact one-point law at every point over the limit; 8 Newton steps with an early exit):")
     print(f"      fail in {r[1]} of 63; largest distance error / tolerance {r[3]:.2f}; largest drift / (0.5% of d) {r[5]:.2f}")
-    check("the review's option (b) passes the same 63 runs (it was not taken for another reason: D-018)", r[1] == 0 and r[2] == 0)
+    check("the review's option (b), as modelled then, passes the same 63 runs (it was not taken then for another reason: D-018 before fix run 5)", r[1] == 0 and r[2] == 0)
 
     # ---- AT-08-03
     cases = incline_cases(random.Random(803), 80)
@@ -3122,13 +3193,13 @@ def section_r():
     print("          are settling). Stay: moves less than 1 mm in the settling and less than 1 mm in the 5 s after it. Slide: a within")
     print("          2%, from 0.5 s to 2 s.")
     out = {}
-    for rule in ("first", "control", "spec", "speed", "exact"):
+    for rule in ("first", "control", "run4", "speed", "exact"):
         runs = [incline_run(c, rule) for c in cases if c[0] == "stay"]
         stay, settling = [r[0] for r in runs], [r[1] for r in runs]
         slide = [incline_run(c, rule) for c in cases if c[0] == "slide"]
         out[rule] = (stay, slide, settling)
-        label = {"first": "D-018 as first written", "control": "against any slip, however small", "spec": "MATH 9.1 now",
-                 "speed": "variant: slides whenever |s| > STATIC_FRICTION_SPEED", "exact": "the review's option (b), not taken"}[rule]
+        label = {"first": "D-018 as first written", "control": "against any slip, however small", "run4": "MATH 9.1 of fix run 4",
+                 "speed": "variant: slides whenever |s| > STATIC_FRICTION_SPEED", "exact": "the review's option (b), not taken then"}[rule]
         print(f"    {label}: stay: {sum(a >= 1e-3 or d >= 1e-3 for a, d in zip(stay, settling))} of {n_stay} move 1 mm or more (largest {max(settling) * 1000:.3f} mm in the settling, "
               f"{max(stay) * 1000:.3f} mm in the 5 s after it); "
               f"slide: {sum(abs(e) > 0.02 for e, _ in slide)} of {n_slide} outside 2% (largest {100 * max(abs(e) for e, _ in slide):.3f}%), "
@@ -3139,68 +3210,68 @@ def section_r():
     check("a rule that opposes ANY slip, however small, loses static friction: boxes that must stay slide away",
           sum(d >= 1e-3 for d in out["control"][0]) > n_stay // 4,
           f"{sum(d >= 1e-3 for d in out['control'][0])} of {n_stay} stay cases still move after the settling (the review ran its control rule on flat ground only)")
-    check("MATH 9.1 now: every one of these stay cases stays and every slide case has the right acceleration",
-          all(d < 1e-3 for d in out["spec"][0] + out["spec"][2]) and all(abs(e) <= 0.02 for e, _ in out["spec"][1]))
+    check("MATH 9.1 of fix run 4: every one of these stay cases stays and every slide case has the right acceleration",
+          all(d < 1e-3 for d in out["run4"][0] + out["run4"][2]) and all(abs(e) <= 0.02 for e, _ in out["run4"][1]))
     check("a point that does not slide gets the same impulse as before: these stay cases move exactly as with the first rule",
-          max(abs(p - q_) for p, q_ in zip(out["spec"][0] + out["spec"][2], out["first"][0] + out["first"][2])) < 1e-12)
-    old_stay = [incline_run(c, "spec", sorting="tick", settle=0.0, along=True)[0] for c in cases if c[0] == "stay"]
-    old_slide = [incline_run(c, "spec", sorting="tick") for c in cases if c[0] == "slide"]
-    check("AT-08-03 checked again after fix run 3: these 80 cases passed with 9.3 and the test as review 2 read them, and pass now",
+          max(abs(p - q_) for p, q_ in zip(out["run4"][0] + out["run4"][2], out["first"][0] + out["first"][2])) < 1e-12)
+    old_stay = [incline_run(c, "run4", sorting="tick", settle=0.0, along=True)[0] for c in cases if c[0] == "stay"]
+    old_slide = [incline_run(c, "run4", sorting="tick") for c in cases if c[0] == "slide"]
+    check("AT-08-03 checked again after fix run 3: these 80 cases passed with 9.3 and the test as review 2 read them, and pass with both as fix run 3 left them",
           all(d < 1e-3 for d in old_stay) and all(abs(e) <= 0.02 for e, _ in old_slide),
-          f"stay: largest move {max(old_stay) * 1000:.3f} mm along the incline in 5 s from the placing then; {max(out['spec'][2]) * 1000:.3f} mm in the settling and "
-          f"{max(out['spec'][0]) * 1000:.3f} mm in the 5 s after it now. Slide: largest error {100 * max(abs(e) for e, _ in old_slide):.4f}% then, "
-          f"{100 * max(abs(e) for e, _ in out['spec'][1]):.4f}% now")
+          f"stay: largest move {max(old_stay) * 1000:.3f} mm along the incline in 5 s from the placing then; {max(out['run4'][2]) * 1000:.3f} mm in the settling and "
+          f"{max(out['run4'][0]) * 1000:.3f} mm in the 5 s after it after fix run 3. Slide: largest error {100 * max(abs(e) for e, _ in old_slide):.4f}% then, "
+          f"{100 * max(abs(e) for e, _ in out['run4'][1]):.4f}% after fix run 3")
 
     # ---- MATH 8.7 scene 5
     scene5 = incline_cases(random.Random(5), 50)
     s5 = {}
-    for rule in ("first", "spec", "speed", "exact"):
+    for rule in ("first", "run4", "speed", "exact"):
         s5[rule] = ([i for i, c in enumerate(scene5) if c[0] == "stay" and max(incline_run(c, rule)) >= 1e-3],
                     [i for i, c in enumerate(scene5) if c[0] == "slide" and abs(incline_run(c, rule)[0]) >= 0.02])
     n5 = sum(c[0] == "stay" for c in scene5)
     print(f"  [model] MATH 8.7 scene 5 (50 cases in AT-08-03's ranges: {n5} stay, {50 - n5} slide; the start and the settling of AT-08-03).")
     print("          Hurdle: creep under 1 mm and acceleration error under 2% in every case.")
-    for rule, label in (("first", "D-018 as first written"), ("spec", "MATH 9.1 now"), ("speed", "variant: slides whenever |s| > STATIC_FRICTION_SPEED"),
-                        ("exact", "the review's option (b), not taken")):
+    for rule, label in (("first", "D-018 as first written"), ("run4", "MATH 9.1 of fix run 4"), ("speed", "variant: slides whenever |s| > STATIC_FRICTION_SPEED"),
+                        ("exact", "the review's option (b), not taken then")):
         print(f"    {label}: outside the hurdle in {len(s5[rule][1])} slide cases and {len(s5[rule][0])} stay cases")
-    check("scene 5, sliding half of the hurdle: failed with the first rule, cleared with MATH 9.1",
-          len(s5["first"][1]) > 0 and len(s5["spec"][1]) == 0, f"{len(s5['first'][1])} slide cases outside before, 0 now")
-    s5_old = [i for i, c in enumerate(scene5) if c[0] == "stay" and incline_run(c, "spec", sorting="tick", settle=0.0, along=True)[0] >= 1e-3]
-    check("scene 5, resting half of the hurdle: NOT cleared in this model with MATH 9.1; the same case fails with the first rule (O-1 below)",
-          s5["spec"][0] == s5["first"][0] and len(s5["spec"][0]) > 0,
-          f"{len(s5['spec'][0])} of {n5} stay cases slides away; the variant and option (b) hold it")
+    check("scene 5, sliding half of the hurdle: failed with the first rule, cleared with MATH 9.1 of fix run 4",
+          len(s5["first"][1]) > 0 and len(s5["run4"][1]) == 0, f"{len(s5['first'][1])} slide cases outside before, 0 with the rule of fix run 4")
+    s5_old = [i for i, c in enumerate(scene5) if c[0] == "stay" and incline_run(c, "run4", sorting="tick", settle=0.0, along=True)[0] >= 1e-3]
+    check("scene 5, resting half of the hurdle: NOT cleared in this model with MATH 9.1 of fix run 4; the same case fails with the first rule (O-1 below)",
+          s5["run4"][0] == s5["first"][0] and len(s5["run4"][0]) > 0,
+          f"{len(s5['run4'][0])} of {n5} stay cases slides away; the variant and option (b) hold it")
     check("scene 5 checked again after fix run 3: the change to 9.3 and the settling do not clear the resting half (the same case as before them)",
-          s5["spec"][0] == s5_old and len(s5["exact"][0]) == 0, f"case {s5_old} before, {s5['spec'][0]} now; with option (b): {len(s5['exact'][0])} of {n5}")
+          s5["run4"][0] == s5_old and len(s5["exact"][0]) == 0, f"case {s5_old} before, {s5['run4'][0]} after fix run 3; with option (b): {len(s5['exact'][0])} of {n5}")
 
     # ---- O-1: the box that should stay, on the corner of the stay range
     print("  [model] O-1 (found in fix run 2). Fix run 3 changed AT-08-03 and MATH 9.3 for it. It is NOT closed: see the checks.")
-    for i in s5["spec"][0]:
+    for i in s5["run4"][0]:
         _, th, mu_s, mu_k, half, yaw = scene5[i]
         print(f"    the scene 5 case above: slope {math.degrees(th):.1f} deg, tan = {math.tan(th) / mu_s:.2f} mu_s, mu_k = {mu_k / mu_s:.2f} mu_s "
               f"= {mu_k / math.tan(th):.2f} tan, half extents ({half[0]:.3f}, {half[1]:.3f}, {half[2]:.3f})")
     edge = incline_cases(random.Random(7), 60, edge=True)
-    moved = {rule: [incline_run(c, rule, sorting="tick", settle=0.0, along=True)[0] for c in edge] for rule in ("first", "spec", "speed", "exact")}
+    moved = {rule: [incline_run(c, rule, sorting="tick", settle=0.0, along=True)[0] for c in edge] for rule in ("first", "run4", "speed", "exact")}
     slid = {rule: [i for i, d in enumerate(moved[rule]) if d >= 1e-3] for rule in moved}
     first_tick = []
     for c in edge:
         _, th, mu_s, mu_k, half, yaw = c
         trace = []
         contact_run(half, mu_s, mu_k, (0.0, 0.0, 0.0), (g * math.sin(th) * math.cos(yaw), -g * math.cos(th), g * math.sin(th) * math.sin(yaw)),
-                    "spec", 1, trace=trace)
+                    "run4", 1, trace=trace)
         _, v1, w1 = trace[0]
         first_tick.append(max(math.hypot(v1[0] + w1[1] * rz - w1[2] * (-half[1]), v1[2] + w1[0] * (-half[1]) - w1[1] * rx)
                               for rx in (-half[0], half[0]) for rz in (-half[2], half[2])))
     print("    the corner of the stay range, tan = 0.9 mu_s with mu_k = 0.5 mu_s and base/height = 1.5 tan; 60 boxes, 60 Hz.")
     print("    BEFORE fix run 3 (MATH 9.3 sorts a point by its slip at the start of this tick alone; the 5 s start at the placing):")
-    print(f"      {len(slid['spec'])} of 60 slide away with MATH 9.1, {len(slid['first'])} of 60 with the first rule"
-          f"{' (the same boxes)' if slid['spec'] == slid['first'] else ' (NOT the same boxes)'}")
+    print(f"      {len(slid['run4'])} of 60 slide away with MATH 9.1 of fix run 4, {len(slid['first'])} of 60 with the first rule"
+          f"{' (the same boxes)' if slid['run4'] == slid['first'] else ' (NOT the same boxes)'}")
     print(f"      {len(slid['speed'])} of 60 with the variant that looks at |s| only, {len(slid['exact'])} of 60 with the review's option (b).")
     print(f"      after the FIRST tick, with nothing stored yet, a corner slips at up to {1000 * max(first_tick):.1f} mm/s; above "
           f"{1000 * STATIC_FRICTION_SPEED:.0f} mm/s (STATIC_FRICTION_SPEED) in {sum(sp > STATIC_FRICTION_SPEED for sp in first_tick)} of 60.")
     check("O-1 reproduced: at the corner of AT-08-03's stay range the modelled box slides away, the same boxes with either rule",
-          len(slid["spec"]) > 0 and slid["spec"] == slid["first"], f"{len(slid['spec'])} of 60")
-    labels = {"spec": "MATH 9.1 (in the specs)", "first": "the first rule", "speed": "the variant that looks at |s| only",
-              "exact": "the review's option (b), NOT adopted", "rest": "option (b) for the points that are not sliding only, NOT adopted"}
+          len(slid["run4"]) > 0 and slid["run4"] == slid["first"], f"{len(slid['run4'])} of 60")
+    labels = {"run4": "MATH 9.1 of fix run 4", "first": "the first rule", "speed": "the variant that looks at |s| only",
+              "exact": "the review's option (b), not adopted then", "rest": "option (b) for the points that are not sliding only, not adopted then"}
     now = {rule: stay_count(edge, rule, "two") for rule in labels}
     print("    AFTER fix run 3 (MATH 9.3: kinetic only after two tick starts in a row above the speed; AT-08-03: the first 0.5 s are settling).")
     print("    Boxes that fail the stay rule (1 mm or more in the settling, or in the 5 s after it):")
@@ -3208,61 +3279,61 @@ def section_r():
         r = now[rule]
         print(f"      {label}: {r[5]} of 60. In the settling: {r[2]} (largest {1000 * r[3]:.3f} mm); in the 5 s after it: {r[0]} "
               f"(largest {1000 * r[1]:.3f} mm); a point was sorted kinetic in {r[4]} boxes")
-    check("O-1 after fix run 3: the change to 9.3 lowers the count and does NOT reach 0 with MATH 9.1",
-          0 < now["spec"][5] < len(slid["spec"]) and now["spec"][0] > 0,
-          f"{now['spec'][5]} of 60 fail, and {now['spec'][0]} of them slide away for good; {len(slid['spec'])} before")
-    sweep = {n_: stay_count(edge, "spec", n_) for n_ in (3, 4, 10, "never")}
-    print("    waiting for more than two tick starts in a row (a counter and a new number; NOT in MATH 9.3), with MATH 9.1 unchanged:")
+    check("O-1 after fix run 3: the change to 9.3 lowers the count and does NOT reach 0 with MATH 9.1 of fix run 4",
+          0 < now["run4"][5] < len(slid["run4"]) and now["run4"][0] > 0,
+          f"{now['run4'][5]} of 60 fail, and {now['run4'][0]} of them slide away for good; {len(slid['run4'])} before")
+    sweep = {n_: stay_count(edge, "run4", n_) for n_ in (3, 4, 10, "never")}
+    print("    waiting for more than two tick starts in a row (a counter and a new number; NOT in MATH 9.3), with MATH 9.1 of fix run 4 unchanged:")
     print("      boxes that fail (of them: still moving after the settling): "
           + "; ".join(f"{n_} in a row: {sweep[n_][5]} ({sweep[n_][0]})" for n_ in (3, 4, 10))
           + f"; no point ever kinetic: {sweep['never'][5]} ({sweep['never'][0]}), of 60")
-    check("no sorting rule can reach 0 with MATH 9.1 as it is: with NO point ever sorted kinetic, boxes still slide away on static friction alone",
+    check("no sorting rule can reach 0 with MATH 9.1 of fix run 4: with NO point ever sorted kinetic, boxes still slide away on static friction alone",
           sweep["never"][0] > 0 and sweep["never"][4] == 0,
-          f"{sweep['never'][0]} of 60, the farthest {sweep['never'][1]:.2f} m in 5 s: branch 3 of MATH 9.1 does not hold them")
+          f"{sweep['never'][0]} of 60, the farthest {sweep['never'][1]:.2f} m in 5 s: branch 3 of MATH 9.1 of fix run 4 does not hold them")
     seeds = {7: edge}
     for sd in (11, 12, 13):
         seeds[sd] = incline_cases(random.Random(sd), 60, edge=True)
     tot = {}
-    for rule, srt, hz in (("spec", "two", 60), ("spec", "two", 120), ("exact", "two", 60), ("exact", "two", 120), ("exact", 3, 60)):
+    for rule, srt, hz in (("run4", "two", 60), ("run4", "two", 120), ("exact", "two", 60), ("exact", "two", 120), ("exact", 3, 60)):
         per = [now[rule] if (sd, srt, hz) == (7, "two", 60) else stay_count(cs, rule, srt, hz=hz) for sd, cs in seeds.items()]
         tot[(rule, srt, hz)] = (sum(r[0] for r in per), [r[5] for r in per], max(r[1] for r in per), sum(r[2] for r in per), max(r[3] for r in per),
                                 sum(r[5] for r in per))
-    print("    four sets of 60 corner boxes (seeds 7, 11, 12, 13), 9.3 and AT-08-03 as they read now. Boxes that fail the stay rule, per set and")
+    print("    four sets of 60 corner boxes (seeds 7, 11, 12, 13), 9.3 and AT-08-03 as fix run 3 left them. Boxes that fail the stay rule, per set and")
     print("    in all; of them, boxes that still move 1 mm or more in the 5 s after the settling (they slide away); the largest move in the settling:")
-    for key, label in ((("spec", "two", 60), "MATH 9.1, 60 Hz"), (("spec", "two", 120), "MATH 9.1, 120 Hz"), (("exact", "two", 60), "option (b), 60 Hz"),
+    for key, label in ((("run4", "two", 60), "MATH 9.1 of fix run 4, 60 Hz"), (("run4", "two", 120), "MATH 9.1 of fix run 4, 120 Hz"), (("exact", "two", 60), "option (b), 60 Hz"),
                        (("exact", "two", 120), "option (b), 120 Hz"), (("exact", 3, 60), "option (b), 60 Hz, three tick starts in a row (not in 9.3)")):
         t = tot[key]
         print(f"      {label}: {' + '.join(str(x) for x in t[1])} = {t[5]} of 240; {t[0]} slide away; {1000 * t[4]:.3f} mm")
-    check("O-1 with MATH 9.1 on four sets of corner boxes: not 0 at 60 Hz and not 0 at 120 Hz",
-          tot[("spec", "two", 60)][0] > 0 and tot[("spec", "two", 120)][0] > 0,
-          f"{tot[('spec', 'two', 60)][5]} of 240 fail at 60 Hz ({tot[('spec', 'two', 60)][0]} slide away), {tot[('spec', 'two', 120)][5]} of 240 at 120 Hz ({tot[('spec', 'two', 120)][0]})")
-    check("option (b), NOT adopted, with the same 9.3 and the same settling: fewer boxes fail, and at 60 Hz it does not reach 0 either",
-          0 < tot[("exact", "two", 60)][0] and tot[("exact", "two", 60)][5] < tot[("spec", "two", 60)][5],
-          f"{tot[('exact', 'two', 60)][5]} of 240 fail at 60 Hz ({tot[('exact', 'two', 60)][0]} slide away), against {tot[('spec', 'two', 60)][5]} of 240")
+    check("O-1 with MATH 9.1 of fix run 4 on four sets of corner boxes: not 0 at 60 Hz and not 0 at 120 Hz",
+          tot[("run4", "two", 60)][0] > 0 and tot[("run4", "two", 120)][0] > 0,
+          f"{tot[('run4', 'two', 60)][5]} of 240 fail at 60 Hz ({tot[('run4', 'two', 60)][0]} slide away), {tot[('run4', 'two', 120)][5]} of 240 at 120 Hz ({tot[('run4', 'two', 120)][0]})")
+    check("option (b), not adopted then, with the same 9.3 and the same settling: fewer boxes fail, and at 60 Hz it does not reach 0 either",
+          0 < tot[("exact", "two", 60)][0] and tot[("exact", "two", 60)][5] < tot[("run4", "two", 60)][5],
+          f"{tot[('exact', 'two', 60)][5]} of 240 fail at 60 Hz ({tot[('exact', 'two', 60)][0]} slide away), against {tot[('run4', 'two', 60)][5]} of 240")
     check("option (b) reaches 0 of 240 at 120 Hz; at 60 Hz, if a point had to be above the speed at three tick starts in a row, no box slides away",
           tot[("exact", "two", 120)][5] == 0 and tot[("exact", 3, 60)][0] == 0,
           f"with three in a row {tot[('exact', 3, 60)][5]} of 240 still fail: they move up to {1000 * tot[('exact', 3, 60)][4]:.3f} mm in the settling, "
           f"then at most {1000 * tot[('exact', 3, 60)][2]:.3f} mm in 5 s")
-    load = {rule: [stay_count(cs, rule, "two", loaded=True) for cs in seeds.values()] for rule in ("spec", "exact")}
+    load = {rule: [stay_count(cs, rule, "two", loaded=True) for cs in seeds.values()] for rule in ("run4", "exact")}
     print("    a start that AT-08-03 does NOT use: the box first rests 0.5 s under gravity along the incline's normal, so its contact is loaded and")
     print("    stored when the slope starts to pull (the settling and the 5 s are counted from that moment). Boxes that fail the stay rule:")
-    for rule, label in (("spec", "MATH 9.1"), ("exact", "option (b)")):
+    for rule, label in (("run4", "MATH 9.1 of fix run 4"), ("exact", "option (b)")):
         print(f"      {label}: {sum(r[5] for r in load[rule])} of 240; {sum(r[0] for r in load[rule])} slide away; largest move in the settling "
               f"{1000 * max(r[3] for r in load[rule]):.3f} mm")
-    check("with the contact loaded first, option (b) holds all 240 from the moment the slope pulls, and MATH 9.1 still loses boxes",
-          sum(r[5] for r in load["exact"]) == 0 and sum(r[0] for r in load["spec"]) > 0,
-          f"{sum(r[5] for r in load['spec'])} of 240 fail with MATH 9.1: the cold start is not the whole cause")
+    check("with the contact loaded first, option (b) holds all 240 from the moment the slope pulls, and MATH 9.1 of fix run 4 still loses boxes",
+          sum(r[5] for r in load["exact"]) == 0 and sum(r[0] for r in load["run4"]) > 0,
+          f"{sum(r[5] for r in load['run4'])} of 240 fail with MATH 9.1 of fix run 4: the cold start is not the whole cause")
     # ---- why the start depth has to be stated
     stay_cases = [c for c in cases if c[0] == "stay"]
     low = [c for c in stay_cases if c[3] < math.tan(c[1])]
-    touch_old = [incline_run(c, "spec", start_depth=0.0, sorting="tick", settle=0.0, along=True)[0] for c in stay_cases]
+    touch_old = [incline_run(c, "run4", start_depth=0.0, sorting="tick", settle=0.0, along=True)[0] for c in stay_cases]
     print(f"    why AT-08-03 must say how deep the box starts. The {n_stay} stay cases above again. Before fix run 3, placed TOUCHING (gap 0):")
     print(f"      {sum(d >= 1e-3 for d in touch_old)} of {n_stay} move 1 mm or more along the incline in 5 s, among them "
           f"{sum(d >= 1e-3 for c, d in zip(stay_cases, touch_old) if c[3] < math.tan(c[1]))} of the {len(low)} that have mu_k < tan(theta).")
     print("    Now (9.3 as changed; the settling), for four start depths: boxes that fail the stay rule / boxes that slide away for good / the")
     print("    largest move in the settling. First with the normal row as this model has it, then with MATH 8.4 word for word (see below):")
     depths = ((R_SLOP, "LINEAR_SLOP deep (AT-08-03)"), (0.5 * R_SLOP, "1 mm deep"), (0.0, "touching"), (-0.5 * R_SLOP, "1 mm above the surface"))
-    scan = {(depth, row): stay_count(stay_cases, "spec", "two", row=row, start_depth=depth) for depth, _ in depths for row in ("shifted", "math84")}
+    scan = {(depth, row): stay_count(stay_cases, "run4", "two", row=row, start_depth=depth) for depth, _ in depths for row in ("shifted", "math84")}
     for depth, name in depths:
         a_, b_ = scan[(depth, "shifted")], scan[(depth, "math84")]
         print(f"      {name}: {a_[5]} of {n_stay} / {a_[0]} / {1000 * a_[3]:.2f} mm;   word for word: {b_[5]} of {n_stay} / {b_[0]} / {1000 * b_[3]:.2f} mm")
@@ -3276,29 +3347,29 @@ def section_r():
     print("  [model] cross-check, found in fix run 3. This box model, like review 2's script, uses the rigid speculative row while")
     print("          s + LINEAR_SLOP > 0: a point may close freely until it is LINEAR_SLOP deep. MATH 8.4 says: rigid while s > 0, and the soft row")
     print("          for s <= 0. The two differ only for a point between touching and LINEAR_SLOP deep. The main results again, word for word:")
-    lit_flat, lit_first = at0804_runs("spec", row="math84"), at0804_runs("first", row="math84")
-    lit_slide = [incline_run(c, "spec", row="math84") for c in cases if c[0] == "slide"]
-    lit_s5 = stay_count([c for c in scene5 if c[0] == "stay"], "spec", "two", row="math84")
-    lit_before = sum(incline_run(c, "spec", sorting="tick", settle=0.0, row="math84", along=True)[0] >= 1e-3 for c in edge)
-    lit_now, lit_never, lit_exact = (stay_count(edge, rule, srt, row="math84") for rule, srt in (("spec", "two"), ("spec", "never"), ("exact", "two")))
-    print(f"    AT-08-04: fail in {lit_flat[1]} of 63 with MATH 9.1 (largest error / tolerance {lit_flat[3]:.2f}, drift {lit_flat[5]:.2f}); in {lit_first[1]} of 63 with the first rule")
+    lit_flat, lit_first = at0804_runs("run4", row="math84"), at0804_runs("first", row="math84")
+    lit_slide = [incline_run(c, "run4", row="math84") for c in cases if c[0] == "slide"]
+    lit_s5 = stay_count([c for c in scene5 if c[0] == "stay"], "run4", "two", row="math84")
+    lit_before = sum(incline_run(c, "run4", sorting="tick", settle=0.0, row="math84", along=True)[0] >= 1e-3 for c in edge)
+    lit_now, lit_never, lit_exact = (stay_count(edge, rule, srt, row="math84") for rule, srt in (("run4", "two"), ("run4", "never"), ("exact", "two")))
+    print(f"    AT-08-04: fail in {lit_flat[1]} of 63 with MATH 9.1 of fix run 4 (largest error / tolerance {lit_flat[3]:.2f}, drift {lit_flat[5]:.2f}); in {lit_first[1]} of 63 with the first rule")
     print(f"    AT-08-03 in range: {scan[(R_SLOP, 'math84')][5]} of {n_stay} stay cases fail; {sum(abs(e) > 0.02 for e, _ in lit_slide)} of {n_slide} slide cases outside 2%; "
           f"scene 5: {lit_s5[5]} of {n5} stay cases fail")
-    print(f"    the 60 corner boxes: {lit_before} slide away before fix run 3; now {lit_now[5]} fail ({lit_now[0]} slide away); with no point ever kinetic "
+    print(f"    the 60 corner boxes: {lit_before} slide away before fix run 3; after it {lit_now[5]} fail ({lit_now[0]} slide away); with no point ever kinetic "
           f"{lit_never[5]} fail ({lit_never[0]} slide away); with option (b) {lit_exact[5]} fail ({lit_exact[0]} slide away)")
     check("the results of this section do not depend on that reading: AT-08-04, the stay and slide cases in range, and scene 5 come out the same",
           lit_flat[1] == 0 and lit_flat[2] == 0 and lit_first[1] > 50 and scan[(R_SLOP, "math84")][5] == 0
-          and all(abs(e) <= 0.02 for e, _ in lit_slide) and lit_s5[5] == len(s5["spec"][0]))
+          and all(abs(e) <= 0.02 for e, _ in lit_slide) and lit_s5[5] == len(s5["run4"][0]))
     check("O-1 does not depend on it either: corner boxes slide away before fix run 3, fewer after it, some with no point ever kinetic",
           lit_before > 0 and 0 < lit_now[0] <= lit_now[5] < lit_before and lit_never[0] > 0 and lit_never[4] == 0 and lit_exact[5] < lit_now[5],
-          f"{lit_before} of 60, then {lit_now[5]}; never kinetic: {lit_never[0]} slide away (this model: {len(slid['spec'])}, {now['spec'][5]}, {sweep['never'][0]})")
+          f"{lit_before} of 60, then {lit_now[5]}; never kinetic: {lit_never[0]} slide away (this model: {len(slid['run4'])}, {now['run4'][5]}, {sweep['never'][0]})")
 
     # ---- review 3, findings M1 and M2 (fix run 5): reproduced first, on the rule as fix run 4 left it
-    print("  [model] review 3, finding M1, reproduced on MATH 9.1 to 9.3 as fix run 4 left them (rule 'spec'), before any change:")
+    print("  [model] review 3, finding M1, reproduced on MATH 9.1 to 9.3 as fix run 4 left them (rule 'run4'), before any change:")
     c44 = scene5[44]
     tan44 = math.tan(c44[1])
     room44 = 2 * min(c44[4][0], c44[4][2]) / (2 * c44[4][1]) / (1.5 * max(tan44, c44[3]))
-    run44 = {hz: incline_run(c44, "spec", hz=hz) for hz in (60, 120)}
+    run44 = {hz: incline_run(c44, "run4", hz=hz) for hz in (60, 120)}
     print(f"    scene 5, case [44]: slope {math.degrees(c44[1]):.4f} deg; tan / mu_s = {tan44 / c44[2]:.6f} (stay range: below 0.9); mu_k / mu_s = {c44[3] / c44[2]:.6f} "
           f"(range 0.5 to 1); base over height = {room44:.4f} times 1.5 max(tan, mu_k) (range: at least 1)")
     for hz in (60, 120):
@@ -3308,7 +3379,7 @@ def section_r():
           and all(abs(1000 * run44[hz][1] - d_) < 0.001 and abs(1000 * run44[hz][0] - a_) < 0.001 for hz, d_, a_ in ((60, 15.479, 4864.203), (120, 27.847, 5045.323))),
           "the review's numbers: 15.479 mm and 4864.203 mm at 60 Hz, 27.847 mm and 5045.323 mm at 120 Hz")
     bands = {(lo, hi): incline_band(random.Random(int(lo * 1000)), 40, lo, hi) for lo, hi in ((0.85, 0.9), (0.8, 0.85), (0.2, 0.8))}
-    m1 = {(key, hz): [incline_run(c, "spec", hz=hz) for c in bands[key]] for key, hz in (((0.85, 0.9), 60), ((0.85, 0.9), 120), ((0.8, 0.85), 60), ((0.2, 0.8), 60))}
+    m1 = {(key, hz): [incline_run(c, "run4", hz=hz) for c in bands[key]] for key, hz in (((0.85, 0.9), 60), ((0.85, 0.9), 120), ((0.8, 0.85), 60), ((0.2, 0.8), 60))}
     fail = {k: [i for i, r_ in enumerate(v_) if max(r_) >= 1e-3] for k, v_ in m1.items()}
     for (key, hz), idx in fail.items():
         print(f"    tan / mu_s in [{key[0]}, {key[1]}), {hz} Hz: {len(idx)} of 40 stay cases fail the stay rule"
@@ -3355,6 +3426,9 @@ def section_r():
           "that holds only at |j*| = L or where K_t is a multiple of the identity")
 
     # ---- AT-08-01: one point that slides, then sticks
+    print("    From here to the end of R the rule is 'spec', MATH 9.1 AS IT IS NOW (fix run 5): AT-08-01's sphere has one contact point")
+    print("    whose K_t is a multiple of the identity, where the two rules give the same impulse (section U, kappa 1).")
+
     def sphere_roll(v0, mu, rad, ang, hz=60):
         """Returns (analytic time and distance at which rolling starts, the time and the distance from the start at the end
         of the first tick in which the slip is gone, the speed at the end of the run)."""
@@ -3954,12 +4028,669 @@ def section_t():
           abs(flat[0][-1][0] - one_d[2] / 20.0) < 1e-9, f"{flat[0][-1][0]:.6f} and {one_d[2] / 20.0:.6f} of the plate's speed")
 
 
+# ================================================================= U. the friction rule at the limit from fix run 5 on (D-022)
+class LawProbe:
+    """Sees every solve of rule 'spec' that ends at the limit (friction_limit calls it). Keeps their number, the largest
+    condition number of K_t among them and, for every `every`-th one, the angle between the rule's result and the
+    bisection's (exact_limit) and how far the size is from L."""
+
+    def __init__(self, every=1):
+        self.every, self.calls, self.compared = every, 0, 0
+        self.kappa, self.angle, self.size = 1.0, 0.0, 0.0
+
+    def __call__(self, jt, s, k11, k12, k22, lim, got):
+        self.calls += 1
+        tr, dd = k11 + k22, math.sqrt((k11 - k22) ** 2 + 4.0 * k12 * k12)
+        self.kappa = max(self.kappa, (tr + dd) / (tr - dd))
+        if self.calls % self.every:
+            return
+        det = k11 * k22 - k12 * k12
+        jstar = (jt[0] - (k22 * s[0] - k12 * s[1]) / det, jt[1] - (k11 * s[1] - k12 * s[0]) / det)
+        if lim <= 1e-12 * math.hypot(jstar[0], jstar[1]):      # a limit of (next to) nothing has no direction to compare
+            return
+        ref = exact_limit(k11, k12, k22, jstar, lim)
+        self.compared += 1
+        self.angle = max(self.angle, math.degrees(math.atan2(abs(got[0] * ref[1] - got[1] * ref[0]), got[0] * ref[0] + got[1] * ref[1])))
+        self.size = max(self.size, abs(math.hypot(got[0], got[1]) / lim - 1.0))
+
+
+def probed(every, fn):
+    """Runs fn() with a LawProbe in place. Returns (fn's result, the probe)."""
+    global LAW_PROBE
+    probe = LawProbe(every)
+    LAW_PROBE = probe
+    try:
+        out = fn()
+    finally:
+        LAW_PROBE = None
+    return out, probe
+
+
+def kt_of(kappa, turn, factor=1.0):
+    """A K_t with condition number kappa: factor * R diag(1, 1 / kappa) R^T, R a turn by `turn`. Returns (k11, k12, k22)."""
+    c, s = math.cos(turn), math.sin(turn)
+    return factor * (c * c + s * s / kappa), factor * c * s * (1.0 - 1.0 / kappa), factor * (s * s + c * c / kappa)
+
+
+def kt_kappa(k11, k12, k22):
+    tr, dd = k11 + k22, math.sqrt((k11 - k22) ** 2 + 4.0 * k12 * k12)
+    return (tr + dd) / (tr - dd)
+
+
+def angle2(a, b):
+    return math.degrees(math.atan2(abs(a[0] * b[1] - a[1] * b[0]), a[0] * b[0] + a[1] * b[1]))
+
+
+def law_w_size(k11, k12, k22, jstar, lim, c):
+    """|w(c)| of friction_law, computed apart from it: w = (ell K_t + c I)^-1 K_t u."""
+    size = math.hypot(jstar[0], jstar[1])
+    u0, u1, ell = jstar[0] / size, jstar[1] / size, lim / size
+    e0, e1 = k11 * u0 + k12 * u1, k12 * u0 + k22 * u1
+    m11, m12, m22 = ell * k11 + c, ell * k12, ell * k22 + c
+    det = m11 * m22 - m12 * m12
+    return math.hypot((m22 * e0 - m12 * e1) / det, (m11 * e1 - m12 * e0) / det)
+
+
+def law_table(kappa, rng, count, steps_list):
+    """`count` random solves over the limit with a K_t of condition number `kappa`: any turn of its axes, a factor from
+    1e-3 to 1e3, L from 1e-3 to 1e3, |j*| / L from 1.001 to 1e6 (even in the logarithm), j* in any direction.
+    Returns (per number of steps: the largest angle in degrees between friction_law's result and the bisection's; 0
+    steps is the direction of j*, which is branch 3 of fix runs 2 to 4;
+    the number of samples in which some step count is further off than the one before it by more than rounding;
+    the number of samples in which an iterate has passed the root or c has fallen; the largest | |j_t| / L - 1 |)."""
+    worst = {n: 0.0 for n in steps_list}
+    not_monotone = passed = 0
+    size_err = 0.0
+    for _ in range(count):
+        k11, k12, k22 = kt_of(kappa, rng.uniform(0.0, math.pi), 10 ** rng.uniform(-3, 3))
+        lim = 10 ** rng.uniform(-3, 3)
+        ratio, phi = 1.0 + 10 ** rng.uniform(-3, 6), rng.uniform(0.0, 2 * math.pi)
+        jstar = (lim * ratio * math.cos(phi), lim * ratio * math.sin(phi))
+        ref = exact_limit(k11, k12, k22, jstar, lim)
+        last = None
+        for n in steps_list:
+            if n == 0:
+                got = jstar
+            else:
+                trace = []
+                got, _ = friction_law(jstar, (0.0, 0.0), k11, k12, k22, lim, steps=n, trace=trace)
+                size_err = max(size_err, abs(math.hypot(got[0], got[1]) / lim - 1.0))
+                if n == steps_list[-1]:
+                    sizes = [law_w_size(k11, k12, k22, jstar, lim, c) for c in trace]
+                    # before the root |w| > 1; an iterate that had passed it would have |w| < 1. c may only rise.
+                    passed += any(w < 1.0 - 1e-9 for w in sizes) or any(b < a * (1.0 - 1e-9) for a, b in zip(trace, trace[1:]))
+            off = angle2(got, ref)
+            worst[n] = max(worst[n], off)
+            if last is not None and off > last + 1e-9:
+                not_monotone += 1
+            last = off
+    return worst, not_monotone, passed, size_err
+
+
+def friction_law_f32(jt, s, k11, k12, k22, lim, steps=FRICTION_NEWTON_STEPS):
+    """friction_law with every operation rounded to single precision (f32 of this script: IEEE binary32, round to
+    nearest). The operations and their order are friction_law's, one for one. Computing + - * / and sqrt in double and
+    rounding the result once gives the correctly rounded single result, so this is what an f32 implementation with the
+    same order of operations returns. It is a model of the arithmetic, not engine code."""
+    f = f32
+    det = f(f(k11 * k22) - f(k12 * k12))
+    i11, i12, i22 = f(k22 / det), f(-k12 / det), f(k11 / det)
+    n0, n1 = f(jt[0] - f(f(i11 * s[0]) + f(i12 * s[1]))), f(jt[1] - f(f(i12 * s[0]) + f(i22 * s[1])))
+    size2 = f(f(n0 * n0) + f(n1 * n1))
+    if size2 <= f(lim * lim):
+        return (n0, n1), "stick"
+    inv = f(1.0 / f(math.sqrt(size2)))
+    u0, u1, ell = f(n0 * inv), f(n1 * inv), f(lim * inv)
+    e0, e1 = f(f(k11 * u0) + f(k12 * u1)), f(f(k12 * u0) + f(k22 * u1))
+    c = f(f(1.0 - ell) / f(f(u0 * f(f(i11 * u0) + f(i12 * u1))) + f(u1 * f(f(i12 * u0) + f(i22 * u1)))))
+    a11, a12, a22 = f(ell * k11), f(ell * k12), f(ell * k22)
+    for _ in range(steps - 1):
+        m11, m22 = f(a11 + c), f(a22 + c)
+        r = f(1.0 / f(f(m11 * m22) - f(a12 * a12)))
+        w0, w1 = f(f(f(m22 * e0) - f(a12 * e1)) * r), f(f(f(m11 * e1) - f(a12 * e0)) * r)
+        p00, p01, p11 = f(w0 * w0), f(w0 * w1), f(w1 * w1)
+        nw2 = f(p00 + p11)
+        den = f(f(f(f(m22 * p00) - f(f(2.0 * a12) * p01)) + f(m11 * p11)) * r)
+        c = f(c + f(f(f(f(math.sqrt(nw2)) - 1.0) * nw2) / den))
+    m11, m22 = f(a11 + c), f(a22 + c)
+    r = f(1.0 / f(f(m11 * m22) - f(a12 * a12)))
+    w0, w1 = f(f(f(m22 * e0) - f(a12 * e1)) * r), f(f(f(m11 * e1) - f(a12 * e0)) * r)
+    g = f(lim / f(math.sqrt(f(f(w0 * w0) + f(w1 * w1)))))
+    return (f(g * w0), f(g * w1)), "limit"
+
+
+def law_table_f32(kappa, rng, count, steps_list):
+    """As law_table, with the inputs rounded to single precision first and friction_law_f32 in place of friction_law.
+    The reference is the bisection in double precision on the same rounded inputs. Returns (per number of steps the
+    largest angle in degrees; results that are not finite; the largest | |j_t| / L - 1 |; samples used)."""
+    worst = {n: 0.0 for n in steps_list}
+    bad = used = 0
+    size_err = 0.0
+    for _ in range(count):
+        k11, k12, k22 = (f32(x) for x in kt_of(kappa, rng.uniform(0.0, math.pi), 10 ** rng.uniform(-3, 3)))
+        lim = f32(10 ** rng.uniform(-3, 3))
+        ratio, phi = 1.0 + 10 ** rng.uniform(-3, 6), rng.uniform(0.0, 2 * math.pi)
+        jstar = (f32(lim * ratio * math.cos(phi)), f32(lim * ratio * math.sin(phi)))
+        if math.hypot(jstar[0], jstar[1]) <= lim * (1.0 + 1e-6):       # within rounding of the limit: either branch is right
+            continue
+        ref = exact_limit(k11, k12, k22, jstar, lim)
+        used += 1
+        for n in steps_list:
+            got, branch = friction_law_f32(jstar, (0.0, 0.0), k11, k12, k22, lim, n)
+            if branch != "limit" or not (math.isfinite(got[0]) and math.isfinite(got[1])):
+                bad += 1
+                continue
+            worst[n] = max(worst[n], angle2(got, ref))
+            size_err = max(size_err, abs(math.hypot(got[0], got[1]) / lim - 1.0))
+    return worst, bad, size_err, used
+
+
+def stack_run(count, side, mu_s, mu_k, rule, ticks, hz=60, nsub=4, start_depth=0.0, density=1000.0, trace=None, row="shifted",
+              hertz=None, branches=None):
+    """`count` cubes of side `side` stacked on the static plane y = 0: KT-2's and AT-09-01's scene, in double precision.
+    Interface i lies between cube i - 1 (the ground for i = 0) and cube i. Its manifold is four points, the corners of the
+    upper cube's bottom face (what face clipping gives while the cubes are aligned, MATH 6.5), each with one anchor fixed
+    in each of the two bodies; the normal is +y. The separation is recomputed from the current poses in every substep
+    (MATH 8.4). The tick is contact_run's (MATH 8.5), with two bodies per point; points are visited by interface from the
+    ground up, then by corner (8.5's fixed order). Gravity 9.81 along -y. Every interface starts `start_depth` deep (0:
+    touching, as KT-2 places the cubes). hertz: the contact frequency, CONTACT_HERTZ if None.
+    Simplifications, stated: the anchors and the normal are never rebuilt (an engine clips again every tick); the
+    normal stays +y when the cubes lean; no sleeping; double precision.
+    trace: receives the list of cube centres per tick end. Returns (deepest overlap of any point at a tick end, largest
+    linear speed at the end, largest angular speed at the end)."""
+    a = side / 2.0
+    mass = density * side ** 3
+    inv_m, inv_i = 1.0 / mass, 6.0 / (mass * side * side)        # a cube's inertia tensor is (m s^2 / 6) times the identity
+    h = 1.0 / hz / nsub
+    bias_rate, mass_scale, impulse_scale = soft(R_HERTZ if hertz is None else hertz, R_ZETA, h)
+    n = (0.0, 1.0, 0.0)
+    t1, t2 = tangent_basis(n)
+    cr, dt = cross, dot
+    x = [[0.0, a + side * i - start_depth * (i + 1), 0.0] for i in range(count)]
+    q = [(0.0, 0.0, 0.0, 1.0)] * count
+    v = [[0.0, 0.0, 0.0] for _ in range(count)]
+    w = [[0.0, 0.0, 0.0] for _ in range(count)]
+    pts = [(i, cx, cz) for i in range(count) for cx in (-a, a) for cz in (-a, a)]          # (upper body, corner)
+    jn = [0.0] * len(pts)
+    stored = [(0.0, 0.0, 0.0)] * len(pts)
+    was_above = [None] * len(pts)                                 # MATH 9.3's flag; None: the point is new
+    deepest = 0.0
+
+    def vel(b, r):
+        return (v[b][0] + w[b][1] * r[2] - w[b][2] * r[1], v[b][1] + w[b][2] * r[0] - w[b][0] * r[2], v[b][2] + w[b][0] * r[1] - w[b][1] * r[0])
+
+    def rel_vel(k, arms):
+        b = pts[k][0]
+        ra, rb = arms[k]
+        return vel(b, rb) if ra is None else sub(vel(b, rb), vel(b - 1, ra))
+
+    def push(b, r, p, sign):
+        v[b][0] += sign * p[0] * inv_m; v[b][1] += sign * p[1] * inv_m; v[b][2] += sign * p[2] * inv_m
+        t = cr(r, p)
+        w[b][0] += sign * t[0] * inv_i; w[b][1] += sign * t[1] * inv_i; w[b][2] += sign * t[2] * inv_i
+
+    for _tick in range(ticks):
+        rots = [qmat(qq) for qq in q]
+        arms, pre, mus, kin = [], [], [], []
+        for k, (b, cx, cz) in enumerate(pts):
+            rb = mat_vec(rots[b], (cx, -a, cz))
+            ra = mat_vec(rots[b - 1], (cx, a, cz)) if b > 0 else None
+            arms.append((ra, rb))
+
+            def kk(p_, q_):
+                val = dt(p_, q_) * inv_m + dt(cr(rb, p_), cr(rb, q_)) * inv_i
+                if ra is not None:
+                    val += dt(p_, q_) * inv_m + dt(cr(ra, p_), cr(ra, q_)) * inv_i
+                return val
+            pre.append((kk(n, n), kk(t1, t1), kk(t1, t2), kk(t2, t2)))
+            rel = rel_vel(k, arms)
+            above = math.hypot(dt(rel, t1), dt(rel, t2)) > STATIC_FRICTION_SPEED
+            kin.append(above and (was_above[k] is None or was_above[k]))      # 9.3: two tick starts in a row; a new point by its slip alone
+            was_above[k] = above
+            mus.append(mu_k if kin[-1] else mu_s)
+        jt = [(dt(j, t1), dt(j, t2)) for j in stored]
+
+        def apply(k, p):
+            b = pts[k][0]
+            ra, rb = arms[k]
+            push(b, rb, p, 1.0)
+            if ra is not None:
+                push(b - 1, ra, p, -1.0)
+
+        def separations():
+            now = [qmat(qq) for qq in q]
+            out = []
+            for b, cx, cz in pts:
+                top = x[b][1] + dt(now[b][1], (cx, -a, cz))
+                out.append(top - (x[b - 1][1] + dt(now[b - 1][1], (cx, a, cz))) if b > 0 else top)
+            return out
+
+        def solve(bias, seps):
+            for k in range(len(pts)):
+                kn, k11, k12, k22 = pre[k]
+                vn = rel_vel(k, arms)[1]
+                s = seps[k] + R_SLOP
+                if row == "math84" and s > R_SLOP:
+                    dj = -(vn + (s - R_SLOP) / h) / kn
+                elif row != "math84" and s > 0.0:
+                    dj = -(vn + s / h) / kn
+                elif bias:
+                    dj = -mass_scale / kn * (vn + max(bias_rate * s, -R_PUSH)) - impulse_scale * jn[k]
+                else:
+                    dj = -vn / kn
+                new = max(jn[k] + dj, 0.0)
+                apply(k, (0.0, new - jn[k], 0.0))
+                jn[k] = new
+                rel = rel_vel(k, arms)
+                nj, branch = friction_limit(rule, jt[k], (dt(rel, t1), dt(rel, t2)), k11, k12, k22, mus[k] * jn[k], kin[k])
+                if branches is not None:
+                    branches[branch] = branches.get(branch, 0) + 1
+                apply(k, tuple(t1[c] * (nj[0] - jt[k][0]) + t2[c] * (nj[1] - jt[k][1]) for c in range(3)))
+                jt[k] = nj
+        for _ in range(nsub):
+            for b in range(count):
+                v[b][1] -= 9.81 * h
+            for k in range(len(pts)):
+                apply(k, tuple(n[c] * jn[k] + t1[c] * jt[k][0] + t2[c] * jt[k][1] for c in range(3)))
+            solve(True, separations())
+            for b in range(count):
+                x[b][0] += v[b][0] * h; x[b][1] += v[b][1] * h; x[b][2] += v[b][2] * h
+                q[b] = qnorm(qmul(qexp(w[b], h), q[b]))
+            solve(False, separations())
+        stored = [tuple(jt[k][0] * t1[c] + jt[k][1] * t2[c] for c in range(3)) for k in range(len(pts))]
+        deepest = max(deepest, -min(separations()))
+        if trace is not None:
+            trace.append([tuple(p_) for p_ in x])
+    return deepest, max(norm(tuple(vv)) for vv in v), max(norm(tuple(ww)) for ww in w)
+
+
+def stack_stable(count, hertz, side=0.5, g=9.81):
+    """Statics, apart from stack_run: is a stack of `count` cubes stable against leaning while every corner carries
+    load? A soft contact point is a spring of stiffness m_eff w^2 (MATH 8.3), m_eff = m / 4 for a cube's corner on the
+    ground and m / 8 between two cubes, so an interface resists a lean by K_0 = m w^2 a^2 (ground) or m w^2 a^2 / 2 per
+    radian (a: half the side). With lean angles phi_i the potential is
+    1/2 sum K_i (phi_i - phi_{i-1})^2 - (m g s / 2) sum (count - i - 1/2) phi_i^2. Stable where that form is positive
+    definite (Cholesky). It ignores friction, the slop and everything dynamic: an estimate of where the edge is."""
+    w2, a = (2 * math.pi * hertz) ** 2, side / 2
+    k0, k1 = w2 * a * a, w2 * a * a / 2                           # per unit mass
+    mat = [[0.0] * count for _ in range(count)]
+    for i in range(count):
+        ki = k0 if i == 0 else k1
+        mat[i][i] += ki
+        if i > 0:
+            mat[i - 1][i - 1] += ki
+            mat[i][i - 1] -= ki
+            mat[i - 1][i] -= ki
+        mat[i][i] -= g * side * (count - i - 0.5)
+    low = [[0.0] * count for _ in range(count)]
+    for i in range(count):
+        for j in range(i + 1):
+            acc = mat[i][j] - sum(low[i][k] * low[j][k] for k in range(j))
+            if i == j:
+                if acc <= 0.0:
+                    return False
+                low[i][j] = math.sqrt(acc)
+            else:
+                low[i][j] = acc / low[j][j]
+    return True
+
+
+def stay_fails(cases, rule, hz):
+    """Stay cases of AT-08-03 run with one rule at one tick rate. Returns (the indices that fail the stay rule: 1 mm or
+    more in the settling or in the 5 s after it; of those, the ones that still move 1 mm or more after the settling;
+    the runs: (largest move after the settling, largest move in the settling) per case)."""
+    runs = [incline_run(c, rule, hz=hz) for c in cases]
+    fail = [i for i, (after, during) in enumerate(runs) if after >= 1e-3 or during >= 1e-3]
+    return fail, [i for i in fail if runs[i][0] >= 1e-3], runs
+
+
+def case_text(c):
+    tan = math.tan(c[1])
+    room = 2 * min(c[4][0], c[4][2]) / (2 * c[4][1]) / (1.5 * max(tan, c[3]))
+    return f"slope {math.degrees(c[1]):.1f} deg, tan/mu_s {tan / c[2]:.4f}, mu_k/mu_s {c[3] / c[2]:.3f}, base/height {room:.2f} of its limit"
+
+
+def section_u():
+    print("\nU. The friction rule at the limit from fix run 5 on (D-022; MATH 9.1 to 9.3; AT-08-03, AT-08-04, AT-09-01; MATH 8.7 scene 5)")
+    print("   Rule 'spec' is friction_law: inside the limit the 2x2 solve; over it the exact law for one point, by")
+    print(f"   {FRICTION_NEWTON_STEPS} Newton steps from a fixed start, with no early exit. The reference is the same law solved by bisection")
+    print("   (exact_limit, 200 halvings), which shares no step with it. Models in double precision; no engine.")
+    g = 9.81
+
+    # ---- U1. the rule against the bisection, by how uneven K_t is
+    steps = (0, 1, 2, 3, 4, 5, 6, 8)
+    kappas = (1.0, 1.5, 2.2, 4.0, 7.0, 10.0, 16.0, 30.0, 100.0, 1000.0, 1e4, 1e6)
+    table = {kappa: law_table(kappa, random.Random(int(kappa * 10)), 4000, steps) for kappa in kappas}
+    print("  [model] U1. Largest angle, in degrees, between the rule's impulse and the exact one, after N Newton steps. kappa is the")
+    print("          condition number of K_t (1: a point under the centre of mass; 2.2: a cube's corner; 7: the most a box can have).")
+    print("          4,000 random solves per row: any direction of j*, |j*| / L from 1.001 to 1e6, L and K_t's size over six decades.")
+    print("          N = 0 is the direction of j*: branch 3 of fix runs 2 to 4.")
+    print("      kappa      " + "".join(f"N = {n:<8d}" for n in steps))
+    for kappa in kappas:
+        print(f"      {kappa:<10g} " + "".join(f"{table[kappa][0][n]:<12.2e}" for n in steps))
+    low = [k for k in kappas if k <= 1e4]
+    check("Newton from the left never passes the root and never moves away from it: no step makes the direction worse, |w| stays at or above 1 "
+          "and c only rises (kappa up to 1e4, 44,000 solves, 8 steps each)",
+          all(table[k][1] == 0 and table[k][2] == 0 for k in low),
+          f"samples with a step that is worse: {sum(table[k][1] for k in low)}; with an iterate past the root: {sum(table[k][2] for k in low)}")
+    print(f"    at kappa 1e6 the root is reached to rounding and c then moves by rounding (this model computes in double): {table[1e6][1]} of 4,000")
+    print(f"      samples have a later step further off by more than 1e-9 degrees, {table[1e6][2]} have c falling by more than 1e-9 of itself")
+    n5 = FRICTION_NEWTON_STEPS
+    check(f"{n5} steps: the direction is exact to rounding for every K_t a box can have, within 1e-9 degrees up to kappa 16 and within 1e-5 up to 30",
+          all(table[k][0][n5] < 1e-12 for k in (1.0, 1.5, 2.2, 4.0, 7.0)) and table[10.0][0][n5] < 1e-12 and table[16.0][0][n5] < 1e-9
+          and table[30.0][0][n5] < 1e-5,
+          f"kappa 7: {table[7.0][0][n5]:.1e}; 10: {table[10.0][0][n5]:.1e}; 16: {table[16.0][0][n5]:.1e}; 30: {table[30.0][0][n5]:.1e} degrees")
+    check(f"{n5} steps, the error that is left where K_t is more uneven: under 0.005 degrees at kappa 100, about 1 at 1,000, 4.3 at 1e4, 5.9 at 1e6",
+          0.003 < table[100.0][0][n5] < 0.005 and 0.9 < table[1000.0][0][n5] < 1.1 and 4.2 < table[1e4][0][n5] < 4.4 and 5.8 < table[1e6][0][n5] < 6.0,
+          f"{table[100.0][0][n5]:.5f}, {table[1000.0][0][n5]:.3f}, {table[1e4][0][n5]:.2f}, {table[1e6][0][n5]:.2f} degrees; with 0 steps (branch 3 of "
+          f"fix run 4) {table[100.0][0][0]:.1f}, {table[1000.0][0][0]:.1f}, {table[1e4][0][0]:.1f}, {table[1e6][0][0]:.1f}")
+    check("0 steps is branch 3 of fix runs 2 to 4, and it is what M2 found: 22 degrees off at a cube corner's kappa, 48.6 at a box's largest",
+          abs(table[2.2][0][0] - 22.0) < 0.1 and abs(table[7.0][0][0] - 48.6) < 0.1, f"{table[2.2][0][0]:.2f} and {table[7.0][0][0]:.2f} degrees")
+    size_err = max(table[k][3] for k in kappas)
+    check("the size of the impulse is L to rounding whatever error is left in the direction (the last line scales it)", size_err < 1e-15,
+          f"largest | |j_t| / L - 1 | over all rows and step counts: {size_err:.1e}")
+    # the law itself, apart from the bisection: the impulse returned has size L and is opposite to the slip it leaves
+    rng = random.Random(51)
+    worst_opp = worst_c1 = worst_wrong = 0.0
+    for _ in range(2000):
+        k11, k12, k22 = kt_of(rng.uniform(1.0, 7.0), rng.uniform(0.0, math.pi), 10 ** rng.uniform(-3, 3))
+        lim = 10 ** rng.uniform(-3, 3)
+        ratio, phi = 1.0 + 10 ** rng.uniform(-3, 4), rng.uniform(0.0, 2 * math.pi)
+        jt = (lim * rng.uniform(0.0, 3.0) * math.cos(phi + 1.0), lim * rng.uniform(0.0, 3.0) * math.sin(phi + 1.0))
+        jstar = (lim * ratio * math.cos(phi), lim * ratio * math.sin(phi))
+        d0, d1 = jt[0] - jstar[0], jt[1] - jstar[1]                               # j* = j_t - K_t^-1 s, so s = K_t (j_t - j*)
+        slip = (k11 * d0 + k12 * d1, k12 * d0 + k22 * d1)
+        trace = []
+        got, _ = friction_law(jt, slip, k11, k12, k22, lim, trace=trace)
+        left = (slip[0] + k11 * (got[0] - jt[0]) + k12 * (got[1] - jt[1]), slip[1] + k12 * (got[0] - jt[0]) + k22 * (got[1] - jt[1]))
+        worst_opp = max(worst_opp, angle2(got, (-left[0], -left[1])))
+        # step 1 as the text writes it out, against one Newton step on 1 / |w(c)| = 1 from c = 0 with the slope by a central
+        # difference. 1 / |w(c)| bends on the scale ell * (K_t's smaller eigenvalue), and it is defined down to minus that
+        # value, so the step of the difference is a small share of it (a share of c itself is far too coarse when ell is small).
+        half = (k11 + k22) / 2.0
+        lam_min = half - math.sqrt((k11 - k22) ** 2 / 4.0 + k12 * k12)
+        hstep = 1e-4 * (lim / (lim * ratio)) * lam_min
+        slope = (1.0 / law_w_size(k11, k12, k22, jstar, lim, hstep) - 1.0 / law_w_size(k11, k12, k22, jstar, lim, -hstep)) / (2.0 * hstep)
+        worst_c1 = max(worst_c1, abs((1.0 - 1.0 / law_w_size(k11, k12, k22, jstar, lim, 0.0)) / slope / trace[0] - 1.0))
+        wrong = (1.0 - 1.0 / ratio) / (math.cos(phi) * (k11 * math.cos(phi) + k12 * math.sin(phi)) + math.sin(phi) * (k12 * math.cos(phi) + k22 * math.sin(phi)))
+        worst_wrong = max(worst_wrong, abs((1.0 - 1.0 / law_w_size(k11, k12, k22, jstar, lim, 0.0)) / slope / wrong - 1.0))
+    check("the impulse the rule returns opposes the slip it leaves: Coulomb's law for that point, with a stored impulse and a slip "
+          "given (2,000 box-like points, kappa 1 to 7)", worst_opp < 1e-8, f"largest angle between j_t and minus the slip left: {worst_opp:.1e} degrees")
+    check("step 1 written out, c = (1 - ell) / (u . K_t^-1 u), is Newton's first step from c = 0 (slope by a central difference); "
+          "the same line with K_t in place of its inverse is not", worst_c1 < 1e-6 and worst_wrong > 0.1,
+          f"largest relative difference {worst_c1:.1e}; with u . K_t u in the line: {worst_wrong:.2f}")
+    k11, k12, k22 = kt_of(2.2, 0.7)
+    sizes, factors = (1e-150, 1e-30, 1.0, 1e30, 1e100, 1e150), (1e-6, 1.0, 1e6)
+    zero_ok, worst_size, n_zero, n_size = True, 0.0, 0, 0
+    for size in sizes:
+        for kf in factors:
+            got, branch = friction_law((size * 0.6, size * 0.8), (0.0, 0.0), k11 * kf, k12 * kf, k22 * kf, 0.0)
+            zero_ok, n_zero = zero_ok and branch == "limit" and got == (0.0, 0.0), n_zero + 1
+            for lim in (1e-300, 1e-100, 1e-30, 1.0, 1e30, 1e100):
+                if lim < size:
+                    got, branch = friction_law((size * 0.6, size * 0.8), (0.0, 0.0), k11 * kf, k12 * kf, k22 * kf, lim)
+                    err = abs(math.hypot(got[0], got[1]) / lim - 1.0) if branch == "limit" else float("inf")
+                    worst_size, n_size = max(worst_size, err), n_size + 1
+    check("L = 0 gives exactly the zero vector with no special case, for |j*| from 1e-150 to 1e150 and K_t over 12 decades",
+          zero_ok, f"{n_zero} combinations")
+    check("at the far ends of the range the result is finite and has the size L to rounding: L from 1e-300 to 1e100, |j*| from 1e-150 "
+          "to 1e150, K_t over 12 decades", worst_size < 1e-14, f"{n_size} combinations with |j*| > L; largest | |j_t| / L - 1 | = {worst_size:.1e}")
+    # The two ends where the rule does NOT hold what it says. They are limits of comparing squares, stated in MATH 9.1.
+    tiny = (6e-201, 8e-201)                                                   # |j*| = 1e-200: its square rounds to zero in double
+    under = [friction_law(tiny, (0.0, 0.0), k11, k12, k22, lim) for lim in (0.0, 1e-300)]
+    tiny32 = (f32(6e-26), f32(8e-26))                                         # |j*| = 1e-25: its square rounds to zero in single
+    under32 = friction_law_f32(tiny32, (0.0, 0.0), f32(k11), f32(k12), f32(k22), 0.0)
+    try:
+        over = friction_law((6e154, 8e154), (0.0, 0.0), k11, k12, k22, 1.0)   # |j*| = 1e155: its square is infinite in double
+    except ZeroDivisionError:                                                 # Python raises where IEEE arithmetic gives inf or NaN
+        over = None
+    print("    KNOWN LIMIT, the two ends of the number range (the comparison is made on squares): where |j*|^2 rounds to zero the first")
+    print("      line of the rule holds whatever L is, so the rule returns j* itself: an impulse below 1.5e-162 in double and below")
+    print("      2.6e-23 in single precision, which is over the limit only if L is smaller still. Where |j*|^2 overflows (|j*| above")
+    print("      1.3e154 in double, 1.8e19 in single) 1 / |j*| is zero and the result is not finite. Neither end was changed.")
+    check("known limit, pinned as it is: with |j*| = 1e-200 (double) or 1e-25 (single) and L = 0 or 1e-300 the rule returns j* and not an "
+          "impulse inside L; with |j*| = 1e155 it has no finite result",
+          all(branch == "stick" and got == tiny for got, branch in under) and under32 == (tiny32, "stick") and over is None)
+
+    # ---- U2. the same operations in single precision
+    steps32 = (3, 4, 5, 6, 8)
+    kappas32 = (1.0, 2.2, 7.0, 16.0, 30.0, 100.0, 1000.0)
+    t32 = {kappa: law_table_f32(kappa, random.Random(int(kappa * 10) + 1), 1500, steps32) for kappa in kappas32}
+    print("  [model] U2. The same rule with every operation rounded to SINGLE precision (the engine's f32 is proposed, MATH 1), against")
+    print("          the bisection in double on the same single-precision inputs; 1,500 random solves per row; degrees:")
+    print("      kappa      " + "".join(f"N = {n:<8d}" for n in steps32))
+    for kappa in kappas32:
+        print(f"      {kappa:<10g} " + "".join(f"{t32[kappa][0][n]:<12.2e}" for n in steps32))
+    check("single precision: every result is finite and at the limit, and its size is L to 3e-7",
+          all(t32[k][1] == 0 and t32[k][2] < 3e-7 for k in kappas32), f"largest | |j_t| / L - 1 | = {max(t32[k][2] for k in kappas32):.1e}")
+    check(f"single precision: up to kappa 30, {n5} steps are at the rounding of single precision itself (8 steps are no closer than half of it), "
+          "which is under 2e-4 degrees there",
+          all(t32[k][0][n5] < 2e-4 and t32[k][0][n5] < 2.0 * t32[k][0][8] + 1e-5 for k in (1.0, 2.2, 7.0, 16.0, 30.0)),
+          "; ".join(f"kappa {k:g}: {t32[k][0][n5]:.1e} with {n5} steps, {t32[k][0][8]:.1e} with 8" for k in (1.0, 7.0, 16.0, 30.0)))
+    check("single precision: for a box (kappa up to 7) 4 steps already reach that rounding, so the fifth is a spare",
+          all(t32[k][0][4] < 2.0 * t32[k][0][8] + 1e-5 for k in (1.0, 2.2, 7.0)) and t32[7.0][0][3] > 10.0 * t32[7.0][0][8],
+          f"kappa 7: 3 steps {t32[7.0][0][3]:.1e}, 4 steps {t32[7.0][0][4]:.1e}, 8 steps {t32[7.0][0][8]:.1e} degrees")
+
+    # ---- U3. how uneven K_t gets
+    rng = random.Random(77)
+    big_face = big_any = 0.0
+    for _ in range(20000):
+        half = [10 ** rng.uniform(-2, 0) for _ in range(3)]
+        mass = 8 * half[0] * half[1] * half[2] * 1000.0
+        inertia = (mass / 3 * (half[1] ** 2 + half[2] ** 2), mass / 3 * (half[0] ** 2 + half[2] ** 2), mass / 3 * (half[0] ** 2 + half[1] ** 2))
+        k = point_k(mass, inertia, (0.0, 0.0, 0.0, 1.0), tuple(rng.choice((-1, 1)) * hh for hh in half))
+        for n, which in ((rng.choice(((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))), 0), (rand_unit(rng), 1)):
+            t1, t2 = tangent_basis(n)
+            kap = kt_kappa(dot(t1, mat_vec(k, t1)), dot(t1, mat_vec(k, t2)), dot(t2, mat_vec(k, t2)))
+            if which:
+                big_any = max(big_any, kap)
+            else:
+                big_face = max(big_face, kap)
+    big_tet = big_cap = 0.0
+    for _ in range(8000):
+        sc = [10 ** rng.uniform(-2, 0) for _ in range(3)]
+        vs = [tuple(rng.uniform(-1, 1) * sc[i] for i in range(3)) for _ in range(4)]
+        tris = [(0, 1, 2), (0, 3, 1), (1, 3, 2), (0, 2, 3)]
+        mass, com, ic = mesh_mass_properties(vs, tris, 1000.0)
+        if mass < 0:
+            tris = [(a_, c_, b_) for a_, b_, c_ in tris]
+            mass, com, ic = mesh_mass_properties(vs, tris, 1000.0)
+        if mass < 1e-9:
+            continue
+        cols = [solve3(ic, e) for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+        inv_i = tuple(tuple(cols[j][i] for j in range(3)) for i in range(3))
+        for vtx in vs:
+            r = sub(vtx, com)
+            cols3 = [add(mul(e, 1.0 / mass), cross(mat_vec(inv_i, cross(r, e)), r)) for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+            k = tuple(tuple(cols3[j][i] for j in range(3)) for i in range(3))
+            for _n in range(4):
+                t1, t2 = tangent_basis(rand_unit(rng))
+                big_tet = max(big_tet, kt_kappa(dot(t1, mat_vec(k, t1)), dot(t1, mat_vec(k, t2)), dot(t2, mat_vec(k, t2))))
+    for _ in range(20000):
+        rad, length = 10 ** rng.uniform(-2, 0), 10 ** rng.uniform(-2, 1)
+        u = rand_unit(rng)
+        z = rng.uniform(-length / 2, length / 2) if rng.random() < 0.5 else rng.choice((-1, 1)) * length / 2
+        r = (rad * u[0], rad * u[1], z + (rad * u[2] if abs(z) == length / 2 else 0.0))
+        k = point_k(1.0, capsule_inertia(1.0, rad, length), (0.0, 0.0, 0.0, 1.0), r)
+        t1, t2 = tangent_basis(rand_unit(rng))
+        big_cap = max(big_cap, kt_kappa(dot(t1, mat_vec(k, t1)), dot(t1, mat_vec(k, t2)), dot(t2, mat_vec(k, t2))))
+    print("  [model] U3. How uneven K_t gets for one body against a static one (uniform density; the contact point on the surface,")
+    print("          any normal): the largest condition number found")
+    print(f"      boxes, a corner, sides from 0.01 to 1 m (20,000): {big_face:.3f} with a face normal, {big_any:.3f} with any normal")
+    print(f"      tetrahedra, a vertex, extents up to 100 : 1 (8,000): {big_tet:.3f}")
+    print(f"      capsules, radius 0.01 to 1 m, length 0.01 to 10 m (20,000): {big_cap:.3f}")
+    check("a box's K_t has a condition number of at most 7 (MATH 9.1 derives the bound; the sample comes close to it and stays under)",
+          6.9 < big_any <= 7.0 + 1e-9 and big_face <= big_any, f"{big_any:.4f}")
+    check("the other two shapes sampled stay under 16, where the table above still gives 1e-9 degrees",
+          15.0 < big_tet < 16.0 + 1e-9 and big_cap < big_tet, f"tetrahedra {big_tet:.3f}, capsules {big_cap:.3f}; a compound or an inertia given by hand has no bound")
+
+    # ---- U4. AT-08-04
+    res, probe = probed(5, lambda: at0804_runs("spec"))
+    print("  [model] U4. AT-08-04: the 63 runs of section R (a box set sliding on flat ground at 0 to 90 degrees to its sides) with the rule:")
+    print(f"      fail in {res[1]} of 63 (h = substep, as AT-08-04 writes it) and {res[2]} of 63 (h = tick); largest distance error / tolerance {res[3]:.3f}; "
+          f"largest drift / (0.5% of d) {res[5]:.3f}")
+    print(f"      {probe.calls} solves ended at the limit; the largest kappa among them {probe.kappa:.3f}; every 5th compared with the bisection "
+          f"({probe.compared}): at most {probe.angle:.1e} degrees apart")
+    check("AT-08-04: the rule passes all 63 runs with the limits unchanged, under either reading of h", res[0] == 63 and res[1] == 0 and res[2] == 0,
+          f"largest error / tolerance {res[3]:.2f}; largest drift / limit {res[5]:.3f} (the rule of fix run 4: 0.44 and 0.29)")
+    check("AT-08-04: the worst error the 5 steps leave in these runs is rounding", probe.compared > 50000 and probe.angle < 1e-11 and probe.size < 1e-14,
+          f"{probe.angle:.1e} degrees in {probe.compared} solves; kappa at most {probe.kappa:.2f}")
+
+    # ---- U5. AT-08-03, 80 random cases; MATH 8.7 scene 5; the review's cases of M1
+    cases = incline_cases(random.Random(803), 80)
+    stay_cases = [c for c in cases if c[0] == "stay"]
+    (stay, slide), probe = probed(5, lambda: ([incline_run(c, "spec") for c in stay_cases], [incline_run(c, "spec") for c in cases if c[0] == "slide"]))
+    print(f"  [model] U5. AT-08-03, the 80 random cases of section R (seed 803: {len(stay)} stay, {len(slide)} slide), 60 Hz:")
+    print(f"      stay: {sum(a >= 1e-3 or d >= 1e-3 for a, d in stay)} of {len(stay)} move 1 mm or more (largest {1000 * max(d for _, d in stay):.3f} mm in the settling, "
+          f"{1000 * max(a for a, _ in stay):.3f} mm in the 5 s after it); slide: {sum(abs(e) > 0.02 for e, _ in slide)} of {len(slide)} outside 2% "
+          f"(largest {100 * max(abs(e) for e, _ in slide):.4f}%), sideways up to {100 * max(sd for _, sd in slide):.3f}% of the path")
+    check("AT-08-03, 80 random cases: every stay case stays and every slide case has the right acceleration",
+          all(a < 1e-3 and d < 1e-3 for a, d in stay) and all(abs(e) <= 0.02 for e, _ in slide),
+          f"{probe.calls} solves at the limit, kappa at most {probe.kappa:.2f}, at most {probe.angle:.1e} degrees from the bisection")
+    scene5 = incline_cases(random.Random(5), 50)
+    s5_stay = [i for i, c in enumerate(scene5) if c[0] == "stay" and max(incline_run(c, "spec")) >= 1e-3]
+    s5_slide = [i for i, c in enumerate(scene5) if c[0] == "slide" and abs(incline_run(c, "spec")[0]) >= 0.02]
+    n5s = sum(c[0] == "stay" for c in scene5)
+    run44 = {hz: incline_run(scene5[44], "spec", hz=hz) for hz in (60, 120)}
+    print(f"      MATH 8.7 scene 5 (seed 5: {n5s} stay, {50 - n5s} slide): outside the hurdle in {len(s5_slide)} slide cases and {len(s5_stay)} stay cases")
+    print(f"      its case [44], which M1 names: moves {1000 * run44[60][1]:.3f} mm in the settling and {1000 * run44[60][0]:.3f} mm after it at 60 Hz; "
+          f"{1000 * run44[120][1]:.3f} mm and {1000 * run44[120][0]:.3f} mm at 120 Hz (rule of fix run 4: 15.479 and 4864.203; 27.847 and 5045.323)")
+    check("scene 5: both halves of the hurdle are cleared in this model, and case [44] of M1 stays at 60 and at 120 Hz",
+          s5_stay == [] and s5_slide == [] and all(max(run44[hz]) < 1e-3 for hz in (60, 120)))
+    band = incline_band(random.Random(850), 40, 0.85, 0.9)
+    m1_now = {hz: stay_fails(band, "spec", hz) for hz in (60, 120)}
+    print(f"      the review's 40 stay cases with tan / mu_s in [0.85, 0.9) (seed 850): {len(m1_now[60][0])} of 40 fail at 60 Hz and {len(m1_now[120][0])} of 40 at 120 Hz "
+          f"(rule of fix run 4: 6 and 6); largest move {1000 * max(max(r) for r in m1_now[60][2]):.3f} mm at 60 Hz, {1000 * max(max(r) for r in m1_now[120][2]):.3f} mm at 120 Hz")
+    check("M1's own cases: 0 of 40 fail at 60 Hz and 0 of 40 at 120 Hz with the rule", m1_now[60][0] == [] and m1_now[120][0] == [])
+
+    # ---- U6. the dense sweep of AT-08-03's stay range (D-022, point 2)
+    strata = (
+        ("A", "the whole stay range, tan / mu_s from 0.2 to 0.9", incline_band(random.Random(2201), 150, 0.2, 0.9)),
+        ("B", "the band, tan / mu_s from 0.85 to 0.9", incline_band(random.Random(2202), 200, 0.85, 0.9)),
+        ("C", "the face tan = 0.9 mu_s", incline_band(random.Random(2203), 100, 0.9, 0.9)),
+        ("D1", "the face mu_k = 0.5 mu_s, inside the band", incline_band(random.Random(2204), 40, 0.85, 0.9, kinetic=(0.5, 0.5))),
+        ("D2", "the face base / height at its limit, inside the band", incline_band(random.Random(2205), 40, 0.85, 0.9, room=(1.0, 1.0))),
+        ("E1", "the edge tan = 0.9 mu_s and mu_k = 0.5 mu_s", incline_band(random.Random(2206), 40, 0.9, 0.9, kinetic=(0.5, 0.5))),
+        ("E2", "the edge tan = 0.9 mu_s and base / height at its limit", incline_band(random.Random(2207), 40, 0.9, 0.9, room=(1.0, 1.0))),
+        ("E3", "the edge mu_k = 0.5 mu_s and base / height at its limit, inside the band",
+         incline_band(random.Random(2208), 40, 0.85, 0.9, kinetic=(0.5, 0.5), room=(1.0, 1.0))),
+        ("F", "the face base / height at its limit, below the band (tan / mu_s from 0.2 to 0.85)",
+         incline_band(random.Random(2209), 60, 0.2, 0.85, room=(1.0, 1.0))),
+    )
+    corner = [("K%d" % seed, "the corner (all three at their limits), seed %d" % seed, incline_cases(random.Random(seed), 60, edge=True)) for seed in (7, 11, 12, 13)]
+    n_off, n_corner = sum(len(c) for _, _, c in strata), sum(len(c) for _, _, c in corner)
+    print(f"  [model] U6. THE DENSE SWEEP of AT-08-03's stay range (D-022, point 2): {n_off + n_corner} stay cases, every one run at 60 Hz and at 120 Hz.")
+    print("          In every case: slope 5 to 50 degrees, both base sides 0.2 to 2 m, any angle between the slope and the box's sides, mu_k")
+    print("          from 0.5 to 1.0 of mu_s, base / height from 1 to 4 times its limit 1.5 max(tan, mu_k), unless the row pins a value. A case")
+    print("          fails if its centre of mass moves 1 mm or more in the 0.5 s of settling or in the 5 s after it. Nothing was widened")
+    print("          and no case was left out. (The test gives tan / mu_s no lower end; this model draws down to 0.2, as it always has.)")
+    sweep, failing = {}, []
+    for key, name, cs in strata + tuple(corner):
+        for hz in (60, 120):
+            fail, away, runs = stay_fails(cs, "spec", hz)
+            sweep[(key, hz)] = (len(fail), len(away))
+            print(f"      {key:<3} {name}: {hz:3d} Hz: {len(fail)} of {len(cs)} fail ({len(away)} still move after the settling); largest move "
+                  f"{1000 * max(d for _, d in runs):.3f} mm in the settling, {1000 * max(a for a, _ in runs):.3f} mm after it")
+            for i in fail:
+                failing.append((key, hz, cs[i], runs[i]))
+                print(f"            fails: {case_text(cs[i])}: {1000 * runs[i][1]:.3f} mm in the settling, {1000 * runs[i][0]:.3f} mm after it")
+    off = {hz: sum(sweep[(key, hz)][0] for key, _, _ in strata) for hz in (60, 120)}
+    cor = {hz: sum(sweep[(key, hz)][0] for key, _, _ in corner) for hz in (60, 120)}
+    away_all = {hz: sum(sweep[(key, hz)][1] for key, _, _ in strata + tuple(corner)) for hz in (60, 120)}
+    print(f"      TOTAL: {off[60] + cor[60]} of {n_off + n_corner} fail at 60 Hz ({away_all[60]} of them still move after the settling: they slide away); "
+          f"{off[120] + cor[120]} of {n_off + n_corner} fail at 120 Hz.")
+    print("      THE DENSE SWEEP DOES NOT SHOW 0 FAILURES AT 60 Hz. By D-022, point 3, nothing is taken from the PROVISIONAL table, nothing is")
+    print("      added to it and no range is changed: the numbers go to the user.")
+    print(f"      (the sweep's size is set by this script and is not a check: {n_off} cases off the corner and {n_corner} at it, "
+          f"{n_off + n_corner} in all; the user ordered at least 500)")
+    check("dense sweep, 120 Hz: no case fails, at the corner or off it", off[120] == 0 and cor[120] == 0, f"0 of {n_off + n_corner}")
+    check("dense sweep, 60 Hz, random cases over the whole range and over the band (rows A and B): no case fails",
+          sweep[("A", 60)][0] == 0 and sweep[("B", 60)][0] == 0, "0 of 350; the rule of fix run 4 failed 6 of the review's 40 in the band")
+    check("dense sweep, 60 Hz: NOT 0 FAILURES. 3 of 710 fail off the corner (1 of 100 on the face tan = 0.9 mu_s, 2 of 40 on the face base / height "
+          "at its limit, 0 of 570 in the other rows) and 8 of 240 at the corner; 6 of the 11 slide away for good",
+          n_off == 710 and n_corner == 240 and off[60] == 3 and sweep[("C", 60)] == (1, 0) and sweep[("D2", 60)] == (2, 1) and cor[60] == 8
+          and away_all[60] == 6,
+          f"off the corner {off[60]} of {n_off}, at the corner {cor[60]} of {n_corner}, sliding away {away_all[60]}")
+    tall = max(2 * min(c[4][0], c[4][2]) / (2 * c[4][1]) / (1.5 * max(math.tan(c[1]), c[3])) for _, _, c, _ in failing)
+    shallow, lowest = max(math.degrees(c[1]) for _, _, c, _ in failing), min(math.tan(c[1]) / c[2] for _, _, c, _ in failing)
+    check("what the 11 failing cases share: 60 Hz; a box within 6% of the tallest the test allows; a slope under 19 degrees; tan / mu_s above 0.86",
+          all(hz == 60 for _, hz, _, _ in failing) and tall < 1.07 and shallow < 19.0 and lowest > 0.86,
+          f"base / height at most {tall:.3f} of its limit; slope at most {shallow:.1f} degrees; tan / mu_s at least {lowest:.4f}; "
+          f"mu_k / mu_s from {min(c[3] / c[2] for _, _, c, _ in failing):.3f} to {max(c[3] / c[2] for _, _, c, _ in failing):.3f}")
+    check("the tallest boxes alone do not fail: with base / height at its limit and tan / mu_s below 0.85, 0 of 60 at 60 Hz (row F)", sweep[("F", 60)][0] == 0)
+    # what the same rows did with the rule of fix run 4, and two sortings that MATH 9.3 does NOT have (looked at, not adopted)
+    all_corner = [c for _, _, cs in corner for c in cs]
+    old = {key: stay_fails(cs, "run4", 60) for key, _, cs in strata if key in ("B", "C", "D2")}
+    never, three = stay_count(all_corner, "spec", "never"), stay_count(all_corner, "spec", 3)
+    print("      for comparison, 60 Hz, the rule of fix run 4 on three of the rows: "
+          + "; ".join(f"{key}: {len(old[key][0])} of {len(old[key][2])} fail ({len(old[key][1])} slide away)" for key in ("B", "C", "D2"))
+          + "; at the corner 33 of 240 (section R)")
+    print(f"      looked at, NOT in MATH 9.3 and not adopted: the 240 corner boxes at 60 Hz with no point ever sorted kinetic: {never[5]} fail, "
+          f"{never[0]} slide away; with three tick starts in a row: {three[5]} fail, {three[0]} slide away")
+    check("the rule of fix run 4 fails more of the same cases on each of these rows",
+          len(old["B"][0]) > 0 and len(old["C"][0]) > sweep[("C", 60)][0] and len(old["D2"][0]) > sweep[("D2", 60)][0],
+          f"B {len(old['B'][0])} against 0, C {len(old['C'][0])} against 1, D2 {len(old['D2'][0])} against 2")
+    check("where the corner's rest comes from: with no point ever sorted kinetic no corner box slides away, so what is left is the first ticks and "
+          "the sorting of 9.3, not the direction at the limit", never[0] == 0 and cor[60] > 0, f"{never[5]} of 240 still move 1 mm or more in the settling")
+
+    # ---- U7. a resting stack (D-022, point 2): AT-09-01's scene
+    print("  [model] U7. A RESTING STACK: n cubes of 0.5 m, friction 0.6, placed touching as KT-2 places them (AT-09-01: 'as KT-2 with")
+    print("          n = 15'; its varied runs go from n = 8 to 15). 600 ticks of settling, then 1,000 ticks. AT-09-01's limits: no centre")
+    print("          moves more than 2 mm in the 1,000 ticks; no overlap above 10 mm. stack_run's docstring lists what this model leaves out.")
+    stack = {}
+    for n, rules in ((8, ("spec",)), (10, ("run4", "spec")), (12, ("spec",)), (13, ("spec",)), (15, ("run4", "spec"))):
+        for rule in rules:
+            branches, trace = {}, []
+            (deep, vmax, _), probe = probed(1, lambda: stack_run(n, 0.5, 0.6, 0.6, rule, 1600, trace=trace, branches=branches))
+            move = max(norm(sub(trace[k][b], trace[599][b])) for k in range(600, 1600) for b in range(n))
+            lean = max(math.hypot(trace[599][b][0], trace[599][b][2]) for b in range(n))
+            at_limit = sum(v for key, v in branches.items() if key != "stick")
+            stack[(n, rule)] = (move, deep, lean, at_limit, probe.angle, probe.kappa)
+            label = "the rule (5 steps)   " if rule == "spec" else "the rule of fix run 4"
+            print(f"      n = {n:2d}, {label}: largest move in the 1,000 ticks {1000 * move:10.4f} mm; deepest overlap {1000 * deep:6.3f} mm; the top leans "
+                  f"{1000 * lean:8.3f} mm at tick 600; {at_limit} of {sum(branches.values())} friction solves at the limit")
+    tallest = {hz: max(n for n in range(1, 60) if stack_stable(n, hz)) for hz in (20, 30, 45, 60)}
+    print(f"      statics, apart from the model (stack_stable): with contact points as springs of MATH 8.3 a stack of 0.5 m cubes is stable against")
+    print(f"      leaning up to n = {tallest[20]}, {tallest[30]}, {tallest[45]} and {tallest[60]} at a contact frequency of 20, 30, 45 and 60 Hz (CONTACT_HERTZ is 30;")
+    print(f"      the four are the values of MATH 8.7's candidate S). A taller stack buckles: each interface is a soft hinge.")
+    softer = {}
+    for hertz in (45.0, 60.0):                                    # looked at for O-5; CONTACT_HERTZ itself is not changed
+        trace = []
+        deep, _, _ = stack_run(15, 0.5, 0.6, 0.6, "spec", 1600, trace=trace, hertz=hertz)
+        softer[hertz] = (max(norm(sub(trace[k][b], trace[599][b])) for k in range(600, 1600) for b in range(15)), deep)
+        print(f"      n = 15 with the contact frequency at {hertz:.0f} Hz in place of 30 (looked at, NOT in MATH and not adopted), the rule (5 steps): "
+              f"largest move in the 1,000 ticks {1000 * softer[hertz][0]:.4f} mm; deepest overlap {1000 * softer[hertz][1]:.3f} mm")
+    print("      THE STACK OF AT-09-01 (n = 15) DOES NOT REST IN THIS MODEL, with the rule or with the rule of fix run 4. This is a new")
+    print("      open point (O-5), not one of review 3's findings and not caused by the friction rule. Nothing was changed for it.")
+    check("a resting stack inside AT-09-01's limits, n = 8 and n = 10: it rests with the rule; friction is at the limit in fewer than 1 solve in "
+          "1,000, and the rule of fix run 4 gives the same stack to 0.01 mm",
+          all(stack[(n, "spec")][0] < 2e-3 and stack[(n, "spec")][1] < 10e-3 and stack[(n, "spec")][3] < 600 for n in (8, 10))
+          and abs(stack[(10, "spec")][0] - stack[(10, "run4")][0]) < 1e-5 and stack[(10, "run4")][0] < 2e-3,
+          f"n = 10: moves {1000 * stack[(10, 'spec')][0]:.4f} mm in the 1,000 ticks ({1000 * stack[(10, 'run4')][0]:.4f} with the rule of fix run 4), "
+          f"{1000 * stack[(10, 'spec')][1]:.3f} mm deep")
+    check("NOT met in this model: AT-09-01's own scene, n = 15, falls over with the rule AND with the rule of fix run 4 (more than 1 m in the "
+          "1,000 ticks, more than 40 mm deep). OPEN, O-5",
+          all(stack[(15, rule)][0] > 1.0 and stack[(15, rule)][1] > 0.040 for rule in ("spec", "run4")),
+          f"{1000 * stack[(15, 'spec')][0]:.0f} mm and {1000 * stack[(15, 'spec')][1]:.1f} mm with the rule; {1000 * stack[(15, 'run4')][0]:.0f} mm and "
+          f"{1000 * stack[(15, 'run4')][1]:.1f} mm with the rule of fix run 4")
+    check("where the edge is: n = 12 creeps (over the 2 mm, under 10 mm deep) and n = 13 falls; the statics estimate puts the last stable stack at 12",
+          2e-3 < stack[(12, "spec")][0] < 0.1 and stack[(12, "spec")][1] < 10e-3 and stack[(13, "spec")][0] > 1.0 and tallest[30] == 12 and tallest[60] == 19,
+          f"n = 12 moves {1000 * stack[(12, 'spec')][0]:.2f} mm; n = 13 moves {1000 * stack[(13, 'spec')][0]:.0f} mm")
+    check("a higher contact frequency alone does not make the 15 cubes rest in this model: at 45 and at 60 Hz they do not fall and stay "
+          "under 10 mm deep, and they still move more than AT-09-01's 2 mm in the 1,000 ticks (the statics estimate explains the falls, not this)",
+          all(2e-3 < softer[hertz][0] < 0.1 and softer[hertz][1] < 10e-3 for hertz in (45.0, 60.0)) and tallest[45] == 15 and tallest[20] == 9,
+          f"{1000 * softer[45.0][0]:.2f} mm at 45 Hz and {1000 * softer[60.0][0]:.2f} mm at 60 Hz")
+    check("the worst error the 5 steps leave in the stack runs is rounding, the falling stacks included",
+          max(v[4] for key, v in stack.items() if key[1] == "spec") < 1e-11,
+          f"{max(v[4] for key, v in stack.items() if key[1] == 'spec'):.1e} degrees; kappa at most {max(v[5] for key, v in stack.items() if key[1] == 'spec'):.2f}")
+
+
 def main():
     print("check_spec_math.py: numeric checks for the Phase 1 specifications")
     print(f"Python {sys.version.split()[0]}")
     sections = (section_a, section_b, section_c, section_d, section_e, section_f, section_g, section_h,
                 section_i, section_j, section_k, section_l, section_m, section_n, section_o, section_p, section_q,
-                section_r, section_s, section_t)
+                section_r, section_s, section_t, section_u)
     wanted = [a.lower() for a in sys.argv[1:]]          # for example "o" runs section O only
     for section in sections:
         if not wanted or section.__name__[-1] in wanted:
