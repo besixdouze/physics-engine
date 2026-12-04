@@ -1348,6 +1348,41 @@ is about the lab, not the engine.**
   An item is settled when the user has decided it and the decision is recorded in this
   file. Until then the item is measured and reported, and it is neither a pass nor a
   failure.
+- **What PROVISIONAL means** (the run's wording of the user's word; unreviewed (fix run
+  4); proposed, not approved). `docs/spec/ACCEPTANCE.md` section 1 defines it under its
+  own heading: the cases are still drawn and run; what is measured is reported; a result
+  outside the limit is not a failure, and a result inside it is not a pass; everything
+  else in the test is judged as written; the named phase must settle the item; only the
+  user makes an item PROVISIONAL. **Chosen by me inside that:** that a result inside
+  the limit is no pass either (so nothing can be claimed from an unjudged limit); that
+  a gate report of the settling phase names an item that is still marked; where the
+  measured values are reported ("Known limits" in that phase's NOTES.md).
+- **Point 1 (O-4): how it was carried out** (the run's work; unreviewed (fix run 4)).
+  - AT-10-08's Tolerance now says which bound is judged for which shape, and the test
+    has a line "- PROVISIONAL" for the upper bound of the box, the capsule and the hull.
+    The rule's two numbers (0.98 of the plate's speed; the plate's speed plus 0.1 m/s)
+    are the ones it had. The lower bound is judged for all four shapes, the upper bound
+    for the sphere. `docs/spec/MATH.md` was not edited: no rule of the solver changed.
+  - **Chosen by me inside that:** what the test reports until Phase 8 has set the bound
+    (for each of the three shapes the number of cases above the plate's speed plus
+    0.1 m/s and the largest excess); that Phase 8 may also keep the bound it has; and
+    the sentence that the bound is final before AT-10-08 is first judged, because that
+    test runs at the Phase 10 gate.
+  - **What Phase 8 needs for it, and no plan has it yet** (mine, proposed). The
+    prototypes of gate G8.1 have to run AT-10-08's scene with a box, a capsule and a
+    hull square on. That is none of the ten scenes of `MATH.md` 8.7. It is a
+    measurement beside the comparison: no hurdle and not ranked, so D-014 is
+    unchanged. The prototypes need the contact margin of `MATH.md` 10.1 for that scene,
+    as check script T has it; without it the scene shows a missing margin and not the
+    solver. The Phase 8 plan run has to write this down.
+  - **A caution for Phase 8** (mine). A bound read off a prototype's output is close to
+    CLAUDE.md rule 6 (no expected value copied from engine output). The prototypes are
+    throwaway code and not the engine, and the user ordered this. Even so the bound
+    should be a rule with a reason, fixed before the real solver is written (G8.1 has
+    the solver chosen before the real one is written), so that it cannot be fitted to
+    the engine it will judge.
+  - Nothing was run for this point. The numbers quoted for O-4 are fix run 3's (check
+    script T, a model, no engine).
 - What would make us change it: the user. For points 1 and 2: what the prototypes of
   Phase 8 show.
 - Approved by user: yes, 2026-12-04, for the five points as worded above. What the run

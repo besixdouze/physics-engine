@@ -907,7 +907,7 @@ def changed_blocks(old_text, new_text):
     changed = set()
     for tag, _, _, j1, j2 in difflib.SequenceMatcher(None, old, new_, autojunk=False).get_opcodes():
         if tag in ("replace", "insert"):
-            changed.update(range(j1, j2))
+            changed.update(k for k in range(j1, j2) if new_[k].strip())     # an added blank line is no changed text (fix run 4)
     starts, prev_blank = [], True
     for k, line in enumerate(new_):
         # a block starts at a heading, at a list item, numbered item or table row in column 0, and at a paragraph
@@ -1012,6 +1012,67 @@ def d21():
         check(f"{rel} is character for character what fix run 3 left", read(rel).replace("\r\n", "\n") == at_rev(rel, REV3).replace("\r\n", "\n"))
 
 
+def provisional(block):
+    """The "- PROVISIONAL (...)" line of a test with its continuation lines, as one flat string; "" if it has none."""
+    m = re.search(r"^- PROVISIONAL \(.*?(?=^- |\Z)", block, re.M | re.S)
+    return flat(m.group(0)) if m else ""
+
+
+def provisional_rule(acc):
+    """Section 1's part on PROVISIONAL limits and cases: (its text, the rows of its table as lists of cells)."""
+    part = between(acc, "### PROVISIONAL limits and cases", "## 2. The two kill tests")
+    rows = [[c.strip() for c in l.strip("|").split("|")] for l in part.split("\n") if l.startswith("| AT-")]
+    return part, rows
+
+
+def o4():
+    """Fix run 4, item 2 (the user's decision D-021, point 1): O-4, option (d) with a safeguard. AT-10-08's upper speed
+    bound stays for the sphere only; for the box, the capsule and the hull it is PROVISIONAL, to be set in Phase 8 from
+    the prototypes; the lower bound stays for every shape; the solver is not changed."""
+    acc, acc3 = read("docs/spec/ACCEPTANCE.md"), at_rev("docs/spec/ACCEPTANCE.md", REV3)
+    now, end3 = dict(at_blocks(acc))["AT-10-08"], dict(at_blocks(acc3))["AT-10-08"]
+    tol, tol3, prov = field(now, "Tolerance"), field(end3, "Tolerance"), provisional(now)
+    check("O-4 as fix run 3 left it (8453f1b): the upper bound was asked of all four shapes, the test had no PROVISIONAL line, and the point was the user's to settle",
+          "PROVISIONAL" not in end3 and "it is the user's to settle" in tol3 and "107, 109 and 90 of 300" in tol3)
+    rule = "The speed is at least 0.98 of the plate's and at most the plate's plus 0.1 m/s."
+    check("AT-10-08: the two numbers of the speed rule are the ones fix run 3's text had", rule in tol and rule in tol3)
+    check("AT-10-08: the lower bound is judged for all four shapes and the upper bound for the sphere only",
+          "The lower bound, 0.98 of the plate's speed, is judged for all four shapes" in tol and "The upper bound, the plate's speed plus 0.1 m/s, is judged for the sphere only" in tol
+          and "For the box, the capsule and the hull the upper bound is **PROVISIONAL**" in tol and "unreviewed (fix run 4)" in tol)
+    note = between(tol, "(From fix run 4 on,", "Reason: with restitution 0")
+    para = tol[tol.index(" **Which shapes each bound is judged for"):]
+    check("AT-10-08: 'Tolerance' has only gained text: without the note after the rule and the last paragraph it is word for word what fix run 3 left",
+          tol.replace(note, "").replace(para, "").strip() == tol3.strip() != "", f"{len(note) + len(para)} characters added")
+    check("AT-10-08 has a PROVISIONAL line for the upper bound of the box, the capsule and the hull, and it is marked",
+          "**the upper speed bound for the box, the capsule and the hull.**" in prov and "D-021" in prov and "unreviewed (fix run 4)" in prov)
+    check("the PROVISIONAL line says what is reported meanwhile, that a value above the bound is no failure and one below it no pass, and what is still judged",
+          "the number of cases above the plate's speed plus 0.1 m/s and the largest excess" in prov and "is not a failure of this test" in prov and "is not a pass" in prov
+          and "0 pass-throughs, ahead of the plate, the lower bound, the 2.67 m, the second body" in prov)
+    check("the PROVISIONAL line says that Phase 8 must settle it, from the prototypes, and that the user decides",
+          "**Phase 8 must settle it:**" in prov and "from the prototypes of gate G8.1" in prov and "the user decides" in prov)
+    for name in ("Setup", "Step and platforms", "Ranges", "Expected", "Catches", "Negative check"):
+        check(f"AT-10-08: '{name}' is word for word what fix run 3 left", field(now, name) == field(end3, name) != "")
+    for rel in ("docs/spec/MATH.md", "docs/spec/ARCHITECTURE.md", "docs/spec/NETCODE.md", "docs/spec/DETERMINISM.md", "docs/spec/FFI.md", "docs/benchmarks/BENCHMARKS.md"):
+        check(f"the solver and the rest of the specs are not changed: {rel} is character for character what fix run 3 left",
+              read(rel).replace("\r\n", "\n") == at_rev(rel, REV3).replace("\r\n", "\n"))
+    part, rows = provisional_rule(acc)
+    row = [r for r in rows if r[0].startswith("AT-10-08")]
+    check("ACCEPTANCE section 1 defines PROVISIONAL under a heading that is marked, and its table has a row for AT-10-08 that names Phase 8",
+          "unreviewed (fix run 4)" in part.split("\n")[0] and len(row) == 1 and "box, a capsule or a hull" in row[0][1] and "upper speed bound" in row[0][2]
+          and "D-021" in row[0][3] and "Phase 8" in row[0][4])
+    check("the rule says: still run, reported, not a failure and not a pass, the rest judged as written, the named phase must settle it, only the user marks",
+          all(w in flat(part) for w in ("drawn and run like every other case", "What is measured is reported", "**not a failure**", "**not a pass**",
+                                        "Everything else in the same test is judged as written", "**must settle**", "Only the user makes an item PROVISIONAL")))
+    sec10 = flat(acc[acc.index("## 10. What I am least sure about"):])
+    check("ACCEPTANCE section 10, item 17 says what the user chose for O-4", "**O-4 after fix run 4: the user chose (d) with a safeguard" in sec10 and "The solver was not changed" in sec10)
+    d21 = flat(between(read("docs/DECISIONS.md"), "### D-021", "## Questions to post"))
+    check("D-021 says how point 1 was carried out, what was chosen inside it, and what Phase 8 needs for it",
+          "**Point 1 (O-4): how it was carried out**" in d21 and "**Chosen by me inside that:**" in d21 and "**What Phase 8 needs for it" in d21 and "**A caution for Phase 8**" in d21)
+    status = flat(read("docs/STATUS.md"))
+    check("STATUS.md has the reminder for Phase 8, as the roadmap is locked", "**In Phase 8: settle the PROVISIONAL items**" in status and "AT-10-08, the upper speed bound for a box, a capsule and a hull" in status
+          and "The roadmap is locked and has no line for this" in status)
+
+
 def notes4():
     """The report of fix run 4. It fails until the run's last step, by design."""
     notes = read("docs/phases/phase-01/NOTES.md")
@@ -1061,7 +1122,7 @@ def numbers(rev="2ebaf62"):
 
 CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, "R8": r8, "R9": r9, "R10": r10, "R11": r11, "R12": r12, "R13": r13, "R14": r14, "R15": r15, "R16": r16, "R17": r17, "R18": r18, "R19": r19, "R20": r20, "R21": r21, "R22": r22,
           "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "NOTES": notes2, "O1": o1, "O2": o2, "O3": o3, "MARKS3": marks3, "NOTES3": notes3,
-          "D21": d21, "MARKS4": marks4, "NOTES4": notes4, "NUMBERS": numbers,
+          "D21": d21, "O4": o4, "MARKS4": marks4, "NOTES4": notes4, "NUMBERS": numbers,
           "NUMBERS2": lambda: numbers("fe78bcd"),       # the same report against the text that review 2 read (fix run 2)
           "NUMBERS3": lambda: numbers(REV2),            # and against the text that fix run 3 started from
           "NUMBERS4": lambda: numbers(REV3)}            # and against the text that fix run 4 started from
