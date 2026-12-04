@@ -189,6 +189,15 @@
   [PROPOSED]. The solver comparison (MATH.md 8.7) decides them together with the solver.
   Its value lists and its 4 ms budget are fixed now (D-014). If you want other values,
   change them before Phase 8 starts, not after.
+- **In Phase 8: settle the PROVISIONAL items** (your decision of 2026-12-04, D-021;
+  unreviewed (fix run 4)). The roadmap is locked and has no line for this, so the
+  reminder lives here and in D-021. `docs/spec/ACCEPTANCE.md` section 1 has the table.
+  1. **AT-10-08, the upper speed bound for a box, a capsule and a hull.** Phase 8 sets
+     it from the prototypes of gate G8.1. For that the prototypes have to run
+     AT-10-08's scene with those three shapes square on, as a measurement beside the
+     comparison (no hurdle, not ranked). The Phase 8 plan run must write that down.
+  An item is settled when you have decided it and DECISIONS.md records it. Until then
+  it is measured and reported, and it is neither a pass nor a failure.
 - Later (your list of 2026-12-02; not part of Phase 0 or 1):
   - P25: LEGO Voyagers as a numbered problem in PROBLEMS.md.
   - A proper assessment of Klotho (only its README was read).

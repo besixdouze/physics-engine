@@ -101,6 +101,36 @@ engine code. Four are used by many tests:
 
 **Units.** SI, radians, right-handed, Y up (`MATH.md` 1).
 
+### PROVISIONAL limits and cases (fix run 4; the user's decisions of 2026-12-04, D-021; unreviewed (fix run 4))
+
+A limit, or a set of cases, that is marked PROVISIONAL stays in its test and is not
+final. A later phase, named in the table below, sets it or revisits it. Until that phase
+has settled it:
+
+- The cases are drawn and run like every other case, in every run of the test.
+- What is measured is reported: in the test's output, and under "Known limits" in the
+  NOTES.md of the phase that runs it, with the number of cases outside the limit and the
+  largest value.
+- A result outside a PROVISIONAL limit, or a PROVISIONAL case that fails, is **not a
+  failure** of the test or of a gate. A result inside it is **not a pass** either:
+  nothing may be claimed from it (CLAUDE.md rule 18).
+- Everything else in the same test is judged as written. The mark takes no case out of a
+  range and changes no number.
+- The phase in the last column **must settle** the item: the user decides the final limit
+  or rule, `docs/DECISIONS.md` records it, and the mark is removed from the test and from
+  this table. If that phase's gate is reported while the item is still marked, the report
+  names it as not settled. It does not pass over it.
+- Only the user makes an item PROVISIONAL. A run that marked a failing test PROVISIONAL
+  on its own would be weakening a test (CLAUDE.md rule 6).
+
+PROVISIONAL is not [PROPOSED]. A [PROPOSED] number is one I chose and gave a reason for,
+and it is judged. A test that has a PROVISIONAL item says so in a line of its own,
+"- PROVISIONAL". This table lists every one of them.
+
+| Test, and the gate that runs it | Case | What is not judged until it is settled | Reason | Phase that settles it |
+|---|---|---|---|---|
+| AT-10-08 (G10.4, Phase 10) | The pushed body is a box, a capsule or a hull | The upper speed bound, the plate's speed plus 0.1 m/s. The lower bound and every other rule of the test are judged for these shapes, and both bounds are judged for the sphere | In a model of the scene the solver as `MATH.md` 8.5, 8.6 and 9.6 write it leaves 306 of 900 such bodies above the bound, by up to 2.15 m/s (open point O-4). A model is not an engine. The user decided not to change the solver and not to widen the bound on that evidence (D-021, point 1) | **Phase 8.** It sets the bound from the prototypes of gate G8.1 |
+
 ## 2. The two kill tests (gate G2.7; D-002 tests 2 and 3)
 
 These are the numbers D-002 left [PROPOSED]. They are fixed here, **before any result exists**.
@@ -1566,7 +1596,10 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
   with no stored impulse. The pushed body's spin 30 ticks after first contact is
   measured and reported, with no limit.
 - Tolerance: none on pass-throughs. [PROPOSED] The speed is at least 0.98 of the plate's
-  and at most the plate's plus 0.1 m/s. Reason: with restitution 0 and a pusher of
+  and at most the plate's plus 0.1 m/s. (From fix run 4 on, unreviewed (fix run 4): the
+  "at most" is judged for the sphere only. For the box, the capsule and the hull it is
+  PROVISIONAL: the last paragraph of this field and the line after it.)
+  Reason: with restitution 0 and a pusher of
   unlimited mass the body can only take the plate's speed. A body that is hit square on
   also does not turn: after the hit every point of the part that touches moves with the
   plate. More than the plate's speed means the pair overlapped and was pushed out, or a
@@ -1599,6 +1632,30 @@ surface it started in front of, or its overlap with a static shape exceeds 20 mm
   the boxes, capsules and hulls. That is the new open point O-4 (section 10, item 17),
   and it is the user's to settle. A model is not an engine: Phase 8's prototypes will
   show whether a real one does this.
+  **Which shapes each bound is judged for (fix run 4; the user's decision of 2026-12-04,
+  D-021, point 1: option (d) with a safeguard; unreviewed (fix run 4)).** The lower
+  bound, 0.98 of the plate's speed, is judged for all four shapes. The upper bound, the
+  plate's speed plus 0.1 m/s, is judged for the sphere only. For the box, the capsule
+  and the hull the upper bound is **PROVISIONAL**. Neither number changed, and no rule
+  of the solver changed: `MATH.md` is what fix run 3 left. So the paragraph before this
+  one is fix run 3's and still describes the model; what it calls open is decided for
+  now, and Phase 8 has to finish it.
+- PROVISIONAL (fix run 4; the user's decision of 2026-12-04, D-021, point 1; unreviewed
+  (fix run 4)): **the upper speed bound for the box, the capsule and the hull.** Until
+  Phase 8 has set it, the test measures how far above the plate's speed each of these
+  bodies is 30 ticks after first contact, and reports for each of the three shapes the
+  number of cases above the plate's speed plus 0.1 m/s and the largest excess. A value
+  above the bound is not a failure of this test, and a value below it is not a pass
+  that anything is claimed from (section 1, "PROVISIONAL limits and cases"). Everything
+  else is judged for these shapes as for the sphere: 0 pass-throughs, ahead of the
+  plate, the lower bound, the 2.67 m, the second body. Reason: in the model the solver
+  as `MATH.md` 8.5, 8.6 and 9.6 write it leaves 306 of 900 such bodies above the bound;
+  a model is not an engine; and the user decided not to change the solver and not to
+  widen the bound on that evidence. **Phase 8 must settle it:** from the prototypes of
+  gate G8.1 it sets the final upper bound for these three shapes, or keeps this one;
+  the user decides, DECISIONS.md records it, and this line and the row in section 1
+  are then removed. This test is run at the Phase 10 gate, so the bound is final before
+  the test is first judged.
 - Catches: a kinematic body that passes through slow bodies because only the slow body's
   own motion decides the sweep (review R3 c); a pair margin that ignores a kinematic
   body's speed; a margin so long that it moves bodies the plate never reaches.
@@ -2347,6 +2404,13 @@ Added in fix run 2 (unreviewed (fix run 2)):
     derived, much weaker bound (no speed gained in the plate's frame: at most twice the
     plate's speed); (d) leave the test as it is and let Phase 8's prototypes show
     whether a real engine does this. Until one is chosen, (d) is what the documents say.
+    **O-4 after fix run 4: the user chose (d) with a safeguard (2026-12-04, D-021,
+    point 1; unreviewed (fix run 4)).** The upper bound stays for the sphere. For the
+    box, the capsule and the hull it is PROVISIONAL: measured and reported, not judged,
+    until Phase 8 sets it from the prototypes of gate G8.1 (section 1, the table). The
+    lower bound is judged for every shape. The solver was not changed and neither
+    number of the rule changed. What stays uncertain: whether a real engine shows the
+    excess at all, and so whether Phase 8 will keep the 0.1 m/s or need another bound.
 18. **AT-13-09 covers one kind of yank** (finding N7): a pull through the centre of mass,
     straight at the wall, on a body that is not rotated, with no gravity. The test says
     what it leaves out and why two of those cases are outside the envelope. No test
