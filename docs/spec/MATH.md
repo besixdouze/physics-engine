@@ -1312,6 +1312,26 @@ those pairs.
   memory). Check script J, 4,000 boxes in contact with any velocity up to 100 m/s and spin
   up to 50 rad/s, and no row acting at all: deepest 14.95 mm with the three steps, and
   1,378 mm with the centre sphere alone.
+
+  **Corrected in fix run 6 (review 4, finding m4; unreviewed (fix run 6)).** The 14.95 mm
+  is the largest in that sample of 4,000. It is not a bound for every pair in contact.
+  The three steps act only on a body that is swept. A body that moves no more than
+  `min(SPECULATIVE_MARGIN, 0.5 r_min)` in the tick is not swept at all ("Which bodies"
+  above). With no row acting nothing holds it: it ends the tick as deep as it started
+  plus what it moved, so up to 20 mm deeper than it started, and that can be more than
+  `TOI_ALLOWED_OVERLAP`. The sample did not show it because not one of its 4,000 boxes
+  was that slow (speeds were drawn evenly from 0 to 100 m/s). Review 4's two cases, with
+  the project's own functions [check script J]: a cube of half extent 0.05 m at 2.3 m/s
+  and 120 Hz that starts touching moves 19.17 mm, is not swept and ends 19.17 mm deep;
+  the same cube at 1.1 m/s and 60 Hz with its lowest corner 5 mm below the plane ends
+  23.33 mm deep. In a sample of 4,000 boxes drawn inside that slow band, 41 end more
+  than 15 mm deep, the deepest 19.23 mm, and none ends deeper than its start depth plus
+  `min(SPECULATIVE_MARGIN, 0.5 r_min)`. So the true statement is: **step 2 bounds the
+  overlap of a swept body by `TOI_ALLOWED_OVERLAP`; for a body too slow to be swept the
+  sweep bounds nothing, and the pair's rows are what hold it.** That is the design (the
+  rows own this pair), and a row at rest or in slow approach is the case the solver is
+  built for. That the rows do hold such a pair is INFERENCE until Phase 10: check script
+  J has no row in it. No rule, constant or limit is changed by this correction.
 - **Mesh triangles** follow the same two cases, one triangle at a time (key
   `(A, B, child)`), with two differences. A triangle also counts as "already in contact"
   when the body does not start the tick wholly in front of its plane: a body that slides
@@ -1376,7 +1396,7 @@ no contact row acting. That is the sweep alone, not an engine.
 |---|---|---|
 | a body that is not swept | it moves at most 20 mm, so it reaches only shapes it has rows with | the rule itself |
 | a pair that starts the tick apart, body swept | the body stops with a gap | script J: smallest gap 2.51 mm in 5,125 cases; the first text left 13 of them up to 163 mm inside |
-| a pair in contact at the start, convex shape | steps 1 to 3 of 10.2: overlap at most 15 mm, centre never across | script J: deepest 14.95 mm in 4,000 cases |
+| a pair in contact at the start, convex shape | steps 1 to 3 of 10.2: overlap at most 15 mm, centre never across. Corrected in fix run 6 (review 4, finding m4; unreviewed (fix run 6)): this holds for a body that is swept. A body too slow to be swept is in the first line of this table, and only its rows hold it | script J: deepest 14.95 mm, the largest in 4,000 samples, all of them swept. Not swept and no row acting: start depth plus up to 20 mm (19.17 and 23.33 mm in review 4's two cases) |
 | a moving kinematic shape and a slower body | rows from `reach_K` (10.1) | script J, one dimension: 0.00 mm. Script T, three dimensions, square on, no sweep (fix run 3, unreviewed (fix run 3)): sphere 0.00 mm; box up to 5.4 mm, capsule 0.4 mm, hull 29.3 mm (one case of 1,200 deeper than 15 mm). A box turned at random, no sweep: deeper than 15 mm in 11 of 400, at most 175.7 mm. In each of these 12 cases the body moves 40 mm or more in that tick, so it is a swept body there (10.2); what the sweep then does is not modelled. Fix run 5, unreviewed (fix run 5), the same model with the friction rule of 9.1 as it is now: square on the same depths; turned boxes deeper than 15 mm in 12 of 400, at most 175.0 mm; each of the 13 cases moves 39 mm or more in that tick |
 | a fast body and a moving kinematic shape | the sweep in the kinematic shape's frame (10.4) | none: not modelled |
 | a bullet and a dynamic body | 10.4 | none: not modelled; see section 18 |
@@ -1406,7 +1426,10 @@ text. The new cost is the slow bodies. A counter reports sweeps and iteration-li
 and Phase 10 benchmarks it. If it is too high, raising the threshold is a recorded
 decision with a narrower claim (D-017), never a silent change. (d) A body can end a tick
 up to 15 mm inside a shape it was already touching, if its rows failed to hold it. They
-then push it out at up to `PUSH_OUT_SPEED`.
+then push it out at up to `PUSH_OUT_SPEED`. (Corrected in fix run 6, review 4 finding m4;
+unreviewed (fix run 6): the 15 mm is for a body that is swept. A body that moves no more
+than `min(SPECULATIVE_MARGIN, 0.5 r_min)` in the tick is not swept, and if its rows
+failed it would end the tick up to 20 mm deeper than it started: 10.2.)
 
 **10.6 Not CCD:** nothing caps a body's speed (CLAUDE.md rule 5).
 

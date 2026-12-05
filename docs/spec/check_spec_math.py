@@ -1850,6 +1850,7 @@ def section_j():
     rng = random.Random(910)
     first_deep = first_worst = 0
     fixed_worst_norow, fixed_worst_row, core_worst, centre_worst, swept_first, swept_fixed, norow = float("inf"), 0.0, 0.0, float("inf"), 0, 0, 0
+    row_unswept, row_unswept_deep = 0, 0.0                            # review 4, finding m4 (fix run 6)
     cases = 6000
     for i in range(cases):
         h = 1.0 / (60 if i % 2 == 0 else 120)
@@ -1878,7 +1879,11 @@ def section_j():
             fixed_worst_norow = min(fixed_worst_norow, gap(sweep_fixed(gap, travel, r_min, bound, h, False, x[1], v[1])))
         else:
             t = sweep_fixed(gap, travel, r_min, bound, h, True, x[1], v[1])
-            fixed_worst_row = max(fixed_worst_row, -gap(t))
+            if travel > min(SPEC_MARGIN, 0.5 * r_min):               # swept: steps 1 to 3 of MATH 10.2 act
+                fixed_worst_row = max(fixed_worst_row, -gap(t))
+            else:                                                    # not swept: nothing acts in this model (m4)
+                row_unswept += 1
+                row_unswept_deep = max(row_unswept_deep, -gap(t))
             centre_worst = min(centre_worst, x[1] + v[1] * t - 0.25 * r_min)
             core_worst = max(core_worst, -gap(sweep_fixed(gap, travel, r_min, bound, h, True, x[1], v[1], core_only=True)))
     print(f"  [model] the matrix of AT-10-01 against a plane: boxes 5 cm to 1 m thick, 1 to 100 m/s at 0 to 85 degrees, spin up to 50 rad/s,")
@@ -1889,8 +1894,11 @@ def section_j():
           f"{first_deep} of {norow}; deepest {first_worst * 1000:.0f} mm")
     check("fixed rule, pairs that start apart with no row: every one ends outside the plane", fixed_worst_norow >= 0.0,
           f"smallest gap {fixed_worst_norow * 1000:.2f} mm")
-    check("fixed rule, pairs that start with a row: the sweep alone keeps the overlap at or under TOI_ALLOWED_OVERLAP (15 mm)", fixed_worst_row <= TOI_OVERLAP + 1e-9,
-          f"deepest {fixed_worst_row * 1000:.2f} mm; with only a centre sphere it would be {core_worst * 1000:.0f} mm")
+    check("fixed rule, pairs that start with a row AND ARE SWEPT: the sweep alone keeps the overlap at or under TOI_ALLOWED_OVERLAP (15 mm). "
+          "(Up to fix run 5 this check said it of every pair with a row. That is false: review 4, finding m4, below)",
+          fixed_worst_row <= TOI_OVERLAP + 1e-9 and row_unswept > 0,
+          f"deepest {fixed_worst_row * 1000:.2f} mm; with only a centre sphere it would be {core_worst * 1000:.0f} mm; "
+          f"{row_unswept} of the {cases - norow} pairs with a row move too little to be swept (deepest of those in this sample {row_unswept_deep * 1000:.2f} mm)")
     check("and the centre sphere never ends below the plane", centre_worst >= 0.0, f"smallest {centre_worst * 1000:.2f} mm")
 
     # ---- review finding R3 (a): bodies that start in contact
@@ -1927,6 +1935,7 @@ def section_j():
 
     rng = random.Random(912)
     deep_fixed = deep_core = 0.0
+    contact_unswept, contact_unswept_deep = 0, 0.0                    # review 4, finding m4 (fix run 6)
     centre_low = float("inf")
     for _ in range(4000):
         h = 1.0 / 60
@@ -1942,16 +1951,72 @@ def section_j():
         bound = abs(v[1]) + norm(w) * rmax
         travel = norm(v) * h + norm(w) * h * rmax
         t = sweep_fixed(gap, travel, r_min, bound, h, True, x[1], v[1])
-        deep_fixed = max(deep_fixed, -gap(t))
+        if travel > min(SPEC_MARGIN, 0.5 * r_min):                   # swept
+            deep_fixed = max(deep_fixed, -gap(t))
+        else:                                                        # not swept (m4)
+            contact_unswept += 1
+            contact_unswept_deep = max(contact_unswept_deep, -gap(t))
         centre_low = min(centre_low, x[1] + v[1] * t - 0.25 * r_min)
         deep_core = max(deep_core, -gap(sweep_fixed(gap, travel, r_min, bound, h, True, x[1], v[1], core_only=True)))
     print("  [model] start in contact, worst case: 4000 boxes touch the plane (lowest corner within 5 mm of it) with any velocity up to")
     print("          100 m/s and any spin up to 50 rad/s, and NO contact row acts (as if every row had failed)")
-    check("fixed rule: the overlap at the end of the tick is at most TOI_ALLOWED_OVERLAP (15 mm)", deep_fixed <= TOI_OVERLAP + 1e-9,
-          f"deepest {deep_fixed * 1000:.2f} mm")
+    check("fixed rule, the boxes of these that ARE SWEPT: the overlap at the end of the tick is at most TOI_ALLOWED_OVERLAP (15 mm). The deepest is "
+          "the largest in this sample of 4,000 and not a bound for a body that is not swept (review 4, finding m4, below)",
+          deep_fixed <= TOI_OVERLAP + 1e-9,
+          f"deepest {deep_fixed * 1000:.2f} mm; {contact_unswept} of the 4000 move too little to be swept (deepest of those in this sample "
+          f"{contact_unswept_deep * 1000:.2f} mm)")
     check("a rule with only a centre sphere would leave far more than 20 mm (why the full shape is also checked)", deep_core > 0.020,
           f"deepest {deep_core * 1000:.0f} mm")
     check("the centre sphere never ends below the plane", centre_low >= 0.0, f"smallest {centre_low * 1000:.2f} mm")
+
+    # ---- review 4, finding m4 (fix run 6): a body that moves no more than min(SPECULATIVE_MARGIN, 0.5 r_min) in a tick is not swept
+    # (MATH 10.2, "Which bodies"). With no row acting NOTHING holds it in this model, so "at most 15 mm with no row acting" is false.
+    def m4_case(half, speed, hz, start):
+        """A cube that falls square on the plane, with a row and with no row acting: (travel, share of the tick it keeps, end depth)."""
+        h_ = 1.0 / hz
+        hx_, v_ = (half, half, half), (0.0, -speed, 0.0)
+        gap_ = box_gap(hx_, (0.0, 0.0, 0.0, 1.0), (0.0, start + half, 0.0), v_, (0.0, 0.0, 0.0))
+        t_ = sweep_fixed(gap_, speed * h_, half, speed, h_, True, start + half, -speed)
+        return speed * h_, t_ / h_, -gap_(t_)
+    m4a, m4b = m4_case(0.05, 2.3, 120, 0.0), m4_case(0.05, 1.1, 60, -0.005)
+    print("  [model] review 4, finding m4: a body too slow to be swept, with a row and with NO row acting. Review 4's two cases:")
+    print(f"    cube of half extent 0.05 m, 2.3 m/s, 120 Hz, starts touching:    moves {1000 * m4a[0]:.2f} mm, keeps {m4a[1]:.3f} of the tick, ends {1000 * m4a[2]:.2f} mm deep")
+    print(f"    the same cube, 1.1 m/s, 60 Hz, lowest corner 5 mm below the plane: moves {1000 * m4b[0]:.2f} mm, keeps {m4b[1]:.3f} of the tick, ends {1000 * m4b[2]:.2f} mm deep")
+    rng = random.Random(914)
+    band = band_over = 0
+    band_deep, band_excess = 0.0, float("-inf")
+    for _ in range(4000):
+        h = 1.0 / rng.choice((60, 120))
+        half = rng.uniform(0.025, 0.5)
+        hx = (half, half * rng.uniform(1.0, 2.0), half * rng.uniform(1.0, 4.0))
+        r_min, rmax = half, norm(hx)
+        q = rand_quat(rng)
+        limit = min(SPEC_MARGIN, 0.5 * r_min)
+        share = rng.uniform(0.0, 1.0)                                # how much of the allowed travel is spin
+        travel = limit * rng.uniform(0.5, 1.0)
+        v = mul(rand_unit(rng), (1.0 - share) * travel / h)
+        w = mul(rand_unit(rng), share * travel / (h * rmax))
+        gap0 = box_gap(hx, q, (0.0, 0.0, 0.0), v, w)
+        start = rng.uniform(-0.005, 0.005)
+        x = (0.0, start - gap0(0.0), 0.0)
+        gap = box_gap(hx, q, x, v, w)
+        t = sweep_fixed(gap, norm(v) * h + norm(w) * h * rmax, r_min, abs(v[1]) + norm(w) * rmax, h, True, x[1], v[1])
+        band += t == h
+        deep = -gap(t)
+        band_over += deep > TOI_OVERLAP
+        band_deep = max(band_deep, deep)
+        band_excess = max(band_excess, deep - (max(0.0, -start) + limit))
+    print(f"    4000 boxes of the same ranges (5 cm to 1 m thick, lowest corner within 5 mm of the plane, 60 and 120 Hz) that move 0.5 to 1 times")
+    print(f"    min(SPECULATIVE_MARGIN, 0.5 r_min) in the tick, in any direction, part of it as spin: {band} are not swept; {band_over} end more than 15 mm deep;")
+    print(f"    deepest {1000 * band_deep:.2f} mm. This is the sweep alone. In an engine the rows own such a pair (MATH 10.2); that is not modelled here.")
+    check("m4 reproduced: a body too slow to be swept is not held by the sweep. Review 4's two cases end 19.17 and 23.33 mm deep with no row "
+          "acting, over TOI_ALLOWED_OVERLAP (15 mm), and keep the whole tick",
+          abs(m4a[2] - 0.0191667) < 1e-6 and abs(m4b[2] - 0.0233333) < 1e-6 and m4a[1] == 1.0 and m4b[1] == 1.0 and min(m4a[2], m4b[2]) > TOI_OVERLAP,
+          f"{1000 * m4a[2]:.2f} and {1000 * m4b[2]:.2f} mm")
+    check("the band that is not swept, 4000 boxes: none is swept, some end more than 15 mm deep, and none ends deeper than its start depth plus "
+          "min(SPECULATIVE_MARGIN, 0.5 r_min): what the sweep leaves to the rows there is the start depth plus at most 20 mm, not 15 mm",
+          band == 4000 and band_over > 0 and band_deep > TOI_OVERLAP and band_excess <= 1e-9,
+          f"{band_over} of 4000 over 15 mm; deepest {1000 * band_deep:.2f} mm; the closest any comes to (start depth + the threshold): {-1000 * band_excess:.3f} mm under it")
 
     # ---- review finding R3 (c): a fast kinematic body against a resting one
     rng = random.Random(913)
