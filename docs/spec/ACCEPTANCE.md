@@ -151,12 +151,14 @@ has settled it:
 
 PROVISIONAL is not [PROPOSED]. A [PROPOSED] number is one I chose and gave a reason for,
 and it is judged. A test that has a PROVISIONAL item says so in a line of its own,
-"- PROVISIONAL". This table lists every one of them.
+"- PROVISIONAL". This table lists every one of them. (Fix run 6, the user's decision
+D-023, point 2; unreviewed (fix run 6): the table has three rows. The third is new.)
 
 | Test, and the gate that runs it | Case | What is not judged until it is settled | Reason | Phase that settles it |
 |---|---|---|---|---|
 | AT-10-08 (G10.4, Phase 10) | The pushed body is a box, a capsule or a hull | The upper speed bound, the plate's speed plus 0.1 m/s. The lower bound and every other rule of the test are judged for these shapes, and both bounds are judged for the sphere | In a model of the scene the solver as `MATH.md` 8.5, 8.6 and 9.6 write it leaves 306 of 900 such bodies above the bound, by up to 2.15 m/s (open point O-4; with the friction rule of fix run 5 the same model gives 306 of 900 and up to 2.20 m/s: unreviewed (fix run 5)). A model is not an engine. The user decided not to change the solver and not to widen the bound on that evidence (D-021, point 1) | **Phase 8.** It sets the bound from the prototypes of gate G8.1 |
-| AT-08-03 (G8.2, Phase 8) | Stay cases at the corner of the stay range: all three of `tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s` and `b / c = 1.5 tan(theta)`, at any slope and base | The stay rule for these cases: less than 1 mm in the settling and less than 1 mm in the 5 s after it. Every other stay case is judged, however near the corner it is, and so are the slide and the tip cases | In a model 10 of 60 such boxes slide away at 60 Hz with friction as `MATH.md` 9.1 to 9.3 write it (33 of 240 on four sets; 8 of 240 at 120 Hz; open point O-1). The user left the corner as a known limit: the range is not narrowed, no rule is changed and option (b) is not written out (D-021, point 2). Fix run 5 (unreviewed (fix run 5)): those counts are for the friction rule of fix runs 2 to 4. On 2026-12-04 the user had the rule at the limit replaced by option (b) (D-022, point 1). With `MATH.md` 9.1 as it is now the model gives 8 of 240 such boxes at 60 Hz (5 slide away) and 0 of 240 at 120 Hz. D-022, point 3, has this row removed only if a dense sweep shows 0 failures; it shows 11 of 950 at 60 Hz, so the row stands as the user wrote it | **Phase 8.** It revisits the corner with the prototypes of gate G8.1, before its own gate is reported |
+| AT-08-03 (G8.2, Phase 8) | Stay cases at the corner of the stay range: all three of `tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s` and `b / c = 1.5 tan(theta)`, at any slope and base | The stay rule for these cases: less than 1 mm in the settling and less than 1 mm in the 5 s after it. Every other stay case is judged, however near the corner it is, and so are the slide and the tip cases | In a model 10 of 60 such boxes slide away at 60 Hz with friction as `MATH.md` 9.1 to 9.3 write it (33 of 240 on four sets; 8 of 240 at 120 Hz; open point O-1). The user left the corner as a known limit: the range is not narrowed, no rule is changed and option (b) is not written out (D-021, point 2). Fix run 5 (unreviewed (fix run 5)): those counts are for the friction rule of fix runs 2 to 4. On 2026-12-04 the user had the rule at the limit replaced by option (b) (D-022, point 1). With `MATH.md` 9.1 as it is now the model gives 8 of 240 such boxes at 60 Hz (5 slide away) and 0 of 240 at 120 Hz. D-022, point 3, has this row removed only if a dense sweep shows 0 failures; it shows 11 of 950 at 60 Hz, so the row stands as the user wrote it. Fix run 6 (unreviewed (fix run 6)): counted with the contact depth read as `MATH.md` 8.4 writes it (review 4, finding m1), 3 of 240 such boxes fail at 60 Hz (2 slide away) and 0 of 240 at 120 Hz. This row was not changed by D-023; the row below overlaps it | **Phase 8.** It revisits the corner with the prototypes of gate G8.1, before its own gate is reported |
+| AT-08-03 (G8.2, Phase 8) | **At 60 Hz ticks only:** stay cases with all three of: the box's height `c` at least 0.94 of the tallest height the stay range allows for it, `b / (1.5 max(tan(theta), mu_k))` ("within 6% of the tallest allowed"); a slope under 19 degrees; `tan(theta) / mu_s` above 0.86 | The stay rule for these cases in runs at 60 Hz ticks: less than 1 mm in the settling and less than 1 mm in the 5 s after it. The same cases are judged in runs at 120 Hz ticks. Every stay case outside the group is judged at both rates, and so are the slide and the tip cases | Added in fix run 6 (the user's decision of 2026-12-04, D-023, point 2; unreviewed (fix run 6)). In a model, with the contact depth read as `MATH.md` 8.4 writes it, 5 of 950 stay cases fail at 60 Hz and 0 of 950 at 120 Hz (open point O-1). All 5 are in this group; 121 of the 950 modelled cases are in the group, and outside it 0 of 829 fail. 2 of the 5 slide away; 3 move 1.0 to 1.2 mm in the settling and then hold. A model is not an engine. The user marked exactly this group and nothing else (D-023, point 2). No range was narrowed and no limit widened | **Phase 8.** It settles the group with the prototypes of gate G8.1, before its own gate is reported |
 
 ## 2. The two kill tests (gate G2.7; D-002 tests 2 and 3)
 
@@ -1092,6 +1094,13 @@ Phase 10 test and is easy to miss from here. The prototypes of gate G8.1 give th
 numbers, the user decides, and `docs/DECISIONS.md` records it. The roadmap is locked and
 has no line for this; the reminder is also in `docs/STATUS.md` and in D-021.
 
+**A third PROVISIONAL item, added in fix run 6 (the user's decision of 2026-12-04, D-023,
+point 2; unreviewed (fix run 6)).** The table now has three rows, and the third names
+this phase as well: a group of AT-08-03's stay cases, in runs at 60 Hz ticks (the tallest
+boxes on shallow slopes near the end of the stay range; the test below defines it). Phase
+8 must settle it like the other two. The reminder is also in `docs/STATUS.md` and in
+D-023.
+
 **AT-08-01. Sliding sphere starts to roll** (G8.2)
 - Setup: a sphere set sliding on flat static ground with no spin; gravity 9.81.
 - Step and platforms: defaults (section 1); all four.
@@ -1276,6 +1285,23 @@ has no line for this; the reminder is also in `docs/STATUS.md` and in D-021.
   this test at 120 Hz and fails it at 60 Hz for a few of the tallest boxes near the end
   of the stay range: at the corner, where the line below applies, and in 3 of 710
   modelled cases off the corner, which are judged.
+  **Counted again in fix run 6 (review 4, finding m1; the user's decision of 2026-12-04,
+  D-023, point 2; unreviewed (fix run 6)).** The model behind the paragraph above read
+  a box corner's depth with the rotation the box had at the start of the tick.
+  `MATH.md` 8.4 says "each substep the separation is recomputed from the current
+  poses". Review 4 found the difference; the model now reads the depth as 8.4 writes
+  it. The same 950 cases then give: **at 120 Hz 0 of 950 fail; at 60 Hz 5 of 950
+  fail.** By where they are: 1 of 100 with `tan(theta) = 0.9 mu_s`; 1 of 40 with the
+  box as tall as the range allows and `tan(theta)` from 0.85 to 0.9 of `mu_s`; 3 of
+  240 at the corner; 0 of 570 in the other rows. Two of the 5 slide away for good; the
+  other three move 1.0 to 1.2 mm in the settling and then hold. The 11 of 950 above
+  was the older reading's count; with it the same model still gives 11. Neither
+  count is an engine's.
+  The 5 share what the user's group names: 60 Hz ticks, a height of at least 0.94 of
+  the tallest the range allows, a slope under 19 degrees and `tan(theta) / mu_s` above
+  0.86. Of the 950 modelled cases 121 are in that group. Outside it 0 of 829 fail at
+  60 Hz. The second PROVISIONAL line below marks the group. **No limit of this test
+  was widened and no case was taken out of a range.**
 - PROVISIONAL (fix run 4; the user's decision of 2026-12-04, D-021, point 2; unreviewed
   (fix run 4)): **the stay cases at the corner of the stay range.** These are the stay
   cases with all three of `tan(theta) = 0.9 mu_s`, `mu_k = 0.5 mu_s` and
@@ -1302,6 +1328,37 @@ has no line for this; the reminder is also in `docs/STATUS.md` and in D-021.
   The user then decides whether the corner cases are judged, and by which rule;
   DECISIONS.md records it, and this line and the row in section 1 are removed. This
   test is run at the Phase 8 gate, so that has to happen before that gate is reported.
+- PROVISIONAL (fix run 6; the user's decision of 2026-12-04, D-023, point 2; unreviewed
+  (fix run 6)): **at 60 Hz ticks, the stay cases of the group that fails in the model.**
+  A stay case is in the group if all three hold:
+  1. its height `c` is at least 0.94 of the tallest height the stay range allows for
+     it. The Ranges line asks for `b / c` at least 1.5 times both `tan(theta)` and
+     `mu_k`, so the tallest allowed height is `b / (1.5 max(tan(theta), mu_k))`. This
+     is "box height within 6% of the tallest allowed";
+  2. its slope is under 19 degrees;
+  3. `tan(theta) / mu_s` is above 0.86.
+  In a run at 60 Hz ticks the stay rule is measured and reported for these cases: how
+  many move 1 mm or more in the settling or in the 5 s after it, and the largest move.
+  Such a box is not a failure of this test, and one that stays is not a pass that
+  anything is claimed from (section 1, "PROVISIONAL limits and cases"). **In a run at
+  120 Hz ticks the same cases are judged in full.** Every stay case outside the group
+  is judged at both rates, however near the group it is.
+  Why this group: it is where the model fails, counted with the contact depth read as
+  `MATH.md` 8.4 writes it: 5 of 950 stay cases at 60 Hz, all 5 in the group, 0 of 829
+  outside it, 0 of 950 at 120 Hz (check script U). The three numbers of the group
+  (6%, 19 degrees, 0.86) are the user's. They were read off the failing cases of the
+  model; they are not derived. The group is wider than the cases that fail: 121 of
+  the 950 modelled cases are in it and 116 of those stay.
+  It overlaps the line above. A corner case with a slope under 19 degrees is in both
+  at 60 Hz. A corner case on a steeper slope, or in a run at 120 Hz, is PROVISIONAL
+  by the line above only; D-023 did not change that line. In the model no such case
+  fails any more (0 of 240 corner boxes at 120 Hz; at 60 Hz the 3 that fail have
+  slopes under 13 degrees).
+  **Phase 8 settles it** with the prototypes of gate G8.1 and the solver it chooses:
+  the user decides whether these cases are judged at 60 Hz, and by which rule;
+  DECISIONS.md records it, and this line and its row in section 1 are removed. This
+  test is run at the Phase 8 gate, so that has to happen before that gate is reported.
+  Nothing else in this test is PROVISIONAL.
 
 **AT-08-04. Friction is the same in every direction** (G8.2; BC-11)
 - Setup: a box slides on flat ground from speed v0 until it stops; ground and box are
@@ -2674,6 +2731,25 @@ Added in fix run 2 (unreviewed (fix run 2)):
     PROVISIONAL mark and its row stand, nothing else was marked, no range was narrowed
     and no limit widened. The 3 failing cases off the corner are judged cases. It is
     the user's to decide. The numbers by row are in `docs/phases/phase-01/NOTES.md`.
+    **O-1 after fix run 6: counted as `MATH.md` 8.4 writes the depth, and the failing
+    group made PROVISIONAL (the user's decision of 2026-12-04, D-023, point 2;
+    unreviewed (fix run 6)).** Review 4 (finding m1) found that the model read a box
+    corner's depth with the rotation of the tick start, where 8.4 says "from the
+    current poses". Read as 8.4 writes it, the same sweep gives **5 of 950 at 60 Hz
+    (2 slide away) and 0 of 950 at 120 Hz**: 2 of 710 off the corner and 3 of 240 at
+    it. The count depends on that reading and on how the normal row is read inside
+    the slop band: the four combinations give 11, 5, 5 and 1 of 950. So the count is
+    a property of the first ticks of a very tall box, and it is sensitive. The user
+    marked the failing group PROVISIONAL at 60 Hz ticks (section 1, the third row;
+    AT-08-03, the second PROVISIONAL line): height within 6% of the tallest allowed,
+    slope under 19 degrees, `tan(theta) / mu_s` above 0.86. What stays uncertain:
+    (a) the three numbers of the group were read off the model's five failing cases.
+    An engine may fail a judged case just outside the group; that would be a failure
+    of the test and would be reported as one. (b) The group is wider than the
+    failures: 121 of the 950 modelled cases are in it, and 116 of them stay. (c) The
+    older corner row was not changed and now covers cases that no longer fail in the
+    model; whether to narrow it is a question in NOTES.md. (d) Scene 5 of `MATH.md`
+    8.7 is not PROVISIONAL and is cleared in the model with either reading.
 14. **O-2, fixed in fix run 3 with one thing left: AT-08-01's `d` has a term for the
     tick.** (Rewritten in fix run 3; unreviewed (fix run 3).) Fix run 2 found that the
     slip ends at a tick boundary, up to one tick after the analytic time, and the sphere

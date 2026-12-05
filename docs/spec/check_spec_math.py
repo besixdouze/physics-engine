@@ -2,7 +2,9 @@
 """Numeric checks for docs/spec/MATH.md and docs/spec/ACCEPTANCE.md (Phase 1).
 
 NOT engine code. Plain Python 3.9+, standard library only, fixed seeds.
-Run:  python -I docs/spec/check_spec_math.py
+Run:  python -I docs/spec/check_spec_math.py            (a few minutes; the slow sweeps say NOT RUN)
+      python -I docs/spec/check_spec_math.py --full     (every check; about half an hour)
+      Section letters after it run those sections only, for example:  --full u
 
 Three kinds of line:
   [independent]  integrates the equations of motion, or a volume integral, with a method that
@@ -3046,6 +3048,21 @@ def contact_run(half, mu_s, mu_k, v0, grav, rule, ticks, hz=60, nsub=4, stop_spe
     return (x[0] - x0[0], x[1] - x0[1], x[2] - x0[2]), tuple(v), tuple(w), done
 
 
+# MATH 8.4 as it is written (review 4, finding m1; D-023, point 2; fix run 6): the soft row word for word, and the separation
+# read from the current poses. Everything section U counts for the documents from fix run 6 on is run with this.
+READ_84 = dict(row="math84", sep="current")
+
+FULL = False            # set by main() from the flag --full
+NOT_RUN = []            # what a run without --full left out: (section, what, how many checks)
+
+
+def not_run(section, what, checks):
+    """A slow block was left out because the script runs without --full. It is said where the block stands and again in
+    the list at the end of the run. The saved output docs/phases/phase-01/check_spec_math.out.txt is a run with --full."""
+    NOT_RUN.append((section, what, checks))
+    print(f"    NOT RUN without --full ({checks} check{'s' if checks != 1 else ''}): {what}")
+
+
 def at0804_runs(rule, rows=None, sorting="two", row="shifted", sep="tick"):
     """The 63 runs of review 2 (three boxes that cannot tip, three pairs of speed and friction, 0 to 90 degrees in steps of
     15). Returns (runs, failures with the tolerance as AT-08-04 writes it: h is the SUBSTEP; failures with v0 times the
@@ -3277,6 +3294,17 @@ def section_r():
           f"worst case still {stats[2.0][2][2]:.0f} and {stats[10.0][2][2]:.0f} degrees off after 4; 9 cases in 10 below {stats[2.0][2][1]:.1e} and {stats[10.0][2][1]:.1e}")
     check("8 Newton steps give the exact direction (used for the option 'exact' below)", newton_off < 1e-6, f"largest angle to the bisection {newton_off:.1e} degrees")
 
+    if FULL:
+        section_r_boxes()
+    else:
+        not_run("R", "the history of the box runs with the rules of fix runs 2 to 4: N1 on AT-08-04 and on an incline, scene 5, O-1 at the corner "
+                     "with every sorting rule, the start depth, the two readings of the normal row, and M1 (about 10 minutes)", 27)
+    section_r_rest()
+
+
+def section_r_boxes():
+    """Section R, the slow part: boxes on the plane with the rules that MATH 9.1 had up to fix run 4. History. Run with --full."""
+    g = 9.81
     # ---- AT-08-04
     print("  [model] AT-08-04: a box slides on flat ground until it stops. 3D box, four corner points, soft normal rows, the")
     print("          order of MATH 8.5, 60 Hz, 4 substeps; the 63 runs of review 2 (3 boxes, v0/mu (1, 0.9) (5, 0.5) (10, 0.1),")
@@ -3527,6 +3555,11 @@ def section_r():
     in_band = [sum(math.tan(c[1]) / c[2] >= 0.85 for c in cs if c[0] == "stay") for cs in (cases, scene5)]
     check("M1, why '0 of 43' said little: of the 43 random stay cases only 1 has tan / mu_s at or above 0.85, and of scene 5's 23 only 3",
           in_band == [1, 3], f"{in_band[0]} of {n_stay} and {in_band[1]} of {n5}; the largest tan / mu_s among the 43 is {max(math.tan(c[1]) / c[2] for c in cases if c[0] == 'stay'):.4f}")
+
+
+def section_r_rest():
+    """Section R, the end: M2 on the rule of fix run 4, and AT-08-01's sphere with the rule as it is. Always run."""
+    g = 9.81
     # M2: branch 3 (the limit along the solved vector) against the exact one-point law. The review's sample, drawn as its
     # script draws it (appendix B of the review: Random(3); 2,000 box points; the limit between 1.0001 and 100 times under |j*|).
     rng = random.Random(3)
@@ -4167,26 +4200,30 @@ def section_t():
     slow = [judge(list(cases(kind, 150, 1080 + seed, v_max=2.0))) for kind, seed in shapes[1:]]
     print(f"    the same three shapes with the plate at 1 to 2 m/s only (150 cases each): outside in {' + '.join(str(r['outside']) for r in slow)}; up to "
           f"{max(r['hi'] for r in slow):.3f} of the plate's speed. The excess is a share of the plate's speed, so fewer cases pass 0.1 m/s.")
-    # ---- why: what the two parts of the solver do (not what MATH says; to find the cause)
-    print("    why (the same three shapes; the first 40 cases of each for the first line, the first 100 for the others). The first three")
-    print("    lines are NOT the solver MATH describes; they are here to find the cause:")
-    sub = {key: [judge(list(cases(kind, n, 1080 + seed)), **how) for kind, seed in shapes[1:]]
-           for key, n, how in (("many, no 9.6", 40, dict(passes=64, rest_pass="skip")), ("many", 100, dict(passes=16)),
-                               ("one, no 9.6", 100, dict(rest_pass="skip")), ("math", 100, dict()))}
-    for key, label in (("many, no 9.6", "64 solve and relax passes per substep, and no pass of 9.6 for this pair (restitution 0)"),
-                       ("many", "16 solve and relax passes per substep, the pass of 9.6 as it is written"),
-                       ("one, no 9.6", "one pass per substep (MATH 8.6), and no pass of 9.6 for this pair"),
-                       ("math", "one pass per substep and the pass of 9.6: the solver as MATH has it")):
-        rs = sub[key]
-        print(f"      {label}: outside in {sum(r['outside'] for r in rs)} of {sum(r['n'] for r in rs)}; at most {max(max(r['over'] for r in rs), 0.0):.3f} m/s above the "
-              f"plate's speed; spin at most {max(r['spin'] for r in rs):.1f} rad/s; deepest overlap {1000 * max(r['deep'] for r in rs):.2f} mm")
-    count = {key: sum(r["outside"] for r in rs) for key, rs in sub.items()}
-    check("the speed rule is right for this scene: with the solve run to the end and no restitution pass at e = 0, every body has the plate's speed",
-          count["many, no 9.6"] == 0 and max(r["over"] for r in sub["many, no 9.6"]) < 0.05 and min(r["lo"] for r in sub["many, no 9.6"]) > 0.999,
-          f"0 of 120 outside; from {min(r['lo'] for r in sub['many, no 9.6']):.5f} of the plate's speed to {max(r['over'] for r in sub['many, no 9.6']):.3f} m/s above it")
-    check("two causes, both in the solver as it is written: one pass per substep (the larger part), and the pass of 9.6 run for a pair with restitution 0",
-          count["one, no 9.6"] > 3 * count["many"] > 0 and count["math"] > 3 * count["many"],
-          f"one pass and no pass of 9.6: {count['one, no 9.6']} of 300; 16 passes with the pass of 9.6: {count['many']} of 300; both as MATH has them: {count['math']} of 300")
+    if FULL:
+        # ---- why: what the two parts of the solver do (not what MATH says; to find the cause)
+        print("    why (the same three shapes; the first 40 cases of each for the first line, the first 100 for the others). The first three")
+        print("    lines are NOT the solver MATH describes; they are here to find the cause:")
+        sub = {key: [judge(list(cases(kind, n, 1080 + seed)), **how) for kind, seed in shapes[1:]]
+               for key, n, how in (("many, no 9.6", 40, dict(passes=64, rest_pass="skip")), ("many", 100, dict(passes=16)),
+                                   ("one, no 9.6", 100, dict(rest_pass="skip")), ("math", 100, dict()))}
+        for key, label in (("many, no 9.6", "64 solve and relax passes per substep, and no pass of 9.6 for this pair (restitution 0)"),
+                           ("many", "16 solve and relax passes per substep, the pass of 9.6 as it is written"),
+                           ("one, no 9.6", "one pass per substep (MATH 8.6), and no pass of 9.6 for this pair"),
+                           ("math", "one pass per substep and the pass of 9.6: the solver as MATH has it")):
+            rs = sub[key]
+            print(f"      {label}: outside in {sum(r['outside'] for r in rs)} of {sum(r['n'] for r in rs)}; at most {max(max(r['over'] for r in rs), 0.0):.3f} m/s above the "
+                  f"plate's speed; spin at most {max(r['spin'] for r in rs):.1f} rad/s; deepest overlap {1000 * max(r['deep'] for r in rs):.2f} mm")
+        count = {key: sum(r["outside"] for r in rs) for key, rs in sub.items()}
+        check("the speed rule is right for this scene: with the solve run to the end and no restitution pass at e = 0, every body has the plate's speed",
+              count["many, no 9.6"] == 0 and max(r["over"] for r in sub["many, no 9.6"]) < 0.05 and min(r["lo"] for r in sub["many, no 9.6"]) > 0.999,
+              f"0 of 120 outside; from {min(r['lo'] for r in sub['many, no 9.6']):.5f} of the plate's speed to {max(r['over'] for r in sub['many, no 9.6']):.3f} m/s above it")
+        check("two causes, both in the solver as it is written: one pass per substep (the larger part), and the pass of 9.6 run for a pair with restitution 0",
+              count["one, no 9.6"] > 3 * count["many"] > 0 and count["math"] > 3 * count["many"],
+              f"one pass and no pass of 9.6: {count['one, no 9.6']} of 300; 16 passes with the pass of 9.6: {count['many']} of 300; both as MATH has them: {count['math']} of 300")
+    else:
+        not_run("T", "the cause of O-4: the same cases with 64 and with 16 solve and relax passes per substep, and without the pass of MATH 9.6 "
+                     "(about 3 minutes)", 2)
     other = {kind: judge(list(cases(kind, 100, 1080 + seed)), row="shifted") for kind, seed in shapes}
     check("the same with the other reading of the normal row inside the slop band (section R): the sphere holds, the three other shapes do not",
           other["sphere"]["outside"] == 0 and all(other[k]["outside"] > 0 for k in ("box", "capsule", "hull")),
@@ -4523,6 +4560,21 @@ def stay_fails(cases, rule, hz, row="shifted", sep="tick"):
     return fail, [i for i in fail if runs[i][0] >= 1e-3], runs
 
 
+O1_HEIGHT_SHARE = 0.94      # D-023, point 2: "box height within 6% of the tallest allowed"
+O1_SLOPE_DEG = 19.0         # "slope under 19 degrees"
+O1_TAN_SHARE = 0.86         # "tan/mu_s above 0.86"
+
+
+def in_o1_group(c):
+    """True if a stay case of AT-08-03 is in the group that D-023, point 2, made PROVISIONAL at 60 Hz ticks (ACCEPTANCE.md
+    section 1, the table): its height c is at least 0.94 of the tallest height the stay range allows for it, which is
+    b / (1.5 max(tan(theta), mu_k)) with b the smaller base side; its slope is under 19 degrees; and tan(theta) / mu_s is
+    above 0.86. The three numbers are the user's. This function does not look at any result."""
+    tan = math.tan(c[1])
+    tallest = 2 * min(c[4][0], c[4][2]) / (1.5 * max(tan, c[3]))
+    return 2 * c[4][1] >= O1_HEIGHT_SHARE * tallest and math.degrees(c[1]) < O1_SLOPE_DEG and tan / c[2] > O1_TAN_SHARE
+
+
 def case_text(c):
     tan = math.tan(c[1])
     room = 2 * min(c[4][0], c[4][2]) / (2 * c[4][1]) / (1.5 * max(tan, c[3]))
@@ -4534,6 +4586,9 @@ def section_u():
     print("   Rule 'spec' is friction_law: inside the limit the 2x2 solve; over it the exact law for one point, by")
     print(f"   {FRICTION_NEWTON_STEPS} Newton steps from a fixed start, with no early exit. The reference is the same law solved by bisection")
     print("   (exact_limit, 200 halvings), which shares no step with it. Models in double precision; no engine.")
+    print("   From fix run 6 on (review 4, finding m1; D-023, point 2) U4, U5 and U6 read the contact as MATH 8.4 writes it: the soft")
+    print("   row word for word, and the separation of a box corner from the CURRENT poses (READ_84). Up to fix run 5 this model")
+    print("   read the separation with the rotation of the tick start. Lines that still use that older reading say so.")
     g = 9.81
 
     # ---- U1. the rule against the bisection, by how uneven K_t is
@@ -4719,7 +4774,7 @@ def section_u():
           15.0 < big_tet < 16.0 + 1e-9 and big_cap < big_tet, f"tetrahedra {big_tet:.3f}, capsules {big_cap:.3f}; a compound or an inertia given by hand has no bound")
 
     # ---- U4. AT-08-04
-    res, probe = probed(5, lambda: at0804_runs("spec"))
+    res, probe = probed(5, lambda: at0804_runs("spec", **READ_84))
     print("  [model] U4. AT-08-04: the 63 runs of section R (a box set sliding on flat ground at 0 to 90 degrees to its sides) with the rule:")
     print(f"      fail in {res[1]} of 63 (h = substep, as AT-08-04 writes it) and {res[2]} of 63 (h = tick); largest distance error / tolerance {res[3]:.3f}; "
           f"largest drift / (0.5% of d) {res[5]:.3f}")
@@ -4733,7 +4788,8 @@ def section_u():
     # ---- U5. AT-08-03, 80 random cases; MATH 8.7 scene 5; the review's cases of M1
     cases = incline_cases(random.Random(803), 80)
     stay_cases = [c for c in cases if c[0] == "stay"]
-    (stay, slide), probe = probed(5, lambda: ([incline_run(c, "spec") for c in stay_cases], [incline_run(c, "spec") for c in cases if c[0] == "slide"]))
+    (stay, slide), probe = probed(5, lambda: ([incline_run(c, "spec", **READ_84) for c in stay_cases],
+                                              [incline_run(c, "spec", **READ_84) for c in cases if c[0] == "slide"]))
     print(f"  [model] U5. AT-08-03, the 80 random cases of section R (seed 803: {len(stay)} stay, {len(slide)} slide), 60 Hz:")
     print(f"      stay: {sum(a >= 1e-3 or d >= 1e-3 for a, d in stay)} of {len(stay)} move 1 mm or more (largest {1000 * max(d for _, d in stay):.3f} mm in the settling, "
           f"{1000 * max(a for a, _ in stay):.3f} mm in the 5 s after it); slide: {sum(abs(e) > 0.02 for e, _ in slide)} of {len(slide)} outside 2% "
@@ -4742,40 +4798,43 @@ def section_u():
           all(a < 1e-3 and d < 1e-3 for a, d in stay) and all(abs(e) <= 0.02 for e, _ in slide),
           f"{probe.calls} solves at the limit, kappa at most {probe.kappa:.2f}, at most {probe.angle:.1e} degrees from the bisection")
     scene5 = incline_cases(random.Random(5), 50)
-    s5_stay = [i for i, c in enumerate(scene5) if c[0] == "stay" and max(incline_run(c, "spec")) >= 1e-3]
-    s5_slide = [i for i, c in enumerate(scene5) if c[0] == "slide" and abs(incline_run(c, "spec")[0]) >= 0.02]
+    s5_stay = [i for i, c in enumerate(scene5) if c[0] == "stay" and max(incline_run(c, "spec", **READ_84)) >= 1e-3]
+    s5_slide = [i for i, c in enumerate(scene5) if c[0] == "slide" and abs(incline_run(c, "spec", **READ_84)[0]) >= 0.02]
     n5s = sum(c[0] == "stay" for c in scene5)
-    run44 = {hz: incline_run(scene5[44], "spec", hz=hz) for hz in (60, 120)}
+    run44 = {hz: incline_run(scene5[44], "spec", hz=hz, **READ_84) for hz in (60, 120)}
     print(f"      MATH 8.7 scene 5 (seed 5: {n5s} stay, {50 - n5s} slide): outside the hurdle in {len(s5_slide)} slide cases and {len(s5_stay)} stay cases")
     print(f"      its case [44], which M1 names: moves {1000 * run44[60][1]:.3f} mm in the settling and {1000 * run44[60][0]:.3f} mm after it at 60 Hz; "
           f"{1000 * run44[120][1]:.3f} mm and {1000 * run44[120][0]:.3f} mm at 120 Hz (rule of fix run 4: 15.479 and 4864.203; 27.847 and 5045.323)")
     check("scene 5: both halves of the hurdle are cleared in this model, and case [44] of M1 stays at 60 and at 120 Hz",
           s5_stay == [] and s5_slide == [] and all(max(run44[hz]) < 1e-3 for hz in (60, 120)))
     band = incline_band(random.Random(850), 40, 0.85, 0.9)
-    m1_now = {hz: stay_fails(band, "spec", hz) for hz in (60, 120)}
+    m1_now = {hz: stay_fails(band, "spec", hz, **READ_84) for hz in (60, 120)}
     print(f"      the review's 40 stay cases with tan / mu_s in [0.85, 0.9) (seed 850): {len(m1_now[60][0])} of 40 fail at 60 Hz and {len(m1_now[120][0])} of 40 at 120 Hz "
           f"(rule of fix run 4: 6 and 6); largest move {1000 * max(max(r) for r in m1_now[60][2]):.3f} mm at 60 Hz, {1000 * max(max(r) for r in m1_now[120][2]):.3f} mm at 120 Hz")
     check("M1's own cases: 0 of 40 fail at 60 Hz and 0 of 40 at 120 Hz with the rule", m1_now[60][0] == [] and m1_now[120][0] == [])
-    # Review 3, finding m4 (fix run 5): AT-08-03's Setup said that a box placed at another depth "sinks to its rest depth and slides
-    # while it sinks". The numbers behind it were section R's, with the rule of fix run 4. Here is the same scan with the rule as it is.
-    depths5, scan5, slides5 = depth_scan(stay_cases, "spec")
-    print("      the start depth (AT-08-03's Setup): the stay cases above at four depths. Boxes that fail the stay rule / boxes that slide away for good /")
-    print("      the largest move in the settling / boxes that move 1 mm or more ALONG the incline. First the normal row as this model has it, then")
-    print("      MATH 8.4 word for word:")
-    for depth, name in depths5:
-        a_, b_ = scan5[(depth, "shifted")], scan5[(depth, "math84")]
-        print(f"        {name}: {a_[5]} of {len(stay_cases)} / {a_[0]} / {1000 * a_[3]:.2f} mm / {slides5[(depth, 'shifted')]};   "
-              f"word for word: {b_[5]} of {len(stay_cases)} / {b_[0]} / {1000 * b_[3]:.2f} mm / {slides5[(depth, 'math84')]}")
-    off5 = [(depth, row) for depth, _ in depths5[1:] for row in ("shifted", "math84")]
-    check("the start depth with the rule: placed LINEAR_SLOP deep every stay case stays. At the three other depths every case moves 1 mm or more by sinking alone, "
-          "some slide along the incline as well, never all of them, and some never stop",
-          all(scan5[(R_SLOP, row)][5] == 0 and slides5[(R_SLOP, row)] == 0 for row in ("shifted", "math84"))
-          and all(scan5[key][5] == len(stay_cases) for key in off5) and 0 < max(slides5[key] for key in off5) < len(stay_cases)
-          and max(scan5[key][0] for key in off5) > 0,
-          f"1 mm or more along the incline in {min(slides5[key] for key in off5)} to {max(slides5[key] for key in off5)} of {len(stay_cases)}; "
-          f"up to {max(scan5[key][0] for key in off5)} never stop; largest move in the settling {1000 * max(scan5[key][3] for key in off5):.0f} mm")
+    if FULL:
+        # Review 3, finding m4 (fix run 5): AT-08-03's Setup said that a box placed at another depth "sinks to its rest depth and slides
+        # while it sinks". The numbers behind it were section R's, with the rule of fix run 4. Here is the same scan with the rule as it is.
+        depths5, scan5, slides5 = depth_scan(stay_cases, "spec")
+        print("      the start depth (AT-08-03's Setup): the stay cases above at four depths. Boxes that fail the stay rule / boxes that slide away for good /")
+        print("      the largest move in the settling / boxes that move 1 mm or more ALONG the incline. First the normal row as this model has it, then")
+        print("      MATH 8.4 word for word (both with the separation read as up to fix run 5, from the rotation of the tick start):")
+        for depth, name in depths5:
+            a_, b_ = scan5[(depth, "shifted")], scan5[(depth, "math84")]
+            print(f"        {name}: {a_[5]} of {len(stay_cases)} / {a_[0]} / {1000 * a_[3]:.2f} mm / {slides5[(depth, 'shifted')]};   "
+                  f"word for word: {b_[5]} of {len(stay_cases)} / {b_[0]} / {1000 * b_[3]:.2f} mm / {slides5[(depth, 'math84')]}")
+        off5 = [(depth, row) for depth, _ in depths5[1:] for row in ("shifted", "math84")]
+        check("the start depth with the rule: placed LINEAR_SLOP deep every stay case stays. At the three other depths every case moves 1 mm or more by sinking alone, "
+              "some slide along the incline as well, never all of them, and some never stop",
+              all(scan5[(R_SLOP, row)][5] == 0 and slides5[(R_SLOP, row)] == 0 for row in ("shifted", "math84"))
+              and all(scan5[key][5] == len(stay_cases) for key in off5) and 0 < max(slides5[key] for key in off5) < len(stay_cases)
+              and max(scan5[key][0] for key in off5) > 0,
+              f"1 mm or more along the incline in {min(slides5[key] for key in off5)} to {max(slides5[key] for key in off5)} of {len(stay_cases)}; "
+              f"up to {max(scan5[key][0] for key in off5)} never stop; largest move in the settling {1000 * max(scan5[key][3] for key in off5):.0f} mm")
+    else:
+        not_run("U", "the start depth of AT-08-03's Setup: the 43 stay cases placed at four depths (about 1 minute)", 1)
 
-    # ---- U6. the dense sweep of AT-08-03's stay range (D-022, point 2)
+    # ---- U6. the dense sweep of AT-08-03's stay range (D-022, point 2), read as MATH 8.4 writes it (review 4, m1; D-023, point 2)
     strata = (
         ("A", "the whole stay range, tan / mu_s from 0.2 to 0.9", incline_band(random.Random(2201), 150, 0.2, 0.9)),
         ("B", "the band, tan / mu_s from 0.85 to 0.9", incline_band(random.Random(2202), 200, 0.85, 0.9)),
@@ -4790,60 +4849,116 @@ def section_u():
          incline_band(random.Random(2209), 60, 0.2, 0.85, room=(1.0, 1.0))),
     )
     corner = [("K%d" % seed, "the corner (all three at their limits), seed %d" % seed, incline_cases(random.Random(seed), 60, edge=True)) for seed in (7, 11, 12, 13)]
+    every = strata + tuple(corner)
     n_off, n_corner = sum(len(c) for _, _, c in strata), sum(len(c) for _, _, c in corner)
+    group = {key: [i for i, c in enumerate(cs) if in_o1_group(c)] for key, _, cs in every}
+    n_group = sum(len(v) for v in group.values())
     print(f"  [model] U6. THE DENSE SWEEP of AT-08-03's stay range (D-022, point 2): {n_off + n_corner} stay cases, every one run at 60 Hz and at 120 Hz.")
     print("          In every case: slope 5 to 50 degrees, both base sides 0.2 to 2 m, any angle between the slope and the box's sides, mu_k")
     print("          from 0.5 to 1.0 of mu_s, base / height from 1 to 4 times its limit 1.5 max(tan, mu_k), unless the row pins a value. A case")
     print("          fails if its centre of mass moves 1 mm or more in the 0.5 s of settling or in the 5 s after it. Nothing was widened")
     print("          and no case was left out. (The test gives tan / mu_s no lower end; this model draws down to 0.2, as it always has.)")
-    sweep, failing = {}, []
-    for key, name, cs in strata + tuple(corner):
-        for hz in (60, 120):
-            fail, away, runs = stay_fails(cs, "spec", hz)
-            sweep[(key, hz)] = (len(fail), len(away))
-            print(f"      {key:<3} {name}: {hz:3d} Hz: {len(fail)} of {len(cs)} fail ({len(away)} still move after the settling); largest move "
-                  f"{1000 * max(d for _, d in runs):.3f} mm in the settling, {1000 * max(a for a, _ in runs):.3f} mm after it")
-            for i in fail:
-                failing.append((key, hz, cs[i], runs[i]))
-                print(f"            fails: {case_text(cs[i])}: {1000 * runs[i][1]:.3f} mm in the settling, {1000 * runs[i][0]:.3f} mm after it")
-    off = {hz: sum(sweep[(key, hz)][0] for key, _, _ in strata) for hz in (60, 120)}
-    cor = {hz: sum(sweep[(key, hz)][0] for key, _, _ in corner) for hz in (60, 120)}
-    away_all = {hz: sum(sweep[(key, hz)][1] for key, _, _ in strata + tuple(corner)) for hz in (60, 120)}
-    print(f"      TOTAL: {off[60] + cor[60]} of {n_off + n_corner} fail at 60 Hz ({away_all[60]} of them still move after the settling: they slide away); "
-          f"{off[120] + cor[120]} of {n_off + n_corner} fail at 120 Hz.")
-    print("      THE DENSE SWEEP DOES NOT SHOW 0 FAILURES AT 60 Hz. By D-022, point 3, nothing is taken from the PROVISIONAL table, nothing is")
-    print("      added to it and no range is changed: the numbers go to the user.")
-    print(f"      (the sweep's size is set by this script and is not a check: {n_off} cases off the corner and {n_corner} at it, "
-          f"{n_off + n_corner} in all; the user ordered at least 500)")
-    check("dense sweep, 120 Hz: no case fails, at the corner or off it", off[120] == 0 and cor[120] == 0, f"0 of {n_off + n_corner}")
-    check("dense sweep, 60 Hz, random cases over the whole range and over the band (rows A and B): no case fails",
-          sweep[("A", 60)][0] == 0 and sweep[("B", 60)][0] == 0, "0 of 350; the rule of fix run 4 failed 6 of the review's 40 in the band")
-    check("dense sweep, 60 Hz: NOT 0 FAILURES. 3 of 710 fail off the corner (1 of 100 on the face tan = 0.9 mu_s, 2 of 40 on the face base / height "
-          "at its limit, 0 of 570 in the other rows) and 8 of 240 at the corner; 6 of the 11 slide away for good",
-          n_off == 710 and n_corner == 240 and off[60] == 3 and sweep[("C", 60)] == (1, 0) and sweep[("D2", 60)] == (2, 1) and cor[60] == 8
-          and away_all[60] == 6,
-          f"off the corner {off[60]} of {n_off}, at the corner {cor[60]} of {n_corner}, sliding away {away_all[60]}")
-    tall = max(2 * min(c[4][0], c[4][2]) / (2 * c[4][1]) / (1.5 * max(math.tan(c[1]), c[3])) for _, _, c, _ in failing)
-    shallow, lowest = max(math.degrees(c[1]) for _, _, c, _ in failing), min(math.tan(c[1]) / c[2] for _, _, c, _ in failing)
-    check("what the 11 failing cases share: 60 Hz; a box within 6% of the tallest the test allows; a slope under 19 degrees; tan / mu_s above 0.86",
-          all(hz == 60 for _, hz, _, _ in failing) and tall < 1.07 and shallow < 19.0 and lowest > 0.86,
-          f"base / height at most {tall:.3f} of its limit; slope at most {shallow:.1f} degrees; tan / mu_s at least {lowest:.4f}; "
-          f"mu_k / mu_s from {min(c[3] / c[2] for _, _, c, _ in failing):.3f} to {max(c[3] / c[2] for _, _, c, _ in failing):.3f}")
-    check("the tallest boxes alone do not fail: with base / height at its limit and tan / mu_s below 0.85, 0 of 60 at 60 Hz (row F)", sweep[("F", 60)][0] == 0)
-    # what the same rows did with the rule of fix run 4, and two sortings that MATH 9.3 does NOT have (looked at, not adopted)
-    all_corner = [c for _, _, cs in corner for c in cs]
-    old = {key: stay_fails(cs, "run4", 60) for key, _, cs in strata if key in ("B", "C", "D2")}
-    never, three = stay_count(all_corner, "spec", "never"), stay_count(all_corner, "spec", 3)
-    print("      for comparison, 60 Hz, the rule of fix run 4 on three of the rows: "
-          + "; ".join(f"{key}: {len(old[key][0])} of {len(old[key][2])} fail ({len(old[key][1])} slide away)" for key in ("B", "C", "D2"))
-          + "; at the corner 33 of 240 (section R)")
-    print(f"      looked at, NOT in MATH 9.3 and not adopted: the 240 corner boxes at 60 Hz with no point ever sorted kinetic: {never[5]} fail, "
-          f"{never[0]} slide away; with three tick starts in a row: {three[5]} fail, {three[0]} slide away")
-    check("the rule of fix run 4 fails more of the same cases on each of these rows",
-          len(old["B"][0]) > 0 and len(old["C"][0]) > sweep[("C", 60)][0] and len(old["D2"][0]) > sweep[("D2", 60)][0],
-          f"B {len(old['B'][0])} against 0, C {len(old['C'][0])} against 1, D2 {len(old['D2'][0])} against 2")
-    check("where the corner's rest comes from: with no point ever sorted kinetic no corner box slides away, so what is left is the first ticks and "
-          "the sorting of 9.3, not the direction at the limit", never[0] == 0 and cor[60] > 0, f"{never[5]} of 240 still move 1 mm or more in the settling")
+    print("          The cases are the 950 of fix run 5. From fix run 6 on they are run with the contact read as MATH 8.4 writes it (READ_84).")
+    print(f"          THE GROUP of D-023, point 2 (PROVISIONAL at 60 Hz): height at least {O1_HEIGHT_SHARE} of the tallest the stay range allows, slope under")
+    print(f"          {O1_SLOPE_DEG:.0f} degrees, tan / mu_s above {O1_TAN_SHARE}. {n_group} of the {n_off + n_corner} cases are in it: "
+          + ", ".join(f"{key} {len(group[key])}" for key, _, _ in every if group[key]) + "; none in the other rows.")
+    sweep, failing = {}, []                 # failing: (row, tick rate, index in the row, the case, its run)
+    if FULL:
+        for key, name, cs in every:
+            for hz in (60, 120):
+                fail, away, runs = stay_fails(cs, "spec", hz, **READ_84)
+                sweep[(key, hz)] = (len(fail), len(away))
+                print(f"      {key:<3} {name}: {hz:3d} Hz: {len(fail)} of {len(cs)} fail ({len(away)} still move after the settling); largest move "
+                      f"{1000 * max(d for _, d in runs):.3f} mm in the settling, {1000 * max(a for a, _ in runs):.3f} mm after it")
+                for i in fail:
+                    failing.append((key, hz, i, cs[i], runs[i]))
+                    print(f"            fails: [{i}] {case_text(cs[i])}: {1000 * runs[i][1]:.3f} mm in the settling, {1000 * runs[i][0]:.3f} mm after it")
+        group_fail = [(key, i, run) for key, hz, i, c, run in failing if hz == 60 and in_o1_group(c)]
+    else:
+        not_run("U", "the dense sweep itself: the 950 cases at 60 Hz and at 120 Hz with MATH 8.4's reading; the same cases at 60 Hz with the three other "
+                     "readings (review 4's table); the comparisons with the rule of fix run 4 and with two other sortings (about 20 minutes)", 9)
+        print("      Without --full only the cases of the group are run, at 60 Hz:")
+        group_fail = []
+        for key, name, cs in every:
+            if group[key]:
+                fail, away, runs = stay_fails([cs[i] for i in group[key]], "spec", 60, **READ_84)
+                group_fail += [(key, group[key][j], runs[j]) for j in fail]
+                for j in fail:
+                    print(f"            fails: {key}[{group[key][j]}] {case_text(cs[group[key][j]])}: {1000 * runs[j][1]:.3f} mm in the settling, {1000 * runs[j][0]:.3f} mm after it")
+    group_away = sum(run[0] >= 1e-3 for _, _, run in group_fail)
+    print(f"      the group at 60 Hz: {len(group_fail)} of {n_group} fail ({group_away} still move after the settling: they slide away): "
+          + ", ".join(f"{key}[{i}]" for key, i, _ in group_fail))
+    check("the group of D-023, point 2, counted with MATH 8.4's reading: 121 of the 950 cases are in it, and at 60 Hz 5 of the 121 fail, the five cases "
+          "that review 4 names (C[94], D2[15], K11[32], K12[24], K13[28]); 2 of the 5 slide away, 3 move 1.0 to 1.2 mm in the settling and then hold",
+          n_group == 121 and n_off + n_corner == 950 and [(key, i) for key, i, _ in group_fail] == [("C", 94), ("D2", 15), ("K11", 32), ("K12", 24), ("K13", 28)]
+          and group_away == 2 and all(1.0e-3 <= run[1] < 1.2e-3 for _, _, run in group_fail if run[0] < 1e-3),
+          f"{len(group_fail)} of {n_group}; {group_away} slide away")
+    if FULL:
+        off = {hz: sum(sweep[(key, hz)][0] for key, _, _ in strata) for hz in (60, 120)}
+        cor = {hz: sum(sweep[(key, hz)][0] for key, _, _ in corner) for hz in (60, 120)}
+        away_all = {hz: sum(sweep[(key, hz)][1] for key, _, _ in every) for hz in (60, 120)}
+        print(f"      TOTAL: {off[60] + cor[60]} of {n_off + n_corner} fail at 60 Hz ({away_all[60]} of them still move after the settling: they slide away); "
+              f"{off[120] + cor[120]} of {n_off + n_corner} fail at 120 Hz.")
+        print("      THE DENSE SWEEP DOES NOT SHOW 0 FAILURES AT 60 Hz. The user's decision of 2026-12-04 (D-023, point 2): the failing group is")
+        print("      PROVISIONAL at 60 Hz until Phase 8 has settled it. No range was changed and no limit widened.")
+        print(f"      (the sweep's size is set by this script and is not a check: {n_off} cases off the corner and {n_corner} at it, "
+              f"{n_off + n_corner} in all; the user ordered at least 500)")
+        check("dense sweep, 120 Hz: no case fails, at the corner or off it", off[120] == 0 and cor[120] == 0, f"0 of {n_off + n_corner}")
+        check("dense sweep, 60 Hz, random cases over the whole range and over the band (rows A and B): no case fails",
+              sweep[("A", 60)][0] == 0 and sweep[("B", 60)][0] == 0, "0 of 350; the rule of fix run 4 failed 6 of the review's 40 in the band")
+        check("dense sweep, 60 Hz, MATH 8.4's reading: NOT 0 FAILURES. 5 of 950: 2 of 710 off the corner (1 of 100 on the face tan = 0.9 mu_s, 1 of 40 on the "
+              "face base / height at its limit, 0 of 570 in the other rows) and 3 of 240 at the corner; 2 of the 5 slide away for good",
+              n_off == 710 and n_corner == 240 and off[60] == 2 and sweep[("C", 60)] == (1, 0) and sweep[("D2", 60)] == (1, 0) and cor[60] == 3
+              and away_all[60] == 2,
+              f"off the corner {off[60]} of {n_off}, at the corner {cor[60]} of {n_corner}, sliding away {away_all[60]}")
+        outside = [(key, i) for key, hz, i, c, _ in failing if not (hz == 60 and in_o1_group(c))]
+        tall = min(2 * c[4][1] / (2 * min(c[4][0], c[4][2]) / (1.5 * max(math.tan(c[1]), c[3]))) for _, _, _, c, _ in failing)
+        shallow, lowest = max(math.degrees(c[1]) for _, _, _, c, _ in failing), min(math.tan(c[1]) / c[2] for _, _, _, c, _ in failing)
+        check("every case that fails is in the group of D-023, point 2 (60 Hz; height within 6% of the tallest allowed; slope under 19 degrees; tan / mu_s "
+              "above 0.86): outside the group 0 of 829 fail at 60 Hz, and 0 of 950 at 120 Hz",
+              outside == [] and n_off + n_corner - n_group == 829,
+              f"the five: height at least {tall:.3f} of the tallest allowed; slope at most {shallow:.1f} degrees; tan / mu_s at least {lowest:.4f}; "
+              f"mu_k / mu_s from {min(c[3] / c[2] for _, _, _, c, _ in failing):.3f} to {max(c[3] / c[2] for _, _, _, c, _ in failing):.3f}")
+        check("the tallest boxes alone do not fail: with base / height at its limit and tan / mu_s below 0.85, 0 of 60 at 60 Hz (row F)", sweep[("F", 60)][0] == 0)
+        # review 4, finding m1, reproduced: the same 950 cases at 60 Hz under the three other readings of the contact
+        print("      review 4, finding m1: the same 950 cases at 60 Hz under each reading of the contact. 'tick': the separation of a corner read with")
+        print("      the rotation of the tick start (this model up to fix run 5; not what MATH 8.4 says). 'shifted': the normal row as this model had it.")
+        table, rows_old = {("current", "math84"): (off[60] + cor[60], away_all[60])}, {}
+        for sep, row in (("tick", "shifted"), ("tick", "math84"), ("current", "shifted")):
+            n_fail = n_away = 0
+            for key, _, cs in every:
+                fail, away, _ = stay_fails(cs, "spec", 60, row=row, sep=sep)
+                n_fail, n_away = n_fail + len(fail), n_away + len(away)
+                if (sep, row) == ("tick", "shifted"):
+                    rows_old[key] = (len(fail), len(away))
+            table[(sep, row)] = (n_fail, n_away)
+        for sep, row in (("tick", "shifted"), ("tick", "math84"), ("current", "math84"), ("current", "shifted")):
+            print(f"        separation '{sep}', row '{row}': {table[(sep, row)][0]} of 950 fail ({table[(sep, row)][1]} slide away)"
+                  + ("   <- fix run 5's count" if (sep, row) == ("tick", "shifted") else "   <- MATH 8.4 as written" if (sep, row) == ("current", "math84") else ""))
+        cor_old = sum(rows_old[key][0] for key, _, _ in corner)
+        check("m1 reproduced: fix run 5's 11 of 950 (6 sliding away) came from reading the separation with the rotation of the tick start and the row as "
+              "the model had it; with MATH 8.4 as written it is 5 (2); the two mixed readings give 5 (3) and 1 (1): review 4's table",
+              table == {("tick", "shifted"): (11, 6), ("tick", "math84"): (5, 3), ("current", "math84"): (5, 2), ("current", "shifted"): (1, 1)}
+              and cor_old == 8 and rows_old["C"] == (1, 0) and rows_old["D2"] == (2, 1))
+        # what the same rows did with the rule of fix run 4, and two sortings that MATH 9.3 does NOT have (looked at, not adopted).
+        # These lines keep the reading of fix run 5 (separation 'tick', row 'shifted'), so that the numbers the documents quote from then stay
+        all_corner = [c for _, _, cs in corner for c in cs]
+        old = {key: stay_fails(cs, "run4", 60) for key, _, cs in strata if key in ("B", "C", "D2")}
+        never, three = stay_count(all_corner, "spec", "never"), stay_count(all_corner, "spec", 3)
+        never84 = stay_count(all_corner, "spec", "never", **READ_84)
+        print("      for comparison, 60 Hz, WITH THE READING OF FIX RUN 5, the rule of fix run 4 on three of the rows: "
+              + "; ".join(f"{key}: {len(old[key][0])} of {len(old[key][2])} fail ({len(old[key][1])} slide away)" for key in ("B", "C", "D2"))
+              + "; at the corner 33 of 240 (section R)")
+        print(f"      looked at, NOT in MATH 9.3 and not adopted, with the reading of fix run 5: the 240 corner boxes at 60 Hz with no point ever sorted kinetic: "
+              f"{never[5]} fail, {never[0]} slide away; with three tick starts in a row: {three[5]} fail, {three[0]} slide away")
+        print(f"      the same with MATH 8.4's reading, no point ever sorted kinetic: {never84[5]} of 240 fail, {never84[0]} slide away")
+        check("the rule of fix run 4 fails more of the same cases on each of these rows (reading of fix run 5)",
+              len(old["B"][0]) > 0 and len(old["C"][0]) > rows_old["C"][0] and len(old["D2"][0]) > rows_old["D2"][0],
+              f"B {len(old['B'][0])} against 0, C {len(old['C'][0])} against 1, D2 {len(old['D2'][0])} against 2")
+        check("where the corner's rest comes from: with no point ever sorted kinetic no corner box slides away, with either reading, so what is left is "
+              "the first ticks and the sorting of 9.3, not the direction at the limit",
+              never[0] == 0 and never84[0] == 0 and cor_old > 0 and cor[60] > 0,
+              f"{never[5]} of 240 still move 1 mm or more in the settling with the reading of fix run 5, {never84[5]} with MATH 8.4's")
 
     # ---- U7. a resting stack (D-022, point 2): AT-09-01's scene
     print("  [model] U7. A RESTING STACK: n cubes of 0.5 m, friction 0.6, placed touching as KT-2 places them (AT-09-01: 'as KT-2 with")
@@ -5029,22 +5144,41 @@ def section_v():
 
 
 def main():
-    print("check_spec_math.py: numeric checks for the Phase 1 specifications")
-    print(f"Python {sys.version.split()[0]}")
+    """python -I docs/spec/check_spec_math.py [--full] [section letters]
+    Without --full the slow sweeps are left out (each says NOT RUN where it stands and in a list at the end); the run then
+    takes a few minutes. With --full every check runs (about half an hour). The saved output is a run with --full."""
+    global FULL
+    args = [a.lower() for a in sys.argv[1:]]
+    FULL = "--full" in args
+    wanted = [a for a in args if a != "--full"]          # for example "o" runs section O only
     sections = (section_a, section_b, section_c, section_d, section_e, section_f, section_g, section_h,
                 section_i, section_j, section_k, section_l, section_m, section_n, section_o, section_p, section_q,
                 section_r, section_s, section_t, section_u, section_v)
-    wanted = [a.lower() for a in sys.argv[1:]]          # for example "o" runs section O only
+    letters = [section.__name__[-1] for section in sections]
+    unknown = [a for a in wanted if a not in letters]
+    if unknown:
+        print(f"unknown argument(s): {' '.join(unknown)}. Use --full and section letters {letters[0]} to {letters[-1]}.")
+        sys.exit(2)
+    print("check_spec_math.py: numeric checks for the Phase 1 specifications")
+    print(f"Python {sys.version.split()[0]}")
+    print("Run with --full: every check is run." if FULL else
+          "Run WITHOUT --full: the slow sweeps are left out. Each says NOT RUN where it stands, and the end of this output lists them.")
     for section in sections:
         if not wanted or section.__name__[-1] in wanted:
             section()
     print()
+    left_out = sum(n for _, _, n in NOT_RUN)
+    if NOT_RUN:
+        print(f"NOT RUN without --full: {left_out} checks in {len(NOT_RUN)} blocks. Run `python -I docs/spec/check_spec_math.py --full` for them:")
+        for section, what, n in NOT_RUN:
+            print(f"  - section {section}, {n} check{'s' if n != 1 else ''}: {what}")
     if FAILS:
         print(f"{len(FAILS)} CHECK(S) FAILED:")
         for name in FAILS:
             print("  - " + name)
         sys.exit(1)
-    print("ALL CHECKS PASSED" if not wanted else f"CHECKS OF SECTION(S) {' '.join(wanted).upper()} PASSED")
+    scope = "ALL CHECKS" if not wanted else f"CHECKS OF SECTION(S) {' '.join(wanted).upper()}"
+    print(f"{scope} PASSED" if not NOT_RUN else f"{scope} THAT RUN WITHOUT --full PASSED ({left_out} checks NOT RUN)")
 
 
 if __name__ == "__main__":
