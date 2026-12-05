@@ -40,6 +40,27 @@ both PROVISIONAL items stand as the user set them, and nothing was added to them
 things in section 10 are for the user to decide: item 13 (O-1, with the sweep's numbers)
 and item 20 (O-5, new: the 15-box stack of AT-09-01 does not rest in a model).
 
+**Fix run 6 (2026-12-04 and 2026-12-05)** changed this file on the user's decisions of
+2026-12-04 (D-023), after a fourth fresh-context review (`docs/phases/phase-01/P01-fresh-context-REVIEW-4.md`:
+FAIL, findings M1 and m1 to m5). Every change of fix run 6 is marked "unreviewed (fix run
+6)" where it stands, and **nobody has reviewed it**. Fix run 6 did not lock this file.
+What it changed: (1) **KT-2's settle check measures each cube from its settled pose, its
+centre at the end of tick 60 of the settle, and no longer from its start pose.** The 0.05
+m limit and every other number of KT-2 and KT-3 are as they were. This is the one limit
+the user allowed to be widened. It was changed before any engine, this one or another,
+had been run on the scene (section 2; Diff-21). (2) **Three known limits are written
+down, and nothing was changed for them:** this engine as `MATH.md` specifies it is
+expected to FAIL KT-2 with 20 cubes by tipping, and so AT-14-04, which runs KT-2; and
+it is expected to fail AT-09-01, the stack of 15 (O-5). All are for Phase 9. (3) **A third
+PROVISIONAL item:** AT-08-03's stay cases in one group, at 60 Hz ticks only (section 1,
+the table's third row; O-1). The model, read as `MATH.md` 8.4 writes the contact depth,
+has 5 of 950 stay cases failing at 60 Hz, all in that group, and 0 of 950 at 120 Hz.
+Nothing else became PROVISIONAL. (4) Section 10 has the corrections of review 4's minor
+findings where they touch this file (item 15). (5) AT-08-04's notes give two numbers of
+its 63 modelled runs as the check script counts them now (the same finding m1); its
+limits are as they were. **No other limit was widened, and no case was taken out of a
+range.**
+
 No engine code exists. No test in this file has been run on any engine, this one or another.
 Rust is not installed on this PC.
 
@@ -1382,6 +1403,11 @@ D-023.
   The same 63 runs in check script U: 0 outside these limits, largest distance error
   0.44 of the tolerance, largest sideways drift 0.095 of its limit (0.29 with the rule
   of fix runs 2 to 4). What this test catches is unchanged, and so are its limits.
+  Fix run 6 (review 4, finding m1; unreviewed (fix run 6)): those two numbers were
+  counted with a box corner's depth read with the rotation of the tick start. Read as
+  `MATH.md` 8.4 writes it, the same 63 runs give 0 outside these limits, largest
+  distance error 0.43 of the tolerance, largest sideways drift 0.125 of its limit. The
+  limits are unchanged.
 - Negative check: N-oracle with a per-axis friction model. Added in fix run 2 (unreviewed
   (fix run 2)): N-oracle with the model that scales the solved vector to the limit, at
   5 m/s with `mu` 0.5: a cube of 0.5 m sliding along a face axis (`d` 6.4% long) and a
@@ -1641,7 +1667,7 @@ D-023. No contact softness and no rule of `MATH.md` was changed for either.
   - What was NOT done, as the user ordered: the contact softness is unchanged and so is
     every rule of `MATH.md`. No limit, range or number of this test changed, and no
     case was taken out.
-  - **This test is judged as written. It is not PROVISIONAL.** A failure at gate G9.1 is
+  - **This test is judged as written. It is not on the table of section 1.** A failure at gate G9.1 is
     a failure and is reported as one. Phase 9 has to deal with it: either the solver
     and settings that gate G8.1 chooses do better than these models, or the user
     decides what changes. Scene 1 of `MATH.md` 8.7 is the same stack, so the
@@ -2400,7 +2426,7 @@ grab"; added in the fix run for review finding R16; unreviewed; no gate item of 
   the stable height as well: by review 4's statics a stack with contacts at 30 Hz stands
   up to 10 cubes of 0.3 m, 12 of 0.5 m and 14 of 0.8 m, and the ranges here go to 20
   cubes at every side. From models and statics; no engine exists. The test is judged as
-  written and is not PROVISIONAL: a failure at gate G14.4 is a failure. Phase 9 has to
+  written and is not on the table of section 1: a failure at gate G14.4 is a failure. Phase 9 has to
   deal with the cause first (the paragraph at the start of Phase 9).
 
 **AT-14-05. The network lab re-runs** (G14.5)
