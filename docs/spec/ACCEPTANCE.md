@@ -2787,6 +2787,12 @@ Added in fix run 2 (unreviewed (fix run 2)):
     checked for how uneven their `K_t` is; (b) its cost, 166 operations per pass for
     each point at the limit, is counted and not measured; (c) stacks were modelled with
     it only up to what item 20 says.
+    (Fix run 6, review 4 findings m2 and m3; unreviewed (fix run 6). Two corrections
+    to (a). "Exact to rounding for a box" holds for a contact point on or inside the
+    box; a point up to `SPECULATIVE_MARGIN` outside a small box has a `K_t` up to
+    about 41 uneven, where five steps leave under 1e-4 degrees. And the errors quoted
+    are the largest in 4,000 samples, not bounds: the largest found at a condition
+    number of 1,000 is 1.09 degrees, and at 1,000,000 it is 7.5 degrees.)
 16. **AT-13-07's upper bound is wider than it was, and your preferred option was not
     taken** (review 2, finding N2; D-019). The bound is derived, and the test now also
     checks the reported speed against the ball's own velocity. What the event reports

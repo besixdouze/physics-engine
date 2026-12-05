@@ -1157,6 +1157,13 @@ is about the lab, not the engine.**
     operation rounded to single precision the result is at the rounding of single
     precision up to 30. No step makes the direction worse and no iterate passes the
     root (44,000 solves). The size is `L` to rounding in every case.
+    (Fix run 6, review 4 findings m2 and m3; unreviewed (fix run 6). Two corrections.
+    "The most a box can have" holds for a contact point on or inside the box; with
+    the point up to `SPECULATIVE_MARGIN` outside it the condition number reaches about
+    41 on boxes of 1 to 5 cm, where five steps still leave under 1e-4 degrees. And the
+    errors above are the largest in 4,000 samples per row, not bounds: in 20,000
+    samples the largest at 1,000 and at 1,000,000 are 1.09 and 7.2 degrees, and review
+    4's own sample has 7.5 at 1,000,000. `MATH.md` 9.1 has both.)
   - **AT-08-04**, the 63 runs: 0 fail; largest distance error 0.44 of the tolerance;
     largest drift 0.095 of its limit (0.29 with fix run 4's rule). The limits are
     unchanged.
@@ -1615,6 +1622,10 @@ is about the lab, not the engine.**
     at 16, 1e-6 at 30, 0.004 at 100, 0.98 at 1,000, 4.3 at 10,000, 5.9 at 1,000,000, in
     double precision. In single precision the result is at the rounding of single
     precision itself, under 0.0002 degrees, up to 30.
+    (Fix run 6, review 4 findings m2 and m3; unreviewed (fix run 6): the bound 7 is for
+    a point on or inside the box, and these errors are the largest in 4,000 samples per
+    row, not bounds. D-018's evidence and `MATH.md` 9.1 have the corrected numbers;
+    the largest found at 1,000,000 is 7.5 degrees.)
   - **The cost per sliding point:** 166 arithmetic operations per pass for a point at
     the limit (96 multiplications, 52 additions and subtractions, 12 divisions, 6 square
     roots), where the old rule used under a dozen. 8 passes per tick, so 1,328 per tick.
