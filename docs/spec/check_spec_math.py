@@ -4598,6 +4598,7 @@ def section_u():
     print("  [model] U1. Largest angle, in degrees, between the rule's impulse and the exact one, after N Newton steps. kappa is the")
     print("          condition number of K_t (1: a point under the centre of mass; 2.2: a cube's corner; 7: the most a box can have).")
     print("          4,000 random solves per row: any direction of j*, |j*| / L from 1.001 to 1e6, L and K_t's size over six decades.")
+    print("          EVERY ENTRY IS THE LARGEST VALUE IN THOSE 4,000 SAMPLES. It is a sample maximum and not a bound (review 4, finding m3).")
     print("          N = 0 is the direction of j*: branch 3 of fix runs 2 to 4.")
     print("      kappa      " + "".join(f"N = {n:<8d}" for n in steps))
     for kappa in kappas:
@@ -4614,10 +4615,25 @@ def section_u():
           all(table[k][0][n5] < 1e-12 for k in (1.0, 1.5, 2.2, 4.0, 7.0)) and table[10.0][0][n5] < 1e-12 and table[16.0][0][n5] < 1e-9
           and table[30.0][0][n5] < 1e-5,
           f"kappa 7: {table[7.0][0][n5]:.1e}; 10: {table[10.0][0][n5]:.1e}; 16: {table[16.0][0][n5]:.1e}; 30: {table[30.0][0][n5]:.1e} degrees")
-    check(f"{n5} steps, the error that is left where K_t is more uneven: under 0.005 degrees at kappa 100, about 1 at 1,000, 4.3 at 1e4, 5.9 at 1e6",
+    check(f"{n5} steps where K_t is more uneven, THE LARGEST IN THIS SAMPLE of 4,000 per row (the numbers of MATH 9.1's table; a sample maximum, "
+          "not a bound): under 0.005 degrees at kappa 100, about 1 at 1,000, 4.3 at 1e4, 5.9 at 1e6",
           0.003 < table[100.0][0][n5] < 0.005 and 0.9 < table[1000.0][0][n5] < 1.1 and 4.2 < table[1e4][0][n5] < 4.4 and 5.8 < table[1e6][0][n5] < 6.0,
           f"{table[100.0][0][n5]:.5f}, {table[1000.0][0][n5]:.3f}, {table[1e4][0][n5]:.2f}, {table[1e6][0][n5]:.2f} degrees; with 0 steps (branch 3 of "
           f"fix run 4) {table[100.0][0][0]:.1f}, {table[1000.0][0][0]:.1f}, {table[1e4][0][0]:.1f}, {table[1e6][0][0]:.1f}")
+    # Review 4, finding m3 (fix run 6): the maxima above move with the sample. Four more samples of 4,000 per row, with other seeds,
+    # and the review's own rerun (its numbers are copied from the review, P01-fresh-context-REVIEW-4.md, finding m3; they are not computed here).
+    high = (16.0, 30.0, 100.0, 1000.0, 1e4, 1e6)
+    review4 = {16.0: 6.84e-10, 30.0: 1.08e-6, 100.0: 3.84e-3, 1000.0: 1.04, 1e4: 4.04, 1e6: 7.50}
+    more = {kappa: [table[kappa][0][n5]] + [law_table(kappa, random.Random(9000 + 97 * seed + int(kappa)), 4000, (n5,))[0][n5] for seed in range(4)] for kappa in high}
+    print(f"    review 4, finding m3: the same column ({n5} steps) in five samples of 4,000 solves each (the first is the table's), the largest of the 20,000,")
+    print("    and the largest in review 4's own sample of 4,000 (copied from the review):")
+    for kappa in high:
+        print(f"      kappa {kappa:<9g} " + "  ".join(f"{v:.2e}" for v in more[kappa]) + f"   largest in 20,000: {max(more[kappa]):.2e}   review 4: {review4[kappa]:.2e}")
+    spread = {kappa: max(more[kappa]) / min(more[kappa]) for kappa in high}
+    check("m3 reproduced: the table's entries are sample maxima. From kappa 1,000 up the largest error moves by more than 5% from one sample of 4,000 "
+          "to the next, and review 4's largest at kappa 1e6 (7.5 degrees) is above the table's 5.9",
+          all(spread[kappa] > 1.05 for kappa in (1000.0, 1e4, 1e6)) and review4[1e6] > table[1e6][0][n5] + 1.0,
+          "largest / smallest of the five samples: " + ", ".join(f"kappa {kappa:g}: {spread[kappa]:.2f}" for kappa in high))
     check("0 steps is branch 3 of fix runs 2 to 4, and it is what M2 found: 22 degrees off at a cube corner's kappa, 48.6 at a box's largest",
           abs(table[2.2][0][0] - 22.0) < 0.1 and abs(table[7.0][0][0] - 48.6) < 0.1, f"{table[2.2][0][0]:.2f} and {table[7.0][0][0]:.2f} degrees")
     size_err = max(table[k][3] for k in kappas)
@@ -4735,6 +4751,36 @@ def section_u():
                 big_any = max(big_any, kap)
             else:
                 big_face = max(big_face, kap)
+    # Review 4, finding m2 (fix run 6): the bound 7 is derived for a point with |r_i| <= h_i. Points inside the box, and corners moved
+    # OUT of a face (MATH 6.5 keeps clipped points up to the pair margin above the reference face, so the anchor on the other
+    # body can lie up to SPECULATIVE_MARGIN outside it). The sampling of the outside points follows the review's part d.
+    rng2 = random.Random(7702)
+    big_in = 0.0
+    for _ in range(20000):
+        half = [10 ** rng2.uniform(-2, 0) for _ in range(3)]
+        mass = 8 * half[0] * half[1] * half[2] * 1000.0
+        inertia = (mass / 3 * (half[1] ** 2 + half[2] ** 2), mass / 3 * (half[0] ** 2 + half[2] ** 2), mass / 3 * (half[0] ** 2 + half[1] ** 2))
+        k = point_k(mass, inertia, (0.0, 0.0, 0.0, 1.0), tuple(rng2.uniform(-1, 1) * hh for hh in half))
+        t1, t2 = tangent_basis(rand_unit(rng2))
+        big_in = max(big_in, kt_kappa(dot(t1, mat_vec(k, t1)), dot(t1, mat_vec(k, t2)), dot(t2, mat_vec(k, t2))))
+    outside = {}
+    for out in (0.002, 0.010, SPEC_MARGIN):
+        for side in (0.05, 0.2, 1.0):
+            worst3 = worst_t = 0.0
+            for _ in range(3000):
+                half = [side / 2 * rng2.uniform(0.2, 1.0) for _ in range(3)]
+                mass = 8 * half[0] * half[1] * half[2] * 1000.0
+                inertia = (mass / 3 * (half[1] ** 2 + half[2] ** 2), mass / 3 * (half[0] ** 2 + half[2] ** 2), mass / 3 * (half[0] ** 2 + half[1] ** 2))
+                axis = rng2.randrange(3)
+                r = [rng2.choice((-1, 1)) * hh for hh in half]
+                r[axis] += math.copysign(out, r[axis])
+                k = point_k(mass, inertia, (0.0, 0.0, 0.0, 1.0), tuple(r))
+                vals = jacobi_eigen(k, 12)[0]
+                worst3 = max(worst3, max(vals) / min(vals))                   # the most any K_t of this K can have
+                t1, t2 = tangent_basis(tuple(1.0 if i == axis else 0.0 for i in range(3)))    # the face's own normal
+                worst_t = max(worst_t, kt_kappa(dot(t1, mat_vec(k, t1)), dot(t1, mat_vec(k, t2)), dot(t2, mat_vec(k, t2))))
+            outside[(out, side)] = (worst3, worst_t)
+    at41 = max(law_table(41.55, random.Random(4155 + seed), 4000, (n5,))[0][n5] for seed in range(5))
     big_tet = big_cap = 0.0
     for _ in range(8000):
         sc = [10 ** rng.uniform(-2, 0) for _ in range(3)]
@@ -4768,8 +4814,23 @@ def section_u():
     print(f"      boxes, a corner, sides from 0.01 to 1 m (20,000): {big_face:.3f} with a face normal, {big_any:.3f} with any normal")
     print(f"      tetrahedra, a vertex, extents up to 100 : 1 (8,000): {big_tet:.3f}")
     print(f"      capsules, radius 0.01 to 1 m, length 0.01 to 10 m (20,000): {big_cap:.3f}")
-    check("a box's K_t has a condition number of at most 7 (MATH 9.1 derives the bound; the sample comes close to it and stays under)",
-          6.9 < big_any <= 7.0 + 1e-9 and big_face <= big_any, f"{big_any:.4f}")
+    print(f"      boxes, a point anywhere INSIDE the box, any normal (20,000): {big_in:.3f}")
+    print("      boxes, a corner moved OUT of a face (3,000 per entry): the largest condition number of the 3x3 K (the most any K_t of it can have),")
+    print("      and in brackets the largest of K_t with that face's normal. Review 4's sample: 8.22, 7.17, 6.90; 18.29, 8.64, 7.15; 41.55, 10.93, 7.48.")
+    for out in (0.002, 0.010, SPEC_MARGIN):
+        print(f"        {1000 * out:4.0f} mm out: " + ";  ".join(f"sides {side / 5:.2f} to {side:.2f} m: {outside[(out, side)][0]:.2f} ({outside[(out, side)][1]:.2f})"
+                                                              for side in (0.05, 0.2, 1.0)) + ("   <- SPECULATIVE_MARGIN" if out == SPEC_MARGIN else ""))
+    print(f"      at kappa 41.55 the {n5} steps leave at most {at41:.1e} degrees (the largest in 20,000 samples; review 4: 1.7e-5 in 4,000)")
+    check("a box's K_t has a condition number of at most 7 FOR A CONTACT POINT ON OR INSIDE THE BOX (MATH 9.1 derives the bound for |r_i| <= h_i; "
+          "the corners come close to it and stay under, and points inside stay under)",
+          6.9 < big_any <= 7.0 + 1e-9 and big_face <= big_any and big_in <= 7.0 + 1e-9, f"corners {big_any:.4f}; inside {big_in:.4f}")
+    check("m2 reproduced: for a point OUTSIDE the box the bound does not hold. A corner moved SPECULATIVE_MARGIN (20 mm) out of a face reaches a "
+          "condition number of about 41 on boxes of 1 to 5 cm (review 4: 41.55), about 11 on 4 to 20 cm and under 8 on 20 cm to 1 m; 2 mm out is already over 7",
+          36.0 < outside[(SPEC_MARGIN, 0.05)][0] < 46.0 and 9.5 < outside[(SPEC_MARGIN, 0.2)][0] < 12.5 and 7.0 < outside[(SPEC_MARGIN, 1.0)][0] < 8.0
+          and outside[(0.002, 0.05)][0] > 7.0,
+          f"{outside[(SPEC_MARGIN, 0.05)][0]:.2f}, {outside[(SPEC_MARGIN, 0.2)][0]:.2f}, {outside[(SPEC_MARGIN, 1.0)][0]:.2f}; 2 mm out: {outside[(0.002, 0.05)][0]:.2f}")
+    check(f"at that condition number (41.55) the {n5} steps change the friction direction by under 1e-4 degrees: nothing physical changes",
+          at41 < 1e-4, f"largest in 20,000 samples {at41:.1e} degrees")
     check("the other two shapes sampled stay under 16, where the table above still gives 1e-9 degrees",
           15.0 < big_tet < 16.0 + 1e-9 and big_cap < big_tet, f"tetrahedra {big_tet:.3f}, capsules {big_cap:.3f}; a compound or an inertia given by hand has no bound")
 

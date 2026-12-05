@@ -748,7 +748,10 @@ taken.
   `L j* / |j*|`, the third branch of fix runs 2 to 4. Where `K_t = k I`, step 1 is
   already exact. Check script U, 44,000 random solves with 8 steps each, `K_t` up to a
   condition number of 10,000: no step made the direction worse, no iterate passed the
-  root, `c` never fell. (At a condition number of 1,000,000 the root is reached to
+  root, `c` never fell. ("Never" is to rounding: the check counts a fall of more than
+  1e-9 of `c`. Review 4, finding m3, measured the largest fall on 4,000 box points as
+  5e-16 of the size of `ell K_t + c I`, and notes that a test relative to `c` alone
+  flags rounding where `c` is tiny: fix run 6; unreviewed (fix run 6).) (At a condition number of 1,000,000 the root is reached to
   rounding within the 8 steps and `c` then moves by rounding: in 361 of 4,000 samples it
   falls by more than 1e-9 of itself, in double precision. `|w|` is never below 1 by
   more than rounding.)
@@ -758,6 +761,11 @@ taken.
   the angle between the rule's impulse and the exact one, in degrees. Its size is `L`
   in every row, to rounding, because the last line scales it. `kappa` is the condition
   number of `K_t`, its larger eigenvalue over its smaller one.
+  **Every entry of the table is the largest value in N = 4,000 samples** (corrected in
+  fix run 6, review 4 finding m3; unreviewed (fix run 6)). It is a sample maximum. It
+  is not a bound, and no bound on the error after five steps is derived here. Up to
+  `kappa` 100 another sample gives nearly the same number. From `kappa` 1,000 up the
+  largest value moves with the sample; the lines under the table show by how much.
 
   | `kappa` | 0 steps (branch 3 of fix run 4) | 1 | 2 | 3 | 4 | **5** | 6 | 8 |
   |---|---|---|---|---|---|---|---|---|
@@ -776,8 +784,22 @@ taken.
 
   "rounding" stands for an angle under 1e-12 degrees.
 
+  The column for five steps again, to show what a sample maximum is worth (fix run 6,
+  review 4 finding m3; unreviewed (fix run 6)) [check script U; the last row is copied
+  from review 4, which drew its own 4,000 samples with a 60-digit reference]:
+
+  | Five steps, degrees | `kappa` 16 | 30 | 100 | 1,000 | 10,000 | 1,000,000 |
+  |---|---|---|---|---|---|---|
+  | largest in the table's 4,000 samples | 6.8e-10 | 9.7e-7 | 4.0e-3 | 0.979 | 4.29 | 5.89 |
+  | largest in 20,000 samples (the table's and four more sets of 4,000) | 6.8e-10 | 1.1e-6 | 4.0e-3 | 1.09 | 4.29 | 7.22 |
+  | largest in review 4's 4,000 samples | 6.84e-10 | 1.08e-6 | 3.84e-3 | 1.04 | 4.04 | **7.50** |
+
+  At `kappa` 1,000,000 the five sets of 4,000 gave 5.89, 5.13, 7.22, 5.78 and 3.31
+  degrees. The largest error anyone has found there is review 4's 7.5 degrees.
+
   The same operations in single precision [check script U, `friction_law_f32`: every
-  operation rounded to `f32`, the reference in double; 1,500 solves per row]:
+  operation rounded to `f32`, the reference in double]. Every entry is the largest in
+  N = 1,500 samples for its row (fix run 6: said so; unreviewed (fix run 6)):
 
   | `kappa` | 3 steps | 4 | **5** | 6 | 8 |
   |---|---|---|---|---|---|
@@ -790,8 +812,9 @@ taken.
   | 1,000 | 1.0e1 | 4.0 | **1.0** | 9.3e-2 | 1.0e-2 |
 
 - **Why five is enough, and where it is not exact.** (unreviewed (fix run 5))
-  - *Every box.* For a uniform box and a contact point `r` on its surface, in the box's
-    axes, `e . K e = 1/m + sum_i (r x e)_i^2 / I_i` for a unit vector `e`. With half
+  - *Every box, for a contact point on or inside the box.* For a uniform box and a
+    contact point `r` on its surface or inside it (`|r_i| <= h_i` in the box's axes),
+    `e . K e = 1/m + sum_i (r x e)_i^2 / I_i` for a unit vector `e`. With half
     extents `(h_x, h_y, h_z)`: `(r x e)_x^2 <= (h_y^2 + h_z^2)(e_y^2 + e_z^2)` and
     `I_x = m (h_y^2 + h_z^2) / 3`, so the x term is at most `(3/m)(e_y^2 + e_z^2)`, and
     the three terms together at most `6/m`. So `1/m <= e . K e <= 7/m` in every direction,
@@ -800,15 +823,35 @@ taken.
     `kappa` of 20,000 random box corners is 6.994. At `kappa` 7 five steps leave
     1e-13 degrees in double precision. In single precision four steps already reach
     the rounding of `f32` itself, so the fifth is a spare.
+    **Corrected in fix run 6 (review 4, finding m2; unreviewed (fix run 6)).** This
+    bullet read "Every box" and "a contact point `r` on its surface", with no word on
+    points outside. The first step of the derivation needs `|r_i| <= h_i`: the point on
+    or inside the box. A contact point's anchor need not be there. 6.5 keeps clipped
+    points up to the pair margin above the reference face, so the anchor on the other
+    box can lie up to `SPECULATIVE_MARGIN` (20 mm) outside it. **Outside, `kappa` is
+    not bounded by 7.** Measured [check script U; 3,000 boxes per entry; the largest
+    condition number of the 3x3 `K`, which no `K_t` of it can pass]: with a corner
+    moved 20 mm out of a face, about 41 on boxes with sides of 1 to 5 cm (41.09; review
+    4's own sample: 41.55), 10.9 on sides of 4 to 20 cm, 7.4 on sides of 20 cm to 1 m;
+    with 2 mm out, 8.2 on the smallest boxes. With the face's own normal `K_t` reaches
+    9.0 there. **Nothing physical changes:** at `kappa` 41.55 five steps leave at most
+    2.0e-5 degrees (the largest in 20,000 samples; review 4: 1.7e-5 in 4,000), so the
+    friction direction changes by under 1e-4 degrees there. And a point that is still
+    apart usually carries `j_n = 0`, so its limit `L` is 0 and it has no friction
+    (INFERENCE, review 4's).
   - *The other single bodies sampled:* 15.97 at a vertex of 8,000 random tetrahedra
     and 5.82 on 20,000 random capsules (uniform density, any normal). Up to `kappa`
     16 five steps leave 7e-10 degrees in double and are at the rounding of `f32`.
   - *Up to `kappa` 30* five steps are at the rounding of `f32` (0.00014 degrees; eight
     steps give 0.00014). A sixth step would cost a fifth more and change nothing that
     `f32` can hold.
-  - *Beyond that* the rule is not exact, and this is the error that is left: 0.004
-    degrees at `kappa` 100, 0.98 at 1,000, 4.3 at 10,000, 5.9 at
-    1,000,000. Such a `K_t` needs a compound body or an inertia given by hand: a long
+  - *Beyond that* the rule is not exact. The largest error found in the table's 4,000
+    samples per row: 0.004 degrees at `kappa` 100, 0.98 at 1,000, 4.3 at 10,000, 5.9 at
+    1,000,000. (Fix run 6, review 4 finding m3; unreviewed (fix run 6): this read "this
+    is the error that is left". These are sample maxima and not bounds. In 20,000
+    samples the largest are 0.004, 1.09, 4.3 and 7.2 degrees, and review 4's own sample
+    has 7.5 degrees at 1,000,000.) Such a `K_t` needs a compound body or an inertia
+    given by hand: a long
     lever on a small inertia. Even there the impulse has size `L` exactly, and its
     direction is closer to the exact one than the third branch of fix run 4 was, in
     every sample (with 0 steps the same rows are off by 78.6, 86.4, 88.8 and 89.6
