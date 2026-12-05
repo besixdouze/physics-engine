@@ -5091,7 +5091,11 @@ def section_u():
     print("          n = 15'; its varied runs go from n = 8 to 15). 600 ticks of settling, then 1,000 ticks. AT-09-01's limits: no centre")
     print("          moves more than 2 mm in the 1,000 ticks; no overlap above 10 mm. stack_run's docstring lists what this model leaves out.")
     stack = {}
-    for n, rules in ((8, ("spec",)), (10, ("run4", "spec")), (12, ("spec",)), (13, ("spec",)), (15, ("run4", "spec"))):
+    # Without --full: the four stacks with the rule that carry the result. With it: n = 8, the rule of fix run 4 beside the rule, and
+    # two stiffer contacts.
+    stack_runs = ((8, ("spec",)), (10, ("run4", "spec")), (12, ("spec",)), (13, ("spec",)), (15, ("run4", "spec"))) if FULL else \
+                 ((10, ("spec",)), (12, ("spec",)), (13, ("spec",)), (15, ("spec",)))
+    for n, rules in stack_runs:
         for rule in rules:
             branches, trace = {}, []
             (deep, vmax, _), probe = probed(1, lambda: stack_run(n, 0.5, 0.6, 0.6, rule, 1600, trace=trace, branches=branches))
@@ -5106,36 +5110,42 @@ def section_u():
     print(f"      statics, apart from the model (stack_stable): with contact points as springs of MATH 8.3 a stack of 0.5 m cubes is stable against")
     print(f"      leaning up to n = {tallest[20]}, {tallest[30]}, {tallest[45]} and {tallest[60]} at a contact frequency of 20, 30, 45 and 60 Hz (CONTACT_HERTZ is 30;")
     print(f"      the four are the values of MATH 8.7's candidate S). A taller stack buckles: each interface is a soft hinge.")
-    softer = {}
-    for hertz in (45.0, 60.0):                                    # looked at for O-5; CONTACT_HERTZ itself is not changed
-        trace = []
-        deep, _, _ = stack_run(15, 0.5, 0.6, 0.6, "spec", 1600, trace=trace, hertz=hertz)
-        softer[hertz] = (max(norm(sub(trace[k][b], trace[599][b])) for k in range(600, 1600) for b in range(15)), deep)
-        print(f"      n = 15 with the contact frequency at {hertz:.0f} Hz in place of 30 (looked at, NOT in MATH and not adopted), the rule (5 steps): "
-              f"largest move in the 1,000 ticks {1000 * softer[hertz][0]:.4f} mm; deepest overlap {1000 * softer[hertz][1]:.3f} mm")
-    print("      THE STACK OF AT-09-01 (n = 15) DOES NOT REST IN THIS MODEL, with the rule or with the rule of fix run 4. This is a new")
-    print("      open point (O-5), not one of review 3's findings and not caused by the friction rule. Nothing was changed for it.")
-    check("a resting stack inside AT-09-01's limits, n = 8 and n = 10: it rests with the rule; friction is at the limit in fewer than 1 solve in "
-          "1,000, and the rule of fix run 4 gives the same stack to 0.01 mm",
-          all(stack[(n, "spec")][0] < 2e-3 and stack[(n, "spec")][1] < 10e-3 and stack[(n, "spec")][3] < 600 for n in (8, 10))
-          and abs(stack[(10, "spec")][0] - stack[(10, "run4")][0]) < 1e-5 and stack[(10, "run4")][0] < 2e-3,
-          f"n = 10: moves {1000 * stack[(10, 'spec')][0]:.4f} mm in the 1,000 ticks ({1000 * stack[(10, 'run4')][0]:.4f} with the rule of fix run 4), "
-          f"{1000 * stack[(10, 'spec')][1]:.3f} mm deep")
-    check("NOT met in this model: AT-09-01's own scene, n = 15, falls over with the rule AND with the rule of fix run 4 (more than 1 m in the "
-          "1,000 ticks, more than 40 mm deep). OPEN, O-5",
-          all(stack[(15, rule)][0] > 1.0 and stack[(15, rule)][1] > 0.040 for rule in ("spec", "run4")),
-          f"{1000 * stack[(15, 'spec')][0]:.0f} mm and {1000 * stack[(15, 'spec')][1]:.1f} mm with the rule; {1000 * stack[(15, 'run4')][0]:.0f} mm and "
-          f"{1000 * stack[(15, 'run4')][1]:.1f} mm with the rule of fix run 4")
+    print("      THE STACK OF AT-09-01 (n = 15) DOES NOT REST IN THIS MODEL. It is open point O-5, found in fix run 5 and not caused by the friction")
+    print("      rule. By the user's decision of 2026-12-04 (D-023, point 3) it is a KNOWN LIMIT FOR PHASE 9. Nothing was changed for it.")
+    check("a resting stack inside AT-09-01's limits, n = 10: it rests with the rule, and friction is at the limit in fewer than 1 solve in 1,000",
+          stack[(10, "spec")][0] < 2e-3 and stack[(10, "spec")][1] < 10e-3 and stack[(10, "spec")][3] < 600,
+          f"n = 10: moves {1000 * stack[(10, 'spec')][0]:.4f} mm in the 1,000 ticks, {1000 * stack[(10, 'spec')][1]:.3f} mm deep")
+    check("NOT met in this model: AT-09-01's own scene, n = 15, falls over with the rule (more than 1 m in the 1,000 ticks, more than 40 mm deep). "
+          "O-5, a known limit for Phase 9",
+          stack[(15, "spec")][0] > 1.0 and stack[(15, "spec")][1] > 0.040,
+          f"{1000 * stack[(15, 'spec')][0]:.0f} mm and {1000 * stack[(15, 'spec')][1]:.1f} mm")
     check("where the edge is: n = 12 creeps (over the 2 mm, under 10 mm deep) and n = 13 falls; the statics estimate puts the last stable stack at 12",
           2e-3 < stack[(12, "spec")][0] < 0.1 and stack[(12, "spec")][1] < 10e-3 and stack[(13, "spec")][0] > 1.0 and tallest[30] == 12 and tallest[60] == 19,
           f"n = 12 moves {1000 * stack[(12, 'spec')][0]:.2f} mm; n = 13 moves {1000 * stack[(13, 'spec')][0]:.0f} mm")
-    check("a higher contact frequency alone does not make the 15 cubes rest in this model: at 45 and at 60 Hz they do not fall and stay "
-          "under 10 mm deep, and they still move more than AT-09-01's 2 mm in the 1,000 ticks (the statics estimate explains the falls, not this)",
-          all(2e-3 < softer[hertz][0] < 0.1 and softer[hertz][1] < 10e-3 for hertz in (45.0, 60.0)) and tallest[45] == 15 and tallest[20] == 9,
-          f"{1000 * softer[45.0][0]:.2f} mm at 45 Hz and {1000 * softer[60.0][0]:.2f} mm at 60 Hz")
     check("the worst error the 5 steps leave in the stack runs is rounding, the falling stacks included",
           max(v[4] for key, v in stack.items() if key[1] == "spec") < 1e-11,
           f"{max(v[4] for key, v in stack.items() if key[1] == 'spec'):.1e} degrees; kappa at most {max(v[5] for key, v in stack.items() if key[1] == 'spec'):.2f}")
+    if FULL:
+        softer = {}
+        for hertz in (45.0, 60.0):                                    # looked at for O-5; CONTACT_HERTZ itself is not changed
+            trace = []
+            deep, _, _ = stack_run(15, 0.5, 0.6, 0.6, "spec", 1600, trace=trace, hertz=hertz)
+            softer[hertz] = (max(norm(sub(trace[k][b], trace[599][b])) for k in range(600, 1600) for b in range(15)), deep)
+            print(f"      n = 15 with the contact frequency at {hertz:.0f} Hz in place of 30 (looked at, NOT in MATH and not adopted), the rule (5 steps): "
+                  f"largest move in the 1,000 ticks {1000 * softer[hertz][0]:.4f} mm; deepest overlap {1000 * softer[hertz][1]:.3f} mm")
+        check("the friction rule is not the cause: n = 8 rests as well; the rule of fix run 4 gives the same stack of 10 to 0.01 mm; and n = 15 falls "
+              "over with the rule of fix run 4 too",
+              stack[(8, "spec")][0] < 2e-3 and stack[(8, "spec")][1] < 10e-3 and stack[(8, "spec")][3] < 600
+              and abs(stack[(10, "spec")][0] - stack[(10, "run4")][0]) < 1e-5 and stack[(10, "run4")][0] < 2e-3
+              and stack[(15, "run4")][0] > 1.0 and stack[(15, "run4")][1] > 0.040,
+              f"n = 10 moves {1000 * stack[(10, 'run4')][0]:.4f} mm with the rule of fix run 4; n = 15: {1000 * stack[(15, 'run4')][0]:.0f} mm and "
+              f"{1000 * stack[(15, 'run4')][1]:.1f} mm with it")
+        check("a higher contact frequency alone does not make the 15 cubes rest in this model: at 45 and at 60 Hz they do not fall and stay "
+              "under 10 mm deep, and they still move more than AT-09-01's 2 mm in the 1,000 ticks (the statics estimate explains the falls, not this)",
+              all(2e-3 < softer[hertz][0] < 0.1 and softer[hertz][1] < 10e-3 for hertz in (45.0, 60.0)) and tallest[45] == 15 and tallest[20] == 9,
+              f"{1000 * softer[45.0][0]:.2f} mm at 45 Hz and {1000 * softer[60.0][0]:.2f} mm at 60 Hz")
+    else:
+        not_run("U", "the stacks with the rule of fix run 4 (n = 10 and 15), n = 8, and 15 cubes with the contact at 45 and 60 Hz (about 1 minute)", 2)
 
 
 # ================================================================= V. KT-2's settle rule (review 4, finding M1; D-023; fix run 6)
