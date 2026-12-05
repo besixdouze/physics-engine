@@ -1,51 +1,71 @@
 # Status
 
-- **FIX RUN 6 IS NOT FINISHED (2026-12-04; the session's usage limit was reached).**
-  Done and committed: D-023 (your decisions, recorded); item 3 (O-5, a known limit for
-  Phase 9); item 1 (KT-2's settle check measured from the settled pose, tick 60; the
-  expected failure with 20 cubes written down). **Not done:** item 2 (the O-1 group as
-  PROVISIONAL; the model can already read the contact depth as MATH 8.4 writes it and
-  gives 5 of 950 at 60 Hz and 0 of 950 at 120 Hz, but section U6 and the documents
-  still quote 11 of 950), item 4 (m2, m3, m4, m5, `--full`), item 5 (G1.8, E8, E11),
-  the update of the text-check script (it reports FAIL lines now: it does not know the
-  mark "unreviewed (fix run 6)" or D-023), the saved outputs, the full NOTES.md and the
-  gate check (NOT RUN after these commits). The rest of this file below is fix run 5's
-  status with the fix run 6 parts added where they belong. Details:
-  `docs/phases/phase-01/NOTES.md`, first section.
-
 - Current phase: 1 (architecture, math and acceptance specs; documents only)
-- Last run: Phase 1 **fix run 5** of 2026-12-04, on your decisions of that day (D-022)
-  about the third fresh-context review (`P01-fresh-context-REVIEW-3.md`: FAIL, two
-  major findings, M1 and M2, and five minor ones, m1 to m5). Each item has a row in
-  `docs/phases/phase-01/NOTES.md`. **Nobody has reviewed fix run 2, fix run 3, fix run
-  4 or fix run 5** (their text is marked "unreviewed (fix run 2)" to "unreviewed (fix
-  run 5)"; review 3 read fix runs 2 to 4 and failed them). The runs before: the docs
-  run and the first fix run of 2026-12-02, review 2, fix run 2 for its 11 findings,
-  fix run 3 of 2026-12-03 for the open points O-1 to O-3 (D-020), fix run 4 of
-  2026-12-04 on D-021, and review 3.
-- **What fix run 5 did** (every number is from a Python model, not an engine;
-  unreviewed (fix run 5)):
-  - **The friction rule at the limit is replaced, as you ordered** (`MATH.md` 9.1,
-    D-018): the exact Coulomb law for one contact point, solved by five Newton steps
-    from a fixed start, with no exit that depends on the data. For every box five
-    steps are exact to rounding. A point at the limit costs 166 arithmetic operations
-    per pass, 1,328 per tick, where the old rule used under a dozen per pass; that is
-    counted by the check script and not timed.
-  - **Review 3's M1 and M2 were reproduced first,** on the rule as fix run 4 left it: 6
-    of 40 stay cases in the band 0.85 to 0.9 fail, and scene 5's case [44] slides away.
-  - **The dense sweep is not clean, so I stopped there, as you ordered.** 950 stay
-    cases of AT-08-03: 0 of 950 fail at 120 Hz and 11 of 950 at 60 Hz (8 of 240 at the
-    corner, 3 of 710 off it; 6 of the 11 slide away for good). The PROVISIONAL mark of
-    the corner cases and its row stand. Nothing was made PROVISIONAL, no range was
-    narrowed and no limit was widened. AT-08-04's 63 runs pass. Scene 5 of the solver
-    comparison is cleared in the model.
-  - **A new open point, O-5, found by the stack case you ordered and not acted on:**
-    in a model, AT-09-01's stack of 15 cubes falls over, with the new friction rule and
-    with the old one alike. 10 cubes rest, 12 creep, 13 fall. `ACCEPTANCE.md` section
-    10, item 20.
-  - **The five minor findings are fixed** (m1 to m5), each in its own commit. I read
-    your STOP as covering the PROVISIONAL decision only. If that is wrong, say so
-    (NOTES.md, question 1); each of those commits can be taken back alone.
+- Last run: Phase 1 **fix run 6** of 2026-12-04 and 2026-12-05, the last one before
+  you lock, on your decisions of 2026-12-04 (D-023) about the fourth fresh-context review
+  (`P01-fresh-context-REVIEW-4.md`: FAIL, one major finding, M1, and five minor ones,
+  m1 to m5; gate items G1.8, E8 and E11 rated NOT MET). Each item has a row in
+  `docs/phases/phase-01/NOTES.md`. **Nobody has reviewed fix run 6** (its text is
+  marked "unreviewed (fix run 6)"). Review 4 read fix runs 2 to 5 and failed them on
+  M1; it lists what it did not read. The runs before: the docs run and the first fix
+  run of 2026-12-02, review 2, fix run 2 for its 11 findings, fix run 3 of 2026-12-03
+  (D-020), fix run 4 of 2026-12-04 (D-021), review 3, fix run 5 (D-022) and review 4.
+- **What fix run 6 did** (every number is from a Python model or from statics, not an
+  engine; unreviewed (fix run 6)):
+  - **KT-2's settle check measures each cube from its settled pose** (your point 1;
+    review 4, M1): the settled pose is the cube's centre at the end of tick 60 of the
+    settle, the same tick for every engine, and at the end of the settle the centre
+    must be within 0.05 m of it. The 0.05 m, the stack heights (10 and 20) and every
+    other number and rule of KT-2 and KT-3 are unchanged. The static sink that is no
+    longer counted: 47.6 mm for 10 cubes and 150.4 mm for 20 with contacts at 30 Hz,
+    26.9 mm and 67.6 mm at 60 Hz. The change was made before any outside engine has
+    been run. **The tick, 60, is my choice and waits for your yes.**
+  - **This engine is expected to FAIL KT-2's run with 20 cubes, by tipping.** That is
+    written in KT-2, D-015, AT-14-04 and below ("Before Phase 2", "In Phase 9").
+  - **O-1 counted as `MATH.md` 8.4 writes the contact depth** (your point 2; review 4,
+    m1): of the 950 stay cases of AT-08-03, 0 of 950 fail at 120 Hz and 5 of 950 at
+    60 Hz (fix run 5 counted 11 of 950: its model read a box corner's depth with the
+    rotation of the tick start). **The group you described is PROVISIONAL at 60 Hz
+    ticks**: the third row of the table in `ACCEPTANCE.md` section 1. 121 of the 950
+    modelled cases are in the group and 5 of them fail; outside it 0 of 829 fail.
+    Nothing else became PROVISIONAL. With the same reading AT-08-04's 63 modelled
+    runs still all pass (0.43 of the tolerance and 0.125 of the drift limit; 0.44 and
+    0.095 before); AT-08-04's notes say so, and its limits are unchanged.
+  - **O-5, the stack of 15 cubes of AT-09-01, is a known limit for Phase 9** (your
+    point 3). Nothing was changed for it.
+  - **Review 4's minor findings** (your point 4). m2: "condition number at most 7"
+    holds for a contact point on or inside the box; with a corner 20 mm outside a face
+    the model measures about 41, and the friction direction then changes by under
+    1e-4 degrees. m3: the error table of `MATH.md` 9.1 says that each entry is the
+    largest in N samples, with N, and has review 4's 7.50 degrees. m4: "at most 15 mm
+    with no row acting" holds for a swept body only; `MATH.md` 10.2 says what holds
+    for a slower one. m5: every check of sections A to D and G to Q of the model
+    script was judged on its code. 12 that could not fail are real now, 12 that were
+    partly vacuous are fixed and 1 is removed. Each changed check was shown failing on
+    purpose once (48 of 48 mutations). **My count is not review 4's**: I found 13 that
+    could not fail and 12 partly vacuous, the review says 34 and 10 and gives no list
+    (NOTES.md has every verdict). The work found one wrong digit in `MATH.md` 8.4 (a
+    gap printed as 7.0 mm that the formula gives as 6.9 mm); it is corrected and the
+    rule is unchanged.
+  - **The model script has a flag, `--full`** (your point 4). Without it the script
+    leaves out 39 checks in 5 blocks (in sections R, T and U), prints each block as
+    NOT RUN, and takes 166 s on this PC (two earlier runs: 216 and 280 s). With it
+    the script takes 1,400 s (1,817 s in a run the night before). The saved output
+    is a run with the flag; the output without it is saved as
+    `check_spec_math.quick.out.txt`.
+  - **G1.8, E8 and E11** (your point 5): `ACCEPTANCE.md` section 5 has a table that
+    says what each requires and who can do it. **None of the three is met by this
+    run; each needs you.** The list is under "Waiting on: you" below.
+  - **No limit was widened and no case was removed from a range.** The one rule that
+    changed is KT-2's settle reference, on your order.
+- **What fix run 5 did, in short** (D-022; its report: `git show
+  c9349ca:docs/phases/phase-01/NOTES.md`): the friction rule at the limit is the exact
+  Coulomb law for one contact point, solved by five Newton steps from a fixed start,
+  with no exit that depends on the data (`MATH.md` 9.1, D-018). A point at the limit
+  costs 166 arithmetic operations per pass, 1,328 per tick; that is counted by the
+  check script and not timed. Review 3's M1 and M2 were reproduced first. AT-08-04's
+  63 runs pass and scene 5 of the solver comparison is cleared, in the model. The
+  stack case you ordered found O-5.
 - **What the earlier fix runs left, in short.** Fix run 3 (D-020; its report:
   `git show 8453f1b:docs/phases/phase-01/NOTES.md`): AT-08-01's distance got its tick
   term on the far side; AT-08-03 states its start and a settling time; `MATH.md` 9.3
@@ -57,12 +77,13 @@
   corner cases of AT-08-03's stay range are PROVISIONAL; AT-08-01 has its near-side
   term; `ACCEPTANCE.md` section 1 has the table of PROVISIONAL items; the
   plain-language page was written.
-- Next run type: **your choice.** I recommend: answer the questions in NOTES.md (what to
-  do about the cases of AT-08-03 that still fail at 60 Hz, O-5, and my reading of your
-  STOP), then a fresh-context review of fix runs 2 to 5 before you lock anything. The
-  same author wrote the text and all five sets of fixes.
+- Next run type: **your choice.** You called fix run 6 the last one before locking. What
+  is open is yours: the questions in NOTES.md (the tick, 60; my three readings inside
+  your group for O-1), the yes or no on the decisions, and the lock. A fresh-context
+  review of fix run 6 is what gate item G1.8 asks for; the same author wrote the text
+  and all six sets of fixes.
 - Approved phases: 0 (commit 527368d, tag `phase-00-approved`). Lock code at the start and
-  at the end of every Phase 1 run so far, fix run 5 included: 31e24c88135d.
+  at the end of every Phase 1 run so far, fix run 6 included: 31e24c88135d.
 - **Your priorities** (D-006, set on 2026-12-02), in this order:
   1. Developer adoption: usable and fully functional for big indie co-op games, Unity first.
   2. The engine must be written from scratch.
@@ -84,42 +105,44 @@
     88 from the docs run and 5 added in the fix run. Fix run 2 added no test and removed
     none. It is protected and **not locked**.
   - `docs/spec/check_spec_math.py` and its saved output
-    `docs/phases/phase-01/check_spec_math.out.txt`: 228 checks, all pass (42 after the
-    docs run, 112 after the fix run, 171 after fix run 2, 198 after fix run 3, 203
-    after fix run 4). Plain Python models of the formulas. Not engine code. Fix run 2
-    added sections R (friction at the limit) and S (small rules and scenes) and put the
-    sweep into the drop model of section F. Fix run 3 changed section R and added
-    section T (AT-10-08's scene in three dimensions). Fix run 4 added five checks to
-    section R (AT-08-01's near side). Fix run 5 added section U (the new friction
-    rule: the error it leaves, its cost, the dense sweep, the stack), reproduced review
-    3's M1 and M2 in section R, and made the checks that could not fail into real
-    checks or into lines of output (finding m4; sections A to D and G to Q were not
-    audited for that).
+    `docs/phases/phase-01/check_spec_math.out.txt`: 245 checks, all "ok", in a run
+    with `--full`. Without the flag 206 of them run.
+    Plain Python models of the formulas. Not engine code. Sections R and S are from
+    fix run 2 (friction at the limit; small rules and scenes), T from fix run 3
+    (AT-10-08's scene in three dimensions), U from fix run 5 (the friction rule of
+    D-022: the error it leaves, its cost, the dense sweep, the stack). Fix run 6 added
+    section V (KT-2's static sink and settle rule), made section U read the contact
+    depth as `MATH.md` 8.4 writes it, reproduced review 4's m1 to m4, and put the slow
+    sweeps behind `--full`. It also judged every check of sections A to D and G to Q
+    (review 4, m5): the ones that could not fail now compare the model with the
+    numbers the documents print, so rewording one of 31 quoted sentences makes its
+    check fail. `docs/phases/phase-01/check_spec_math_mutations.py` and its saved
+    output `check_spec_math_mutations.out.txt` show each changed check failing on
+    purpose once.
     **Several of its "ok" lines state a failure of the specified engine in the model**
-    (O-1, O-4, O-5): "ok" there means the script reproduced the number the documents
-    quote.
+    (O-1, O-4, O-5, KT-2 with 20 cubes): "ok" there means the script reproduced the
+    number the documents quote.
   - `docs/phases/phase-01/check_spec_docs.py` and its saved output
     `check_spec_docs.out.txt`: checks of the documents' text, one group per finding (R1
     to R22, N1 to N11, O1 to O3), one per item of fix run 4 (D21, O4, O1P, NEAR, PROV,
-    PLAIN) and of fix run 5 (D22, RULE5, SWEEP5, T5, MINOR5, KEEP5, NOTES5), all pass; the
-    count is in NOTES.md. MARKS checks that every block fix runs 3, 4 and 5 changed
-    carries its mark. SELF checks the script itself (finding m3): no check may pass
-    without reading a file as it is today; 37 that did were removed, and they are
-    listed in NOTES.md as a limit.
-    `check_spec_docs.numbers.txt` lists every number that a test lost or gained since
-    the docs run, `check_spec_docs.numbers2.txt` since the text that review 2 read,
-    `check_spec_docs.numbers3.txt` since the end of fix run 2,
-    `check_spec_docs.numbers4.txt` since the end of fix run 3, and
-    `check_spec_docs.numbers5.txt` since the end of fix run 4.
+    PLAIN), of fix run 5 (D22, RULE5, SWEEP5, T5, MINOR5, KEEP5) and of fix run 6 (D23,
+    KT6, PROV6, LIMITS6, MINOR6, GATE6, KEEP6, NOTES6), all pass; the count is in
+    NOTES.md. MARKS checks that every block fix runs 3 to 6 changed carries its mark.
+    SELF checks the script itself: no check may pass without reading a file as it is
+    today.
+    `check_spec_docs.numbers.txt` to `check_spec_docs.numbers6.txt` list every number
+    that a test lost or gained since the docs run, since the text that review 2 read,
+    and since the end of fix runs 2, 3, 4 and 5.
   - `docs/phases/phase-01/DECISIONS-FOR-ANDREW.md` (fix run 4; brought up to date in
-    fix run 5): D-009 to D-022 in plain language. A summary; `docs/DECISIONS.md` is
-    right where the two differ.
+    fix runs 5 and 6): D-009 to D-023 in plain language. A summary; `docs/DECISIONS.md`
+    is right where the two differ.
   - `docs/phases/phase-01/P01-brief.patch`: the brief wording for BC-01 to BC-04 (accepted)
     and BC-36 (proposed, its own block). The fix run removed one wrong tag and computed
     its two result hashes again. **Not applied.**
   - `docs/phases/phase-01/P01-fresh-context-REVIEW.md`: the review of the first text.
     `P01-fresh-context-REVIEW-2.md`: the review of the first fix run (FAIL).
     `P01-fresh-context-REVIEW-3.md`: the review of fix runs 2 to 4 (FAIL).
+    `P01-fresh-context-REVIEW-4.md`: the review of fix runs 2 to 5 (FAIL).
 - **Results you should know before reading the specs:**
   1. The rotation method Phase 0 named as the leading option (the implicit gyroscopic step)
      lost 30% of the rotation energy in 10 s at 60 Hz in a model. The specs propose a
@@ -151,17 +174,24 @@
      it needs new state in the snapshot and the hash, which is yours to approve first
      (D-019, NOTES.md question 3). AT-13-07 has a derived upper bound instead,
      `v + (1 - 1/(2 n_sub)) g h_tick`, and a new equality that pins the reported speed.
-  7. **Three tests are expected to fail in part with the engine as specified** (models
-     only). AT-10-08: a box, a capsule and a hull pushed by a fast kinematic plate
-     leave faster than the plate (O-4); PROVISIONAL by your decision D-021. AT-08-03
-     (O-1): with the friction rule of D-022 it passes at 120 Hz in the model, and at
-     60 Hz a few of the tallest boxes near the end of the stay range still fail: 8 of
-     240 at the corner, which are PROVISIONAL by D-021, and 3 of 710 off the corner,
-     which are judged. **So not everything the model fails is PROVISIONAL.** AT-09-01
-     (O-5, new in fix run 5): the stack of 15 cubes does not rest; it is judged. By
-     your decision of 2026-12-04 (D-023, point 3; unreviewed (fix run 6)) it is a
-     **known limit for Phase 9**: nothing was changed for it, and the list "In Phase
-     9" below has it. No number of any of the three tests changed.
+  7. **Four tests are expected to fail, in part or whole, with the engine as
+     specified** (models and statics only; rewritten in fix run 6, unreviewed (fix run
+     6)). Two are PROVISIONAL and two are known limits:
+     - AT-10-08 (O-4): a box, a capsule and a hull pushed by a fast kinematic plate
+       leave faster than the plate. The upper speed bound is PROVISIONAL for those
+       shapes (D-021).
+     - AT-08-03 (O-1): it passes at 120 Hz in the model; at 60 Hz 5 of 950 stay cases
+       fail, all of them very tall boxes on shallow slopes near the end of the stay
+       range. That group is PROVISIONAL at 60 Hz (D-023), and the corner cases are
+       PROVISIONAL by D-021. In the model nothing that fails is judged any more; an
+       engine may still fail a judged case just outside the group.
+     - AT-09-01 (O-5): the stack of 15 cubes falls over. Judged as written; a **known
+       limit for Phase 9** (D-023, point 3).
+     - KT-2's run with 20 cubes, and with it AT-14-04: expected to fail at the settle
+       check, by tipping. Judged as written; a **known limit for Phase 9** (D-023,
+       point 1 c). The run with 10 cubes settles in the model.
+     No limit, range or number of the four tests was changed for this, except KT-2's
+     settle reference, which you ordered.
   8. Friction now has one flag of state per contact point (`MATH.md` 9.3, fix run 3). It
      is in the manifold record, both snapshot kinds and the hash.
 - Decided by you (each is in `docs/DECISIONS.md` with "Approved by user: yes"): D-001 to
@@ -169,16 +199,20 @@
   inside them is listed there as not yet approved), D-020 (2026-12-03: your four
   points on O-1 to O-3; what I chose inside them is listed there as not yet approved)
   D-021 (2026-12-04: your five points on O-4, O-1, AT-08-01, AT-08-03 and the
-  table; what I chose inside them is listed there as not yet approved) and
+  table; what I chose inside them is listed there as not yet approved),
   D-022 (2026-12-04: your five points on review 3's findings; what I chose inside them
-  is listed there as not yet approved).
+  is listed there as not yet approved) and D-023 (2026-12-04: your five points on
+  review 4's findings, on O-1 and O-5 and on gate items G1.8, E8 and E11; what I chose
+  inside them is listed there as not yet approved: the tick, 60, and three readings
+  of the group for O-1).
   D-008 (2026-12-02): the "explain" clause is out of gate item E10; D-007's sentence
   that it stays no longer stands.
 - **Proposed, waiting for your yes or no** (each "Approved by user: not yet"). "Fix run"
   marks an entry that the fix run changed or added; that text is marked
   "unreviewed (fix run)" in the file. Fix run 4 changed none of them. Fix run 5
   rewrote point 1 of D-018 on your order, added item 20 to D-015 and added a note
-  each to D-014 and D-017.
+  each to D-014 and D-017. Fix run 6 added item 21 to D-015 (KT-2's settle reference,
+  your order) with this engine's expected result in KT-2, and notes to D-018.
   `docs/phases/phase-01/DECISIONS-FOR-ANDREW.md` says for each, in plain language, what
   it decides, what a no means and what I recommend:
   - D-009: `phys_toolkit` is a separate crate and keeps no state.
@@ -193,9 +227,11 @@
     Fix run: a note (what the state holds changed in four places).
   - D-014: the solver comparison criteria, fixed before any prototype. Fix run: each
     candidate's own settings, a fixed 4 ms budget, the ranking and the tie rule.
-  - D-015: the kill-test numbers, with **twenty** stated differences from D-002's text
-    (seven from the docs run, five from the fix run, seven listed in fix run 2: six that
-    the text already had and the list did not, and the spring as a stiffness).
+  - D-015: the kill-test numbers, with **twenty-one** stated differences from D-002's
+    text (seven from the docs run, five from the fix run, seven listed in fix run 2: six
+    that the text already had and the list did not, and the spring as a stiffness; one
+    in fix run 5; one in fix run 6, which changes a rule on your order: KT-2's settle
+    check measures from the settled pose).
   - D-016: tools and smaller choices. Fix run: the tools' licenses. `cbindgen` is MPL-2.0.
   - D-017 (new in the fix run): continuous collision.
   - D-018 (new in the fix run): friction as one 2x2 solve; the stored friction impulse is
@@ -214,40 +250,55 @@
 - The Phase 0 patch (`docs/phases/phase-00/P00-locked-files.patch`) is **applied and
   locked** (commit ae58d3d). Its header says so. The lint list in the locked file has
   66 entries.
-- **`docs/spec/ACCEPTANCE.md` is ready for you to read, not yet to trust.** Review 3 read
-  fix runs 2 to 4 and failed them. Its findings are fixed in the text, except that the
-  corner cases stay PROVISIONAL as you ordered when the sweep is not clean; nobody has
-  read fix run 5. Section 10 has the open points: item 13 (O-1, with the sweep), item
-  14 (O-2), item 17 (O-3 and O-4) and item 20 (O-5, new). The end of its section 1 has
-  the two PROVISIONAL items. **G2.7 must not run before this file is locked.**
+- **`docs/spec/ACCEPTANCE.md` is ready for you to read and to lock or send back; it is
+  not reviewed.** Review 4 read fix runs 2 to 5 and failed them on M1 (KT-2). Its
+  findings are fixed in the text on your decisions (D-023); nobody has read fix run 6.
+  Section 10 has the open points: item 13 (O-1), item 14 (O-2), item 17 (O-3 and O-4),
+  item 20 (O-5) and item 21 (KT-2). The end of its section 1 has the three PROVISIONAL
+  rows. **G2.7 must not run before this file is locked.**
 - Waiting on: you.
-  1. Answer the questions in `docs/phases/phase-01/NOTES.md`: my reading of your STOP;
-     what to do about the stay cases of AT-08-03 that still fail at 60 Hz in the model;
-     O-5 (the stack of 15); the five steps and their cost; then the questions that are
-     open since the earlier fix runs. Then decide whether fix runs 2 to 5 get a
-     fresh-context review (recommended).
-  2. Read `docs/spec/ACCEPTANCE.md`: section 2 (the kill tests), section 10, and D-015
-     with its twenty differences. Then lock the file with your outside copy of the gate,
-     or say what to change. `gate.py check` reports "NEEDS YOUR APPROVAL" until then.
-  3. Decide D-009 to D-018, BC-36 and BC-37. D-017 and D-018 are design changes made in
-     the fix run; D-018's rule at the limit was rewritten in fix run 2 and, on your
-     order, in fix run 5. CLAUDE.md
-     rule 13 says such a change needs your yes. The plain-language page
-     `docs/phases/phase-01/DECISIONS-FOR-ANDREW.md` is written for this step.
-  4. Apply `P01-brief.patch` and lock again.
-  5. Make a report with your outside copy of the gate (phase 1), and have the run reviewed
-     or approve it yourself. The gate's DIFF file leaves out `docs/phases/`, so attach the
-     patch file, NOTES.md and the check script there yourself if the reviewer should see
-     them.
-  6. Post the five developer questions at the end of `docs/DECISIONS.md` and bring back the
-     answers, or the fact that nobody answered. (Open since Phase 0.)
-  7. Approve Phase 1 (lock, commit, tag: `docs/prompts/PROMPTS.md`, Part 2), or say what is
-     missing.
-- Open BLOCKED items: **none.** Fix run 5 stopped at point 3 of D-022, as that point
-  orders when the sweep is not clean. That is the ordered stop, with its numbers in
-  NOTES.md; it is not a block. The one BLOCKED item of fix run 3 (AT-10-08's upper
-  speed bound for a box, a capsule and a hull: O-4) is decided for now by D-021, point
-  1: the bound is PROVISIONAL for those shapes and Phase 8 has to set it.
+  1. **Gate item E11 (your approval), in the order I suggest:**
+     - Answer the questions in `docs/phases/phase-01/NOTES.md`: the tick of KT-2's
+       settled pose (60, or 120); my three readings inside your group for O-1; my
+       count for m5 against the review's; what the guard should do with a command
+       that only carries text, and with a sub-agent's worktree under `.claude/`.
+     - Say yes or no to D-009 to D-018, and to what the runs chose inside D-019 to
+       D-023 (each is listed in its entry as "chosen by me"). D-017 and D-018 are
+       design changes; CLAUDE.md rule 13 says such a change needs your yes. The page
+       `docs/phases/phase-01/DECISIONS-FOR-ANDREW.md` is written for this step. Also
+       BC-36 and BC-37.
+     - Read `docs/spec/ACCEPTANCE.md`: section 1 (the three PROVISIONAL rows), section
+       2 (the kill tests), section 10, and D-015 with its twenty-one differences.
+       Then lock the file with your outside copy of the gate, or say what to change.
+       `gate.py check` reports "NEEDS YOUR APPROVAL" until then.
+     - Apply `P01-brief.patch` and lock again.
+     - Make a report with your outside copy of the gate (phase 1; gate item E1). The
+       gate's DIFF file leaves out `docs/phases/`, so attach the patch file, NOTES.md
+       and the check scripts yourself if a reviewer should see them.
+     - Approve Phase 1 (lock, commit, tag: `docs/prompts/PROMPTS.md`, Part 2,
+       "Approving a phase"), or say what is missing.
+  2. **Gate item G1.8 (a fresh-context review of all documents).** Only you can order
+     it, and a fix run cannot review its own text. Review 4's verdict is FAIL, so as
+     it reads the item, G1.8 is not met until a review does not say FAIL. No review so
+     far has read every document in full. If you lock without one, that is your call
+     to make; say so, and DECISIONS.md records it.
+  3. **Gate item E8 (known limits; README.md).** The limits are written down (NOTES.md,
+     "Known limits"; the lists "In Phase 8" and "In Phase 9" below). README.md was not
+     edited, as you ordered. It lists no engine capability and says there is no engine
+     yet. Say whether it should change before approval.
+  4. Post the five developer questions at the end of `docs/DECISIONS.md` and bring back
+     the answers, or the fact that nobody answered. (Open since Phase 0.)
+- Open BLOCKED items: **none.** In fix run 6 the guard stopped two things, and neither
+  was worked around inside its block (NOTES.md, "BLOCKED", with two questions for you).
+  One command of mine only carried the words of the lock command inside text for a
+  document; nothing was run and the sentence was written with the edit tool. And every
+  edit of the sub-agent that audited the model script for m5 was refused, because its
+  git worktree stood under `.claude/`, which the guard protects; it stopped, committed
+  nothing and left its change as a patch, which I read in full and applied to the
+  model script in the main checkout, where the file is not locked.
+  The one BLOCKED item of fix run 3 (AT-10-08's upper speed bound for a box, a capsule
+  and a hull: O-4) is decided for now by D-021, point 1: the bound is PROVISIONAL for
+  those shapes and Phase 8 has to set it.
 - Before Phase 2:
   - **G2.7 must report this engine's expected result next to the outside engines'
     results** (your decision of 2026-12-04, D-023, point 1 c; unreviewed (fix run 6)).

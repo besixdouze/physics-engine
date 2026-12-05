@@ -1,0 +1,9 @@
+check_spec_docs.py: text checks for the Phase 1 fix run
+
+NUMBERS6
+    AT-08-03: new since c9349ca: 0.86 0.94 121 570 8.4 829
+    AT-08-04: new since c9349ca: 0.125 0.43 6
+    AT-09-01: new since c9349ca: 0.04 1 13 19 20 2026 4 45 5.8 6 8.3 9 9.3
+    AT-14-04: new since c9349ca: 0.5 10 12 14 2026 30 4 6 9
+    tests that lost a number since c9349ca: 0 of 93; tests with a new number: 4
+
