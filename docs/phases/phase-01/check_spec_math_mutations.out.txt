@@ -1,0 +1,110 @@
+check_spec_math_mutations.py: each check that fix run 6 made real, made to fail on purpose
+Python 3.15.2; model script read from check_spec_math.py; nothing is written
+  section A unchanged: 5 checks, 0 failing
+  section C unchanged: 18 checks, 0 failing
+  section G unchanged: 10 checks, 0 failing
+  section H unchanged: 2 checks, 0 failing
+  section J unchanged: 22 checks, 0 failing
+  section L unchanged: 2 checks, 0 failing
+  section P unchanged: 3 checks, 0 failing
+  section Q unchanged: 8 checks, 0 failing
+
+ 1. A "below the exact parabola" [script: position before velocity (explicit Euler)]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+ 2. A "the bound is larger than the difference" [script: the rounding bound loses a factor N]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+ 3. A "the bound is larger than the difference" [spec/ACCEPTANCE.md: AT-03-01 prints another bound]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+ 4. A "fewer than half of the cases resolve" [script: the rounding bound loses a factor N]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+ 5. A "fewer than half of the cases resolve" [spec/ACCEPTANCE.md: AT-03-01 prints another share]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+ 6. A "at least 90% of the cases resolve" [script: the first term of the rounding bound is 8 times too large]
+      -> FAIL as wanted; 2 other check(s) of the section fail with it
+ 7. A "at least 90% of the cases resolve" [spec/ACCEPTANCE.md: AT-03-01 prints another share]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+ 8. C "shrinks at every halving" [script: the step is not halved]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+ 9. C "shrinks at every halving" [script: the run is too short for a second flip (the error is NaN)]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+10. C "doubles the energy within 60 s" [script: half the step]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+11. C "doubles the energy within 60 s" [spec/ACCEPTANCE.md: AT-03-05 prints another time]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+12. C "energy, |L| and flip interval all within 2%" [script: the runs are too short for a second flip (NaN)]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+13. C "direction change below 1e-6 degrees" [script: the angle between the two momenta is NaN]
+      -> FAIL as wanted; 2 other check(s) of the section fail with it
+14. C "direction change below 1e-6 degrees" [script: the momentum is turned the wrong way]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it; then CRASH AssertionError:
+15. C "AT-03-04 bounds hold" [script: the runs are too short for a second flip (NaN)]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+16. C "cannot catch a first-order update" [script: the rule turns twice the angle]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+17. C "cannot catch a first-order update" [spec/ACCEPTANCE.md: AT-03-06 prints a tighter tolerance]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+18. G "AT-09-01's 10 mm can be met" [script: k of a box on a box loses its factor 2]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+19. G "AT-09-01's 10 mm can be met" [spec/MATH.md: MATH section 1 gives another contact frequency]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+20. G "4/m against the ground and 8/m" [script: half the cube's inertia]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+21. G "at 100:1 the sag alone uses" [script: k of a joint between two bodies loses one body]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+22. G "at 100:1 the sag alone uses" [spec/MATH.md: the table of MATH 8.3 prints another number]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+23. G "an anchor turned with the ball" [script: the formula uses half the angle]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+24. G "the four gaps are the numbers MATH 8.4 prints" [script: the formula uses half the angle]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+25. G "Soft Step clears the 10 mm hurdle" [script: one box too many above the contact]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+26. G "Soft Step clears the 10 mm hurdle" [spec/MATH.md: MATH 8.7 prints another depth]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+27. H "position moves by at most" [script: rounding down, not to nearest]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+28. H "position moves by at most" [script: a step of 0.1 mm (the 0.866 mm is then ten times too large)]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+29. H "orientation moves by at most" [script: rounding down, not to nearest]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+30. H "orientation moves by at most" [script: a step of 0.0001 (the 0.002 rad is then ten times too large)]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+31. J "parting at e times the approach speed" [spec/ACCEPTANCE.md: AT-10-02 prints the formula without its 1 +]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+32. J "at 300 N/kg the first 60 Hz tick" [script: position before velocity (explicit Euler)]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+33. J "at 300 N/kg the first 60 Hz tick" [spec/ACCEPTANCE.md: AT-13-09 prints another move]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+34. J "a body 21 to 30 mm from the wall" [script: position before velocity (explicit Euler)]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+35. J "a body 21 to 30 mm from the wall" [spec/ACCEPTANCE.md: AT-13-09 prints another end]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+36. J "pairs that start with a row AND ARE SWEPT" [script: the sweep stops at the centre sphere and never looks at the full shape]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+37. J "the boxes of these that ARE SWEPT" [script: the sweep stops at the centre sphere and never looks at the full shape]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+38. J "m4 reproduced" [script: every moving body is swept, as the sentence of MATH 10.2 read up to fix run 5]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+39. J "the band that is not swept" [script: every moving body is swept, as the sentence of MATH 10.2 read up to fix run 5]
+      -> FAIL as wanted; 1 other check(s) of the section fail with it
+40. L "a*a + c for the a and c" [spec/DETERMINISM.md: DETERMINISM.md gives an example in which the two forms do not differ]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+41. L "tangent basis rule" [script: the two branches are swapped]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+42. L "tangent basis rule" [spec/MATH.md: MATH 9.2 prints two digits of the limit the wrong way round]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+43. P "part C's rule" [script: the wrong anchors are replaced by the right ones, so there is nothing to reject]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+44. P "part C's rule" [spec/ACCEPTANCE.md: KT-3 prints a limit that lets the wrong models pass]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+45. P "part C's rule" [spec/ACCEPTANCE.md: KT-3 prints another energy]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+46. Q "the separating-axis value is the distance when" [script: the overlap checker loses its edge-pair axes]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+47. Q "the separating-axis value is the distance when" [script: no pair is ever counted as vertex-face]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+48. Q "the first text's oracle" [script: the plate stands where the first bisection step looks, so the first text's oracle finds the touch]
+      -> FAIL as wanted; 0 other check(s) of the section fail with it
+
+48 of 48 mutations make their check fail; 30 different checks are named; run time 141 s
+EVERY NAMED CHECK WAS SHOWN TO FAIL

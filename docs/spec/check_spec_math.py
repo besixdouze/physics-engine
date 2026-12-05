@@ -13,10 +13,16 @@ Three kinds of line:
   [model]        a small Python model of an update rule that MATH.md specifies (for example the
                  gyroscopic step). It shows what the specified rule does in double precision.
                  It is not the engine, and no acceptance value is copied from it without saying so.
+In sections A to Q, a check that would otherwise only evaluate a formula on this script's own constants also
+reads the number the document prints, out of the document's own text (quoted() and agrees() below), and fails
+if the two differ. That still does not prove the formula: it proves that the document quotes what the formula
+gives. docs/phases/phase-01/check_spec_math_mutations.py makes each of these checks fail on purpose.
 The script exits with code 1 if any internal check fails.
 """
 import math
+import os
 import random
+import re
 import struct
 import sys
 
@@ -114,6 +120,63 @@ def f32(x):
     return struct.unpack("<f", struct.pack("<f", x))[0]
 
 
+# ----------------------------------------------------------------- the documents' own numbers (review 4, finding m5)
+# A check that only evaluates a formula on this script's own constants cannot fail: its limits were written to fit
+# its result. Such checks in sections A to Q now also read the number that the DOCUMENT prints, out of the
+# document's text, and compare. They fail when the document and the formula stop agreeing, whichever of the two
+# was changed. A sentence that is quoted here must stay word for word in its document, or the check fails.
+DOC_TEXT = {}                        # path under docs/ -> its text, white space folded; filled on first use
+NUMBER = r"([-+]?[0-9][0-9,]*(?:\.[0-9]+)?)"
+ACC, MATH_MD, DET_MD = "spec/ACCEPTANCE.md", "spec/MATH.md", "spec/DETERMINISM.md"
+
+
+def doc_text(path):
+    """The text of docs/<path>, every run of white space folded to one space (a sentence may break over two lines).
+    The empty string if the file cannot be read: every check that needs it then FAILS and the script still runs
+    to its end."""
+    if path not in DOC_TEXT:
+        try:
+            docs = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            with open(os.path.join(docs, *path.split("/")), encoding="utf-8") as f:
+                DOC_TEXT[path] = " ".join(f.read().split())
+        except OSError:
+            DOC_TEXT[path] = ""
+    return DOC_TEXT[path]
+
+
+def quoted(path, piece):
+    """The numbers docs/<path> prints in one place. `piece` is that place as it is written there, with {} where each
+    wanted number stands. Returns the numbers as the document's own strings ("0.1465", "1,226"), one per {}. If
+    the piece is not in the document, or is there with different numbers in different places, every entry is
+    None, and agrees() and number() below then make the check fail."""
+    parts = " ".join(piece.split()).split("{}")
+    found = set(re.findall(NUMBER.join(re.escape(p) for p in parts), doc_text(path)))
+    if len(found) != 1:
+        return (None,) * (len(parts) - 1)
+    hit = found.pop()
+    return (hit,) if isinstance(hit, str) else hit
+
+
+def number(text):
+    """A document's number as a float. NaN for None, so that every comparison with it is false."""
+    return float("nan") if text is None else float(text.replace(",", ""))
+
+
+def agrees(value, text):
+    """True if `value`, rounded to the digits the document prints, is the document's number `text`. A value half
+    way between two printed numbers agrees with both. False if the document's number was not found (None)."""
+    if text is None or value != value:
+        return False
+    digits = len(text.split(".")[1]) if "." in text else 0
+    return abs(value - number(text)) <= 0.5 * 10.0 ** -digits * (1.0 + 1e-9)
+
+
+def worst_of(*values):
+    """max() that keeps a NaN. Python's max(a, nan) is a, so a running maximum drops a value that was never
+    measured, and the check on it passes (review 4, finding m5). A NaN makes every '<' on the result false."""
+    return float("nan") if any(v != v for v in values) else max(values)
+
+
 # ================================================================= A. free fall
 def ulp32(x):
     """Gap between neighbouring f32 values at size |x| (normal range)."""
@@ -156,7 +219,9 @@ def section_a():
         worst_gap = max(worst_gap, abs((exact - y) - g * h * t / 2))
     print(f"  [independent] 200 random cases (g 1-30, h 1/30-1/240, 1-600 steps, any v0), stepped one step at a time")
     check("recurrence equals y0 + v0 N h - g h^2 N (N+1)/2", worst < 1e-12, f"worst relative difference {worst:.1e}")
-    check("the stepped result is g h t / 2 above the exact parabola for any v0", worst_gap < 1e-9, f"worst difference {worst_gap:.1e} m")
+    # The name said "above" until fix run 6 (review 4, finding m5). The condition is and was: exact - stepped = g h t / 2,
+    # so the stepped body is BELOW the parabola, as AT-03-01 says.
+    check("the stepped result is g h t / 2 below the exact parabola for any v0", worst_gap < 1e-9, f"worst difference {worst_gap:.1e} m")
     for sub in (1, 4):
         h = 1.0 / 60 / sub
         print(f"  [arithmetic] g=9.81, tick 1/60, {sub} substep(s): gap after 1 s = {9.81 * h * 1.0 / 2:.5f} m")
@@ -166,7 +231,10 @@ def section_a():
     tol = at0301_tol(20.0, 10.0, 10.0, h, n)
     print(f"    the review's case (tick 1/240, 4 substeps, t = 4 s, g = 20, v0 = 10, y0 = 10): bound {tol:.4f} m; "
           f"g h t / 2 = {20 * h * 4 / 2:.4f} m; explicit Euler differs by {20 * h * h * n:.4f} m")
-    check("at the end of that case the bound is larger than the difference to explicit Euler (the finding)", tol > 20 * h * h * n)
+    said = quoted(ACC, "tick 1/240, 4 s, g = 20: bound {} m, difference {} m")
+    check("at the end of that case the bound is larger than the difference to explicit Euler (the finding), and both are the "
+          "numbers AT-03-01 prints", tol > 20 * h * h * n and agrees(tol, said[0]) and agrees(20 * h * h * n, said[1]),
+          f"ACCEPTANCE.md prints bound {said[0]} m and difference {said[1]} m")
     rng = random.Random(1801)
     cases = 2000
     print(f"    share of cases in which explicit Euler can be told apart (difference > 2 x bound), {cases} cases per tick rate,")
@@ -188,9 +256,16 @@ def section_a():
         shares[tick] = (end / cases, some / cases, first / cases)
         print(f"      1/{tick:<4}    {100 * end / cases:5.1f}%                        {100 * some / cases:5.1f}%"
               f"                      {100 * first / cases:5.1f}%")
-    check("at a 1/240 tick fewer than half of the cases resolve at the end of the run (the finding)", shares[240][0] < 0.5)
-    check("compared after every tick, at least 90% of the cases resolve at every tick rate (AT-03-01 draws until it has 100)",
-          min(v[1] for v in shares.values()) >= 0.90, f"smallest share {min(v[1] for v in shares.values()) * 100:.2f}%")
+    said = quoted(ACC, "looking only at the end of the run, {}%, {}%, {}% and {}% of the cases resolve at ticks 1/30, 1/60, 1/120 "
+                       "and 1/240; looking after every tick, {}%, {}%, {}% and {}%.")
+    rates = (30, 60, 120, 240)
+    check("at a 1/240 tick fewer than half of the cases resolve at the end of the run (the finding), and the four shares are "
+          "the ones AT-03-01 prints", shares[240][0] < 0.5 and all(agrees(100 * shares[t][0], said[i]) for i, t in enumerate(rates)),
+          "ACCEPTANCE.md prints " + ", ".join(f"{s}%" for s in said[:4]))
+    check("compared after every tick, at least 90% of the cases resolve at every tick rate (AT-03-01 draws until it has 100), "
+          "and the four shares are the ones AT-03-01 prints",
+          min(v[1] for v in shares.values()) >= 0.90 and all(agrees(100 * shares[t][1], said[4 + i]) for i, t in enumerate(rates)),
+          f"smallest share {min(v[1] for v in shares.values()) * 100:.2f}%; ACCEPTANCE.md prints " + ", ".join(f"{s}%" for s in said[4:]))
 
 
 # ================================================================= B. quaternion update
@@ -377,6 +452,7 @@ def section_c():
     print("    first flip interval of the implicit rule against the closed form:")
     cases = [((1.0, 2.0, 3.0), 5.0, 0.10), ((1.0, 2.0, 3.0), 5.0, 0.30), ((0.4, 0.9, 1.1), 8.0, 0.20), ((2.0, 2.6, 5.0), 3.0, 0.15)]
     worst_by_hz = {}
+    rows = []
     for inertia, w2, eps in cases:
         row = []
         for hz in (60, 120, 240, 480):
@@ -386,11 +462,16 @@ def section_c():
             got = fl[1] - fl[0] if len(fl) > 1 else float("nan")
             err = abs(got - want) / want
             row.append(err)
-            worst_by_hz[hz] = max(worst_by_hz.get(hz, 0.0), err)
+            worst_by_hz[hz] = worst_of(worst_by_hz.get(hz, 0.0), err)
+        rows.append(row)
         print(f"      inertias {inertia}, spin {w2} rad/s, perturbation {eps * 100:.0f}%: closed form {want:.4f} s; "
               "relative error at 60/120/240/480 Hz: " + " / ".join(f"{e * 100:.2f}%" for e in row))
     print("      worst over the four cases: " + ", ".join(f"{hz} Hz {e * 100:.2f}%" for hz, e in worst_by_hz.items()))
-    check("error shrinks when the step is halved (each case, 60 -> 480 Hz)", worst_by_hz[480] < worst_by_hz[60])
+    # Until fix run 6 this check compared only the worst case at 480 Hz with the worst case at 60 Hz, which is not what
+    # its name said, and max() dropped a run that had no second flip (an error of NaN): review 4, finding m5.
+    check("the error shrinks at every halving of the step in each of the four cases (60 -> 120 -> 240 -> 480 Hz), "
+          "and every run has a flip interval to measure",
+          all(e == e for row in rows for e in row) and all(row[i + 1] < row[i] for row in rows for i in range(3)))
     # losses over 10 s, and their scaling with h
     print("    energy and |L| lost over 10 s by the model, inertias (1,2,3), spin 5 rad/s, perturbation 10%:")
     prev = None
@@ -422,7 +503,8 @@ def section_c():
     fl_none, _ = model_flips(ref, w, 1 / 60, 30.0, lambda i, x, hh: x)
     print(f"  [model] negative check, gyroscopic term dropped: {len(fl_none)} sign flips in 30 s (the closed form expects "
           f"{int(30.0 / flip_interval(ref, w))})")
-    check("no gyroscopic term -> no flip", len(fl_none) == 0)
+    # No check here since fix run 6 (review 4, finding m5). "no gyroscopic term -> no flip" could not fail: the model
+    # above keeps w constant, and a constant never changes sign. The printed line stays.
     wexp = (0.5, 5.0, 0.5)
     e0 = energy(ref, wexp)
     grow_t = None
@@ -432,8 +514,12 @@ def section_c():
         if energy(ref, wexp) > 2 * e0:
             grow_t = (k + 1) / 60
             break
-    check("explicit Euler on the gyroscopic term gains energy without bound", grow_t is not None,
-          f"energy doubled after {grow_t:.2f} s at 60 Hz" if grow_t else "did not double in 60 s")
+    # The name was "gains energy without bound" until fix run 6. The condition never tested that: it tests that the
+    # energy doubles inside 60 s (review 4, finding m5). The name now says so, and the time is compared with AT-03-05's.
+    said = quoted(ACC, "explicit integration of the gyroscopic term (energy doubles in {} s in the model)")
+    check("explicit Euler on the gyroscopic term doubles the energy within 60 s at 60 Hz, after the time AT-03-05 prints",
+          grow_t is not None and agrees(grow_t, said[0]),
+          (f"energy doubled after {grow_t:.2f} s" if grow_t else "did not double in 60 s") + f"; ACCEPTANCE.md prints {said[0]} s")
     # ---- comparison of four candidate rules for free rotation (MATH 3.3) -----------------------
     print("  [model] four candidate rules for free rotation, full update with orientation, tilted body, double precision.")
     print("          Columns: largest energy change over 10 s; |L| change at 10 s; world L direction change at 10 s;")
@@ -486,9 +572,10 @@ def section_c():
             if old[1] * wb[1] < 0:
                 flips.append(t + h * old[1] / (old[1] - wb[1]))
             t += h
-            worst_e = max(worst_e, abs(energy(inertia, wb) / e0 - 1.0))
+            worst_e = worst_of(worst_e, abs(energy(inertia, wb) / e0 - 1.0))
         l1 = qrot(q, tuple(inertia[i] * wb[i] for i in range(3)))
-        ang = math.degrees(math.acos(max(-1.0, min(1.0, dot(l0, l1) / (norm(l0) * norm(l1))))))
+        cos_l = dot(l0, l1) / (norm(l0) * norm(l1))
+        ang = math.degrees(math.acos(max(-1.0, min(1.0, cos_l)))) if cos_l == cos_l else float("nan")   # min() would turn a NaN into 1
         ferr = float("nan")
         if len(flips) > 1 and inertia[0] < inertia[1] < inertia[2]:
             want = flip_interval(inertia, wb0)
@@ -507,8 +594,9 @@ def section_c():
                 table[(label, rule, hz)] = (e, dl, ang, ferr)
                 print(f"        {names[rule]:<40s} {hz:3d} Hz: energy {e * 100:8.4f}%   |L| {dl * 100:+9.5f}%   "
                       f"direction {ang:7.4f} deg   flip interval {ferr * 100:6.3f}%")
-    worst_split = max(max(v[0], abs(v[1]), v[3]) for (lab, rule, hz), v in table.items() if rule == "split-cayley" and hz == 60)
-    worst_dir = max(v[2] for (lab, rule, hz), v in table.items() if rule.startswith("split"))
+    # worst_of keeps a NaN (a run with no flip interval, or a run that blew up); max() dropped it: review 4, finding m5
+    worst_split = worst_of(*(worst_of(v[0], abs(v[1]), v[3]) for (lab, rule, hz), v in table.items() if rule == "split-cayley" and hz == 60))
+    worst_dir = worst_of(*(v[2] for (lab, rule, hz), v in table.items() if rule.startswith("split")))
     check("splitting with rational rotations at 60 Hz: energy, |L| and flip interval all within 2%", worst_split < 0.02,
           f"worst of the three {worst_split * 100:.3f}%")
     check("splitting keeps the world angular momentum vector (direction change below 1e-6 degrees)", worst_dir < 1e-6,
@@ -530,15 +618,16 @@ def section_c():
         wb0 = (eps * w2, w2, eps * w2 * rngc.uniform(0.3, 1.0))
         hz = (60, 120, 240)[k % 3]
         e, dl, ang, ferr = run_rule("split-cayley", inertia, wb0, hz, seconds=4.2 * flip_interval(inertia, wb0))
-        by_hz[hz][0] = max(by_hz[hz][0], e)
-        by_hz[hz][1] = max(by_hz[hz][1], ferr)
-        sweep_l = max(sweep_l, abs(dl))
-        sweep_ratio = max(sweep_ratio, e / (w2 / hz) ** 2)
+        by_hz[hz][0] = worst_of(by_hz[hz][0], e)
+        by_hz[hz][1] = worst_of(by_hz[hz][1], ferr)        # ferr is NaN for a run with fewer than two flips; max() dropped that run
+        sweep_l = worst_of(sweep_l, abs(dl))
+        sweep_ratio = worst_of(sweep_ratio, e / (w2 / hz) ** 2)
     print("    proposed rule over 90 random bodies (inertia ratios 1.3-2.5, spin 2-10 rad/s, perturbation 10-30%), 30 per rate:")
     for hz in (60, 120, 240):
         print(f"      {hz:3d} Hz: largest energy change {by_hz[hz][0] * 100:.4f}%, largest flip-interval error {by_hz[hz][1] * 100:.3f}%")
     print(f"      largest energy change / (w h)^2 = {sweep_ratio:.3f}; largest |L| change {sweep_l:.1e}")
-    check("AT-03-04 bounds hold in the model: flip interval within 2% at 60 Hz, 1% at 120 Hz, 0.5% at 240 Hz",
+    check("AT-03-04 bounds hold in the model: flip interval within 2% at 60 Hz, 1% at 120 Hz, 0.5% at 240 Hz, "
+          "and every one of the 90 runs has a flip interval to measure",
           by_hz[60][1] < 0.02 and by_hz[120][1] < 0.01 and by_hz[240][1] < 0.005)
     check("AT-03-05 bounds hold in the model: energy within 0.5% at every rate, |L| within 1e-9",
           max(v[0] for v in by_hz.values()) < 0.005 and sweep_l < 1e-9)
@@ -554,8 +643,8 @@ def section_c():
         wb0 = (eps * w2, w2, eps * w2 * rngc.uniform(0.3, 1.0))
         hz = (60, 240)[k % 2]
         e, dl, ang, ferr = run_rule("implicit", inertia, wb0, hz, seconds=4.2 * flip_interval(inertia, wb0))
-        imp[hz][0] = max(imp[hz][0], e)
-        imp[hz][1] = max(imp[hz][1], ferr)
+        imp[hz][0] = worst_of(imp[hz][0], e)
+        imp[hz][1] = worst_of(imp[hz][1], ferr)
     print("    implicit rule, 40 random bodies from the same ranges: "
           + "; ".join(f"{hz} Hz: energy change up to {v[0] * 100:.1f}%, flip-interval error up to {v[1] * 100:.2f}%" for hz, v in imp.items()))
     # orientation accuracy of the proposed rule where the exact answer is known: a sphere, whose
@@ -651,11 +740,26 @@ def section_c():
           max(five) > 2 * min(five), f"from {min(five) * 100:.4f}% to {max(five) * 100:.4f}%")
     check("one rational turn about w gives the same error for every axis, (w h)^2 / 12 to within 2%",
           max(single) - min(single) < 1e-9 and abs(single[0] / (th * th / 12) - 1.0) < 0.02)
+    # Until fix run 6 this check compared the closed form 1 - 2 atan(a/2) / a with a tolerance typed in here, and never
+    # ran the update it is named after (review 4, finding m5). Now both updates are stepped and compared, the angle is
+    # read from the first-order step's own quaternion, and the tolerance's divisor is read from AT-03-06's text.
+    rngo = random.Random(307)
+    same = 0.0
+    for _ in range(200):
+        q, w, h = rand_quat(rngo), mul(rand_unit(rngo), rngo.uniform(0.1, 50.0)), 1.0 / rngo.choice([60, 120, 240, 480])
+        d = qmul((w[0], w[1], w[2], 0.0), q)
+        first = qnorm(tuple(q[i] + 0.5 * h * d[i] for i in range(4)))
+        rule = one_turn(q, w, h)
+        same = worst_of(same, max(abs(first[i] - rule[i]) for i in range(4)))
     th50 = 50.0 / 60
-    first_order = 1.0 - 2 * math.atan(th50 / 2) / th50
+    step = qnorm((0.0, 0.5 * th50, 0.0, 1.0))                  # one first-order step from the identity, 50 rad/s about y, normalised
+    first_order = 1.0 - 2 * math.atan2(norm(step[:3]), step[3]) / th50
+    said = quoted(ACC, "angle error at most `(w h)^2 / {}` of the angle turned")
     print(f"    AT-03-06 at 50 rad/s and 60 Hz: a first-order update with normalisation is off by {first_order * 100:.4f}% of the angle; "
-          f"the tolerance is (w h)^2 / 10 = {th50 * th50 / 10 * 100:.4f}%")
-    check("so AT-03-06 cannot catch a first-order update with normalisation: it turns the same angle as the rule", first_order < th50 * th50 / 10)
+          f"the tolerance is (w h)^2 / {said[0]} = {th50 * th50 / number(said[0]) * 100:.4f}%")
+    check("so AT-03-06 cannot catch a first-order update with normalisation: it turns the same angle as the rule "
+          "(200 random steps of both, compared), and that is inside the tolerance AT-03-06 prints",
+          same < 1e-12 and first_order < th50 * th50 / number(said[0]), f"largest difference between the two quaternions {same:.1e}")
     grow, qn = 1.0, (0.0, 0.0, 0.0, 1.0)
     for _ in range(60):
         d = qmul((0.0, 50.0, 0.0, 0.0), qn)
@@ -1510,19 +1614,37 @@ def section_g():
     for label, a_load in (("one box on the ground", g), ("bottom of a 15-box stack, effective mass m", 15 * g),
                           ("box pair under 14 boxes, effective mass m/2", 28 * g), ("grab press, 1600 N on 20 kg", 80.0)):
         print(f"    {label}: " + ", ".join(f"{f} Hz -> {1000 * a_load / (2 * math.pi * f) ** 2:.2f} mm" for f in (30, 60, 120)))
-    depth = {n: 1000 * 2 * (n - 1) * g / (2 * math.pi * 30) ** 2 + 2.0 for n in (8, 15, 18)}
+    # Until fix run 6 the checks of this section on [arithmetic] lines used only numbers typed in here, with limits
+    # written to fit the result, so they could not fail (review 4, finding m5). They now take g, the contact frequency
+    # and the slop from the table of MATH.md section 1, the limits from the tests' own text, and compare the result
+    # with the numbers the documents print.
+    g_doc = number(quoted(MATH_MD, "`g = {} m/s^2` by default")[0])
+    hz_doc = number(quoted(MATH_MD, "| `CONTACT_HERTZ` | {} Hz |")[0])
+    slop_doc = number(quoted(MATH_MD, "| `LINEAR_SLOP` | {} mm |")[0])
+    print(f"  read from MATH.md section 1: g = {g_doc:g} m/s^2, CONTACT_HERTZ = {hz_doc:g} Hz, LINEAR_SLOP = {slop_doc:g} mm")
+    depth = {n: 1000 * 2 * (n - 1) * g_doc / (2 * math.pi * hz_doc) ** 2 + slop_doc for n in (8, 15, 18)}
     print("  [arithmetic] lowest box-on-box contact of an n-box stack at the proposed defaults (30 Hz, slop 2 mm): "
           + ", ".join(f"n={n}: {d:.2f} mm" for n, d in depth.items()))
-    check("AT-09-01's 10 mm can be met with 15 boxes and not with 18, so its varied runs stop at 15 (review finding R11)",
-          depth[15] < 10.0 < depth[18])
+    said = quoted(ACC, "check script section G: {} mm at n = {} and {} mm at n = {} with the proposed defaults")
+    limit = number(quoted(ACC, "overlap never above {} mm (overlap checker); no NaN")[0])
+    check("AT-09-01's 10 mm can be met with 15 boxes and not with 18, so its varied runs stop at 15 (review finding R11); "
+          "the limit is read from AT-09-01 and the two depths are the ones it prints",
+          depth[15] < limit < depth[18] and said[1] == "15" and said[3] == "18" and agrees(depth[15], said[0]) and agrees(depth[18], said[2]),
+          f"limit {limit:g} mm; ACCEPTANCE.md prints {said[0]} mm at n = {said[1]} and {said[2]} mm at n = {said[3]}")
     # review finding R15: the per-corner k of MATH 8.3 from the formula of 8.1, and four rows that share one body
     a_half, m_box = 0.25, 20.0
     inertia = m_box * (2 * a_half) ** 2 / 6.0
     corners = [(sx * a_half, -a_half, sz * a_half) for sx in (-1, 1) for sz in (-1, 1)]
     k_corner = 1 / m_box + dot(cross(corners[0], (0.0, 1.0, 0.0)), cross(corners[0], (0.0, 1.0, 0.0))) / inertia
     print("  [arithmetic] review finding R15: k = 1/m + (r x n) . I^-1 (r x n) for the corner of a cube resting on a face")
-    check("it is 4/m against the ground, so 8/m between two equal cubes (the values MATH 8.3 uses)", abs(k_corner * m_box - 4.0) < 1e-12,
-          f"k m = {k_corner * m_box:.6f}")
+    # Until fix run 6 only the 4/m was computed; the 8/m was in the name alone (review 4, finding m5). Two equal cubes,
+    # one on the other: the corner of the lower one's top face and the corner of the upper one's bottom face, one point.
+    k_pair = sum(1 / m_box + dot(cross(r, (0.0, 1.0, 0.0)), cross(r, (0.0, 1.0, 0.0))) / inertia
+                 for r in ((a_half, a_half, a_half), (a_half, -a_half, a_half)))
+    said = quoted(MATH_MD, "computes a corner's `k` from 8.1, `{} / m` against the ground and so `{} / m` between two cubes")
+    check("it is 4/m against the ground and 8/m between two equal cubes, each computed from 8.1, and both are the values MATH 8.3 prints",
+          abs(k_corner * m_box - number(said[0])) < 1e-12 and abs(k_pair * m_box - number(said[1])) < 1e-12,
+          f"k m = {k_corner * m_box:.6f} and {k_pair * m_box:.6f}; MATH.md prints {said[0]} / m and {said[1]} / m")
     br, ms, isc = soft(30.0, 10.0, 1.0 / 240)
     worst = 0.0
     for load in (1.0, 15.0):
@@ -1560,8 +1682,20 @@ def section_g():
         sag[ratio] = sags
         print(f"    last body {ratio} times heavier: largest sag {max(sags):.2f} mm (joint {sags.index(max(sags)) + 1} from the top), "
               f"joint to the world {sags[0]:.2f} mm, last joint {sags[-1]:.2f} mm")
-    check("at 100:1 the sag alone uses three quarters of AT-12-02's 20 mm; at 10:1 half of its 5 mm; at 1,000:1 it is far over",
-          14.5 < max(sag[100]) < 15.5 and 2.0 < max(sag[10]) < 3.0 and max(sag[1000]) > 100.0)
+    # The bands are the ones this check always had (14.5 to 15.5 mm, 2 to 3 mm, over 100 mm), now as shares of the two
+    # limits read from AT-12-02. New in fix run 6: the sags must be the numbers AT-12-02 and the table of MATH 8.3 print.
+    lim10, lim100 = (number(s) for s in quoted(ACC, "anchor separation at most {} mm at 10:1 and {} mm at 100:1"))
+    said = quoted(ACC, "the sag alone is {} mm at 10:1 and {} mm at 100:1, before motion and lever arms; at 1,000:1 it is {} mm")
+    rows = {10: quoted(MATH_MD, "| second joint of a 10-body chain, last body 10 times heavier | {} mm | {} mm | {} mm |"),
+            100: quoted(MATH_MD, "| the same, last body 100 times heavier | {} mm | {} mm | {} mm |"),
+            1000: quoted(MATH_MD, "| the same, last body 1,000 times heavier | {} mm | {} mm | {} mm |")}
+    in_table = all(agrees(max(sag[ratio]) * (60.0 / f) ** 2, rows[ratio][i]) for ratio in rows for i, f in enumerate((30, 60, 120)))
+    check("at 100:1 the sag alone uses three quarters of AT-12-02's 20 mm; at 10:1 half of its 5 mm; at 1,000:1 it is far over; "
+          "the limits are read from AT-12-02, and the sags are the ones AT-12-02 and the table of MATH 8.3 print",
+          0.725 < max(sag[100]) / lim100 < 0.775 and 0.4 < max(sag[10]) / lim10 < 0.6 and max(sag[1000]) > 5 * lim100
+          and all(agrees(max(sag[ratio]), said[i]) for i, ratio in enumerate((10, 100, 1000))) and in_table,
+          f"limits {lim10:g} and {lim100:g} mm; ACCEPTANCE.md prints {said[0]}, {said[1]} and {said[2]} mm; MATH.md's table at 30, 60, 120 Hz: "
+          + "; ".join(" / ".join(str(s) for s in rows[ratio]) for ratio in rows))
     br, ms, isc = soft(60.0, 2.0, 1.0 / 240)
     masses = [1.0] * 9 + [100.0]
     x, v, lam = [0.0] * 10, [0.0] * 10, [0.0] * 10          # x[i]: how far body i hangs below its place; joint i is above body i
@@ -1600,17 +1734,33 @@ def section_g():
     r_ball, w_ball = 0.1, 30.0
     errs = [1000 * r_ball * (1 - math.cos(w_ball * k / 240)) for k in (1, 2, 3, 4)]
     print("          fixed in the body, the row reads a gap that is not there: " + ", ".join(f"{e:.2f} mm" for e in errs) + " after substeps 1 to 4")
-    check("it is r (1 - cos(w h k)) and passes six times the slop inside one tick", errs[3] > 6 * 2.0 and abs(errs[0] - 0.78) < 0.01,
-          f"the review prints 0.78, 3.1, 7.0 and 12.4 mm; the formula gives {errs[3]:.2f} mm for the fourth")
+    # Until fix run 6 this check compared the formula with nothing but the review's first number (review 4, finding m5).
+    # Now the gap is also measured without the formula: the anchor starts at the lowest point of the ball and is turned
+    # with it (the ball rolls toward +x, so it spins about -z); the centre stays r above the ground. And all four gaps
+    # must be the numbers MATH 8.4 prints.
+    turned = [1000 * (r_ball + qrot(qexp((0.0, 0.0, -w_ball), k / 240), (0.0, -r_ball, 0.0))[1]) for k in (1, 2, 3, 4)]
+    said = quoted(MATH_MD, "would read a gap of {}, {}, {} and {} mm over the four substeps")
+    check("it is r (1 - cos(w h k)): an anchor turned with the ball is that far above the ground; and it passes six times the slop "
+          "inside one tick", max(abs(a - b) for a, b in zip(errs, turned)) < 1e-12 and errs[3] > 6 * slop_doc,
+          f"largest difference between the formula and the turned anchor {max(abs(a - b) for a, b in zip(errs, turned)):.1e} mm")
+    check("the four gaps are the numbers MATH 8.4 prints", all(agrees(e, s) for e, s in zip(errs, said)),
+          "formula " + ", ".join(f"{e:.4f}" for e in errs) + " mm; MATH.md prints " + ", ".join(str(s) for s in said)
+          + " mm (the first review printed 0.78, 3.1, 7.0 and 12.4 mm)")
     print("          with the anchor at the ball's centre and the radius added along the normal (MATH 8.4, round shapes) the error is zero:")
     print("          a ball's centre does not move when the ball turns")
     for hz_w in (143.0, 214.0):
         print(f"          AT-08-01/02 reach {hz_w:.0f} rad/s: {hz_w / 240:.2f} rad per substep")
-    grid = {f: 1000 * 28 * g / (2 * math.pi * f) ** 2 + 2.0 for f in (20, 30, 45, 60)}
+    grid = {f: 1000 * 28 * g_doc / (2 * math.pi * f) ** 2 + slop_doc for f in (20, 30, 45, 60)}
     print("  [arithmetic] review finding R10: the same contact in a 15-box stack at Soft Step's four declared contact frequencies (MATH 8.7): "
           + ", ".join(f"{f} Hz: {d:.2f} mm" for f, d in grid.items()))
-    check("on paper Soft Step clears the 10 mm hurdle of scene 1 at 30, 45 and 60 Hz and fails it at 20 Hz; at 30 Hz the room is under 0.3 mm",
-          grid[20] > 10.0 and max(grid[30], grid[45], grid[60]) < 10.0 and 10.0 - grid[30] < 0.3)
+    hurdle = number(quoted(MATH_MD, "scene 1 drift under 2 mm and overlap at most {} mm")[0])
+    said = quoted(MATH_MD, "puts Soft Step's scene-1 overlap at {}, {}, {} and {} mm for its four frequencies")
+    room = quoted(MATH_MD, "its 30 Hz value has {} mm of room")
+    check("on paper Soft Step clears the 10 mm hurdle of scene 1 at 30, 45 and 60 Hz and fails it at 20 Hz; at 30 Hz the room is under 0.3 mm; "
+          "the hurdle is read from MATH 8.7, and the four depths and the room are the ones it prints",
+          grid[20] > hurdle and max(grid[30], grid[45], grid[60]) < hurdle and hurdle - grid[30] < 0.3
+          and all(agrees(grid[f], said[i]) for i, f in enumerate((20, 30, 45, 60))) and agrees(hurdle - grid[30], room[0]),
+          f"hurdle {hurdle:g} mm; MATH.md prints " + ", ".join(str(s) for s in said) + f" mm and {room[0]} mm of room")
 
 
 # ================================================================= H. wire rounding (kill test 2)
@@ -1630,8 +1780,18 @@ def section_h():
         d = abs(sum(q[i] * qr[i] for i in range(4)))
         worst_a = max(worst_a, 2 * math.acos(min(1.0, d)))
     print("  [independent] 200,000 random states rounded to 1 mm and to 0.001 per quaternion component (then normalised)")
-    check("position moves by at most sqrt(3)/2 mm = 0.866 mm", worst_p <= math.sqrt(3) / 2 * 1e-3 + 1e-12, f"largest seen {worst_p * 1000:.3f} mm")
-    check("orientation moves by at most 0.002 rad", worst_a <= 2.0e-3, f"largest seen {worst_a * 1000:.3f} mrad")
+    # Until fix run 6 these two checks had an upper limit only, so a rounding that moved nothing, or a step ten times
+    # finer, passed them, and the 0.866 mm and 0.002 rad were typed in here (review 4, finding m5). Now the largest
+    # move seen must also come within 10% of the limit (the limit is the right size), and the two limits are read
+    # from KT-2's text. The first is also the closed form: half the diagonal of a 1 mm cube.
+    said_p = quoted(ACC, "rounding alone moves a centre by up to {} mm (check script, section H)")
+    said_a = quoted(ACC, "Rounding alone gives up to {} rad (check script, section H)")
+    check("position moves by at most sqrt(3)/2 mm = 0.866 mm, the number KT-2 prints, and the largest move seen is within 10% of it",
+          0.9 * math.sqrt(3) / 2 * 1e-3 <= worst_p <= math.sqrt(3) / 2 * 1e-3 + 1e-12 and agrees(math.sqrt(3) / 2, said_p[0]),
+          f"largest seen {worst_p * 1000:.3f} mm; ACCEPTANCE.md prints {said_p[0]} mm")
+    check("orientation moves by at most 0.002 rad, the number KT-2 prints, and the largest move seen is within 10% of it",
+          worst_a <= 2.0e-3 and 0.9 * number(said_a[0]) <= worst_a <= number(said_a[0]),
+          f"largest seen {worst_a * 1000:.3f} mrad; ACCEPTANCE.md prints {said_a[0]} rad")
     print(f"    0.002 rad moves the corner of a 0.5 m cube (0.433 m from its centre) by up to {0.5 * math.sqrt(3) / 2 * 2.0:.2f} mm")
     print(f"    velocity rounded to 1 mm/s moves by at most {math.sqrt(3) / 2:.3f} mm/s; over 6 ticks at 60 Hz that is {math.sqrt(3) / 2 * 0.1:.3f} mm of travel")
 
@@ -2056,19 +2216,36 @@ def section_j():
           past + skipped > 0, f"{past + skipped} of {cases}; more than 20 mm deep before any row exists in {100.0 * (deep + past + skipped) / cases:.1f}%")
     check("with the bullet flag the sweep of MATH 10.2 stops it short of the resting body in every one of those cases",
           bullet_gap > 0.0, f"smallest gap left {bullet_gap * 1000:.2f} mm")
-    worst = 0.0
+    # Until fix run 6 this check also asked that the total momentum is unchanged. That half cannot fail: v1 and v2 are
+    # made from equal and opposite impulses, whatever j is (review 4, finding m5). It is printed now, not checked. And j
+    # was typed in here; now the formula is read from AT-10-02's text (a product is written there with a space) and
+    # evaluated, so a wrong formula in the document fails the check.
+    found = re.search(r"the box's momentum along the line changes by `([-+*/() \w]+)`", doc_text(ACC))
+    formula = found.group(1) if found and set(re.findall(r"[A-Za-z_]\w*", found.group(1))) <= {"m1", "m2", "e", "u1", "u2"} else None
+
+    def amount(m1, m2, e, u1, u2):
+        """AT-10-02's formula with these values; NaN if the text was not found or is not a formula."""
+        try:
+            return float(eval(re.sub(r"(?<=[\w)]) (?=[\w(])", " * ", formula), {"__builtins__": {}},
+                              {"m1": m1, "m2": m2, "e": e, "u1": u1, "u2": u2}))
+        except Exception:
+            return float("nan")
+    worst = worst_p = 0.0
     for _ in range(1000):
         m1, m2, e = rng.uniform(0.1, 50.0), rng.uniform(0.1, 50.0), rng.uniform(0.0, 1.0)
         u1, u2 = rng.uniform(10.0, 100.0), rng.uniform(-5.0, 5.0)
-        j = m1 * m2 * (1 + e) * (u1 - u2) / (m1 + m2)
+        j = amount(m1, m2, e, u1, u2)
         v1, v2 = u1 - j / m1, u2 + j / m2
-        worst = max(worst, abs((v2 - v1) - e * (u1 - u2)) / (u1 - u2), abs(m1 * v1 + m2 * v2 - m1 * u1 - m2 * u2) / (m1 * u1))
-    print("  [arithmetic] AT-10-02's amount for a hit through both centres: j = m1 m2 (1 + e) (u1 - u2) / (m1 + m2)")
-    check("it leaves the two bodies parting at e times the approach speed, with the total momentum unchanged", worst < 1e-12,
+        worst = worst_of(worst, abs((v2 - v1) - e * (u1 - u2)) / (u1 - u2))
+        worst_p = worst_of(worst_p, abs(m1 * v1 + m2 * v2 - m1 * u1 - m2 * u2) / (m1 * u1))
+    print(f"  [arithmetic] AT-10-02's amount for a hit through both centres, as AT-10-02 prints it: j = {formula}")
+    check("it leaves the two bodies parting at e times the approach speed (the formula is read from AT-10-02's text)", worst < 1e-12,
           f"worst relative residual {worst:.1e}")
+    print(f"    the total momentum is unchanged by ANY pair of equal and opposite impulses, so that is not a check: residual {worst_p:.1e}")
     # AT-13-09 (a grab yank next to a thin wall): what a force-limited grab can do in one tick, and what a lasting pull does
     w2 = (2 * math.pi * 30) ** 2
     print("  [arithmetic] AT-13-09: a grab at its force limit F on a body of mass m; a = F / m")
+    stepped = {}
     for a in (20.0, 250.0, 300.0):
         moved = {}
         for rate in (60, 120):
@@ -2077,16 +2254,36 @@ def section_j():
                 v += a * hs
                 x += v * hs
             moved[rate] = x
+        stepped[a] = moved
         print(f"    a = {a:5.0f} N/kg: from rest it moves {moved[60] * 1000:5.1f} mm in one 60 Hz tick and {moved[120] * 1000:5.1f} mm in one 120 Hz tick; "
               f"rest depth of a contact that carries it, a / w^2 at 30 Hz = {a / w2 * 1000:5.2f} mm, plus {SLOP * 1000:.0f} mm slop")
     a_limit = (0.020 - SLOP) * w2
-    check("at 300 N/kg the first 60 Hz tick moves the body farther than the 20 mm contact margin, and its rest depth stays under 20 mm",
-          10 * 300.0 / 240 ** 2 > SPEC_MARGIN and 300.0 / w2 + SLOP < 0.020,
-          f"{10 * 300.0 / 240 ** 2 * 1000:.1f} mm; {(300.0 / w2 + SLOP) * 1000:.1f} mm")
+    # Until fix run 6 the two checks below used 10 * 300 / 240^2 typed in twice and nothing else, so they could not
+    # fail (review 4, finding m5). Now the move is the one stepped above, compared with that closed form
+    # (4 substeps from rest: a hs^2 (1 + 2 + 3 + 4)), and every number is compared with the one AT-13-09 prints.
+    first = stepped[300.0][60]
+    top = quoted(ACC, "force limit 20 to {} N per kg of the body")
+    said = quoted(ACC, "At {} N per kg a body at rest moves {} mm in its first 60 Hz tick (check script J), which is beyond the {} mm contact margin")
+    said_d = quoted(ACC, "`F / (m w^2)` (`MATH.md` 8.3): {} mm at {} N per kg, plus the {} mm slop")
+    said_a = quoted(ACC, "above about {} N per kg that rest depth alone passes {} mm")
+    check("at 300 N/kg the first 60 Hz tick moves the body farther than the 20 mm contact margin, and its rest depth stays under 20 mm; "
+          "the stepped move is the closed form, 300 N/kg is the top of AT-13-09's range, and the move, the rest depth and the 640 N/kg "
+          "at which depth plus slop reaches 20 mm are the numbers AT-13-09 prints",
+          first > SPEC_MARGIN and 300.0 / w2 + SLOP < 0.020 and abs(first - 10 * 300.0 / 240 ** 2) < 1e-12
+          and number(top[0]) == 300.0 and number(said[0]) == 300.0 and agrees(first * 1000, said[1]) and agrees(SPEC_MARGIN * 1000, said[2])
+          and agrees(300.0 / w2 * 1000, said_d[0]) and number(said_d[1]) == 300.0 and agrees(SLOP * 1000, said_d[2])
+          and agrees(a_limit, said_a[0]) and agrees(0.020 * 1000, said_a[1]),
+          f"{first * 1000:.1f} mm; {(300.0 / w2 + SLOP) * 1000:.1f} mm; ACCEPTANCE.md prints a move of {said[1]} mm, a rest depth of {said_d[0]} mm "
+          f"and about {said_a[0]} N per kg")
     print(f"    the rest depth plus slop reaches 20 mm at a = {a_limit:.0f} N/kg: above that, a lasting pull alone breaks the 20 mm rule")
-    first = 10 * 300.0 / 240 ** 2                              # 4 substeps from rest: a hs^2 (1 + 2 + 3 + 4)
-    check("a body 21 to 30 mm from the wall under 300 N/kg ends its first unswept 60 Hz tick more than 20 mm inside (AT-13-09's mutation)",
-          first - 0.030 > 0.020, f"it ends {(first - 0.030) * 1000:.1f} to {(first - 0.021) * 1000:.1f} mm past the wall's face")
+    said = quoted(ACC, "a body that starts {} to {} mm from the wall under a limit of {} N per kg must then end its first tick "
+                       "{} to {} mm past the wall's face")
+    near, far = number(said[0]) / 1000, number(said[1]) / 1000
+    check("a body 21 to 30 mm from the wall under 300 N/kg ends its first unswept 60 Hz tick more than 20 mm inside (AT-13-09's mutation); "
+          "the two starts are read from AT-13-09, and the two ends are the ones it prints",
+          first - far > 0.020 and number(said[2]) == 300.0 and agrees((first - far) * 1000, said[3]) and agrees((first - near) * 1000, said[4]),
+          f"it ends {(first - far) * 1000:.1f} to {(first - near) * 1000:.1f} mm past the wall's face; ACCEPTANCE.md prints {said[3]} to {said[4]} mm "
+          f"for starts of {said[0]} to {said[1]} mm")
     print(f"    at 250 N/kg that would hold only for starts of 21 to {(10 * 250.0 / 240 ** 2 - 0.020) * 1000:.1f} mm; at 120 Hz the first tick moves"
           f" {10 * 300.0 / 480 ** 2 * 1000:.1f} mm and crosses nothing")
 
@@ -2138,26 +2335,42 @@ def section_l():
         nxt = struct.unpack("<f", struct.pack("<I", bits + 1))[0]
         row.append(f"{dist:g} m: {(nxt - dist) * 1000:.4f} mm")
     print("    " + "; ".join(row))
-    a = f32(1 + 2 ** -12)
-    c = -1.0
+    # Until fix run 6 a and c were typed in here, so nothing tied this check to the example DETERMINISM.md gives
+    # (review 4, finding m5). They are now read from row 2 of its table. The two results are worked out by hand:
+    # a*a = 1 + 2^-11 + 2^-24. In f32 the last term is half a step at 1: a tie, which rounds to 1 + 2^-11.
+    said = quoted(DET_MD, "Check script L shows the two forms differ for `a = 1 + 2^{}`, `c = {}`")
+    a = f32(1 + 2.0 ** number(said[0]))
+    c = number(said[1])
     unfused = f32(f32(a * a) + c)
     fused = f32(a * a + c)  # a*a is exact in double precision
-    print("  [independent] fused multiply-add changes results: a = 1 + 2^-12, c = -1, in f32")
-    check("a*a + c: separate multiply and add gives 2^-11, fused gives 2^-11 + 2^-24", unfused == 2 ** -11 and fused == 2 ** -11 + 2 ** -24,
-          f"unfused {unfused!r}, fused {fused!r}")
+    print(f"  [independent] fused multiply-add changes results: a = 1 + 2^{said[0]}, c = {said[1]} (read from DETERMINISM.md 3, row 2), in f32")
+    check("a*a + c for the a and c that DETERMINISM.md gives: separate multiply and add gives 2^-11, fused gives 2^-11 + 2^-24",
+          unfused == 2 ** -11 and fused == 2 ** -11 + 2 ** -24, f"unfused {unfused!r}, fused {fused!r}")
     print(f"    signed zero: 1/(+0.0) and 1/(-0.0) differ in sign, and atan2(+0.0, -1) = {math.atan2(0.0, -1.0):.4f}, atan2(-0.0, -1) = {math.atan2(-0.0, -1.0):.4f}")
     # tangent basis
+    # Until fix run 6 this check asked only for an orthonormal basis. That cannot fail: t1 is made at right angles to n
+    # and has length 1 whatever the limit is (review 4, finding m5). What the limit is FOR is that the vector which is
+    # normalised is never short: with c the limit, its length is at least c in the first branch and sqrt(1 - c^2) in
+    # the second. That is checked now, with c read from MATH 9.2. A wrong limit or swapped branches fail it.
+    said = quoted(MATH_MD, "If `|n.x| >= {}`: `t1 = normalize(n.y, -n.x, 0)`, else `t1 = normalize(0, n.z, -n.y)`")
+    limit = number(said[0])
     rng = random.Random(1212)
-    worst = 0.0
+    worst, shortest = 0.0, 9.0
     for _ in range(100000):
         n = rand_unit(rng)
-        if abs(n[0]) >= 0.57735:
-            t1 = unit((n[1], -n[0], 0.0))
+        if abs(n[0]) >= limit:
+            raw = (n[1], -n[0], 0.0)
         else:
-            t1 = unit((0.0, n[2], -n[1]))
+            raw = (0.0, n[2], -n[1])
+        shortest = min(shortest, norm(raw))
+        t1 = unit(raw)
         t2 = cross(n, t1)
         worst = max(worst, abs(dot(n, t1)), abs(dot(n, t2)), abs(dot(t1, t2)), abs(norm(t2) - 1))
-    check("[independent] tangent basis rule (MATH 9.2) is orthonormal for 100,000 random normals", worst < 1e-12, f"worst deviation {worst:.1e}")
+    floor = min(limit, math.sqrt(max(0.0, 1.0 - limit * limit))) if limit == limit else float("nan")
+    check("[independent] tangent basis rule (MATH 9.2), its limit read from MATH.md: orthonormal for 100,000 random normals, the "
+          "vector it normalises is never shorter than min(c, sqrt(1 - c^2)), and c is 1/sqrt(3) to the digits printed",
+          worst < 1e-12 and shortest >= floor - 1e-12 and agrees(1.0 / math.sqrt(3.0), said[0]),
+          f"worst deviation {worst:.1e}; shortest vector normalised {shortest:.4f}, closed form {floor:.4f}; MATH.md prints the limit {said[0]}")
 
 
 # ================================================================= M. pendulum oracle for joints
@@ -2488,7 +2701,20 @@ def section_p():
     print(f"    largest measured force / 400 N: no limit {none:.1f}; limit per axis {axis:.3f}; limit on the size {good:.4f}")
     check("part B's rule (at most 1.01) rejects a grab with no limit and a limit per axis, and accepts a limit on the size",
           none > 1.01 and axis > 1.01 and 0.90 <= good <= 1.01)
-    print("    part C's rule on wrong models is in section O: 42.94 J and 10.24 J (first anchors), 459 J (force not along the error)")
+    # Until fix run 6 a line here printed "42.94 J and 10.24 J (first anchors), 459 J (force not along the error)": three
+    # numbers copied from an earlier run of section O (review 4, finding m5). They are computed here now, with the calls
+    # section O makes, and part C's rule is tried on them with the limit read from KT-3's text.
+    first = [kt3_window(kt3_run_continuous("coop", KT3_TOP[:n], 900), 180)[0] for n in (1, 2)]
+    matrix = kt3_window(kt3_run_discrete("opp", KT3_TOP[:2], 840, "matrix"), 120)[0]
+    limit = quoted(ACC, "Pass: `KE < {} J` at every tick from `T + 120` to `T + 720`")
+    said = quoted(ACC, "Part C: the model with the first text's anchors ({} J and {} J) and the model whose limited force does not "
+                       "point at the target ({} J; section O)")
+    print("  [independent] KT-3 part C: the scene model of section O in three WRONG set-ups, computed in this run")
+    print(f"    largest kinetic energy in the window: the first text's anchors {first[0]:.2f} J (n = 1) and {first[1]:.2f} J (n = 2); "
+          f"a limited force that does not point at the target {matrix:.0f} J; the rule's limit is {limit[0]} J")
+    check("part C's rule (the 0.1 J that KT-3 prints) rejects all three, and the three energies are the ones KT-3's negative check prints",
+          all(k >= number(limit[0]) for k in first + [matrix]) and agrees(first[0], said[0]) and agrees(first[1], said[1]) and agrees(matrix, said[2]),
+          f"ACCEPTANCE.md prints {said[0]} J, {said[1]} J and {said[2]} J")
 
 # ================================================================= Q. oracles for the narrow-phase tests
 def box_shape(hx, q, x):
@@ -2662,7 +2888,11 @@ def section_q():
     exact = sum(kinds.get(k, (0, 0, 1.0))[1] for k in ("face - vertex", "edge - edge"))
     loose = sum(kinds.get(k, (0, 0, 1.0))[1] for k in ("vertex - vertex", "edge - vertex"))
     total = sum(v[1] for v in kinds.values())
-    check("the separating-axis value is the distance when the closest features are vertex-face or edge-edge", exact == 0)
+    # "and the sample holds pairs of each kind" is new in fix run 6 (review 4, finding m5): a kind with no pair, or a
+    # kind's name misspelt here, counted 0 failures and passed.
+    seen = all(kinds.get(k, (0, 0, 1.0))[0] > 0 for k in ("face - vertex", "edge - edge", "vertex - vertex", "edge - vertex"))
+    check("the separating-axis value is the distance when the closest features are vertex-face or edge-edge "
+          "(and the sample holds pairs of each of the four kinds)", exact == 0 and seen)
     check("it is NOT the distance when they are vertex-vertex or vertex-edge (the finding)", loose > 0,
           f"{total} of {made} pairs fail AT-06-01's tolerance if the checker's separation is used as the expected distance")
 
@@ -2725,8 +2955,18 @@ def section_q():
             hi = mid
     exact = (far - half - r) / length
     print(f"  [independent] first touch: a 5 cm ball cast 100 m past a plate 2 cm thick at 37 m")
-    check("both ends of the cast are apart, so bisection on 'do they overlap' has nothing to start from (the first text's oracle)",
-          cast_distance(0.0) > 0.0 and cast_distance(1.0) > 0.0)
+    # Until fix run 6 this check only said that both ends of the cast are apart, which is true by the way the scene is
+    # built (review 4, finding m5). Now the first text's oracle is run: bisection on 'do they overlap' between the ends.
+    lo_b, hi_b = 0.0, 1.0
+    for _ in range(200):
+        mid = 0.5 * (lo_b + hi_b)
+        if cast_distance(mid) > 0.0:
+            lo_b = mid
+        else:
+            hi_b = mid
+    check("the first text's oracle, bisection on 'do they overlap' between the two ends of the cast, misses this touch: both ends "
+          "are apart, so it has nothing to start from and stops at the far end",
+          cast_distance(0.0) > 0.0 and cast_distance(1.0) > 0.0 and abs(hi_b - exact) > 0.5, f"it stops at t = {hi_b:.6f}; the touch is at {exact:.6f}")
     check("least distance by golden-section search, then bisection up to it, finds the touch", abs(hi - exact) < 1e-12,
           f"t = {hi:.9f}, exact {exact:.9f}")
     worst_convex = -1.0
@@ -3363,7 +3603,7 @@ def section_r():
         section_r_boxes()
     else:
         not_run("R", "the history of the box runs with the rules of fix runs 2 to 4: N1 on AT-08-04 and on an incline, scene 5, O-1 at the corner "
-                     "with every sorting rule, the start depth, the two readings of the normal row, and M1 (about 10 minutes)", 27)
+                     "with every sorting rule, the start depth, the two readings of the normal row, and M1 (about 10 minutes)", 26)
     section_r_rest()
 
 
@@ -5002,7 +5242,7 @@ def section_u():
         group_fail = [(key, i, run) for key, hz, i, c, run in failing if hz == 60 and in_o1_group(c)]
     else:
         not_run("U", "the dense sweep itself: the 950 cases at 60 Hz and at 120 Hz with MATH 8.4's reading; the same cases at 60 Hz with the three other "
-                     "readings (review 4's table); the comparisons with the rule of fix run 4 and with two other sortings (about 20 minutes)", 9)
+                     "readings (review 4's table); the comparisons with the rule of fix run 4 and with two other sortings (about 20 minutes)", 8)
         print("      Without --full only the cases of the group are run, at 60 Hz:")
         group_fail = []
         for key, name, cs in every:
@@ -5065,7 +5305,12 @@ def section_u():
         check("m1 reproduced: fix run 5's 11 of 950 (6 sliding away) came from reading the separation with the rotation of the tick start and the row as "
               "the model had it; with MATH 8.4 as written it is 5 (2); the two mixed readings give 5 (3) and 1 (1): review 4's table",
               table == {("tick", "shifted"): (11, 6), ("tick", "math84"): (5, 3), ("current", "math84"): (5, 2), ("current", "shifted"): (1, 1)}
-              and cor_old == 8 and rows_old["C"] == (1, 0) and rows_old["D2"] == (2, 1))
+              and cor_old == 8 and rows_old["C"] == (1, 0) and rows_old["D2"] == (2, 1),
+              # the rows of fix run 5's count, printed so that the documents' sentences about that count can be checked against this output
+              f"fix run 5's count by row: {table[('tick', 'shifted')][0] - cor_old} of {n_off} off the corner ({rows_old['C'][0]} of 100 on the face tan = 0.9 mu_s, "
+              f"{rows_old['D2'][0]} of 40 on the face base / height at its limit, "
+              f"{table[('tick', 'shifted')][0] - cor_old - rows_old['C'][0] - rows_old['D2'][0]} of {n_off - 140} in the other rows) and {cor_old} of {n_corner} at the corner; "
+              f"{table[('tick', 'shifted')][1]} of the {table[('tick', 'shifted')][0]} slide away for good")
         # what the same rows did with the rule of fix run 4, and two sortings that MATH 9.3 does NOT have (looked at, not adopted).
         # These lines keep the reading of fix run 5 (separation 'tick', row 'shifted'), so that the numbers the documents quote from then stay
         all_corner = [c for _, _, cs in corner for c in cs]
