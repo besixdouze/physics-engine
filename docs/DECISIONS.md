@@ -1171,6 +1171,11 @@ is about the lab, not the engine.**
     (33 with fix run 4's rule), 1 of 100 on the face `tan = 0.9 mu_s`, 2 of 40 on the
     face where the box is as tall as the test allows, 0 of 570 everywhere else. Six
     of the 11 slide away for good.
+    (Fix run 6, review 4 finding m1; unreviewed (fix run 6): that count read a box
+    corner's depth with the rotation of the tick start. Read as `MATH.md` 8.4 writes
+    it, from the current poses, the same sweep gives 5 of 950 at 60 Hz, 2 sliding away,
+    and 0 of 950 at 120 Hz; AT-08-04 and the 80 random cases pass as before. D-023,
+    point 2.)
   - **A resting stack** (D-022, point 2; a new model, `stack_run`): 8 and 10 cubes of
     0.5 m rest inside AT-09-01's limits with the rule, and the rule of fix run 4 gives
     the same stack to 0.01 mm. Friction is at the limit in fewer than 1 solve in
@@ -1645,6 +1650,9 @@ is about the lab, not the engine.**
     1.2 mm in the settling and then hold. With the rule of fix run 4 the same rows gave
     17 of 200 in the band, 17 of 100 and 3 of 40 on those two faces, and 33 of 240 at
     the corner.
+    (Fix run 6; unreviewed (fix run 6): these are fix run 5's counts, with the reading
+    of the contact depth that review 4's finding m1 corrected. With `MATH.md` 8.4's
+    reading it is 5 of 950 at 60 Hz and 0 at 120 Hz: D-023, point 2.)
   - **AT-08-04's 63 runs:** 0 fail; the largest error is 0.44 of the tolerance.
   - **Point 3: the sweep does not show 0 failures, so the run took the second branch of
     the order.** The PROVISIONAL mark of AT-08-03's corner cases and its row in the
@@ -1818,6 +1826,40 @@ is about the lab, not the engine.**
   Section 10, item 20 says what was decided. **Not changed:** the contact softness, every
   rule of `MATH.md`, and every limit, range and number of AT-09-01. The test is judged as
   written and is not PROVISIONAL.
+- **Point 2 (O-1), carried out.**
+  - **The model fix (review 4, finding m1).** `MATH.md` 8.4 says "each substep the
+    separation is recomputed from the current poses". The project's model
+    (`contact_run` in `docs/spec/check_spec_math.py`) read a box corner's separation
+    with the rotation of the tick start. It now has both readings (`sep`), and section
+    U counts with 8.4's (`READ_84`: the separation from the current poses and the row
+    word for word). m1 was reproduced first: the same 950 cases at 60 Hz give 11 fail
+    (6 slide away) with the old reading, 5 (2) with 8.4's, and 5 (3) and 1 (1) with
+    the two mixed readings, which is review 4's table. At 120 Hz 0 of 950 fail.
+  - **The count the documents use from now on: 5 of 950 at 60 Hz** (1 of 100 on the
+    face `tan = 0.9 mu_s`, 1 of 40 on the face of the tallest boxes, 3 of 240 at the
+    corner). AT-08-04's 63 runs, the 80 random cases of AT-08-03, scene 5 and the
+    review's 40 cases pass with 8.4's reading as they did before.
+  - **The group, in the user's words: "60 Hz, box height within 6% of the tallest
+    allowed, slope under 19 degrees, tan/mu_s above 0.86".** Written out as: at 60 Hz
+    ticks; the height `c` at least 0.94 of `b / (1.5 max(tan(theta), mu_k))`; the
+    slope under 19 degrees; `tan(theta) / mu_s` above 0.86. All 5 failing cases are in
+    it (the one that is not at the tallest height has 0.943 of it). `ACCEPTANCE.md`
+    section 1 has the row (the table has three rows now), AT-08-03 has a second
+    "- PROVISIONAL" line, the start of Phase 8 names it, and `docs/STATUS.md` has it
+    under "In Phase 8". Nothing else was made PROVISIONAL.
+  - **Chosen by me, not yet approved:** (a) "within 6%" is read as "at least 0.94 of
+    the tallest allowed height", the boundary included; (b) the same cases are judged
+    in runs at 120 Hz ticks, because the user's group says 60 Hz; (c) the older corner
+    row of D-021 was left exactly as it was. It overlaps the new row, and it still
+    covers corner cases on slopes of 19 degrees and more and at 120 Hz, none of which
+    fails in the model any more. Narrowing it would make more cases judged; that is
+    the user's to decide (NOTES.md, a question).
+  - **What the group costs, stated:** 121 of the 950 modelled cases are in the group,
+    and 116 of them stay in the model. So at 60 Hz the mark sets aside more cases
+    than fail. Outside the group 0 of 829 fail at 60 Hz.
+  - **Not changed:** no range, no limit, no rule of `MATH.md` 9.1 to 9.3, and the
+    section's sorting. Sections R, S and T of the check script and the stack runs of
+    section U keep the reading they had; section R is history and says so.
 - **Point 1 (KT-2), carried out.**
   - 1 a. KT-2's "Settle" now reads: a cube's settled pose is its centre at the end of
     tick 60 of the settle, and at the end of the settle its centre must be within 0.05 m

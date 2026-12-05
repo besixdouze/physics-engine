@@ -904,6 +904,14 @@ taken.
   settling and 0.010 mm after it. The review's 40 cases in the band: 0 fail at 60 Hz
   and 0 at 120 Hz. AT-08-01's sphere: unchanged, since `K_t` is a multiple of the
   identity there (check script R).
+  (Fix run 6, review 4 finding m1; unreviewed (fix run 6). The numbers of this bullet
+  were counted with a box corner's depth read with the rotation of the tick start.
+  8.4 says "from the current poses", and check script U now reads it so. Nothing in
+  this bullet turns: AT-08-04, 0 of 63 fail, largest distance error 0.43 of the
+  tolerance, largest drift 0.125 of its limit; AT-08-03, 0 of 43 stay cases move 1 mm
+  or more (at most 0.43 mm in the settling, 0.016 mm after it), 0 of 37 slide cases
+  outside 2%; scene 5 cleared, its case [44] at 0.306 mm and 0.010 mm; the review's
+  40 cases, 0 fail at 60 Hz and 0 at 120 Hz.)
 - **Not solved by this rule: O-1** (rewritten in fix run 5; unreviewed (fix run 5)).
   The user ordered a dense sweep of AT-08-03's stay range and set the condition that
   it show 0 failures. It does not. 950 stay cases, each at 60 Hz and at 120 Hz [check
@@ -917,6 +925,20 @@ taken.
   19 degrees, with `tan / mu_s` above 0.86. The numbers and what is left of the cause are in 9.3. By
   the user's order (D-022, point 3) nothing was taken from the PROVISIONAL table,
   nothing was added to it and no range was changed. O-1 stays open.
+  **Counted again in fix run 6 (review 4, finding m1; the user's decision of
+  2026-12-04, D-023, point 2; unreviewed (fix run 6)).** The model behind the count
+  above read the depth of a box corner with the rotation the box had at the start of
+  the tick. 8.4 says: "each substep the separation is recomputed from the current
+  poses". The model now does that [check script U, `READ_84`]. The same 950 cases:
+  **at 120 Hz 0 of 950 fail; at 60 Hz 5 of 950 fail**: 1 of 100 on the face
+  `tan = 0.9 mu_s`, 1 of 40 on the face of the tallest boxes, 3 of 240 at the corner,
+  0 of 570 in the other rows. Two of the 5 slide away; three move 1.0 to 1.2 mm in the
+  settling and then hold. The count is sensitive to how the first ticks are read: the
+  older reading still gives 11, and the two mixed readings (the row inside the slop
+  band read the other way) give 5 and 1. The user made the failing group PROVISIONAL
+  at 60 Hz ticks, to be settled in Phase 8: height within 6% of the tallest AT-08-03
+  allows, slope under 19 degrees, `tan / mu_s` above 0.86 (`ACCEPTANCE.md` section 1
+  and AT-08-03). No rule of this section was changed for it.
 
 `K_t` is symmetric and positive definite for any body with mass, so the 2x2 inverse is the
 closed formula with `det = K_11 K_22 - K_12^2 > 0`. It is computed once per point in the
@@ -1061,6 +1083,15 @@ it at or below.
   at two tick starts in a row, becomes kinetic, and with `mu_k < tan(theta)` the box
   then slides away (5 of 240 at the corner, 1 of 40 on the face of the tallest boxes).
   Neither was changed. O-1 stays open and is the user's to decide.
+- **The same after fix run 6** (review 4, finding m1; the user's decision D-023, point
+  2; unreviewed (fix run 6); check script U). The counts of the bullet above came from
+  a model that read a corner's depth with the rotation of the tick start. With the
+  depth read as 8.4 writes it, from the current poses: 5 of 950 fail at 60 Hz and 0 at
+  120 Hz; at the corner 3 of 240 at 60 Hz, 2 of them sliding away. The two things that
+  are left are the same two, and both are smaller: three boxes only settle a little
+  over 1 mm and hold, and two become kinetic and slide away (both at the corner).
+  This section's sorting was not changed. The user made the failing group PROVISIONAL
+  at 60 Hz ticks (9.1, the last bullet; `ACCEPTANCE.md` AT-08-03).
 
 **9.4 Combining two materials.** Friction and restitution each have a combine mode per
 material: Average, Minimum, Multiply, Maximum. The pair uses the mode with the higher

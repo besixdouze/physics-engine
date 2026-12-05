@@ -275,9 +275,10 @@
   [PROPOSED]. The solver comparison (MATH.md 8.7) decides them together with the solver.
   Its value lists and its 4 ms budget are fixed now (D-014). If you want other values,
   change them before Phase 8 starts, not after.
-- **In Phase 8: settle the PROVISIONAL items** (your decision of 2026-12-04, D-021;
-  unreviewed (fix run 4)). The roadmap is locked and has no line for this, so the
-  reminder lives here and in D-021. `docs/spec/ACCEPTANCE.md` section 1 has the table.
+- **In Phase 8: settle the PROVISIONAL items** (your decisions of 2026-12-04, D-021 and
+  D-023; unreviewed (fix run 4) and, for item 3, unreviewed (fix run 6)). The roadmap is
+  locked and has no line for this, so the reminder lives here, in D-021 and in D-023.
+  `docs/spec/ACCEPTANCE.md` section 1 has the table: three rows.
   1. **AT-10-08, the upper speed bound for a box, a capsule and a hull.** Phase 8 sets
      it from the prototypes of gate G8.1. For that the prototypes have to run
      AT-10-08's scene with those three shapes square on, as a measurement beside the
@@ -290,6 +291,17 @@
      Fix run 5 (unreviewed (fix run 5)): with the friction rule of D-022 the model
      fails 8 of 240 corner cases at 60 Hz and none at 120 Hz, and 3 of 710 judged
      cases off the corner at 60 Hz.
+     Fix run 6 (unreviewed (fix run 6)): counted with the contact depth read as
+     `MATH.md` 8.4 writes it, 3 of 240 corner cases fail at 60 Hz and none at 120 Hz.
+     This row was not changed by D-023; item 3 overlaps it.
+  3. **AT-08-03, at 60 Hz ticks: the group of stay cases that fails in the model**
+     (your decision of 2026-12-04, D-023, point 2; unreviewed (fix run 6)): box height
+     within 6% of the tallest allowed, slope under 19 degrees, `tan(theta) / mu_s`
+     above 0.86. Counted as `MATH.md` 8.4 writes the contact depth, 5 of 950 modelled
+     stay cases fail at 60 Hz, all in this group, and 0 of 950 at 120 Hz. 121 of the
+     950 cases are in the group; outside it 0 of 829 fail. The same cases are judged
+     at 120 Hz. Phase 8 settles it with the prototypes, before its own gate is
+     reported.
   An item is settled when you have decided it and DECISIONS.md records it. Until then
   it is measured and reported, and it is neither a pass nor a failure.
 - **In Phase 9: deal with the known limits** (your decisions of 2026-12-04, D-023;
