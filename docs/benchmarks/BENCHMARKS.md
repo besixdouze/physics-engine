@@ -44,13 +44,13 @@ writes CSV) for whole scenes.
 | B6 | State hash at the same counts | time per hash | phase 3 | NOT RUN |
 | B7 | Broad-phase alone: 10,000 moving boxes, sizes 0.1 to 10 m | time to produce the sorted pair list; pairs | phase 4 | NOT RUN |
 | B8 | Narrow-phase per pair kind, random poses | time per pair for each of the 10 pairs and for mesh triangles | phase 6, phase 7 | NOT RUN |
-| B9 | Solver prototypes on scene B1 (`MATH.md` 8.7, scene 9) | median step time per candidate (this sets the equal-cost budget) | phase 8 (G8.1) | NOT RUN |
+| B9 | Solver prototypes on scene B1 (`MATH.md` 8.7, scene 9) | median step time per candidate (this sets the equal-cost budget). Added in fix run 6 (gate item G1.8; unreviewed (fix run 6)): also the share of the step spent in the friction rule at the limit (`MATH.md` 9.1: five Newton steps, 166 operations per pass, counted by the check script and never timed) | phase 8 (G8.1) | NOT RUN |
 | B10 | Continuous collision: 100 fast bodies in a room | sweep time per tick; sweeps; iteration-limit hits | phase 10 | NOT RUN |
 | B11 | The C interface: copy 5,000 body states; set 1,000 states | time per call; managed allocation per frame in Unity | phase 11 (G11.4) | NOT RUN |
 | B12 | Loading a portable image, with validation | time against size; time for rejected images | phase 14 | NOT RUN |
 | B13 | Thread scaling on B1 and B2 with 1, 2, 4, 6 and 12 threads | step time; hashes equal across counts | phase 15 | NOT RUN |
 | B14 | B1, B2 and B3 on Rapier and, if a C toolchain is available, Box3D or Jolt | the same measurements, their settings stated | when `tools/comparison` exists (phase 2 on) | NOT RUN |
-| B15 | Kill tests KT-2 and KT-3 (`ACCEPTANCE.md` 2) | not a timing: pass or fail with the listed values | phase 2 (G2.7) | NOT RUN |
+| B15 | Kill tests KT-2 and KT-3 (`ACCEPTANCE.md` 2) | not a timing: pass or fail with the listed values. Added in fix run 6 (the user's decision of 2026-12-04, D-023, point 1 c; unreviewed (fix run 6)): the G2.7 report states this engine's expected result next to each outside engine's result. For KT-2 with 20 cubes that expected result is a FAIL by tipping (`ACCEPTANCE.md` section 2, KT-2); it comes from models and statics and is not a measurement | phase 2 (G2.7) | NOT RUN |
 
 ## 3. Goals to report as met or missed (G15.4)
 

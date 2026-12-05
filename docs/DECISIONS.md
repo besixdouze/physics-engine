@@ -1906,6 +1906,33 @@ is about the lab, not the engine.**
     deep in the first second and then lies still. KT-2 judges no depth. For this engine
     AT-09-01 limits the overlap to 10 mm; for an outside engine no kill test limits
     the static sink of a stack.
+- **Point 5 (G1.8, E8, E11), carried out.** `ACCEPTANCE.md` section 5 has a new table,
+  "What G1.8, E8 and E11 require, written out": for each item the roadmap's words, what
+  it takes and who can do it. `docs/STATUS.md` ("Waiting on: you") and NOTES.md say the
+  same.
+  - **G1.8** ("Benchmark plan with no invented numbers. A fresh-context review of all
+    documents."). What a document could fix: the plan. Its 15 result cells and its 4
+    goal cells say NOT RUN, and the text check now counts them. I read the plan again
+    and found no measured or estimated time in it. Two rows gained a sentence: B9 now
+    names the friction rule's share of the step as a thing to measure (`MATH.md` 9.1
+    gives its cost as a count of operations and no time), and B15 says that the G2.7
+    report states this engine's expected result (point 1 c). **What only the user can
+    do:** order a fresh-context review, and get one that does not say FAIL. A fix run
+    cannot review its own text. No review so far has read every document in full; each
+    lists what it did not read.
+  - **E8** ("Known limits are written down. README.md matches what exists, and each
+    capability it lists names a passing test or benchmark."). What a document could
+    fix: the limits. Review 4 named one that was not written down, KT-2's run with 20
+    cubes; it is written now (point 1 c). NOTES.md, "Known limits", and
+    `docs/STATUS.md` list every one. README.md was not edited, as ordered. It lists no
+    engine capability and says "There is no engine yet", which is true. **What only
+    the user can do:** say whether README.md should change before approval (for
+    example a line that the Phase 1 specs exist), and make or order that change.
+  - **E11** ("I approve: tag and lock, following PROMPTS.md."). Nothing here is a
+    document's to fix. **What only the user can do:** say yes or no to D-009 to D-018
+    and to what the runs chose inside D-019 to D-023; read the twenty-one differences
+    of D-015; lock `docs/spec/ACCEPTANCE.md`; make the outside gate report (E1); then
+    the three steps that `docs/prompts/PROMPTS.md` lists under "Approving a phase".
 - What would make us change it: the user; for point 1, only by a new, separately labeled
   run once `docs/spec/ACCEPTANCE.md` is locked (D-015).
 - Approved by user: yes, 2026-12-04, for the five points and the rules as worded above.

@@ -2561,6 +2561,18 @@ grab"; added in the fix run for review finding R16; unreviewed; no gate item of 
 | E10 | the "Scenes to open" list in NOTES.md, from phase 4 |
 | E11 | your approval, tag and lock |
 
+### What G1.8, E8 and E11 require, written out (unreviewed (fix run 6))
+
+Fix run 6; the user's decision D-023, point 5; review 4 rated the three NOT MET
+(unreviewed (fix run 6)). The roadmap's words are quoted.
+`docs/phases/phase-01/NOTES.md` says for each what fix run 6 did and what is left.
+
+| Item | The roadmap's words | What it takes | Who can do it |
+|---|---|---|---|
+| G1.8 | "Benchmark plan with no invented numbers. A fresh-context review of all documents." | (a) Every result cell of `docs/benchmarks/BENCHMARKS.md` says NOT RUN until a number comes with its command and raw output; every other number there is a scene size, a goal with its source, or arithmetic that the text itself calls "not a measurement" or "not a benchmark" (the cost of a rollback in steps; the byte sums and the operation count of the check script). (b) A review of the Phase 1 documents by a session that did not write them, saved as `P01-fresh-context-REVIEW-N.md`. Review 4 read it as: the newest such review must not say FAIL. No review so far has read every document in full; each lists what it did not read | (a) a document: the 15 result cells and the 4 goal cells say NOT RUN, and the text check counts them; I read the plan again in fix run 6 and found no measured or estimated time in it. (b) only the user can order the review, and only a reviewer can write it. A fix run cannot review its own text |
+| E8 | "Known limits are written down. README.md matches what exists, and each capability it lists names a passing test or benchmark." | (a) Every limit that a model, a review or the design itself has shown is written where the claim it limits stands, and listed in NOTES.md, "Known limits". (b) README.md's "What exists today" is true. (c) Each engine capability it lists names a passing test or benchmark | (a) a document: the list is in NOTES.md and `docs/STATUS.md`. (b) and (c): README.md lists no engine capability today, and there is no engine. Fix run 6 was told not to edit README.md. Whether it needs a line for Phase 1's documents after approval is the user's to say |
+| E11 | "I approve: tag and lock, following PROMPTS.md." | The user's yes or no on every decision that waits (D-009 to D-018, and what the runs chose inside D-019 to D-023), the twenty-one differences of D-015 read, the outside gate report with no RED (E1), then the three steps that `docs/prompts/PROMPTS.md` lists under "Approving a phase": the lock, the commit "P01 approved" and the tag `phase-01-approved` | only the user. A document can only list what waits; NOTES.md has the list |
+
 ## 6. Tests I found missing from BRIEF section 9 and the roadmap
 
 AT-03-06, AT-03-12, AT-03-13, AT-05-03, AT-06-06, the tipping case of AT-08-03, AT-08-12 to
