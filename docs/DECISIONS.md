@@ -1181,8 +1181,9 @@ is about the lab, not the engine.**
     (Fix run 6, review 4 finding m1; unreviewed (fix run 6): that count read a box
     corner's depth with the rotation of the tick start. Read as `MATH.md` 8.4 writes
     it, from the current poses, the same sweep gives 5 of 950 at 60 Hz, 2 sliding away,
-    and 0 of 950 at 120 Hz; AT-08-04 and the 80 random cases pass as before. D-023,
-    point 2.)
+    and 0 of 950 at 120 Hz; AT-08-04 and the 80 random cases pass as before (AT-08-04
+    now with 0.43 of the tolerance and 0.125 of the drift limit, where the lines above
+    have 0.44 and 0.095). D-023, point 2.)
   - **A resting stack** (D-022, point 2; a new model, `stack_run`): 8 and 10 cubes of
     0.5 m rest inside AT-09-01's limits with the rule, and the rule of fix run 4 gives
     the same stack to 0.01 mm. Friction is at the limit in fewer than 1 solve in
@@ -1933,6 +1934,69 @@ is about the lab, not the engine.**
     and to what the runs chose inside D-019 to D-023; read the twenty-one differences
     of D-015; lock `docs/spec/ACCEPTANCE.md`; make the outside gate report (E1); then
     the three steps that `docs/prompts/PROMPTS.md` lists under "Approving a phase".
+- **Point 4 (m2 to m5 and `--full`), carried out.** m2, m3 and m4 were reproduced first
+  with the project's own functions; the check script's lines start "m2 reproduced", "m3
+  reproduced" and "m4 reproduced". No rule, constant, limit or range changed for any of
+  the five.
+  - **m2.** `MATH.md` 9.1 now says that a box's `K_t` has a condition number of at most
+    7 **for a contact point on or inside the box**, and why: the first step of the
+    derivation needs it. Outside, the number is not bounded by 7. Measured with a corner
+    20 mm out of a face: about 41 on boxes with sides of 1 to 5 cm (41.09; review 4's
+    sample: 41.55). There five steps leave at most 2.0e-5 degrees, so the friction
+    direction changes by under 1e-4 degrees.
+  - **m3.** The error table of 9.1 says what its entries are: each is the largest value
+    in N = 4,000 samples (N = 1,500 in the single-precision table). It is a sample
+    maximum and no bound. A second table gives the column for five steps three times:
+    the table's 4,000 samples, 20,000 samples, and review 4's own 4,000 with its 7.50
+    degrees at a condition number of 1,000,000.
+  - **m4**, as review 4 states it. `MATH.md` 10.2, the table of 10.4 and 10.5 (d) now say
+    that step 2 bounds the overlap of a **swept** body by 15 mm. A body that moves no
+    more than `min(SPECULATIVE_MARGIN, 0.5 r_min)` in the tick is not swept; with no row
+    acting it ends up to 20 mm deeper than it started. Review 4's two cases come out of
+    the project's functions as 19.17 and 23.33 mm. The two checks of check script J
+    that carried the old claim now say "ARE SWEPT", and two new ones hold the
+    reproduction and a sample inside the slow band (41 of 4,000 over 15 mm).
+  - **m5.** Every check of sections A to D and G to Q of the model script was read and
+    judged on its code. A sub-agent did the reading and wrote the change; I read the
+    whole change, merged it, ran it, and judged the four checks of m4 myself. Of the 89
+    checks these sections had: 62 were real and are unchanged, 12 could not fail and are
+    real now, 1 was removed, 12 were partly vacuous and are fixed, and 2 are the checks
+    of m4. Two checks are new, so with the two that m4 added the sections have 92 now.
+    - **How a check was made real:** its result is compared with the number that a
+      document prints. The script reads 31 sentences from `ACCEPTANCE.md`, `MATH.md` and
+      `DETERMINISM.md` for this; if one of them is reworded its check fails.
+    - **Shown failing on purpose:**
+      `docs/phases/phase-01/check_spec_math_mutations.py` changes one thing at a time in
+      memory (a line of the model, or a number in a document) and requires that the
+      named check prints FAIL. 48 of 48 mutations do; 30 checks are named, which is
+      every check that was made real, fixed or added, and the four of m4.
+    - **Removed:** "no gyroscopic term -> no flip" in section C. Its model keeps the
+      angular velocity constant, so it compared a constant with itself. The line is
+      still printed. NOTES.md lists it as removed.
+    - **A wrong number that this work found, outside review 4's list:** `MATH.md` 8.4
+      printed the third of four gaps as 7.0 mm. The formula of the same paragraph gives
+      6.949 mm. Nothing had compared the two. It reads 6.9 now; the rule is unchanged.
+    - **My count is not review 4's.** The review says 34 checks cannot fail and 10 are
+      partly vacuous. I found 13 and 12. The review gives no list. It says that its
+      author re-read eight of the verdicts and re-ran the two checks of m4, and that the
+      other verdicts are unverified; all eight are among the checks changed here. So I
+      cannot say that each of "the 34" was handled. I can say that each of
+      the 89 was judged, and NOTES.md has the verdict for each. My guess at the gap:
+      about 17 checks that show a wrong rule failing against a one-sided limit. I count
+      them as real, because they fail if the wrong rule stops being wrong.
+  - **`--full`.** Without the flag the model script leaves out 39 checks in 5 blocks and
+    prints each block as NOT RUN where it stands and again at its end: the history of
+    the box runs with the rules of fix runs 2 to 4 (section R, 26 checks), the cause of
+    O-4 (section T, 2), and in section U the start depth of AT-08-03 (1), the dense
+    sweep of 950 cases at both rates and with all four readings (8) and the secondary
+    stacks (2). Without the flag the 121 cases of point 2's group are still run at 60
+    Hz. Run times on this PC: 166 s without the flag and 1,400 s with it (1,817 s in a
+    run the night before). Two earlier runs without the flag took 216 and 280 s. The
+    saved output is a run with the flag, and the output without it is saved next to
+    it. (As committed in
+    de50cbe the script said 41 checks, with 27 and 9 for two of the blocks. The two
+    outputs differ by 39. The script's two numbers were corrected and both runs made
+    again before the run ended.)
 - What would make us change it: the user; for point 1, only by a new, separately labeled
   run once `docs/spec/ACCEPTANCE.md` is locked (D-015).
 - Approved by user: yes, 2026-12-04, for the five points and the rules as worded above.

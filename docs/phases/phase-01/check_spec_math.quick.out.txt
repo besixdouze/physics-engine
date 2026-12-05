@@ -1,0 +1,777 @@
+check_spec_math.py: numeric checks for the Phase 1 specifications
+Python 3.15.2
+Run WITHOUT --full: the slow sweeps are left out. Each says NOT RUN where it stands, and the end of this output lists them.
+
+A. Semi-implicit Euler free fall (MATH 3.1, AT-03-01)
+  [independent] 200 random cases (g 1-30, h 1/30-1/240, 1-600 steps, any v0), stepped one step at a time
+    ok   recurrence equals y0 + v0 N h - g h^2 N (N+1)/2: worst relative difference 5.0e-13
+    ok   the stepped result is g h t / 2 below the exact parabola for any v0: worst difference 1.4e-11 m
+  [arithmetic] g=9.81, tick 1/60, 1 substep(s): gap after 1 s = 0.08175 m
+  [arithmetic] g=9.81, tick 1/60, 4 substep(s): gap after 1 s = 0.02044 m
+  [arithmetic] review finding R18: AT-03-01's rounding bound against the difference to explicit Euler, g h^2 N
+    the review's case (tick 1/240, 4 substeps, t = 4 s, g = 20, v0 = 10, y0 = 10): bound 0.1465 m; g h t / 2 = 0.0417 m; explicit Euler differs by 0.0833 m
+    ok   at the end of that case the bound is larger than the difference to explicit Euler (the finding), and both are the numbers AT-03-01 prints: ACCEPTANCE.md prints bound 0.1465 m and difference 0.0833 m
+    share of cases in which explicit Euler can be told apart (difference > 2 x bound), 2000 cases per tick rate,
+    g 1-20, v0 and y0 -10 to 10, 0.5 to 4 s, 4 substeps:
+      tick      only at the end of the run    after some tick (the fix)   first tick alone
+      1/30      100.0%                        100.0%                      100.0%
+      1/60      100.0%                        100.0%                      100.0%
+      1/120      94.0%                        100.0%                      100.0%
+      1/240      41.5%                         99.0%                       98.4%
+    ok   at a 1/240 tick fewer than half of the cases resolve at the end of the run (the finding), and the four shares are the ones AT-03-01 prints: ACCEPTANCE.md prints 100%, 100%, 94.0%, 41.5%
+    ok   compared after every tick, at least 90% of the cases resolve at every tick rate (AT-03-01 draws until it has 100), and the four shares are the ones AT-03-01 prints: smallest share 99.05%; ACCEPTANCE.md prints 100%, 100%, 100%, 99.0%
+
+B. Orientation convention and a first-order update (MATH 2.3; AT-03-03)
+  [independent] finite differences, 100 random states: velocity of a body point must be w x r
+    ok   left form q_dot = 1/2 (w,0) q matches w x r for world-frame w: worst relative error 9.9e-06
+    ok   right form q_dot = 1/2 q (w,0) does NOT (it is the body-frame form): worst relative error 5.75
+  [independent] constant w, N steps: rotation angle reached against |w| N h
+    |w|= 10.0 rad/s at  60 Hz: step angle 0.1667 rad; exponential map error 1.7e-16; first-order+normalize turns 0.231% too little (theta^2/12 = 0.231%)
+    |w|= 50.0 rad/s at  60 Hz: step angle 0.8333 rad; exponential map error 1.3e-16; first-order+normalize turns 5.250% too little (theta^2/12 = 5.787%)
+    |w|= 50.0 rad/s at 240 Hz: step angle 0.2083 rad; exponential map error 4.0e-16; first-order+normalize turns 0.359% too little (theta^2/12 = 0.362%)
+    |w|=100.0 rad/s at  60 Hz: step angle 1.6667 rad; exponential map error 1.3e-16; first-order+normalize turns 16.631% too little (theta^2/12 = 23.148%)
+    |w|=100.0 rad/s at 240 Hz: step angle 0.4167 rad; exponential map error 2.7e-16; first-order+normalize turns 1.410% too little (theta^2/12 = 1.447%)
+    ok   first-order + normalize turns 2 atan(theta/2) per step (the angle is read from the step's own quaternion): largest difference 2.2e-16 rad
+
+C. Free rotation: the flip interval and four candidate rules (MATH 3.3, 3.4; AT-03-04, AT-03-05, AT-03-06)
+  [independent] closed-form flip interval (elliptic integral by AGM) against RK4 at dt = 1e-4 s
+    ok   12 random bodies (inertia ratios 1.3-2.5, spin 2-10 rad/s, perturbation 2-30%): worst relative difference 3.1e-12
+    inertias (1,2,3), 5 rad/s, perturbation 0.1 rad/s on both other axes: full period 6.859 s (Phase 0's integration gave 6.859 s)
+    inertias (1,2,3), 5 rad/s, perturbation 0.01 rad/s on both other axes: full period 10.052 s (Phase 0's integration gave 10.052 s)
+  [model] one-Newton-step implicit gyroscopic update (MATH 3.3), principal frame, double precision
+    4000 random states (inertia ratios up to 4, spin 0.1-60 rad/s, h 1/60-1/240), one step each:
+    ok   fully solved implicit step never raises energy: largest relative rise 0.0e+00
+    ok   fully solved implicit step never raises |L|: largest relative rise 0.0e+00
+    one Newton step: largest relative rise of energy in one step 2.18e-02, of |L| 2.58e-02
+    (so the one-step rule is not strictly non-increasing in a single step)
+    ok   one-step rule, 40 random bodies for 20 s: energy never climbs above its start by more than 0.1%: largest climb above the start 0.00e+00
+    first flip interval of the implicit rule against the closed form:
+      inertias (1.0, 2.0, 3.0), spin 5.0 rad/s, perturbation 10%: closed form 2.2996 s; relative error at 60/120/240/480 Hz: 0.45% / 0.23% / 0.11% / 0.06%
+      inertias (1.0, 2.0, 3.0), spin 5.0 rad/s, perturbation 30%: closed form 1.4848 s; relative error at 60/120/240/480 Hz: 0.57% / 0.29% / 0.15% / 0.07%
+      inertias (0.4, 0.9, 1.1), spin 8.0 rad/s, perturbation 20%: closed form 2.0108 s; relative error at 60/120/240/480 Hz: 1.45% / 0.73% / 0.36% / 0.18%
+      inertias (2.0, 2.6, 5.0), spin 3.0 rad/s, perturbation 15%: closed form 3.7578 s; relative error at 60/120/240/480 Hz: 0.12% / 0.06% / 0.03% / 0.02%
+      worst over the four cases: 60 Hz 1.45%, 120 Hz 0.73%, 240 Hz 0.36%, 480 Hz 0.18%
+    ok   the error shrinks at every halving of the step in each of the four cases (60 -> 120 -> 240 -> 480 Hz), and every run has a flip interval to measure
+    energy and |L| lost over 10 s by the model, inertias (1,2,3), spin 5 rad/s, perturbation 10%:
+       60 Hz: energy lost 30.298%, |L| lost 16.055%
+      120 Hz: energy lost 17.124%, |L| lost 8.763%  (ratio to the row above: energy 0.57, |L| 0.55)
+      240 Hz: energy lost 9.147%, |L| lost 4.590%  (ratio to the row above: energy 0.53, |L| 0.52)
+      480 Hz: energy lost 4.733%, |L| lost 2.351%  (ratio to the row above: energy 0.52, |L| 0.51)
+    ok   [independent] identity |L2|^2 = |L1|^2 - h^2 |w2 x L2|^2 for the fully solved step: worst relative residual 5.7e-16
+  [model] negative check, gyroscopic term dropped: 0 sign flips in 30 s (the closed form expects 13)
+    ok   explicit Euler on the gyroscopic term doubles the energy within 60 s at 60 Hz, after the time AT-03-05 prints: energy doubled after 14.83 s; ACCEPTANCE.md prints 15 s
+  [model] four candidate rules for free rotation, full update with orientation, tilted body, double precision.
+          Columns: largest energy change over 10 s; |L| change at 10 s; world L direction change at 10 s;
+          error of the first flip interval against the closed form.
+      inertias (1,2,3), spin 5 rad/s, perturbation 10%:
+        implicit Euler, one Newton step (Catto)   60 Hz: energy  30.2982%   |L| -16.05502%   direction  3.1333 deg   flip interval  0.454%
+        implicit Euler, one Newton step (Catto)  240 Hz: energy   9.1467%   |L|  -4.58982%   direction  0.5169 deg   flip interval  0.114%
+        explicit, |L| restored (as Jolt does)     60 Hz: energy   0.3713%   |L|  -0.00000%   direction  1.4979 deg   flip interval  5.422%
+        explicit, |L| restored (as Jolt does)    240 Hz: energy   0.1458%   |L|  -0.00000%   direction  0.2151 deg   flip interval  1.323%
+        splitting, sin and cos                    60 Hz: energy   0.0047%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.026%
+        splitting, sin and cos                   240 Hz: energy   0.0003%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.002%
+        splitting, rational rotations             60 Hz: energy   0.0045%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.045%
+        splitting, rational rotations            240 Hz: energy   0.0003%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.003%
+      inertias (0.4,0.9,1.1), spin 8 rad/s, perturbation 20%:
+        implicit Euler, one Newton step (Catto)   60 Hz: energy  42.7760%   |L| -24.13428%   direction  1.5103 deg   flip interval  1.451%
+        implicit Euler, one Newton step (Catto)  240 Hz: energy  14.4731%   |L|  -7.48408%   direction  1.0059 deg   flip interval  0.364%
+        explicit, |L| restored (as Jolt does)     60 Hz: energy   0.0856%   |L|  +0.00000%   direction  1.1476 deg   flip interval  8.415%
+        explicit, |L| restored (as Jolt does)    240 Hz: energy   0.0440%   |L|  -0.00000%   direction  0.6431 deg   flip interval  2.035%
+        splitting, sin and cos                    60 Hz: energy   0.0227%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.565%
+        splitting, sin and cos                   240 Hz: energy   0.0014%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.036%
+        splitting, rational rotations             60 Hz: energy   0.0045%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.234%
+        splitting, rational rotations            240 Hz: energy   0.0003%   |L|  +0.00000%   direction  0.0000 deg   flip interval  0.015%
+    ok   splitting with rational rotations at 60 Hz: energy, |L| and flip interval all within 2%: worst of the three 0.234%
+    ok   splitting keeps the world angular momentum vector (direction change below 1e-6 degrees): largest 0.0e+00 degrees
+    proposed rule over 90 random bodies (inertia ratios 1.3-2.5, spin 2-10 rad/s, perturbation 10-30%), 30 per rate:
+       60 Hz: largest energy change 0.0931%, largest flip-interval error 0.463%
+      120 Hz: largest energy change 0.0390%, largest flip-interval error 0.110%
+      240 Hz: largest energy change 0.0066%, largest flip-interval error 0.023%
+      largest energy change / (w h)^2 = 0.064; largest |L| change 8.3e-14
+    ok   AT-03-04 bounds hold in the model: flip interval within 2% at 60 Hz, 1% at 120 Hz, 0.5% at 240 Hz, and every one of the 90 runs has a flip interval to measure
+    ok   AT-03-05 bounds hold in the model: energy within 0.5% at every rate, |L| within 1e-9
+    implicit rule, 40 random bodies from the same ranges: 60 Hz: energy change up to 56.4%, flip-interval error up to 1.00%; 240 Hz: energy change up to 24.2%, flip-interval error up to 0.50%
+    five turns on a sphere, orientation after 1 s against the exact rotation (angle between them, as a share of |w| t):
+      |w| =  5.0 rad/s: 60 Hz 0.056%, 240 Hz 0.004%   ((w h)^2/12 at 60 Hz = 0.058%)
+      |w| = 20.0 rad/s: 60 Hz 0.882%, 240 Hz 0.056%   ((w h)^2/12 at 60 Hz = 0.926%)
+      |w| = 50.0 rad/s: 60 Hz 5.014%, 240 Hz 0.348%   ((w h)^2/12 at 60 Hz = 5.787%)
+    proposed rule on a sphere, 5 s at 60 Hz: energy change 2.5e-14, |L| change 1.2e-14, direction change 0.0e+00 deg
+    proposed rule on a symmetric top, 5 s at 60 Hz: energy change 2.9e-04, |L| change 3.0e-14, direction change 1.2e-06 deg
+  [model] review finding R9: 20 random bodies whose principal axes are tilted against the body frame, 10 s at 60 Hz
+    first text, q <- q * (t e_i, 1): world L changes by up to 1.880 of its size, direction by 140.0 degrees
+    fixed text, q <- q * q_p * (t e_i, 1) * q_p^-1: 2.9e-14 of its size, 1.2e-06 degrees
+    ok   R9: the first text's update loses the world angular momentum when the principal axes are tilted
+    ok   with q_p in the update the world angular momentum is kept to rounding: largest change 2.9e-14
+    ok   and the motion is the same whatever q_p is (compared with the body frame put on the principal frame): largest difference 1.1e-16
+  [model] review finding R14: a body with three equal moments, |w| = 20 rad/s, 60 Hz, 1 s.
+          Angle between the result and the exact rotation, as a share of |w| t:
+      spin about axis 1          : five turns 0.2305%, one turn about w 0.9108%
+      spin about axis 3          : five turns 0.9108%, one turn about w 0.9108%
+      spin about (1,1,1)         : five turns 0.4113%, one turn about w 0.9108%
+      spin about (0.3,-0.8,0.52) : five turns 0.5169%, one turn about w 0.9108%
+      (w h)^2 / 12 = 0.9259%; one turn at 240 Hz: 0.0578%
+    ok   R14: with five turns the error of an equal-moment body depends on the axis (so the first text's claims were wrong): from 0.2305% to 0.9108%
+    ok   one rational turn about w gives the same error for every axis, (w h)^2 / 12 to within 2%
+    AT-03-06 at 50 rad/s and 60 Hz: a first-order update with normalisation is off by 5.2501% of the angle; the tolerance is (w h)^2 / 10 = 6.9444%
+    ok   so AT-03-06 cannot catch a first-order update with normalisation: it turns the same angle as the rule (200 random steps of both, compared), and that is inside the tolerance AT-03-06 prints: largest difference between the two quaternions 2.2e-16
+    ok   AT-03-06's negative check: a first-order update with NO normalisation breaks the unit-length rule (1e-6): |q| after 1 s at 50 rad/s and 60 Hz: 122
+
+D. Mass properties (MATH 4, AT-03-02)
+  [independent] capsule formulas against 20,000-slice integration, 20 random capsules (length 0 allowed)
+    ok   mass, Iyy and Ixx: worst relative difference 6.6e-08
+  [independent] signed-tetrahedron integration of a 12-triangle box mesh, rotated and moved up to 20 m off the origin,
+                against the analytic box tensor R diag R^T (50 random boxes)
+    ok   mass, centre of mass and full 3x3 tensor about the centre of mass: worst relative difference 8.9e-13
+    ok   inward winding gives negative mass (must be rejected as an error): mass -6000 kg for a 6000 kg box
+  [independent] cyclic Jacobi with a FIXED sweep count on 2000 random symmetric tensors (30% with a nearly equal pair):
+    largest remaining off-diagonal term, relative: 4 sweeps 1.9e-22, 6 sweeps 1.7e-54, 8 sweeps 2.1e-86, 10 sweeps 2.6e-118
+    ok   8 sweeps recover the principal moments: worst relative difference 2.1e-15
+
+E. Sliding, rolling and friction oracles (MATH 9, AT-08-01 to AT-08-09)
+  [independent] sliding solid sphere, regularised friction force integrated with 2e-6 s steps (4 random cases)
+    ok   v = 5 v0/7, t = 2 v0/(7 mu g), d = 12 v0^2/(49 mu g): worst relative difference 5.6e-05
+  [independent] sphere on an incline, same friction model, 8 random slopes (5-50 degrees) and radii
+    ok   mu above 2 tan(theta)/7: a = 5 g sin(theta)/7 and no slip: worst relative difference 1.2e-12
+    ok   mu below it: a = g (sin - mu cos), angular acceleration 5 mu g cos/(2 r): worst relative difference 2.6e-12
+  [arithmetic] rolling resistance (torque limit mu_r r N): solving the two equations of motion
+    ok   a = -5 mu_r g/7, stopping distance 7 v0^2/(10 mu_r g), needs static friction >= 5 mu_r/7: residual 4.3e-16
+    example: v0 = 3 m/s, mu_r = 0.05 -> stops in 12.844 m after 8.563 s
+    spinning resistance (torque limit mu_s rho N) on a sphere: stops after I w0/(mu_s rho m g); r = 0.1 m, w0 = 20 rad/s, mu_s rho = 0.002 m -> 4.077 s
+  [model] friction at the limit, computed (review 2, finding N1). A cube on the ground, its four bottom corners sliding
+          together at 0/30/45 degrees to a face axis, far above the limit, no stored impulse. Friction force along the
+          motion, in units of mu N (1.000 is Coulomb), and the angle between the total force and the motion:
+    the exact law for one point, 5 Newton steps (MATH 9.1 now, fix run 5): 1.000 / 1.000 / 1.000   off the motion by 0.00 / 0.00 / 0.00 degrees
+    the exact law for one point, by bisection (the reference): 1.000 / 1.000 / 1.000   off the motion by 0.00 / 0.00 / 0.00 degrees
+    against the slip (MATH 9.1 of fix runs 2 to 4): 1.000 / 1.000 / 1.000   off the motion by 0.00 / 0.00 / 0.00 degrees
+    solved vector scaled (D-018 as first written): 0.936 / 0.977 / 1.000   off the motion by 0.00 / 3.73 / 0.00 degrees
+    each tangent clamped alone (forbidden): 1.000 / 1.366 / 1.414   off the motion by 0.00 / 15.00 / 0.00 degrees
+    ok   MATH 9.1 now (fix run 5): the force is mu N along the motion at every angle, and equal to the bisection's: short of mu N by at most 1.8e-10; largest difference from the bisection 3.3e-16
+    (not checks, by construction of the two rules: 'against the slip' gives mu N along the motion at every angle, and a per-axis
+     clamp gives 1.414 times mu N at 45 degrees, so it stops 29.3% short; forbidden: BRIEF 5.6.4, CLAUDE.md rule 4)
+    ok   the solved vector scaled to the limit gives less than mu N along a face axis (the finding: 0.936): 0.9363, so a cube stops 6.80% late
+  [model] review finding R19: friction impulse at one contact point of a box (random arm, inertia, normal), no clamp,
+          solved in the basis of MATH 9.2 and in the same basis turned by 15 to 75 degrees; 1000 cases
+    two rows one after the other (first text): largest change of the impulse with the basis: 1 pass 783.7%; 4 passes 154.7%; 16 passes 14.8%
+    those are the worst cases (thin boxes, long arms). One pass, per case: median 18.7%, 9 cases in 10 below 66.9%
+    ok   first text: before the clamp the result depends on the basis (the finding)
+    ok   one 2x2 solve gives the same impulse in every basis: largest change 7.3e-15
+  [model] review 2, finding N1: the same comparison WITH the limit (MATH 9.1 as it is from fix run 5 on), 3000 cases:
+          the 2x2 solve was inside the limit in 870 and over it in 2130 (the arms and normals are random, so
+          K_t is far more uneven here than at a box corner: section U has the numbers)
+    ok   both branches of the rule are exercised
+    ok   with the limit the impulse is still the same world vector in every basis, in both branches: largest change 6.0e-15
+    stored friction impulse when the normal crosses |n.x| = 0.57735 (two normals 0.00014 degrees apart, 1000 cases):
+    ok   first text (two stored numbers): the impulse points somewhere else after the switch (the finding): turned by up to 179.8 degrees
+    ok   stored as a world vector and projected on the new tangents: it turns no more than the normal did: at most 0.00014 degrees
+  [arithmetic] box on an incline, base b along the slope, height c: the normal force acts
+    c tan(theta)/2 from the centre at rest and mu_k c/2 while sliding, so it stays flat while
+    tan(theta) < b/c (rest) and mu_k < b/c (sliding)
+    theta=20 mu_k=0.2: a = 1.5115 m/s^2
+    theta=35 mu_k=0.5: a = 1.6088 m/s^2
+    theta=50 mu_k=0.9: a = 1.8397 m/s^2
+  [model] review finding R15: a box as 1,600 point masses on a slope, 400 random cases on both sides of the rule
+    ok   gravity turns it over its lower edge exactly when tan(theta) > b/c: 0 of 400 disagree
+  [model] the same box pivoting about its lower edge without slipping (RK4), over the tipping ranges of AT-08-03 as first written
+          (slope 5 to 50 degrees, base 0.2 to 2 m, b/c from 0.3 to 0.8 of tan(theta)), 720 cases on a grid
+    ok   first text: in part of its own ranges a correct box cannot reach 0.5 rad/s in 2 s (found under R8, checked for R15): 116 of 720; slowest 0.025 rad/s; 5 degrees with a 2 m base is a 28.6 m box at 0.025 rad/s
+    ok   fixed text: cases are drawn only where this model reaches 0.5 rad/s within 1 s, which leaves a factor of two to the 2 s limit: 482 of 720 cases qualify
+
+F. Restitution and two-body collisions (MATH 9.6, 9.7; AT-08-06, AT-08-07)
+  [model] 1D ball dropped from H onto a plane, two ways of noticing the impact, 3000 random (H 0.5-10 m, e 0.2-1, 60-240 Hz)
+    rebound energy per unit mass against e^2 g H: worst relative error 12.5%
+    ok   always inside the tolerance e^2 (1.5 g h sqrt(2 g H) + (g h)^2): largest error/tolerance 0.994 over 6000 runs
+    the tolerance itself, as a share of e^2 g H: at most 16.2% (H = 0.5 m at 60 Hz); H = 2 m at 60 Hz: 8.0%; H = 10 m at 240 Hz: 0.9%
+    mean relative error over 500 heights, e = 0.7: 60 Hz 3.77%, 120 Hz 1.88%, 240 Hz 0.94%, 480 Hz 0.49%
+    ok   mean error falls by about half when h is halved
+    ok   negative check: the model run with rebound speed sqrt(e) v (energy e, not e^2) is outside the tolerance for e = 0.5 at every height and rate: error/tolerance 4.7 to 113.1 over 303 runs (H 0.5 to 10 m; 60, 120 and 240 Hz)
+  [model] review finding R6: the same ball with substeps (MATH 8.4, 9.6). 4,000 random (H 0.5-10 m, e 0.2-1, tick 1/60-1/240)
+    first text (tolerance written with the SUBSTEP h), the 971 cases with 4 substeps: 732 outside; with its extra g * 0.025 m: 108 outside
+    ok   R6: with substeps the spec'd engine fails the first text's tolerance
+    fixed text (tolerance written with the TICK): 0 of 4000 outside; largest error/tolerance 0.989
+    ok   the bounce stays inside e^2 (1.5 g h_tick sqrt(2 g H) + (g h_tick)^2) for 1, 2, 4 and 8 substeps
+    corner e = 0.2, H = 0.5 m, 60 Hz: expected 0.1962 J/kg. A ball that does not bounce is off by all of it.
+      first text's tolerance (4 substeps, + g * 0.025 m): 0.2530 J/kg; fixed (tick, + g * LINEAR_SLOP): 0.0514 J/kg
+    ok   a ball that does not bounce (the model run with e = 0, judged as e = 0.2) passed the first text's tolerance in that corner and fails the fixed one: its error is 0.1962 J/kg
+    ok   negative check: no bounce at all (the model run with e = 0) is outside the fixed tolerance at every corner of the ranges: smallest error/tolerance 3.8
+    mean relative error over 500 heights, e = 0.7, 4 substeps: 60 Hz tick 2.35%, 120 Hz tick 1.21%, 240 Hz tick 0.61%, 480 Hz tick 0.29%
+    ok   with substeps the mean error still falls by about half when the TICK is halved
+    approach speed read at the start of the impact tick against sqrt(2 g H): lower by up to 1.498 g h_tick, higher by up to 0.000 g h_tick
+    ok   a model with a row in EVERY tick (no margin, so never a sweep): the approach speed is within 1.5 g h_tick below sqrt(2 g H) and never above: this is not the engine MATH 10 specifies: see the block 'review 2, finding N2' below
+    contact impulse of the impact tick against m (1 + e) sqrt(2 g H): off by up to 1.942 m g h_tick
+    ok   AT-13-07: the impulse is within 2% + 2 m g h_tick of m (1 + e) sqrt(2 g H): largest error/bound 0.631
+    drops of 0.1 to 0.2 m at 60 Hz: the impulse is off by up to 9.6% of m (1 + e) v
+    ok   R6: the first text's flat 2% on the impulse could not hold for low drops
+  [model] review 2, finding N2: the drop again with what MATH 10 adds: a row only inside SPECULATIVE_MARGIN, and the sweep
+          (stop 2.5 to 5 mm above the ground, END-of-tick velocity kept). The review's drops: seed 20261203, 4,000 per
+          rate, H 0.1 to 10 m, e 0.2 to 1, 4 substeps, radius 0.25 m.
+     60 Hz: swept before landing in 3551; approach speed minus sqrt(2 g H): from -0.961 to +0.787 g h_tick; above sqrt(2 g H) in 2896 of 4000
+    120 Hz: swept before landing in 3056; approach speed minus sqrt(2 g H): from -1.111 to +0.703 g h_tick; above sqrt(2 g H) in 2318 of 4000
+    240 Hz: swept before landing in 2197; approach speed minus sqrt(2 g H): from -1.125 to +0.515 g h_tick; above sqrt(2 g H) in 1301 of 4000
+    ok   N2 reproduced: AT-13-07's upper bound `v` is broken at every rate, in more than a quarter of the drops and by more than a quarter of g h_tick: highest +0.787, +0.703, +0.515 g h_tick at 60, 120 and 240 Hz
+    ok   the review's own counts (a pin on its seed and its order of draws; it adds nothing to the line above): 2,896 of 4,000 drops at 60 Hz, 2,318 at 120 Hz, 1,301 at 240 Hz: 2896, 2318, 1301; highest +0.787 g h_tick (review: +0.787)
+  [derived] why, and how far. With semi-implicit Euler a free fall from rest satisfies, after every substep,
+            (v + g h/2)^2 = 2 g (H - gap) + (g h/2)^2          (h = the substep; v = speed, gap = height left)
+            A tick that is swept started with no row, so with gap > SPECULATIVE_MARGIN = M. Its start speed is therefore
+            below sqrt(2 g (H - M) + (g h/2)^2) - g h/2, which is below sqrt(2 g H) - g h/2 as long as M >= g h^2 / 8.
+            The ball keeps its END speed, one tick of gravity more: below sqrt(2 g H) + g h_tick - g h/2
+            = sqrt(2 g H) + (1 - 1/(2 n_sub)) g h_tick. A landing tick that starts with a row starts below sqrt(2 g H).
+    ok   the identity (v + g h/2)^2 = 2 g fall + (g h/2)^2 holds after every substep (300 random falls): largest relative difference 5.0e-15
+    [arithmetic, not a check] the derivation's condition SPECULATIVE_MARGIN >= g h^2 / 8: g h^2 / 8 is at most 1.36 mm (30 Hz, 1 substep); the margin is 20 mm
+  [model] 12000 drops (H 0.1 to 10 m; 60, 120, 240 Hz; 1, 2, 4, 8 substeps; 1,000 each): above `v` in 5330; above
+          v + (1 - 1/(2 n_sub)) g h_tick in 0; more than 1.5 g h_tick below `v` in 0.
+          highest approach speed over sqrt(2 g H), in g h_tick, against the derived bound: 1 substeps 0.401 of 0.5000; 2 substeps 0.648 of 0.7500; 4 substeps 0.785 of 0.8750; 8 substeps 0.830 of 0.9375
+    ok   AT-13-07, new upper bound v + (1 - 1/(2 n_sub)) g h_tick: 0 drops above it, for 1, 2, 4 and 8 substeps: 0 of 12000 (the old bound `v`: 5330)
+    ok   AT-13-07, lower bound v - 1.5 g h_tick (unchanged): 0 drops below it with the sweep: lowest -1.483 g h_tick
+    ok   the derived bound is not loose: with 4 substeps the model comes within 0.1 g h_tick of it: 0.785 of 0.875
+    impulse of the landing tick against m (1 + e) sqrt(2 g H), with the sweep: off by up to 2.650 m g h_tick;
+      against AT-13-07's 2% + 2 m g h_tick: largest error / tolerance 0.718
+    ok   AT-13-07's impulse tolerance (2% + 2 m g h_tick, unchanged) holds with the sweep: largest 0.718
+    ok   but the impulse is NOT within 2 m g h_tick alone, as MATH 9.6 said in the fix run (corrected in fix run 2): 2.650 m g h_tick
+    AT-08-06 with the sweep (the 11498 drops with H from 0.5 m): |energy error| / e^2 (1.5 g h_tick sqrt(2 g H) + (g h_tick)^2) at most 0.969;
+      with the + g * LINEAR_SLOP of the test: 0.887
+    ok   AT-08-06's tolerance (unchanged) holds with the sweep, for 1, 2, 4 and 8 substeps
+  [model] the other option of N2, 'report the closing speed at the moment of the hit', on the 4,000 drops at 60 Hz:
+    (i) read in the landing tick, when the row first acts (needs nothing new): above `v` in 3880 of 4000, by up to +1.037 g h_tick.
+        Worse: a swept ball enters its landing tick with the kept velocity already in it.
+    (ii) read on the stepped path at the moment the sweep (or else the row) first holds the ball: above `v` in 0 of 4000;
+        lowest -0.299 g h_tick. That needs each body's velocity after every substep, and the number kept for the next tick.
+    (not a check: by construction the speed of (i) is at least the approach speed, so (i) cannot repair the bound: 3880 above `v` against 2896)
+    ok   N2, option (ii): the speed at the moment of the hit would keep the old bound `v` (0 above, within 1.5 g h_tick below): 0 of 4000 above; lowest -0.299 g h_tick
+  [model] review 2, finding N6: AT-08-06's convergence rule with the sweep; 500 heights 0.5 to 10 m, 4 substeps:
+    e = 0.2: mean ABSOLUTE error |E - e^2 g H|, 120 Hz / 60 Hz and 240 Hz / 120 Hz: 0.424, 0.557;   mean SIGNED error: 0.233, -0.438;   mean absolute RELATIVE error: 0.464, 0.709
+    e = 0.5: mean ABSOLUTE error |E - e^2 g H|, 120 Hz / 60 Hz and 240 Hz / 120 Hz: 0.424, 0.557;   mean SIGNED error: 0.233, -0.438;   mean absolute RELATIVE error: 0.464, 0.709
+    e = 1.0: mean ABSOLUTE error |E - e^2 g H|, 120 Hz / 60 Hz and 240 Hz / 120 Hz: 0.424, 0.557;   mean SIGNED error: 0.233, -0.438;   mean absolute RELATIVE error: 0.464, 0.709
+    ok   N6 reproduced: read as a signed mean, AT-08-06's ratio rule (0.35 to 0.65) fails for a correct ball
+    ok   N6: read as the mean ABSOLUTE error, the ratio is inside 0.35 to 0.65 with the sweep: 0.424 to 0.557
+    ok   N6: dividing each error by e^2 g H first is NOT the same rule: with the sweep that ratio leaves 0.35 to 0.65 for a correct ball: 0.464 to 0.709; so the test must say which mean it means
+    10 other sets of 500 random heights (e 0.7, 4 substeps), 20 ratios: mean of |E - e^2 g H| from 0.409 to 0.550, outside 0.35 to 0.65 in 0; the relative form outside in 6
+    ok   N6: the mean of |E - e^2 g H| (J/kg) at the default 4 substeps is inside 0.35 to 0.65 for all 10 sets: 0.409 to 0.550
+    known limit, stated: the same ratio by number of substeps (500 even heights, e 0.7): 1: 0.589, 0.783; 2: 0.472, 0.646; 4: 0.434, 0.533; 8: 0.408, 0.481
+    ok   N6, known limit: the ratio rule holds at 4 and 8 substeps and NOT at 1 substep in this model (AT-08-06 runs at the defaults: 4)
+  [independent] head-on formulas for any masses and e (1000 random cases): momentum, v2 - v1 = e (u1 - u2),
+    ok   and kinetic energy lost = 1/2 m_red (1 - e^2) (u1 - u2)^2 (the impact-energy definition in MATH 13.2): worst residual 3.3e-14
+
+G. Soft constraint coefficients and rest depth (MATH 8.2, 8.3)
+  [independent] implicit spring-damper step solved directly, against the coefficient form (500 random cases)
+    ok   bias rate w/a1, mass scale a2 a3, impulse scale a3; the accumulated form reaches the same impulse: worst relative difference 1.9e-13
+  [model] one body pressed on a soft contact by a constant load: resting overlap against load acceleration / w^2
+    ok   steady overlap = a_load / (2 pi f)^2: worst relative difference 4.7e-15 over 40 random cases
+    one box on the ground: 30 Hz -> 0.28 mm, 60 Hz -> 0.07 mm, 120 Hz -> 0.02 mm
+    bottom of a 15-box stack, effective mass m: 30 Hz -> 4.14 mm, 60 Hz -> 1.04 mm, 120 Hz -> 0.26 mm
+    box pair under 14 boxes, effective mass m/2: 30 Hz -> 7.73 mm, 60 Hz -> 1.93 mm, 120 Hz -> 0.48 mm
+    grab press, 1600 N on 20 kg: 30 Hz -> 2.25 mm, 60 Hz -> 0.56 mm, 120 Hz -> 0.14 mm
+  read from MATH.md section 1: g = 9.81 m/s^2, CONTACT_HERTZ = 30 Hz, LINEAR_SLOP = 2 mm
+  [arithmetic] lowest box-on-box contact of an n-box stack at the proposed defaults (30 Hz, slop 2 mm): n=8: 5.87 mm, n=15: 9.73 mm, n=18: 11.39 mm
+    ok   AT-09-01's 10 mm can be met with 15 boxes and not with 18, so its varied runs stop at 15 (review finding R11); the limit is read from AT-09-01 and the two depths are the ones it prints: limit 10 mm; ACCEPTANCE.md prints 9.73 mm at n = 15 and 11.39 mm at n = 18
+  [arithmetic] review finding R15: k = 1/m + (r x n) . I^-1 (r x n) for the corner of a cube resting on a face
+    ok   it is 4/m against the ground and 8/m between two equal cubes, each computed from 8.1, and both are the values MATH 8.3 prints: k m = 4.000000 and 8.000000; MATH.md prints 4 / m and 8 / m
+  [model] a cube on four corner rows that share its velocity and spin (rows solved one after the other, warm start), 30 Hz
+    ok   each corner rests N g / w^2 deep under N cubes' weight, as 8.3 says for coupled rows: worst relative difference 2.4e-15
+  [arithmetic] review finding R12: a 10-body chain hanging from the world, joint softness 60 Hz. Joint i carries the weight below it;
+          k is 1/m for the joint to the world and 1/m_a + 1/m_b otherwise; sag = F k / w^2
+    last body 1 times heavier: largest sag 1.24 mm (joint 2 from the top), joint to the world 0.69 mm, last joint 0.14 mm
+    last body 10 times heavier: largest sag 2.48 mm (joint 2 from the top), joint to the world 1.31 mm, last joint 0.76 mm
+    last body 100 times heavier: largest sag 14.91 mm (joint 2 from the top), joint to the world 7.52 mm, last joint 6.97 mm
+    last body 1000 times heavier: largest sag 139.15 mm (joint 2 from the top), joint to the world 69.65 mm, last joint 69.09 mm
+    ok   at 100:1 the sag alone uses three quarters of AT-12-02's 20 mm; at 10:1 half of its 5 mm; at 1,000:1 it is far over; the limits are read from AT-12-02, and the sags are the ones AT-12-02 and the table of MATH 8.3 print: limits 5 and 20 mm; ACCEPTANCE.md prints 2.48, 14.91 and 139 mm; MATH.md's table at 30, 60, 120 Hz: 9.94 / 2.48 / 0.62; 59.64 / 14.91 / 3.73; 556.6 / 139.15 / 34.79
+  [model] the same chain at 100:1 in one dimension: ten soft rows, warm start, solve, move, rigid relax, 4 substeps of a 60 Hz tick
+    ok   every joint settles at the sag the formula gives: worst relative difference 1.8e-15; largest 14.91 mm
+    KT-3 part D at the proposed defaults: 1,600 N on 20 kg at 30 Hz is 2.25 mm, plus 2 mm of slop = 4.25 mm of its 5 mm, before any motion
+  [arithmetic] review finding R13: a ball of radius 0.1 m rolls at 3 m/s (30 rad/s), 4 substeps of a 60 Hz tick. With the anchor
+          fixed in the body, the row reads a gap that is not there: 0.78 mm, 3.11 mm, 6.95 mm, 12.24 mm after substeps 1 to 4
+    ok   it is r (1 - cos(w h k)): an anchor turned with the ball is that far above the ground; and it passes six times the slop inside one tick: largest difference between the formula and the turned anchor 1.6e-14 mm
+    ok   the four gaps are the numbers MATH 8.4 prints: formula 0.7802, 3.1088, 6.9492, 12.2417 mm; MATH.md prints 0.78, 3.1, 6.9, 12.2 mm (the first review printed 0.78, 3.1, 7.0 and 12.4 mm)
+          with the anchor at the ball's centre and the radius added along the normal (MATH 8.4, round shapes) the error is zero:
+          a ball's centre does not move when the ball turns
+          AT-08-01/02 reach 143 rad/s: 0.60 rad per substep
+          AT-08-01/02 reach 214 rad/s: 0.89 rad per substep
+  [arithmetic] review finding R10: the same contact in a 15-box stack at Soft Step's four declared contact frequencies (MATH 8.7): 20 Hz: 19.39 mm, 30 Hz: 9.73 mm, 45 Hz: 5.44 mm, 60 Hz: 3.93 mm
+    ok   on paper Soft Step clears the 10 mm hurdle of scene 1 at 30, 45 and 60 Hz and fails it at 20 Hz; at 30 Hz the room is under 0.3 mm; the hurdle is read from MATH 8.7, and the four depths and the room are the ones it prints: hurdle 10 mm; MATH.md prints 19.4, 9.73, 5.44, 3.93 mm and 0.27 mm of room
+
+H. Wire rounding for kill test KT-2 (ACCEPTANCE 2)
+  [independent] 200,000 random states rounded to 1 mm and to 0.001 per quaternion component (then normalised)
+    ok   position moves by at most sqrt(3)/2 mm = 0.866 mm, the number KT-2 prints, and the largest move seen is within 10% of it: largest seen 0.855 mm; ACCEPTANCE.md prints 0.866 mm
+    ok   orientation moves by at most 0.002 rad, the number KT-2 prints, and the largest move seen is within 10% of it: largest seen 1.936 mrad; ACCEPTANCE.md prints 0.002 rad
+    0.002 rad moves the corner of a 0.5 m cube (0.433 m from its centre) by up to 0.87 mm
+    velocity rounded to 1 mm/s moves by at most 0.866 mm/s; over 6 ticks at 60 Hz that is 0.087 mm of travel
+
+I. Numbers behind kill test KT-3 (ACCEPTANCE 2)
+  [arithmetic] cube 0.5 m, 20.0 kg: inertia about any axis through the centre m s^2/6 = 0.8333 kg m^2; weight 196.2 N
+    one grabber at 400 N holding the weight has 348.6 N left sideways: 17.43 m/s^2
+    wall press, 1 grabber(s), no gravity: 20 m/s^2 over a 0.25 m gap -> reaches the wall at 3.16 m/s, 5.3 cm per 60 Hz tick
+    wall press, 4 grabber(s), no gravity: 80 m/s^2 over a 0.25 m gap -> reaches the wall at 6.32 m/s, 10.5 cm per 60 Hz tick
+    part C threshold 0.1 J on this cube is a speed of 0.100 m/s; at 1 m/s it has 10 J
+    part C speed guard: four grabbers cannot take it past sqrt(2 * 80 * 3) = 21.9 m/s within 3 m
+    part B: a 5 Hz spring 3.16 m from its target asks for (2 pi 5)^2 * 20 kg * 3.16 m = 62.4 kN, far above 400 N, so the limit is reached
+
+J. Continuous collision: conservative advancement and the sweep rules (MATH 10; AT-10-01, 08, 09)
+  [model] a spinning box (half extents 2 cm to 1 m, spin up to 100 rad/s, up to 100 m/s) that starts apart from a plane, advanced by
+          steps of (gap - target/2) / (|v.n| + |w| r_max), target gap 5 mm, at most 20 steps, 4000 random cases
+    ok   the box never ends below the plane (the bound is conservative): smallest gap at the stop or at the end of the tick, over all cases: 2.51 mm
+    steps used: median 1, 99th percentile 11, most 20; 4 of 4000 stopped at the 20-step limit before reaching 5 mm (they stop early, on the safe side)
+  [arithmetic] discrete-only limits, ball radius 0.05 m, wall 0.02 m, 60 Hz: wrong side from 3.6 m/s, missed entirely from 7.2 m/s
+  [arithmetic] discrete-only limits, ball radius 0.25 m, wall 0.1 m, 60 Hz: wrong side from 18.0 m/s, missed entirely from 36.0 m/s
+  [arithmetic] review finding R4. A cube flies straight at a wall at 60 Hz and starts a tick 21 mm from it: farther than the 20 mm
+          contact margin, so it has no contact row. First text: swept only if it moves more than 0.5 r_min in the tick.
+    half-extent 0.5 m at 14.9 m/s: moves 248.3 mm (0.5 r_min = 250 mm). First text: not swept, ends 227.3 mm inside. Fixed rule: swept, ends 2.50 mm outside
+    half-extent 0.25 m at 7.4 m/s: moves 123.3 mm (0.5 r_min = 125 mm). First text: not swept, ends 102.3 mm inside. Fixed rule: swept, ends 2.50 mm outside
+    half-extent 0.1 m at 2.9 m/s: moves 48.3 mm (0.5 r_min = 50 mm). First text: not swept, ends 27.3 mm inside. Fixed rule: swept, ends 2.50 mm outside
+    ok   the first text leaves all three more than 20 mm inside the wall: the finding is reproduced: the review gives 227, 102 and 27 mm
+    ok   with the sweep threshold at min(SPECULATIVE_MARGIN, 0.5 r_min) all three stop outside the wall
+  [model] the matrix of AT-10-01 against a plane: boxes 5 cm to 1 m thick, 1 to 100 m/s at 0 to 85 degrees, spin up to 50 rad/s,
+          start distance within one tick of travel, 60 and 120 Hz, 6000 random cases. NO contact row acts in this model:
+          it shows what the sweep alone does. 5125 cases start more than 20 mm away (no row), 875 start closer (a row exists).
+    swept: 5914 of 6000 under the first text, 5999 under the fixed rule (the cost of the lower threshold)
+    ok   first text: cases with no row and no sweep end more than 20 mm inside (the finding, in the test's own ranges): 13 of 5125; deepest 163 mm
+    ok   fixed rule, pairs that start apart with no row: every one ends outside the plane: smallest gap 2.51 mm
+    ok   fixed rule, pairs that start with a row AND ARE SWEPT: the sweep alone keeps the overlap at or under TOI_ALLOWED_OVERLAP (15 mm). (Up to fix run 5 this check said it of every pair with a row. That is false: review 4, finding m4, below): deepest 14.93 mm; with only a centre sphere it would be 1043 mm; 1 of the 875 pairs with a row move too little to be swept (deepest of those in this sample 11.58 mm)
+    ok   and the centre sphere never ends below the plane: smallest 21.76 mm
+  [arithmetic] review finding R3 (a). First-text sweep thresholds at 60 Hz: a 5 cm sphere is swept above 1.5 m/s, a 0.5 m box above 7.5 m/s
+  [model] start in contact: 2000 boxes (5 cm to 1 m) rest on the plane 0 to 4 mm deep and slide along it at 0.5 to 30 m/s
+    ok   first text: every swept one is stopped at t = 0, so it is put back where it started and never moves (the finding): 1899 of 2000 are swept and all of those are frozen
+    ok   fixed rule: none of them is stopped; each keeps its whole motion: largest share of a tick lost: 0.000
+  [model] start in contact, worst case: 4000 boxes touch the plane (lowest corner within 5 mm of it) with any velocity up to
+          100 m/s and any spin up to 50 rad/s, and NO contact row acts (as if every row had failed)
+    ok   fixed rule, the boxes of these that ARE SWEPT: the overlap at the end of the tick is at most TOI_ALLOWED_OVERLAP (15 mm). The deepest is the largest in this sample of 4,000 and not a bound for a body that is not swept (review 4, finding m4, below): deepest 14.95 mm; 0 of the 4000 move too little to be swept (deepest of those in this sample 0.00 mm)
+    ok   a rule with only a centre sphere would leave far more than 20 mm (why the full shape is also checked): deepest 1378 mm
+    ok   the centre sphere never ends below the plane: smallest 18.59 mm
+  [model] review 4, finding m4: a body too slow to be swept, with a row and with NO row acting. Review 4's two cases:
+    cube of half extent 0.05 m, 2.3 m/s, 120 Hz, starts touching:    moves 19.17 mm, keeps 1.000 of the tick, ends 19.17 mm deep
+    the same cube, 1.1 m/s, 60 Hz, lowest corner 5 mm below the plane: moves 18.33 mm, keeps 1.000 of the tick, ends 23.33 mm deep
+    4000 boxes of the same ranges (5 cm to 1 m thick, lowest corner within 5 mm of the plane, 60 and 120 Hz) that move 0.5 to 1 times
+    min(SPECULATIVE_MARGIN, 0.5 r_min) in the tick, in any direction, part of it as spin: 4000 are not swept; 41 end more than 15 mm deep;
+    deepest 19.23 mm. This is the sweep alone. In an engine the rows own such a pair (MATH 10.2); that is not modelled here.
+    ok   m4 reproduced: a body too slow to be swept is not held by the sweep. Review 4's two cases end 19.17 and 23.33 mm deep with no row acting, over TOI_ALLOWED_OVERLAP (15 mm), and keep the whole tick: 19.17 and 23.33 mm
+    ok   the band that is not swept, 4000 boxes: none is swept, some end more than 15 mm deep, and none ends deeper than its start depth plus min(SPECULATIVE_MARGIN, 0.5 r_min): what the sweep leaves to the rows there is the start depth plus at most 20 mm, not 15 mm: 41 of 4000 over 15 mm; deepest 19.23 mm; the closest any comes to (start depth + the threshold): 1.265 mm under it
+  [model] review finding R3 (c): a kinematic plate at 1 to 20 m/s meets a resting body 5 cm to 1 m long, one dimension, 4 substeps,
+          the contact row of MATH 8.4, 3000 random cases at 60 and 120 Hz. The resting body never moves on its own, so it is never swept.
+    ok   first text (pair margin 20 mm): the plate ends ticks deep inside the body, and beyond the centre of small ones (the finding): deepest 301 mm; beyond the centre in 201 of 3000
+    ok   fixed rule (pair margin 20 mm + the plate's travel in the tick): the overlap stays under 20 mm and no centre is passed: deepest 0.00 mm
+    ok   and the body leaves at the plate's speed or faster (it is pushed, not passed): slowest 1.0000 of the plate's speed
+  [model] review finding R16: AT-10-06 as first written, one dimension, 20000 cases over its ranges (resting body 0.1 to 0.5 m,
+          the other 10 to 100 times heavier at the same density, 5 to 50 m/s, 60 and 120 Hz). The heavy body is not a bullet,
+          so nothing sweeps it against the resting body.
+    contact row in time 1844; ends the tick 0 to 20 mm inside 1850; deeper than 20 mm 15554; its centre beyond the resting body's centre 675; never touches it 77
+    ok   first text: in some cases the heavy body's centre passes the resting body's centre, or it never touches it (the finding): 752 of 20000; more than 20 mm deep before any row exists in 81.5%
+    ok   with the bullet flag the sweep of MATH 10.2 stops it short of the resting body in every one of those cases: smallest gap left 2.50 mm
+  [arithmetic] AT-10-02's amount for a hit through both centres, as AT-10-02 prints it: j = m1 m2 (1 + e) (u1 - u2) / (m1 + m2)
+    ok   it leaves the two bodies parting at e times the approach speed (the formula is read from AT-10-02's text): worst relative residual 6.9e-16
+    the total momentum is unchanged by ANY pair of equal and opposite impulses, so that is not a check: residual 2.6e-15
+  [arithmetic] AT-13-09: a grab at its force limit F on a body of mass m; a = F / m
+    a =    20 N/kg: from rest it moves   3.5 mm in one 60 Hz tick and   0.9 mm in one 120 Hz tick; rest depth of a contact that carries it, a / w^2 at 30 Hz =  0.56 mm, plus 2 mm slop
+    a =   250 N/kg: from rest it moves  43.4 mm in one 60 Hz tick and  10.9 mm in one 120 Hz tick; rest depth of a contact that carries it, a / w^2 at 30 Hz =  7.04 mm, plus 2 mm slop
+    a =   300 N/kg: from rest it moves  52.1 mm in one 60 Hz tick and  13.0 mm in one 120 Hz tick; rest depth of a contact that carries it, a / w^2 at 30 Hz =  8.44 mm, plus 2 mm slop
+    ok   at 300 N/kg the first 60 Hz tick moves the body farther than the 20 mm contact margin, and its rest depth stays under 20 mm; the stepped move is the closed form, 300 N/kg is the top of AT-13-09's range, and the move, the rest depth and the 640 N/kg at which depth plus slop reaches 20 mm are the numbers AT-13-09 prints: 52.1 mm; 10.4 mm; ACCEPTANCE.md prints a move of 52 mm, a rest depth of 8.4 mm and about 640 N per kg
+    the rest depth plus slop reaches 20 mm at a = 640 N/kg: above that, a lasting pull alone breaks the 20 mm rule
+    ok   a body 21 to 30 mm from the wall under 300 N/kg ends its first unswept 60 Hz tick more than 20 mm inside (AT-13-09's mutation); the two starts are read from AT-13-09, and the two ends are the ones it prints: it ends 22.1 to 31.1 mm past the wall's face; ACCEPTANCE.md prints 22 to 31 mm for starts of 21 to 30 mm
+    at 250 N/kg that would hold only for starts of 21 to 23.4 mm; at 120 Hz the first tick moves 13.0 mm and crosses nothing
+
+K. Coordinate conversion (FFI 9, AT-05-01)
+  [independent] 1000 random rotations and angular velocities each
+    ok   Unity (mirror z): rotation rule: worst error 0.0e+00
+    ok   Unity (mirror z): angular velocity rule: worst error 0.0e+00
+    ok   Unreal (swap y and z, metres to centimetres): rotation rule: worst error 2.5e-15
+    ok   Unreal (swap y and z, metres to centimetres): angular velocity rule: worst error 6.7e-15
+    ok   negative check: the naive Unity rule (x, y, -z, w) is wrong: error up to 15.73 on vectors of length up to 8.7
+
+L. 32-bit float facts (DETERMINISM 3, ARCHITECTURE 4.2)
+  [arithmetic] spacing of neighbouring f32 values (position resolution) at a distance from the origin:
+    1 m: 0.0001 mm; 100 m: 0.0076 mm; 1000 m: 0.0610 mm; 4000 m: 0.2441 mm; 8000 m: 0.4883 mm; 16000 m: 0.9766 mm
+  [independent] fused multiply-add changes results: a = 1 + 2^-12, c = -1 (read from DETERMINISM.md 3, row 2), in f32
+    ok   a*a + c for the a and c that DETERMINISM.md gives: separate multiply and add gives 2^-11, fused gives 2^-11 + 2^-24: unfused 0.00048828125, fused 0.0004883408546447754
+    signed zero: 1/(+0.0) and 1/(-0.0) differ in sign, and atan2(+0.0, -1) = 3.1416, atan2(-0.0, -1) = -3.1416
+    ok   [independent] tangent basis rule (MATH 9.2), its limit read from MATH.md: orthonormal for 100,000 random normals, the vector it normalises is never shorter than min(c, sqrt(1 - c^2)), and c is 1/sqrt(3) to the digits printed: worst deviation 4.4e-16; shortest vector normalised 0.5775, closed form 0.5774; MATH.md prints the limit 0.57735
+
+M. Pendulum oracle for joint tests (MATH 11.6, AT-12-01)
+  [independent] period 4 sqrt(L/g) K(sin^2(theta0/2)) against RK4, 10 random pendulums (5-150 degrees)
+    ok   large-angle pendulum period: worst relative difference 2.4e-11
+    a rigid body on a hinge: replace L by I_pivot/(m d). Example, 150 degrees is 1.762 times the small-angle period
+
+N. Snapshot record sizes from the field lists in NETCODE.md section 3 (layout arithmetic, not a measurement)
+  [arithmetic] body record 156 bytes; shape record 128 bytes; manifold record with 4 points 264 bytes
+    200 bodies with one shape each and 3 manifolds per body: 0.22 MB before joints, events and headers
+    1000 bodies with one shape each and 3 manifolds per body: 1.08 MB before joints, events and headers
+    5000 bodies with one shape each and 3 manifolds per body: 5.38 MB before joints, events and headers
+    5,000 body states copied out for drawing (position and rotation, 28 bytes each): 140 kB
+    (three manifolds per body is an assumption for a pile, not a measurement; G14.2 measures the real sizes)
+
+O. Kill test KT-3 parts B and C: can a correct model of the scene pass? (ACCEPTANCE 2; MATH 11.5)
+  [independent] the scene as a rigid cube with force-limited spring-damper grabbers, RK4 at 480 Hz
+  First text (review finding R1): every grabber on a top corner, in mid-air. Cooperating case:
+    n=1: largest kinetic energy from T+120 to T+720 = 42.94 J (limit 0.1 J)
+    n=2: largest kinetic energy from T+120 to T+720 = 10.24 J (limit 0.1 J)
+    ok   with top-corner anchors, n=1 and n=2 keep swinging: the first text could not be passed by correct physics: a point grabber does not damp a swing about itself, or about the line through two of them
+  Fixed text: n=1 at the centre; n=2 on a line through the centre; n=3 and n=4 on top corners.
+    cooperating n=1: window KE 6.27e-26 J (continuous), 2.17e-26 J (60 Hz x 4, MATH 11.5 rule); top speed 1.00 m/s
+    cooperating n=2: window KE 2.40e-25 J (continuous), 7.85e-26 J (60 Hz x 4, MATH 11.5 rule); top speed 1.00 m/s
+    cooperating n=3: window KE 5.24e-25 J (continuous), 6.81e-26 J (60 Hz x 4, MATH 11.5 rule); top speed 1.00 m/s
+    cooperating n=4: window KE 3.61e-25 J (continuous), 1.08e-25 J (60 Hz x 4, MATH 11.5 rule); top speed 1.00 m/s
+    opposing    n=2: window KE 3.62e-03 J (continuous), 2.49e-03 J (60 Hz x 4, MATH 11.5 rule); top speed 0.25 m/s
+    opposing    n=4: window KE 1.39e-06 J (continuous), 1.58e-06 J (60 Hz x 4, MATH 11.5 rule); top speed 0.12 m/s
+    ok   with the fixed anchors every part C case settles below 0.1 J in the continuous model: largest 3.62e-03 J
+    ok   and with the discrete rule of MATH 11.5 at 60 Hz with 4 substeps: largest 2.49e-03 J
+    ok   no case comes near the 25 m/s guard: top speed 1.00 m/s
+  Part B (the force limit), fixed anchors, target jump of (3, 1, 0) m at tick 60, measured as m |dv/tick - g|:
+    n=1: largest measured force / (n * 400 N) = 1.0000 (continuous), 1.0000 (discrete rule)
+    n=2: largest measured force / (n * 400 N) = 1.0000 (continuous), 1.0000 (discrete rule)
+    n=3: largest measured force / (n * 400 N) = 0.9999 (continuous), 0.9999 (discrete rule)
+    n=4: largest measured force / (n * 400 N) = 0.9997 (continuous), 0.9997 (discrete rule)
+    ok   part B: the measured force reaches 90% of n * 400 N (the run is valid) and never passes 101%: smallest 0.9997, largest 1.0000
+  Part B, opposing case (review finding R11): two grabbers pull apart with 3 m jumps; at tick 180 grabber 2 is removed.
+  While both pull, their forces cancel and cannot be seen from outside. The tick after one lets go shows the other's force.
+    limit on the size, continuous: largest net force while both pull (ticks 61 to 179) 325 N; after the release (ticks 180 to 239) 1.0000 of 400 N
+    limit on the size, discrete rule: largest net force while both pull (ticks 61 to 179) 322 N; after the release (ticks 180 to 239) 1.0000 of 400 N
+    limit 10% too high (wrong on purpose): largest net force while both pull (ticks 61 to 179) 324 N; after the release (ticks 180 to 239) 1.1000 of 400 N
+    ok   opposing case: a correct grab shows 90% to 101% of 400 N after the release
+    ok   a grab whose limit is 10% too high passes the total-force rule while both pull (under 1.01 * 2 * 400 N) and is caught after the release: while both pull 0.405 of 800 N; after the release 1.100 of 400 N
+  Varied runs of this engine's tests AT-13-02 (side 0.3 to 0.8 m, mass 5 to 40 kg, limit 20 N per kg), discrete rule:
+    side 0.3 m, 5 kg: part C window KE at most 0.030 of its limit (1% of m (1 m/s)^2 / 2); part B force 0.9997 to 1.0000 of n * limit
+    side 0.3 m, 40 kg: part C window KE at most 0.030 of its limit (1% of m (1 m/s)^2 / 2); part B force 0.9997 to 1.0000 of n * limit
+    side 0.8 m, 5 kg: part C window KE at most 0.032 of its limit (1% of m (1 m/s)^2 / 2); part B force 0.9997 to 1.0000 of n * limit
+    side 0.8 m, 40 kg: part C window KE at most 0.032 of its limit (1% of m (1 m/s)^2 / 2); part B force 0.9997 to 1.0000 of n * limit
+    ok   the varied carry scenes can be passed too: part C under its limit, part B between 90% and 101%: part C at most 0.032 of the limit
+  Review finding R2: what the first text of MATH 11.5 allowed. Two opposing grabbers on top corners, 60 Hz x 4:
+    (a) soft row solved with the 3x3 matrix, accumulated impulse clamped as a vector: window KE 459.0 J
+    (b) implicit spring-damper impulse, scaled down to the limit (my first fix; withdrawn): 8.95 J
+    (c) implicit spring-damper; when over the limit, the full force along the error (the rule): 0.0166 J
+    the continuous model of the same scene: 0.0036 J
+    ok   (a) pumps energy when two grabbers oppose, (b) feeds a swing, (c) does neither: in (a) and (b) the limited force does not point at the target, so it is not a force that conserves energy
+
+P. The kill tests' pass rules, tried on made-up traces (ACCEPTANCE 2, 'Negative check')
+  [independent] KT-2: a made-up reference (10 cubes at rest, each centre off its place by up to 0.5 mm per axis)
+    every centre rounded to 1 mm, nothing else: passes
+    one cube 3 mm to the side for ten ticks: rejected by rule 1
+    one cube drifting 0.002 mm per tick: rejected by rule 2
+    one cube at 0.06 m/s for one tick: rejected by rule 3
+    one NaN: rejected by rule 4
+    ok   KT-2's rule accepts rounding alone and rejects a pop, a creep, a fast cube and a NaN, each by its own rule
+  [independent] KT-3 part B: the scene model of section O with two WRONG grabbers, one grabber at the centre
+    largest measured force / 400 N: no limit 90.3; limit per axis 1.414; limit on the size 1.0000
+    ok   part B's rule (at most 1.01) rejects a grab with no limit and a limit per axis, and accepts a limit on the size
+  [independent] KT-3 part C: the scene model of section O in three WRONG set-ups, computed in this run
+    largest kinetic energy in the window: the first text's anchors 42.94 J (n = 1) and 10.24 J (n = 2); a limited force that does not point at the target 459 J; the rule's limit is 0.1 J
+    ok   part C's rule (the 0.1 J that KT-3 prints) rejects all three, and the three energies are the ones KT-3's negative check prints: ACCEPTANCE.md prints 43 J, 10 J and 459 J
+
+Q. Oracles for the narrow-phase tests (ACCEPTANCE section 1, AT-06-01, AT-06-05; review finding R17)
+  [independent] 1500 pairs of boxes that are apart (sides 0.1 to 2 m, any rotation)
+    ok   the distance oracle (vertex-face and edge-edge pairs) agrees with alternating projections: worst difference 6.7e-16 m
+    the overlap checker's largest separation over its axes, against the distance, by closest features:
+      edge - edge        423 cases; separation below the distance by more than AT-06-01's tolerance in     0; smallest separation / distance 1.000
+      edge - vertex      563 cases; separation below the distance by more than AT-06-01's tolerance in   527; smallest separation / distance 0.736
+      face - vertex      356 cases; separation below the distance by more than AT-06-01's tolerance in     0; smallest separation / distance 1.000
+      vertex - vertex    158 cases; separation below the distance by more than AT-06-01's tolerance in   157; smallest separation / distance 0.790
+    ok   the separating-axis value is the distance when the closest features are vertex-face or edge-edge (and the sample holds pairs of each of the four kinds)
+    ok   it is NOT the distance when they are vertex-vertex or vertex-edge (the finding): 684 of 1500 pairs fail AT-06-01's tolerance if the checker's separation is used as the expected distance
+  [independent] sphere and capsule against a hull: the centre (1310 points) and the axis (1226 segments) against a box
+    ok   point to every face polygon = the box's own clamp formula: worst difference 6.7e-16 m
+    ok   segment to every face polygon = alternating projections: worst difference 6.7e-16 m
+    274 segments touch or cut the box; the face-polygon distance is 0 for 221 of them. The others lie
+    wholly inside, where no face is crossed: the overlap checker decides 'apart' first, the distance oracle is used only then
+  [independent] first touch: a 5 cm ball cast 100 m past a plate 2 cm thick at 37 m
+    ok   the first text's oracle, bisection on 'do they overlap' between the two ends of the cast, misses this touch: both ends are apart, so it has nothing to start from and stops at the far end: it stops at t = 1.000000; the touch is at 0.369400
+    ok   least distance by golden-section search, then bisection up to it, finds the touch: t = 0.369400000, exact 0.369400000
+    ok   the distance along a straight cast is a convex function of time (what that search relies on): midpoint test, 300 casts: largest d(mid) - (d(t1) + d(t2)) / 2 = 8.9e-16 m
+
+R. Friction at the limit as fix runs 2 to 4 had it (review 2, finding N1; review 3, findings M1 and M2; AT-08-01)
+   HISTORY, kept so that every finding stays reproducible. Up to the lines on M1 and M2 this section runs the rule at
+   the limit that MATH 9.1 had from fix run 2 to fix run 4 (rule 'run4': against the slip for a sliding point, the solved
+   vector scaled for the others), and where it says so the rule before that. The user replaced that rule on 2026-12-04
+   (D-022). The rule of MATH 9.1 as it is now is rule 'spec'; it is checked in section U, with AT-08-03, AT-08-04, scene 5
+   and the dense sweep. MATH 9.3's sorting (kinetic only after two tick starts in a row above STATIC_FRICTION_SPEED) and
+   AT-08-03's start (LINEAR_SLOP deep, 0.5 s of settling) are unchanged by fix run 5 and are what this section runs,
+   except where a line says it is about the text before fix run 3.
+  [arithmetic] cube corner (a, -a, a) on the ground: K_t m = [[4.000, -1.500], [-1.500, 4.000]]
+    ok   the review's numbers: a slip along +x gives a solved vector 20.56 degrees off -x; four corners give 0.9363 of mu N: 20.56 degrees, cos 0.9363, stops 6.80% late
+  [model] the exact Coulomb law for one point at the limit (the impulse opposes the slip it leaves; bisection), 1000 random
+          contact points of a box, against the two branches at the limit of MATH 9.1 of fix run 4:
+    ok   just over the limit (|j*| = L (1 + 1e-9)) the exact impulse points along j*: branch 3 is where branch 2 ends: largest angle 1.2e-07 degrees
+    ok   with the exact impulse stored, branch 2 gives the exact impulse again (|j*| = 2, 10 and 100 times L): largest change 1.9e-14 of L
+    nothing stored, then branch 2 applied to the same point 1, 2 and 4 times with nothing else changing. Angle to the exact
+    direction, degrees: median / 9 cases in 10 below / worst of the 1000:
+      |j*| =   2 L: after 1: 2.976 / 13.86 / 57.3;  after 2: 2.3646 / 22.770 / 114.3;  after 4: 1.7e+00 / 4.6e+01 / 114.3
+      |j*| =  10 L: after 1: 0.531 / 2.64 / 23.1;  after 2: 0.0451 / 0.381 / 46.3;  after 4: 3.3e-04 / 1.1e-02 / 66.7
+      |j*| = 100 L: after 1: 0.052 / 0.25 / 4.4;  after 2: 0.0004 / 0.003 / 0.6;  after 4: 2.3e-08 / 7.4e-07 / 0.0
+    ok   far over the limit (|j*| = 100 L) branch 2 closes on the exact direction: under 1 degree after 2 applications in every case: worst 0.60 after 2, 0.011 after 4
+    ok   KNOWN LIMIT of branch 2: a few times over the limit (|j*| = 2 L and 10 L) with a very uneven K_t it does not close: worst case still 114 and 67 degrees off after 4; 9 cases in 10 below 4.6e+01 and 1.1e-02
+    ok   8 Newton steps give the exact direction (used for the option 'exact' below): largest angle to the bisection 2.0e-14 degrees
+    NOT RUN without --full (26 checks): the history of the box runs with the rules of fix runs 2 to 4: N1 on AT-08-04 and on an incline, scene 5, O-1 at the corner with every sorting rule, the start depth, the two readings of the normal row, and M1 (about 10 minutes)
+  [model] review 3, finding M2: branch 3 of MATH 9.1 as fix run 4 left it (the limit along the solved vector j*) against the exact
+          law for one point (bisection); the review's 2,000 random box points, by how far |j*| is over the limit L:
+    |j*| / L in (1.1, 2.0]: 30 points, median 1.85 degrees off, largest 10.98
+    |j*| / L in (2.0, 10.0]: 167 points, median 5.85 degrees off, largest 31.69
+    |j*| / L in (10.0, 100.0]: 1801 points, median 7.48 degrees off, largest 37.69
+    ok   M2 reproduced: branch 3 is NOT where the exact law ends. For a box point it is off by up to 11 degrees at |j*| under 2 L and by up to 38 further over: the review's numbers: 30 points up to 10.98 degrees, 167 up to 31.69, 1801 up to 37.69. MATH 9.1 said 'branch 3 is where branch 2 ends'; that holds only at |j*| = L or where K_t is a multiple of the identity
+    From here to the end of R the rule is 'spec', MATH 9.1 AS IT IS NOW (fix run 5): AT-08-01's sphere has one contact point
+    whose K_t is a multiple of the identity, where the two rules give the same impulse (section U, kappa 1).
+  [model] AT-08-01: a sliding sphere starts to roll (one point: at the limit, then inside it), 12 random cases, MATH 9.1 now
+    ok   the sphere ends at 5 v0/7 within AT-08-01's 1% + mu g h, the slip ends within its 2 ticks, and the place fits the analytic path within 2%: speed error / tolerance 0.00; time off by at most 0.97 ticks; place against the path at that tick 0.60%
+    O-2 (found in fix run 2; fixed in fix run 3). Before: AT-08-01 asked for `d` within 2% with no term for the tick. The slip ends at a
+      tick boundary, up to one tick after the analytic time, and the sphere rolls on meanwhile: here d is off by up to 11.0% (v0 2.85, mu 0.71).
+      One tick of rolling is 43% of d at v0 1, mu 0.9, and 0.48% at v0 10, mu 0.1; it is under 2% only where mu / v0 is under 0.042 s/m.
+    ok   O-2 reproduced: a correct sphere misses AT-08-01's 2% on d in part of the test's range: 11.0%
+    the 8 corners of AT-08-01's ranges and 300 random cases, at 60 and 120 Hz (616 runs):
+    ok   O-2 reproduced on the whole range: with no term for the tick a correct sphere is outside the 2% in a large part of it: 128 of 308 at 60 Hz (worst 36.2%), 65 of 308 at 120 Hz (worst 17.0%)
+    ok   the derivation's first step: the slip is seen to end less than one tick after 2 v0 / (7 mu g), and never before it: 0.006 to 0.997 ticks late
+    ok   the derivation's second step: at that tick every sphere is behind the analytic path, by at most v0 h / 7 (h the substep), and none is ahead of it: from 0.793 to 0.995 of v0 h / 7
+    ok   O-2 fixed: every sphere is between d - 2% and d + 2% + 5 v0 h_tick / 7 (one tick of rolling, on the far side only): far side: at most 0.87 of the tolerance; near side: at most 0.19 of the 2%
+    ok   the near side at its worst (the slip ends just before a tick end, at the largest mu / v0 where that can happen in the ranges): still inside the 2%: v0 1.0299, mu 0.9: 1.86% short of d. The bound v0 h / 7 is 2.08% of d there, so the 2% holds in this model by a small margin only
+    AT-08-01's near side (fix run 4; the user's decision D-021, point 3). Before: `d - 2%` with no term. The step scheme leaves the sphere up
+      to v0 h / 7 behind the analytic path (h the substep), and at one place in the ranges that is more than the 2%.
+      (not a check; both conditions are in the check above) The near side on fix run 3's rule: at its worst place the derived lag v0 h / 7 is 2.08% of d
+      against a limit of 2%, so a sphere that shows all of it is outside `d - 2%` by 0.08% of d. This model: 1.86% short.
+    ok   the derivation of the near-side term: n steps that each take mu g h off the speed and then move the sphere end mu g h t / 2 behind v0 t - mu g t^2 / 2, and at t* = 2 v0 / (7 mu g) that is v0 h / 7: 300 random (v0, mu, n, h): the sum and the closed form differ by at most 1.5e-15 of v0 t
+    ok   AT-08-01 with the near-side term: every sphere is between d - 2% - v0 h / 7 and d + 2% + 5 v0 h_tick / 7: near side: at most 0.15 of its limit (0.19 of the 2% alone); far side: at most 0.87, as before
+      (not checks) The modelled sphere at the 1.86% place: 1.86% short of d against a limit of 4.08% of d there, 0.46 of the limit;
+      a sphere that shows the whole lag: 0.51 of it. At that place one tick of rolling is 41.7% of d, so the near side
+      is not opened as far as the far side there. (Where mu / v0 is under 0.044 s/m, one tick of rolling is within the 2% and the term together, so there it does not hold.)
+      The term at 60 Hz and 4 substeps is 0.0238 mu / v0 of d: 2.15% at v0 1, mu 0.9, and 0.024% at v0 10, mu 0.1. With 1 substep: 8.6% at v0 1, mu 0.9.
+
+S. Small rules of review 2: carried manifolds and joints (N3), the advancement with no closing speed (N4), spin of a rolling ball (N5),
+   and the scenes of AT-13-09 (N7), AT-10-08 (N8), AT-07-05 (N9) and KT-3's spring (N11)
+  [model] N3: a row of 6 sleeping boxes that touch their neighbours; at a random tick a joint with collision off is made
+          between two neighbours. Stage 2's walk for 20 ticks, 300 random worlds. A manifold is 'not allowed' when MATH 5.3
+          would never make its pair, awake or not (here: a joint disables it).
+    copy rule as review 2 read it: a manifold that is not allowed stays in the buffer in 300 of 300 worlds, for 15.0 ticks on average (to the end of the run: nothing wakes the pair)
+    copy rule with the joint condition: in 0 worlds; the manifold is dropped once, with an end event, in 300 of 300
+    ok   N3 reproduced: without the joint condition a jointed sleeping pair's manifold is carried on for ever
+    ok   N3: with the joint condition no such manifold is ever in the buffer, and it ends exactly once
+  [model] N4: MATH 10.3's loop when the largest closing speed is 0 (the centre sphere of a body that slides along the ground:
+          no rotation term, v . n = 0), and the same loop for every other case
+    ok   N4 reproduced: the loop as MATH 10.3 was written divides by zero for a sliding body (in f32: an infinite t, then NaN)
+    ok   N4: the loop as it is written now reports 'no hit' for 2,000 sliding bodies, with no division
+    ok   N4: for every other case the rewritten loop gives what the loop before gave (3,000 spinning boxes): same outcome and step count in 3000 of 3000; largest difference in t 0.0e+00 s
+  [arithmetic] N5: spin of a ball that rolls without slipping, w = v / r, against the envelope of MATH 10.4 (50 rad/s)
+    AT-10-09 as review 2 read it: up to 30 m/s with bodies from 0.05 m: 600 rad/s if 0.05 m is the radius, 1200 rad/s if it is the diameter; pi per tick is 188 rad/s at 60 Hz
+    [arithmetic, not a check] so the rolling cases of AT-10-09 were up to 24 times outside the envelope's spin
+    [by construction, not a check] with 'radius at least v / (50 rad/s)' and rolling speeds of 3 to 25 m/s every rolling ball is inside the envelope: 2,000 draws,
+      largest spin 50.0 rad/s; smallest radius 0.071 m; the largest ball (radius 0.5 m) allows 25 m/s
+    [arithmetic, not a check] every such ball still moves more than the sweep threshold in a tick: 3 m/s is 25 mm at 120 Hz; the threshold is at most 20 mm
+  [arithmetic] N7: AT-13-09 as it is written out now: gravity off, a body at rest and not rotated, the grab at the centre
+          of mass, the target on the wall's normal through the centre (MATH 11.5 with r = 0: K = E / m, no torque)
+    [arithmetic, not a check] with the target 0.5 m or more away the first substep already asks for at least 386 N per kg, more than the 300,
+      so the whole range pulls at its limit
+    [arithmetic, not a check] so at 300 N per kg the body moves 52.1 mm and 13.0 mm in its first tick at 60 and 120 Hz, whatever its shape
+    [arithmetic, not a check] the twin run crosses the plane x = 0 after 0.17 s at a constant pull of 20 N per kg with the largest body and gap;
+      the run is 1 s at 120 Hz and 2 s at 60 Hz
+    not covered, and why: a 0.1 m cube held at the middle of a face under 300 N per kg gains 150 rad/s in one 60 Hz tick;
+    a 0.1 m cube turned so that a corner hits first, arriving at 5.48 m/s (300 N per kg over 50 mm), can leave one inelastic hit
+    at up to v / (2 k) = 67 rad/s (k = s / sqrt(6); the offset r = k = 41 mm is inside the cube's 71 mm)
+    [arithmetic, not a check] both are outside the envelope's 50 rad/s at the corner of the range
+  [arithmetic] N8: AT-10-08, how near the pushed body can come to the second body. Every push is along +x and friction is at most
+          mu times the push, so |sideways speed| <= mu (forward speed) and the centre stays in a cone of slope mu ahead of its start.
+    ok   N8: the pushed body's centre of mass never comes nearer to the sphere than (3 m + clearance + r) / sqrt(1 + mu^2) - r = 2.67 m: scan 2.6736 m, formula 2.6736 m
+    [arithmetic, not a check] no point of a body inside a 1 m cube is farther than the cube's diagonal from its centre of mass: 2.67 m - 1.73 m = 0.94 m stay between the bodies; the contact margin is 0.02 m
+    [arithmetic, not a check] N8 as review 2 read the text: with no plate size, a plate 0.2 m wide and a centred 1 m body: the body reaches 0.4 m past the
+      plate's edge, so 80% of the clearances from 'the path' (1 mm to 0.5 m) are inside the body's own path
+    O-3 (open, not fixed): AT-10-08's speed rule comes from a one-dimensional model. A thin rod hit by the plate at one end, then at the
+    other, and so on (each hit inelastic): its centre has 0.250, 0.625, 0.812, 0.906 of the plate's speed after hits 1 to 4.
+    ok   O-3: a body hit off its centre is not at 0.98 of the plate's speed after one or two hits (how many ticks the hits take was not modelled)
+  [model] N9: AT-07-05's point sets. Points on a sphere of radius 0.5 m; how far the least prominent point is outside the hull of the others
+    no spacing rule, 256 points, 3 seeds: one point is at most 0.278 mm outside the hull of the others (an upper bound)
+    drawn again when nearer than 0.15 rad: every point is at least 5.62 mm outside (the cap bound R (1 - cos 0.15) = 5.61 mm); at most 1055 draws for a set
+    ok   N9 reproduced: random points on a sphere can lie within a millimetre of the hull of the others, so the vertex count depended on an unstated tolerance
+    ok   N9: with the spacing rule every point of 64, 65, 128 and 256 is at least 5.6 mm outside the hull of the others: no upper estimate of that distance, made apart from the cap bound, is under the bound: smallest upper estimate 6.88 mm; the bound 5.61 mm; without the rule the same estimate went down to 0.278 mm
+  [arithmetic] N11: KT-3's spring as stiffness and damping: k = m (2 pi f)^2 = 19,739 N/m, c = 2 z m (2 pi f) = 1,257 N s/m, m = 20 kg for each grabber
+    ok   N11: 19,739 N/m and 1,257 N s/m on 20 kg answer as a critically damped 5 Hz spring does (the equation of motion by RK4 over 0.3 s, against (1 + w t) exp(-w t)); a 4 Hz spring and a damping ratio of 0.7 do not: largest difference 1.3e-04 of the start offset; 4 Hz: 0.200; damping ratio 0.7: 0.165
+    (not a check: the carry models of sections O and P use the same two formulas, 19,739.2 N/m and 1,256.6 N s/m, against the body's mass, MATH 11.5)
+
+T. AT-10-08 in three dimensions: a kinematic plate pushes a body (fix run 3, open point O-3; MATH 8.4 to 8.6, 9.1 to 9.3, 9.6, 10.1)
+    ok   the capsule's moments of inertia (cylinder and two half balls) agree with a numeric integral over slices: largest difference 1.9e-08
+  [model] the engine as MATH describes it, seen from the plate (the plate moves at a constant velocity, so its frame is
+          inertial): the normal row of 8.4, friction 0.5 by 9.1 to 9.3, the order of 8.5 with 4 substeps and one solve pass and one
+          relax pass in each (8.6), the pass of 9.6 with restitution 0, the pair margin of 10.1 with reach_K. NOT in the model: the
+          sweep of 10.2. Plate speed 1 to 20 m/s; bodies of 0.05 to 1 m and 0.1 to 100 kg; start gap up to two ticks of travel; 60
+          and 120 Hz. The speed rule of AT-10-08: 30 ticks after first contact the body's speed along the plate's normal is at
+          least 0.98 of the plate's and at most the plate's plus 0.1 m/s. First contact: the first tick that changes the body's velocity.
+    a box TURNED AT RANDOM (400 cases): outside the speed rule in 225; share of the plate's speed from 0.633 to 1.109; spin up to 20.9 rad/s.
+      In 12 of them the body is more than TOI_ALLOWED_OVERLAP deep at some tick end; there the sweep, which this model does not
+      have, would act. Of the other 388, 214 are outside the rule.
+    ok   O-3 reproduced in a model of the scene: a box that is hit off its centre of mass does not have the plate's speed 30 ticks later: 214 of 388 outside the rule that came from the one-dimensional model
+    the body SQUARE ON to the plate, as AT-10-08 reads from fix run 3 on; 300 cases of each shape:
+      sphere  : outside the speed rule in 0 of 300 (below 0.98: 0); share of the plate's speed from 1.000000 to 1.000000; at most 0.000 m/s above it; spin at most 0.00e+00 rad/s; deepest overlap 0.000 mm
+      box     : outside the speed rule in 108 of 300 (below 0.98: 0); share of the plate's speed from 0.999958 to 1.089873; at most 1.504 m/s above it; spin at most 3.23e+01 rad/s; deepest overlap 5.404 mm
+      capsule : outside the speed rule in 109 of 300 (below 0.98: 0); share of the plate's speed from 0.999815 to 1.108082; at most 1.016 m/s above it; spin at most 1.24e+01 rad/s; deepest overlap 0.390 mm
+      hull    : outside the speed rule in 89 of 300 (below 0.98: 0); share of the plate's speed from 1.000000 to 1.156318; at most 2.204 m/s above it; spin at most 7.47e+00 rad/s; deepest overlap 29.256 mm
+    ok   square on, the sphere (one contact point): the speed rule holds in the model of the scene, as it did in one dimension: 0 of 300 outside; share 1.000000 to 1.000000; no spin; no overlap
+    ok   square on, every shape: the LOWER bound of the speed rule (0.98 of the plate's speed) holds, and the body is ahead of the plate: lowest share 0.9998 in 1200 cases; first contact in tick 2 at the latest
+    ok   square on, box, capsule and hull: the UPPER bound (the plate's speed + 0.1 m/s) is NOT met with the solver as MATH 8.5, 8.6 and 9.6 write it. OPEN (O-4): outside in 108 + 109 + 89 = 306 of 900, by up to 2.20 m/s (up to 1.156 of the plate's speed); they spin at up to 32.3 rad/s although they are hit square on
+    ok   in the square-on runs the sweep that this model leaves out would have had almost nothing to do, and the count does not rest on those cases: more than TOI_ALLOWED_OVERLAP (15 mm) deep at some tick end in 1 of 1200 (deepest: box 5.40 mm, capsule 0.39 mm, hull 29.26 mm); of the other cases of the three shapes 305 are outside
+    ok   in every case that ends a tick more than TOI_ALLOWED_OVERLAP deep, the body moves more than SPECULATIVE_MARGIN in that tick: it is a swept body there (MATH 10.2), so the depth is this model's and not the engine's: 12 turned boxes and 1 square-on case: the body's travel along the plate's normal in that tick is 39 mm or more; the deepest turned box is 175.0 mm inside the plate with no sweep
+    the same three shapes with the plate at 1 to 2 m/s only (150 cases each): outside in 3 + 2 + 5; up to 1.190 of the plate's speed. The excess is a share of the plate's speed, so fewer cases pass 0.1 m/s.
+    NOT RUN without --full (2 checks): the cause of O-4: the same cases with 64 and with 16 solve and relax passes per substep, and without the pass of MATH 9.6 (about 3 minutes)
+    ok   the same with the other reading of the normal row inside the slop band (section R): the sphere holds, the three other shapes do not: outside: sphere 0, box 35, capsule 38, hull 28 of 100 each
+    ok   a sphere in this model and the one-dimensional model of section J agree on the speed after the push (20 m/s, 0.3 m, 60 Hz): 1.000000 and 1.000000 of the plate's speed
+
+U. The friction rule at the limit from fix run 5 on (D-022; MATH 9.1 to 9.3; AT-08-03, AT-08-04, AT-09-01; MATH 8.7 scene 5)
+   Rule 'spec' is friction_law: inside the limit the 2x2 solve; over it the exact law for one point, by
+   5 Newton steps from a fixed start, with no early exit. The reference is the same law solved by bisection
+   (exact_limit, 200 halvings), which shares no step with it. Models in double precision; no engine.
+   From fix run 6 on (review 4, finding m1; D-023, point 2) U4, U5 and U6 read the contact as MATH 8.4 writes it: the soft
+   row word for word, and the separation of a box corner from the CURRENT poses (READ_84). Up to fix run 5 this model
+   read the separation with the rotation of the tick start. Lines that still use that older reading say so.
+  [model] U1. Largest angle, in degrees, between the rule's impulse and the exact one, after N Newton steps. kappa is the
+          condition number of K_t (1: a point under the centre of mass; 2.2: a cube's corner; 7: the most a box can have).
+          4,000 random solves per row: any direction of j*, |j*| / L from 1.001 to 1e6, L and K_t's size over six decades.
+          EVERY ENTRY IS THE LARGEST VALUE IN THOSE 4,000 SAMPLES. It is a sample maximum and not a bound (review 4, finding m3).
+          N = 0 is the direction of j*: branch 3 of fix runs 2 to 4.
+      kappa      N = 0       N = 1       N = 2       N = 3       N = 4       N = 5       N = 6       N = 8       
+      1          1.25e-14    1.88e-14    2.27e-14    1.65e-14    1.65e-14    1.65e-14    1.65e-14    1.65e-14    
+      1.5        1.15e+01    1.03e-01    2.03e-05    1.08e-12    2.65e-14    2.65e-14    2.65e-14    2.65e-14    
+      2.2        2.20e+01    6.98e-01    1.94e-03    1.79e-08    3.30e-14    3.30e-14    3.30e-14    3.30e-14    
+      4          3.69e+01    3.17e+00    6.86e-02    3.99e-05    1.45e-11    3.77e-14    3.77e-14    4.03e-14    
+      7          4.86e+01    7.00e+00    4.52e-01    2.40e-03    8.21e-08    1.01e-13    1.01e-13    1.01e-13    
+      10         5.49e+01    9.93e+00    1.03e+00    1.58e-02    3.99e-06    2.55e-13    1.25e-13    1.25e-13    
+      16         6.19e+01    1.40e+01    2.33e+00    9.54e-02    1.83e-04    6.77e-10    1.84e-13    1.84e-13    
+      30         6.93e+01    1.93e+01    4.94e+00    4.60e-01    5.84e-03    9.72e-07    3.31e-13    4.28e-13    
+      100        7.86e+01    2.73e+01    1.12e+01    2.99e+00    3.12e-01    3.96e-03    6.78e-07    1.85e-12    
+      1000       8.64e+01    3.76e+01    2.05e+01    1.05e+01    4.28e+00    9.79e-01    7.06e-02    3.07e-08    
+      10000      8.88e+01    4.21e+01    2.52e+01    1.44e+01    8.28e+00    4.29e+00    1.71e+00    2.01e-02    
+      1e+06      8.96e+01    4.29e+01    2.71e+01    1.72e+01    1.05e+01    5.89e+00    2.69e+00    6.18e-01    
+    ok   Newton from the left never passes the root and never moves away from it: no step makes the direction worse, |w| stays at or above 1 and c only rises (kappa up to 1e4, 44,000 solves, 8 steps each): samples with a step that is worse: 0; with an iterate past the root: 0
+    at kappa 1e6 the root is reached to rounding and c then moves by rounding (this model computes in double): 338 of 4,000
+      samples have a later step further off by more than 1e-9 degrees, 361 have c falling by more than 1e-9 of itself
+    ok   5 steps: the direction is exact to rounding for every K_t a box can have, within 1e-9 degrees up to kappa 16 and within 1e-5 up to 30: kappa 7: 1.0e-13; 10: 2.5e-13; 16: 6.8e-10; 30: 9.7e-07 degrees
+    ok   5 steps where K_t is more uneven, THE LARGEST IN THIS SAMPLE of 4,000 per row (the numbers of MATH 9.1's table; a sample maximum, not a bound): under 0.005 degrees at kappa 100, about 1 at 1,000, 4.3 at 1e4, 5.9 at 1e6: 0.00396, 0.979, 4.29, 5.89 degrees; with 0 steps (branch 3 of fix run 4) 78.6, 86.4, 88.8, 89.6
+    review 4, finding m3: the same column (5 steps) in five samples of 4,000 solves each (the first is the table's), the largest of the 20,000,
+    and the largest in review 4's own sample of 4,000 (copied from the review):
+      kappa 16        6.77e-10  6.46e-10  6.60e-10  6.50e-10  6.46e-10   largest in 20,000: 6.77e-10   review 4: 6.84e-10
+      kappa 30        9.72e-07  1.07e-06  1.03e-06  1.12e-06  1.13e-06   largest in 20,000: 1.13e-06   review 4: 1.08e-06
+      kappa 100       3.96e-03  3.12e-03  3.54e-03  3.39e-03  4.02e-03   largest in 20,000: 4.02e-03   review 4: 3.84e-03
+      kappa 1000      9.79e-01  9.79e-01  1.09e+00  9.82e-01  1.06e+00   largest in 20,000: 1.09e+00   review 4: 1.04e+00
+      kappa 10000     4.29e+00  3.84e+00  3.87e+00  3.80e+00  3.25e+00   largest in 20,000: 4.29e+00   review 4: 4.04e+00
+      kappa 1e+06     5.89e+00  5.13e+00  7.22e+00  5.78e+00  3.31e+00   largest in 20,000: 7.22e+00   review 4: 7.50e+00
+    ok   m3 reproduced: the table's entries are sample maxima. From kappa 1,000 up the largest error moves by more than 5% from one sample of 4,000 to the next, and review 4's largest at kappa 1e6 (7.5 degrees) is above the table's 5.9: largest / smallest of the five samples: kappa 16: 1.05, kappa 30: 1.16, kappa 100: 1.29, kappa 1000: 1.11, kappa 10000: 1.32, kappa 1e+06: 2.18
+    ok   0 steps is branch 3 of fix runs 2 to 4, and it is what M2 found: 22 degrees off at a cube corner's kappa, 48.6 at a box's largest: 22.02 and 48.59 degrees
+    ok   the size of the impulse is L to rounding whatever error is left in the direction (the last line scales it): largest | |j_t| / L - 1 | over all rows and step counts: 4.4e-16
+    ok   the impulse the rule returns opposes the slip it leaves: Coulomb's law for that point, with a stored impulse and a slip given (2,000 box-like points, kappa 1 to 7): largest angle between j_t and minus the slip left: 1.8e-10 degrees
+    ok   step 1 written out, c = (1 - ell) / (u . K_t^-1 u), is Newton's first step from c = 0 (slope by a central difference); the same line with K_t in place of its inverse is not: largest relative difference 5.6e-09; with u . K_t u in the line: 748021.23
+    ok   the cost of the rule, counted by running it on numbers that count their operations: inside the limit 12 per pass and one comparison; over the limit 166 more per pass (96 multiplications, 52 additions and subtractions, 12 divisions, 6 square roots), which is 1,328 per tick at 8 passes; the count does not depend on the data (no branch but the one comparison): inside: 7 multiplications and 5 additions and subtractions; over, in addition: 96 + 52 + 12 + 6 = 166 per pass, 1,328 per tick at 8 passes (96 divisions, 48 square roots). Counted, not timed
+    ok   L = 0 gives exactly the zero vector with no special case, for |j*| from 1e-150 to 1e150 and K_t over 12 decades: 18 combinations
+    ok   at the far ends of the range the result is finite and has the size L to rounding: L from 1e-300 to 1e100, |j*| from 1e-150 to 1e150, K_t over 12 decades: 63 combinations with |j*| > L; largest | |j_t| / L - 1 | = 2.2e-16
+    KNOWN LIMIT, the two ends of the number range (the comparison is made on squares): where |j*|^2 rounds to zero the first
+      line of the rule holds whatever L is, so the rule returns j* itself: an impulse below 1.5e-162 in double and below
+      2.6e-23 in single precision, which is over the limit only if L is smaller still. Where |j*|^2 overflows (|j*| above
+      1.3e154 in double, 1.8e19 in single) 1 / |j*| is zero and the result is not finite. Neither end was changed.
+    ok   known limit, pinned as it is: with |j*| = 1e-200 (double) or 1e-25 (single) and L = 0 or 1e-300 the rule returns j* and not an impulse inside L; with |j*| = 1e155 it has no finite result
+  [model] U2. The same rule with every operation rounded to SINGLE precision (the engine's f32 is proposed, MATH 1), against
+          the bisection in double on the same single-precision inputs; 1,500 random solves per row; degrees:
+      kappa      N = 3       N = 4       N = 5       N = 6       N = 8       
+      1          6.00e-06    7.00e-06    7.00e-06    6.00e-06    7.00e-06    
+      2.2        1.23e-05    1.23e-05    1.19e-05    1.23e-05    1.19e-05    
+      7          2.34e-03    2.93e-05    2.18e-05    2.93e-05    2.93e-05    
+      16         9.10e-02    1.68e-04    6.52e-05    6.52e-05    6.52e-05    
+      30         4.90e-01    5.76e-03    1.35e-04    1.23e-04    1.35e-04    
+      100        2.79e+00    3.01e-01    3.99e-03    4.68e-04    4.33e-04    
+      1000       1.01e+01    3.99e+00    1.01e+00    9.32e-02    1.02e-02    
+    ok   single precision: every result is finite and at the limit, and its size is L to 3e-7: largest | |j_t| / L - 1 | = 1.8e-07
+    ok   single precision: up to kappa 30, 5 steps are at the rounding of single precision itself (8 steps are no closer than half of it), which is under 2e-4 degrees there: kappa 1: 7.0e-06 with 5 steps, 7.0e-06 with 8; kappa 7: 2.2e-05 with 5 steps, 2.9e-05 with 8; kappa 16: 6.5e-05 with 5 steps, 6.5e-05 with 8; kappa 30: 1.3e-04 with 5 steps, 1.3e-04 with 8
+    ok   single precision: for a box (kappa up to 7) 4 steps already reach that rounding, so the fifth is a spare: kappa 7: 3 steps 2.3e-03, 4 steps 2.9e-05, 8 steps 2.9e-05 degrees
+  [model] U3. How uneven K_t gets for one body against a static one (uniform density; the contact point on the surface,
+          any normal): the largest condition number found
+      boxes, a corner, sides from 0.01 to 1 m (20,000): 6.829 with a face normal, 6.994 with any normal
+      tetrahedra, a vertex, extents up to 100 : 1 (8,000): 15.974
+      capsules, radius 0.01 to 1 m, length 0.01 to 10 m (20,000): 5.823
+      boxes, a point anywhere INSIDE the box, any normal (20,000): 6.539
+      boxes, a corner moved OUT of a face (3,000 per entry): the largest condition number of the 3x3 K (the most any K_t of it can have),
+      and in brackets the largest of K_t with that face's normal. Review 4's sample: 8.22, 7.17, 6.90; 18.29, 8.64, 7.15; 41.55, 10.93, 7.48.
+           2 mm out: sides 0.01 to 0.05 m: 8.24 (5.07);  sides 0.04 to 0.20 m: 7.13 (4.69);  sides 0.20 to 1.00 m: 6.93 (4.68)
+          10 mm out: sides 0.01 to 0.05 m: 18.15 (6.77);  sides 0.04 to 0.20 m: 8.64 (5.26);  sides 0.20 to 1.00 m: 7.15 (4.81)
+          20 mm out: sides 0.01 to 0.05 m: 41.09 (8.97);  sides 0.04 to 0.20 m: 10.89 (5.73);  sides 0.20 to 1.00 m: 7.44 (4.70)   <- SPECULATIVE_MARGIN
+      at kappa 41.55 the 5 steps leave at most 2.0e-05 degrees (the largest in 20,000 samples; review 4: 1.7e-5 in 4,000)
+    ok   a box's K_t has a condition number of at most 7 FOR A CONTACT POINT ON OR INSIDE THE BOX (MATH 9.1 derives the bound for |r_i| <= h_i; the corners come close to it and stay under, and points inside stay under): corners 6.9941; inside 6.5390
+    ok   m2 reproduced: for a point OUTSIDE the box the bound does not hold. A corner moved SPECULATIVE_MARGIN (20 mm) out of a face reaches a condition number of about 41 on boxes of 1 to 5 cm (review 4: 41.55), about 11 on 4 to 20 cm and under 8 on 20 cm to 1 m; 2 mm out is already over 7: 41.09, 10.89, 7.44; 2 mm out: 8.24
+    ok   at that condition number (41.55) the 5 steps change the friction direction by under 1e-4 degrees: nothing physical changes: largest in 20,000 samples 2.0e-05 degrees
+    ok   the other two shapes sampled stay under 16, where the table above still gives 1e-9 degrees: tetrahedra 15.974, capsules 5.823; a compound or an inertia given by hand has no bound
+  [model] U4. AT-08-04: the 63 runs of section R (a box set sliding on flat ground at 0 to 90 degrees to its sides) with the rule:
+      fail in 0 of 63 (h = substep, as AT-08-04 writes it) and 0 of 63 (h = tick); largest distance error / tolerance 0.432; largest drift / (0.5% of d) 0.125
+      456811 solves ended at the limit; the largest kappa among them 4.372; every 5th compared with the bisection (91332): at most 6.7e-14 degrees apart
+    ok   AT-08-04: the rule passes all 63 runs with the limits unchanged, under either reading of h: largest error / tolerance 0.43; largest drift / limit 0.125 (the rule of fix run 4: 0.44 and 0.29)
+    ok   AT-08-04: the worst error the 5 steps leave in these runs is rounding: 6.7e-14 degrees in 91332 solves; kappa at most 4.37
+  [model] U5. AT-08-03, the 80 random cases of section R (seed 803: 43 stay, 37 slide), 60 Hz:
+      stay: 0 of 43 move 1 mm or more (largest 0.429 mm in the settling, 0.016 mm in the 5 s after it); slide: 0 of 37 outside 2% (largest 0.0004%), sideways up to 0.042% of the path
+    ok   AT-08-03, 80 random cases: every stay case stays and every slide case has the right acceleration: 143874 solves at the limit, kappa at most 5.04, at most 6.3e-14 degrees from the bisection
+      MATH 8.7 scene 5 (seed 5: 23 stay, 27 slide): outside the hurdle in 0 slide cases and 0 stay cases
+      its case [44], which M1 names: moves 0.306 mm in the settling and 0.010 mm after it at 60 Hz; 0.294 mm and 0.012 mm at 120 Hz (rule of fix run 4: 15.479 and 4864.203; 27.847 and 5045.323)
+    ok   scene 5: both halves of the hurdle are cleared in this model, and case [44] of M1 stays at 60 and at 120 Hz
+      the review's 40 stay cases with tan / mu_s in [0.85, 0.9) (seed 850): 0 of 40 fail at 60 Hz and 0 of 40 at 120 Hz (rule of fix run 4: 6 and 6); largest move 0.402 mm at 60 Hz, 0.398 mm at 120 Hz
+    ok   M1's own cases: 0 of 40 fail at 60 Hz and 0 of 40 at 120 Hz with the rule
+    NOT RUN without --full (1 check): the start depth of AT-08-03's Setup: the 43 stay cases placed at four depths (about 1 minute)
+  [model] U6. THE DENSE SWEEP of AT-08-03's stay range (D-022, point 2): 950 stay cases, every one run at 60 Hz and at 120 Hz.
+          In every case: slope 5 to 50 degrees, both base sides 0.2 to 2 m, any angle between the slope and the box's sides, mu_k
+          from 0.5 to 1.0 of mu_s, base / height from 1 to 4 times its limit 1.5 max(tan, mu_k), unless the row pins a value. A case
+          fails if its centre of mass moves 1 mm or more in the 0.5 s of settling or in the 5 s after it. Nothing was widened
+          and no case was left out. (The test gives tan / mu_s no lower end; this model draws down to 0.2, as it always has.)
+          The cases are the 950 of fix run 5. From fix run 6 on they are run with the contact read as MATH 8.4 writes it (READ_84).
+          THE GROUP of D-023, point 2 (PROVISIONAL at 60 Hz): height at least 0.94 of the tallest the stay range allows, slope under
+          19 degrees, tan / mu_s above 0.86. 121 of the 950 cases are in it: C 3, D2 11, E2 11, E3 9, K7 20, K11 22, K12 20, K13 25; none in the other rows.
+    NOT RUN without --full (8 checks): the dense sweep itself: the 950 cases at 60 Hz and at 120 Hz with MATH 8.4's reading; the same cases at 60 Hz with the three other readings (review 4's table); the comparisons with the rule of fix run 4 and with two other sortings (about 20 minutes)
+      Without --full only the cases of the group are run, at 60 Hz:
+            fails: C[94] slope 6.4 deg, tan/mu_s 0.9000, mu_k/mu_s 0.527, base/height 1.06 of its limit: 1.137 mm in the settling, 0.027 mm after it
+            fails: D2[15] slope 5.4 deg, tan/mu_s 0.8659, mu_k/mu_s 0.553, base/height 1.00 of its limit: 1.091 mm in the settling, 0.014 mm after it
+            fails: K11[32] slope 12.9 deg, tan/mu_s 0.9000, mu_k/mu_s 0.500, base/height 1.00 of its limit: 113.137 mm in the settling, 14503.674 mm after it
+            fails: K12[24] slope 6.8 deg, tan/mu_s 0.9000, mu_k/mu_s 0.500, base/height 1.00 of its limit: 1.075 mm in the settling, 0.013 mm after it
+            fails: K13[28] slope 5.3 deg, tan/mu_s 0.9000, mu_k/mu_s 0.500, base/height 1.00 of its limit: 46.924 mm in the settling, 5957.371 mm after it
+      the group at 60 Hz: 5 of 121 fail (2 still move after the settling: they slide away): C[94], D2[15], K11[32], K12[24], K13[28]
+    ok   the group of D-023, point 2, counted with MATH 8.4's reading: 121 of the 950 cases are in it, and at 60 Hz 5 of the 121 fail, the five cases that review 4 names (C[94], D2[15], K11[32], K12[24], K13[28]); 2 of the 5 slide away, 3 move 1.0 to 1.2 mm in the settling and then hold: 5 of 121; 2 slide away
+  [model] U7. A RESTING STACK: n cubes of 0.5 m, friction 0.6, placed touching as KT-2 places them (AT-09-01: 'as KT-2 with
+          n = 15'; its varied runs go from n = 8 to 15). 600 ticks of settling, then 1,000 ticks. AT-09-01's limits: no centre
+          moves more than 2 mm in the 1,000 ticks; no overlap above 10 mm. stack_run's docstring lists what this model leaves out.
+      n = 10, the rule (5 steps)   : largest move in the 1,000 ticks     0.1082 mm; deepest overlap  7.191 mm; the top leans   10.039 mm at tick 600; 246 of 512000 friction solves at the limit
+      n = 12, the rule (5 steps)   : largest move in the 1,000 ticks    15.0402 mm; deepest overlap  8.609 mm; the top leans    3.645 mm at tick 600; 264 of 614400 friction solves at the limit
+      n = 13, the rule (5 steps)   : largest move in the 1,000 ticks  1843.1116 mm; deepest overlap 43.895 mm; the top leans 6811.003 mm at tick 600; 66119 of 665600 friction solves at the limit
+      n = 15, the rule (5 steps)   : largest move in the 1,000 ticks  2531.0388 mm; deepest overlap 50.355 mm; the top leans 8760.731 mm at tick 600; 131721 of 768000 friction solves at the limit
+      statics, apart from the model (stack_stable): with contact points as springs of MATH 8.3 a stack of 0.5 m cubes is stable against
+      leaning up to n = 9, 12, 15 and 19 at a contact frequency of 20, 30, 45 and 60 Hz (CONTACT_HERTZ is 30;
+      the four are the values of MATH 8.7's candidate S). A taller stack buckles: each interface is a soft hinge.
+      THE STACK OF AT-09-01 (n = 15) DOES NOT REST IN THIS MODEL. It is open point O-5, found in fix run 5 and not caused by the friction
+      rule. By the user's decision of 2026-12-04 (D-023, point 3) it is a KNOWN LIMIT FOR PHASE 9. Nothing was changed for it.
+    ok   a resting stack inside AT-09-01's limits, n = 10: it rests with the rule, and friction is at the limit in fewer than 1 solve in 1,000: n = 10: moves 0.1082 mm in the 1,000 ticks, 7.191 mm deep
+    ok   NOT met in this model: AT-09-01's own scene, n = 15, falls over with the rule (more than 1 m in the 1,000 ticks, more than 40 mm deep). O-5, a known limit for Phase 9: 2531 mm and 50.4 mm
+    ok   where the edge is: n = 12 creeps (over the 2 mm, under 10 mm deep) and n = 13 falls; the statics estimate puts the last stable stack at 12: n = 12 moves 15.04 mm; n = 13 moves 1843 mm
+    ok   the worst error the 5 steps leave in the stack runs is rounding, the falling stacks included: 7.2e-14 degrees; kappa at most 5.50
+    NOT RUN without --full (2 checks): the stacks with the rule of fix run 4 (n = 10 and 15), n = 8, and 15 cubes with the contact at 45 and 60 Hz (about 1 minute)
+
+V. KT-2's settle rule (review 4, finding M1; the user's decision D-023, point 1; ACCEPTANCE.md section 2, KT-2)
+   KT-2's stack is run in stack_run of section U with MATH 8.4 read word for word. Two variants: the stack as KT-2 builds
+   it (four corner points per interface), and the SINK ALONE (one point under the centres per interface: the same rest
+   depth, and no cube can lean). Models in double precision; no engine. CONTACT_HERTZ is 30 (MATH 1); 60 Hz is the top
+   value of Soft Step's list in MATH 8.7 and is not a default.
+  [model] V1. THE STATIC SINK: how far the top cube sinks before anything else happens. Statics (MATH 8.3: depth = F k / w^2 for
+          each row, plus LINEAR_SLOP per interface, MATH 8.4), and the sink-alone model at the end of ticks 15, 30, 60, 90, 120, 300:
+      n = 10, contact at 30 Hz: statics   47.61 mm; model 33.15, 43.05, 47.15, 47.56, 47.61, 47.61 mm; after tick 60 the stack sinks 0.462 mm more, and at tick 60 it moves at 0.0020 m/s
+      n = 10, contact at 60 Hz: statics   26.90 mm; model 23.91, 26.58, 26.90, 26.90, 26.90, 26.90 mm; after tick 60 the stack sinks 0.004 mm more, and at tick 60 it moves at 0.0001 m/s
+      n = 20, contact at 30 Hz: statics  150.44 mm; model 107.77, 138.54, 149.56, 150.37, 150.44, 150.44 mm; after tick 60 the stack sinks 0.884 mm more, and at tick 60 it moves at 0.0046 m/s
+      n = 20, contact at 60 Hz: statics   67.61 mm; model 56.11, 64.72, 67.21, 67.55, 67.60, 67.61 mm; after tick 60 the stack sinks 0.395 mm more, and at tick 60 it moves at 0.0069 m/s
+    ok   the sink-alone model comes to rest at the statics of MATH 8.3 and 8.4: the top cube of n cubes sinks n^2 g / w^2 + n LINEAR_SLOP (47.6 mm for 10 cubes and 150.4 mm for 20 at 30 Hz; 26.9 mm and 67.6 mm at 60 Hz): largest difference between the model at tick 300 and the statics: 0.0000 mm
+    ok   tick 60 is long enough for the sink of a stack of 20: at the end of tick 60 it has less than 1 mm of its sink left (2% of the 0.05 m) and moves slower than KT-2's own 0.01 m/s, at 30 Hz and at 60 Hz: left after tick 60: at most 0.884 mm; speed at tick 60: at most 0.0069 m/s
+      how fast: 20 cubes at 30 Hz have 11.900 mm left at tick 30, 5.010 mm left at tick 40, 2.101 mm left at tick 50, 0.883 mm left at tick 60, 0.156 mm left at tick 80, 0.005 mm left at tick 120: what is left falls to about 0.42 of itself every 10 ticks
+      the other values of the list in MATH 8.7, n = 20, contact at 20 Hz: statics 288.49 mm; after tick 60 the stack sinks 10.61 mm more (after tick 120: 0.328 mm); by the rule of D-023 it is settled
+      the other values of the list in MATH 8.7, n = 20, contact at 45 Hz: statics 89.08 mm; after tick 60 the stack sinks 0.03 mm more (after tick 120: 0.000 mm); by the rule of D-023 it is settled
+    ok   a softer contact sinks more slowly, and tick 60 still leaves most of the 0.05 m: with the softest contact of the list in MATH 8.7 (20 Hz) a stack of 20 sinks 288 mm and has about 11 mm of that left after tick 60: 10.61 mm at 20 Hz, 0.033 mm at 45 Hz
+  [model] V2. THE TWO RULES ON THE SINK ALONE (a stack that never leans). Largest distance of a centre at tick 300, limit 50 mm:
+      n = 10, 30 Hz: from where it started   47.61 mm (settled by the rule up to fix run 5); from its pose at tick 60 0.462 mm (settled by the rule of D-023)
+      n = 10, 60 Hz: from where it started   26.90 mm (settled by the rule up to fix run 5); from its pose at tick 60 0.004 mm (settled by the rule of D-023)
+      n = 20, 30 Hz: from where it started  150.44 mm (DID NOT SETTLE by the rule up to fix run 5); from its pose at tick 60 0.884 mm (settled by the rule of D-023)
+      n = 20, 60 Hz: from where it started   67.61 mm (DID NOT SETTLE by the rule up to fix run 5); from its pose at tick 60 0.395 mm (settled by the rule of D-023)
+    ok   the rule up to fix run 5 counted the static sink: a stack of 20 that only sinks and then lies still 'did not settle' (150 mm at 30 Hz and 68 mm at 60 Hz against 50 mm), and a stack of 10 at 30 Hz used all but 2.4 mm of the 50 mm
+    ok   measured from the pose at tick 60 the static sink is no longer counted: the same stacks are settled, each centre within 1 mm: largest distance 0.462, 0.004, 0.884, 0.395 mm
+  [model] V3. KT-2'S SCENE (four corner points per interface; the stack can lean), the rule of D-023, first try (300 ticks) and retry (600):
+      n = 10, 30 Hz: at tick 300      16.3 mm from the pose at tick 60, 0.0002 m/s, 0.0001 rad/s: settled; at tick 600      18.2 mm, 0.0002 m/s: settled; farthest sideways at tick 300: 10.8 mm; from the start at tick 300: 48.8 mm
+      n = 10, 60 Hz: at tick 300       9.2 mm from the pose at tick 60, 0.0095 m/s, 0.0077 rad/s: settled; at tick 600      12.3 mm, 0.0067 m/s: settled; farthest sideways at tick 300: 9.6 mm; from the start at tick 300: 28.6 mm
+      n = 20, 30 Hz: at tick 300    5599.7 mm from the pose at tick 60, 6.6542 m/s, 1.8500 rad/s: did not settle; at tick 600   23269.3 mm, 2.6639 m/s: did not settle; farthest sideways at tick 300: 5206.2 mm; from the start at tick 300: 5704.4 mm
+      n = 20, 60 Hz: at tick 300     241.4 mm from the pose at tick 60, 0.1947 m/s, 0.1190 rad/s: did not settle; at tick 600    7020.8 mm, 8.7833 m/s: did not settle; farthest sideways at tick 300: 270.2 mm; from the start at tick 300: 279.8 mm
+      statics (stack_stable, section U): a stack of 0.5 m cubes stands up to 12 cubes at 30 Hz and up to 19 at 60 Hz
+      Once a stack has fallen in this model its numbers are not physical (the contact points are never rebuilt): what counts is that it fell.
+    ok   KT-2 with 10 cubes at CONTACT_HERTZ 30: the stack settles by the rule of D-023 at the first try; by the rule up to fix run 5 it was within 2 mm of failing on the sink alone: 16.3 mm from the pose at tick 60; 48.75 mm from the start
+    ok   EXPECTED TO FAIL, a known limit for Phase 9: KT-2 with 20 cubes at CONTACT_HERTZ 30 'did not settle' at the first try and at the retry, by TIPPING and not by sinking: the stack moves metres sideways, and the statics put the tallest standing stack at 12 cubes: 5600 mm from the pose at tick 60 at tick 300; the sink alone would leave 0.884 mm
+    ok   at 60 Hz, the stiffest contact of Soft Step's list and not a default, 20 cubes tip as well (the statics: up to 19), more slowly: 241 mm from the pose at tick 60 at tick 300, 7021 mm at tick 600
+      (10 cubes at 60 Hz, reported and not a check: at tick 300 0.0095 m/s and 0.0077 rad/s against the 0.01; review 4's own
+       model had 0.0110 m/s there. The motion at 60 Hz does not die away in either model; the speed limit, not the distance, decides that run.)
+
+NOT RUN without --full: 39 checks in 5 blocks. Run `python -I docs/spec/check_spec_math.py --full` for them:
+  - section R, 26 checks: the history of the box runs with the rules of fix runs 2 to 4: N1 on AT-08-04 and on an incline, scene 5, O-1 at the corner with every sorting rule, the start depth, the two readings of the normal row, and M1 (about 10 minutes)
+  - section T, 2 checks: the cause of O-4: the same cases with 64 and with 16 solve and relax passes per substep, and without the pass of MATH 9.6 (about 3 minutes)
+  - section U, 1 check: the start depth of AT-08-03's Setup: the 43 stay cases placed at four depths (about 1 minute)
+  - section U, 8 checks: the dense sweep itself: the 950 cases at 60 Hz and at 120 Hz with MATH 8.4's reading; the same cases at 60 Hz with the three other readings (review 4's table); the comparisons with the rule of fix run 4 and with two other sortings (about 20 minutes)
+  - section U, 2 checks: the stacks with the rule of fix run 4 (n = 10 and 15), n = 8, and 15 cubes with the contact at 45 and 60 Hz (about 1 minute)
+ALL CHECKS THAT RUN WITHOUT --full PASSED (39 checks NOT RUN)

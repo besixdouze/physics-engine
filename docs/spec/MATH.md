@@ -487,7 +487,7 @@ radius is added along the normal:
 The lever arm of the impulse is still the contact point, the centre moved by the radius
 along the normal. Reason: the point of a ball's surface that touched at the start of the
 tick is not where the ball touches after it has turned. With the anchor fixed on the
-surface, a ball of radius 0.1 m rolling at 3 m/s would read a gap of 0.78, 3.1, 7.0 and
+surface, a ball of radius 0.1 m rolling at 3 m/s would read a gap of 0.78, 3.1, 6.9 and
 12.2 mm over the four substeps (`r (1 - cos(w h k))`; check script G), carry no load, and
 fall until the gap closes. AT-08-01 and AT-08-02 reach 143 to 214 rad/s, which is 0.6 to
 0.9 rad per substep. With the centre as the anchor the error is zero: a ball's centre does
@@ -496,6 +496,10 @@ their contact features do turn with them. This rule is my own [PROPOSED]; the re
 Box2D stores anchors fixed in the body for every shape (UNVERIFIED by me). **Risk kept:**
 the size of the fall was the review's estimate, not a result of mine; AT-08-02 now bounds
 the height of a rolling ball, so a wrong anchor fails a test.
+(One digit corrected in fix run 6; unreviewed (fix run 6): the third gap read 7.0 mm.
+The formula gives 6.949 mm. The check script compared nothing with this sentence until
+review 4's finding m5 had its check made real; the check then failed on that digit. The
+rule of this section is unchanged.)
 
 **8.5 Order of one tick's solve** (after [Solver2D]'s Soft Step, VERIFIED in Phase 0):
 prepare joints and contacts; then for each of `n_sub` substeps: integrate velocities
@@ -751,7 +755,8 @@ taken.
   root, `c` never fell. ("Never" is to rounding: the check counts a fall of more than
   1e-9 of `c`. Review 4, finding m3, measured the largest fall on 4,000 box points as
   5e-16 of the size of `ell K_t + c I`, and notes that a test relative to `c` alone
-  flags rounding where `c` is tiny: fix run 6; unreviewed (fix run 6).) (At a condition number of 1,000,000 the root is reached to
+  flags rounding where `c` is tiny: fix run 6; unreviewed (fix run 6).)
+  (At a condition number of 1,000,000 the root is reached to
   rounding within the 8 steps and `c` then moves by rounding: in 361 of 4,000 samples it
   falls by more than 1e-9 of itself, in double precision. `|w|` is never below 1 by
   more than rounding.)
