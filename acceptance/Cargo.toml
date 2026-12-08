@@ -1,0 +1,25 @@
+# Package phys_acceptance: the acceptance tests, approved before the code is written.
+#
+# The whole acceptance/ folder is protected by the gate. This file lists every core crate,
+# phys_ffi and the property-testing crate from the start, so that later phases can add
+# tests without changing a locked file (ROADMAP G2.6).
+#
+# Version, edition and publish are written out here and are not inherited from the
+# workspace: a locked file must not take its meaning from a file that is not locked.
+[package]
+name = "phys_acceptance"
+description = "Acceptance tests of the physics engine. There are no tests yet."
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dev-dependencies]
+phys_math = { path = "../crates/phys_math" }
+phys_collision = { path = "../crates/phys_collision" }
+phys_dynamics = { path = "../crates/phys_dynamics" }
+phys_world = { path = "../crates/phys_world" }
+phys_toolkit = { path = "../crates/phys_toolkit" }
+phys_ffi = { path = "../crates/phys_ffi" }
+# Property tests (docs/DECISIONS.md D-016). License: MIT OR Apache-2.0.
+# An exact version: with "=" no cargo command can move it without an edit of this file.
+proptest = "=1.12.0"

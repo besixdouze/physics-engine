@@ -421,6 +421,18 @@ is about the lab, not the engine.**
   not touch the file.
   - NOT TESTED: whether Clippy accepts the list. Rust is not installed on this PC.
   - Still to do: the 8 deferred entries, when the toolchain is pinned in Phase 2 (below).
+- **Phase 2 result (build run, part A, 2026-12-08; the evidence is in D-025, point e).**
+  Tested with the pinned toolchain, Rust 1.100.1 and Clippy 0.1.100:
+  - The 66 locked entries and the 4 banned types all work: each was used once in a core
+    crate of a throwaway copy, and Clippy refused all 70. "NOT TESTED" above is closed.
+  - Clippy accepts the 8 deferred entries with no error and no warning, without
+    `allow-invalid`. By the user's order of 2026-12-08 they are therefore in
+    `docs/phases/phase-02/P02-locked-files.patch`, for the user to apply. **Not applied.**
+  - The INFERENCE above is tested: the pinned stable compiler refuses a call of any of
+    the four methods (error E0658).
+  - New: Clippy does not report an `f32::` or `f64::` path that does not exist. A misspelt
+    entry in this list would be accepted in silence. Only a test that calls each entry
+    shows that the list works.
 - What would make us change it: Phase 2 finds that Clippy rejects an entry; or the solver needs
   one of these methods and no deterministic replacement can be written.
 - Approved by user: yes. The list on 2026-12-01 ("Accept the clippy ban list"). On 2026-12-02:
@@ -2114,6 +2126,179 @@ is about the lab, not the engine.**
   the ARCHITECTURE or NETCODE text that the gap names.
 - Approved by user: yes, 2026-12-05 (the user's own decision; recorded in the approval
   run).
+
+### D-025: Housekeeping from the Phase 1 approval, the toolchain pin and the 8 deferred lint entries (the user's decisions of 2026-12-08; Phase 2 build run, part A)
+- Phase: 2 (build run, part A; 2026-12-08). The order is the user's of that day. Points a
+  to d are its item 0 ("record as D-025"). Point e is its items 1 and 3, recorded here
+  because the order says so for the lint entries and because the pin belongs with them.
+- Decision (the user's; words in quotation marks are the user's):
+  - **a. "BC-37 accepted".** `CLAUDE.md` line 4, "The user must be able to explain every
+    part of it.", goes (the requirement itself was dropped on 2026-12-02, D-008). "Write
+    the exact CLAUDE.md change as docs/phases/phase-02/P02-locked-files.patch for me to
+    apply by hand (CLAUDE.md is locked). Do not edit CLAUDE.md." The patch is written; its
+    first block removes that one line. **Not applied.** The run did not edit CLAUDE.md.
+  - **b. "BC-25 and BC-17: mark 'decided' in docs/research/BRIEF_CHANGES.md, citing D-010
+    and D-013."** Done: BC-25 is decided by D-010, against that item's own proposal (a
+    full pair or contact buffer refuses the step; nothing is dropped). BC-17 is decided by
+    D-013, which takes the split it proposes (two snapshot formats). The brief's text is
+    not changed for either; the order names no brief change.
+  - **c. "Known-limits table in STATUS.md: give each of the six rows that have no settling
+    phase the phase that will settle it, with one line why."** The six rows and a phase
+    for each are chosen (table below). **Which six rows, and which phase for each, is the
+    run's choice under this order.** The user has not seen the choices yet.
+    **NOT DONE: the table in `docs/STATUS.md` does not have them yet.** The run stopped on
+    a guard block before that edit (`docs/phases/phase-02/NOTES.md`, BLOCKED 1). Until the
+    run is continued, this entry is the only place where the six phases are written.
+  - **d. "D-024's gap: keep my wording and the more precise note under it."** D-024 is
+    unchanged, word for word. This answers question 2 of the approval run's report: the
+    gap stays as the user worded it, and the note on what the review files say stays under
+    it. Row K11 of the table in `docs/STATUS.md` is unchanged too.
+  - **e. The toolchain and the lint list.** "Pin the current stable toolchain in
+    rust-toolchain.toml (exact version, components rustfmt and clippy, target
+    wasm32-unknown-unknown)." Pinned: **1.100.1** (`rustc 1.100.1 (20ddd0171 2026-11-25)`,
+    host `x86_64-pc-windows-msvc`; `rustup check` on 2026-12-08: "up to date"). And for
+    the 8 deferred lint entries of D-004: "with the pinned toolchain, test in a throwaway
+    copy whether clippy accepts them in disallowed-methods without error or warning. If it
+    does, add them to the same patch file (P02-locked-files.patch) for
+    tools/gate/core-clippy.toml". **It does.** They are the second block of the patch.
+    **Not applied.** The five copies `crates/*/clippy.toml` are identical to the locked
+    list with 66 entries, as ordered ("I will apply the patch and you copy again in
+    part B").
+- The six rows of point c. "Settles" means what the table in `docs/STATUS.md` says: the
+  user decides it there, and this file records it.
+
+  | Row | The limit, in short | Phase that settles it | Why |
+  |---|---|---|---|
+  | K4 | KT-2's settle check misses any movement that ends before tick 60 | **Phase 2** (G2.7) | KT-2's verdict is used for one decision: Path A or Path B, after G2.7. That is where a pass that hides an early slide, lean or sink would mislead. G2.7 reports, next to each KT-2 verdict, how far each cube moved between tick 0 and tick 60 (a measurement; not judged), and the user decides with that in view. For this engine, how deep a stack rests is judged in Phase 9 (AT-09-01) |
+  | K5 | KT-2's 10-cube margins are one model's, and near the speed limit with contacts at 60 Hz | **Phase 8** | The prototypes of gate G8.1 are the first running code of this engine's contacts, and scene 1 of the solver comparison is this stack. They replace the model's margins with measured ones, and G8.1 fixes the contact frequency the margins depend on. Phase 2 (G2.7) shows the same run on outside engines first |
+  | K13 | A swept ball reports an impact speed above the ideal fall's | **Phase 13** | AT-13-07 is judged at the Phase 13 gate (G13.7), against the derived bound. There the engine either stays inside the bound, or the user decides on the fix that needs new snapshot state. Phase 10 builds the sweep and shows the number first |
+  | K14 | Soft contacts rest a few millimetres deep; three limits leave little room | **Phase 8** | The depth follows from the contact softness by `MATH.md` 8.3, and the solver comparison of G8.1 decides the softness (row K10). The three margins are settled there, computed for each candidate softness. The gates of Phases 9, 12 and 14 then judge AT-09-01, AT-12-02 and KT-3 part D as written |
+  | K15 | The model script's audit for checks that cannot fail: the count does not match review 4's | **Phase 3** | The Phase 3 plan run writes the first oracles of the acceptance tests. They are written anew from the formulas (`ACCEPTANCE.md` section 7), so they check the numbers of the script's sections A to D a second time. If an oracle disagrees with a number the script passed, that is the evidence for a second audit, and the user decides there |
+  | K16 | Five smaller gaps in tests | **Phases 7, 8, 10 and 13**: the plan run of each gap's own phase | Each gap belongs to one test. AT-07-05's largest mesh: Phase 7. AT-08-06's ratio rule at one substep, and a snapshot restored between the two ticks in which a point turns kinetic (the slip flag is Phase 8 state, and gate item E4 wants the restore test to cover it): Phase 8. A body that is turned and pushed by a kinematic plate (AT-10-08's scene): Phase 10. AT-13-09's one kind of pull: Phase 13. The plan run names the gap in its PLAN.md before the user locks that phase's tests. A new case changes the locked `ACCEPTANCE.md`, so it is the user's decision |
+
+  The table in `docs/STATUS.md` names no settling phase for exactly these six: K4 ("None"),
+  K5 ("No decision names one"), K13 ("None planned"), K14 (it names the gates that run the
+  tests, not a phase that settles the limit), K15 ("None") and K16 ("No phase is named").
+  The approval run's report counted six without listing them (its question 6).
+  **Two of the choices ask something of a later run, and so need the user's yes:** for K4,
+  one more number in the G2.7 report; for K16, one paragraph in four plan runs.
+- Options considered:
+  - Point a: BC-37 as proposed (the sentence goes) or the alternative that BC-36 named for
+    the brief ("documented well enough for an independent review"). The user accepted
+    BC-37 as written.
+  - Point c, K4: Phase 9 or Phase 14, where this engine runs the same scene. Not chosen:
+    by then the Path A or B decision that KT-2 feeds has been made. K13: Phase 10, where
+    the sweep is built. Not chosen: the test that judges the number is a Phase 13 test,
+    and Phase 10 has no gate item for it. K15: "none", as before. Not chosen: the order
+    asks for a phase.
+  - Point e, the entries: add them with an `allow-invalid` field; leave them deferred. Not
+    needed and not chosen: Clippy accepts them as they are, and the user's rule for that
+    case is to add them.
+- Why: the user's order. For point c the reasons are in the table.
+- Evidence (all of 2026-12-08; the real output is in `docs/phases/phase-02/NOTES.md`):
+  - Point a and the entries of point e: `git apply --check` of the patch passes on a
+    throwaway clone of commit fd8a4fb. Applied there, CLAUDE.md loses one line and the
+    lint list gains 8. The header of the patch has the hashes the two files will have.
+  - Point e, VERIFIED with the pinned toolchain, in throwaway copies outside the project:
+    1. With the 8 entries in the list of all five core crates, Clippy 0.1.100 passes on
+       the seven crates with no error and no warning.
+    2. **That alone shows little.** Clippy also accepts an entry for a method that does
+       not exist (`f32::no_such_method`): no error, no warning. It reports a path that
+       does not exist only when the path starts with a crate name
+       (`std::f32::no_such_function` gave a warning, and even then exit code 0). So a
+       misspelt name in this list would never be reported.
+    3. The pinned stable compiler refuses a call of any of the four methods: error E0658,
+       the library features `float_gamma` and `float_erf` are unstable. D-004 had this as
+       INFERENCE; it is tested now. No core code can call them today.
+    4. Where unstable features are switched on by force (`RUSTC_BOOTSTRAP=1` and two
+       feature gates; a demonstration, not a supported build), Clippy refuses all 8 calls
+       because of these entries.
+    5. The 66 entries that are locked today, and the 4 banned types, all work: each of
+       the 70 was used once in a core crate and Clippy refused all 70. D-004 said "NOT
+       TESTED: whether Clippy accepts the list"; that is closed.
+    6. The Rust documentation installed with 1.100.1 marks 33 methods of `f32` and 33 of
+       `f64` with "Unspecified precision". 29 of each are in the locked list; the other 4
+       of each are these 8. No further method carries the mark.
+  - NOT TESTED: the list under the full command `cargo clippy --workspace --all-targets`.
+    On this PC that command cannot finish: no MSVC linker is installed, and the build
+    scripts of proptest's dependencies need one (BLOCKED in NOTES.md). The seven crates
+    were linted with `--workspace --exclude phys_acceptance`.
+- What would make us change it: the user, for any phase of point c; a later toolchain that
+  makes one of the four methods stable (the entries then start to matter, and the pin's
+  change is the moment to run the test of item 5 again for the whole list); a Clippy
+  version that starts to reject a path of the list.
+- Approved by user: points a, b, d and e are the user's own decisions of 2026-12-08. The
+  phases of point c are the run's choice: **not yet approved.**
+
+### D-026: Scaffold choices of Phase 2, part A (proposed)
+- Phase: 2 (build run, part A; 2026-12-08). Prompt 2 of `docs/prompts/PROMPTS.md` and
+  BRIEF section 12 fix what is created. This entry lists what they leave open and what
+  the run chose.
+- Decision (proposed):
+  1. **Edition 2024 and resolver "3"** for every package. These are what `cargo new`
+     writes with the pinned Cargo 1.100.1.
+  2. **Version 0.0.0 and `publish = false`** for every package. **No `license` field:**
+     the engine's license is [PROPOSED] in BRIEF section 11 and "not chosen yet" in
+     README.md. Writing it into the manifests would decide it by the back door.
+  3. **The seven crates declare no dependencies on each other yet.** Cargo 1.100.1 has a
+     lint that is on by default, `cargo::unused_dependencies`: it warns about a dependency
+     that a crate declares and does not use, and an empty crate uses none. The direction
+     that `ARCHITECTURE.md` section 1 allows is written as a comment in each `Cargo.toml`.
+     Each dependency is added with the first code that needs it.
+  4. **`phys_ffi` builds a `cdylib` and an `rlib`** (Prompt 2, step 1). **`phys_wasm` too:**
+     with `cdylib`, a wasm32 build produces a `.wasm` module, so the build of gate G2.5
+     shows more than a type check.
+  5. **`phys_ffi` and `phys_wasm` do not forbid `unsafe` code and have no copy of the lint
+     list.** They are not core crates (BRIEF section 12), and a C ABI needs raw pointers
+     (`ARCHITECTURE.md` section 1). Tested: a HashMap in `phys_ffi` passes lint.
+  6. **`acceptance/Cargo.toml` states its own version, edition and `publish`,** and does
+     not inherit them from the workspace: it is a locked file, and a locked file should
+     not take its meaning from a file that is not locked.
+  7. **`proptest = "=1.12.0"`, with its default features.** An exact version, so that no
+     cargo command can move it without an edit of the locked manifest. Default features,
+     because the manifest is meant not to change again and the defaults include running a
+     case in a child process with a time limit. It is a dev-dependency of the acceptance
+     package only. `Cargo.lock` holds 50 third-party packages because of it; 25 are built
+     on Windows and macOS and 26 on Linux; none is part of an engine crate. Every one has
+     a license field that offers MIT or Apache-2.0 (the list is in NOTES.md).
+  8. **`rust-toolchain.toml` uses `profile = "minimal"`** with the two components and the
+     target the user named. The local documentation is left out, which CI does not need.
+  9. **CI is one job per system** (Windows, Linux, macOS), with the cargo commands of
+     `tools/gate/gate.json` word for word, the tests in release as well (gate item E2),
+     the wasm32 build and the gate's self-test. The two GitHub actions are pinned to full
+     commit hashes (`actions/checkout` v7.0.1, `actions/setup-python` v7.1.0), and Python
+     to 3.15, the series this PC runs.
+  10. **No folder that nothing needs yet:** no `acceptance/tests/`, no `tools/comparison/`,
+      no `apps/`, no `integrations/`. The workspace's `exclude` line names
+      `tools/comparison` already.
+- Options considered:
+  - Item 3: declare the dependencies now and switch the lint off for them. Rejected: it
+    turns a warning off to keep a line that does nothing. Declare them and live with seven
+    warnings on every cargo command: rejected, a build that always warns hides new warnings.
+  - Item 2: `license = "MIT OR Apache-2.0"` now. Rejected: not decided.
+  - Item 7: a caret version (`"1.12"`), where `Cargo.lock` alone holds the version.
+    Rejected: `Cargo.lock` is not a protected file. `default-features = false` with `std`
+    only: fewer packages, and no child process or time limit for a test that hangs.
+    Possible; the user's to say before the file is locked.
+  - Item 9: one job that runs `gate.py check`. Not chosen: Prompt 2 lists the steps, and
+    the check needs a phase number that would have to change in a locked file every phase.
+- Why: each item keeps the scaffold empty and honest, or keeps a locked file from
+  depending on an unlocked one.
+- Evidence: `docs/phases/phase-02/NOTES.md` (the commands and their output). VERIFIED on
+  2026-12-08: `cargo new` writes edition 2024; `cargo info proptest` gives 1.12.0, MIT OR
+  Apache-2.0, rust-version 1.88; the two action hashes are what `git ls-remote --tags`
+  returned for those tags. UNVERIFIED: that the workflow file runs. It has never run:
+  the project has no git remote. I did not read the release notes of the two actions.
+- **Not done, and it is in the locked spec:** `ACCEPTANCE.md` section 7 says "no
+  `cfg(test)` in core crates outside unit-test modules (lint in Phase 2)". Prompt 2 has no
+  step for it, and this run did not add one. Tested in a throwaway copy: as the scaffold
+  stands, a core crate with one function under `#[cfg(not(test))]` and another of the same
+  name under `#[cfg(test)]` passes Clippy; with the Clippy lint `cfg_not_test` set to
+  deny in that crate's `Cargo.toml`, it fails. The gate's own marker looks for
+  `cfg!(test)` only, and only warns. Question in NOTES.md.
+- What would make us change it: the user; a later Cargo that drops the lint of item 3; a
+  test that needs a proptest feature the choice of item 7 lacks.
+- Approved by user: not yet.
 
 ---
 

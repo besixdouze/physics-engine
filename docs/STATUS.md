@@ -1,5 +1,34 @@
 # Status
 
+> **STOP NOTICE (2026-12-08). Read this first. Everything below it is out of date.**
+>
+> - **Current phase: 2. Last run: Phase 2 build run, part A (scaffold and guardrails).
+>   It STOPPED before its end and committed nothing.** Its report is
+>   `docs/phases/phase-02/NOTES.md`.
+> - **Open BLOCKED items: two.**
+>   1. The guard refused one shell command of the run (not the test of Prompt 2, step
+>      5 b). The command was read-only and its search pattern contained the name of your
+>      trusted gate folder: my mistake. Nothing ran and I did not retry. By your rule
+>      for that run ("if the guard blocks anything other than the BRIEF test in 5b, stop
+>      and report") the run stopped there. **Waiting on you: may it continue?**
+>   2. This PC has no MSVC linker (`link.exe`). `cargo clippy --workspace` and
+>      `cargo test --workspace` fail. Gate item G2.1 is NOT MET. Yours to decide:
+>      install the C++ build tools, or another way (NOTES.md, BLOCKED 2).
+> - **On disk, not committed:** `rust-toolchain.toml` (Rust 1.100.1), the workspace of
+>   seven empty crates and the empty `acceptance` package, `Cargo.lock`,
+>   `.github/workflows/ci.yml` (never run), `docs/phases/phase-02/P02-locked-files.patch`
+>   (not applied; for you), D-025 and D-026 in `docs/DECISIONS.md`, the edits of
+>   `docs/research/BRIEF_CHANGES.md`.
+> - **Not done:** the rest of this file was not rewritten. It is the Phase 1 approval
+>   run's text and is wrong where it says "Current phase: 1", "ready for you to lock",
+>   "Open BLOCKED items: none", "Rust is not installed", "none is locked", and where it
+>   lists the lock, the brief patch and BC-37 as waiting for you. The six known-limit rows
+>   of your order's item 0 c (K4, K5, K13, K14, K15, K16) have their phases in D-025 only;
+>   the table below is unchanged. The gate check was NOT RUN.
+> - As your order of 2026-12-08 states it (not checked by the run): Phase 1 is approved
+>   and tagged `phase-01-approved`; the lock code is 2981a3e5d9a2. The run started at
+>   commit fd8a4fb ("P01 approved: brief patch, ACCEPTANCE.md locked").
+
 - Current phase: 1 (architecture, math and acceptance specs; documents only).
   **Phase 1 is ready for you to lock.**
 - Last run: Phase 1 **approval run** (a small docs run), on your order dated 2026-12-05.

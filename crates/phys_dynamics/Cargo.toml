@@ -1,0 +1,11 @@
+[package]
+name = "phys_dynamics"
+description = "Bodies, the solver, joints, islands and sleeping. Empty scaffold."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# No dependencies yet: an empty crate uses none, and Cargo warns about a dependency that
+# is declared and not used. Each one is added with the first code that needs it.
+# docs/spec/ARCHITECTURE.md section 1 allows: phys_math, phys_collision.
+[dependencies]

@@ -1,0 +1,133 @@
+P02 locked-file changes: BC-37 (CLAUDE.md line 4) and the 8 deferred lint entries
+==================================================================================
+
+STATUS: NOT APPLIED. Written by Claude Code on 2026-12-08, in the Phase 2 build run, part A,
+for you to apply by hand. Both files are locked, and Claude Code did not touch either.
+Git ignores everything above the first "diff" line.
+
+What it changes
+  1. CLAUDE.md: line 4 goes, "The user must be able to explain every part of it."
+     Decision: BC-37, accepted by you on 2026-12-08 (DECISIONS.md D-025, point a). You
+     dropped the requirement itself on 2026-12-02 (D-008). The paragraph under the title
+     then reads:
+       A from-scratch 3D rigid-body engine for developers of co-op games (Unity first,
+       Unreal later).
+     One line out, nothing in.
+  2. tools/gate/core-clippy.toml: 8 new entries in the list of banned methods. The list
+     grows from 66 to 74 entries, 37 for f32 and the same 37 for f64. The new ones are
+     gamma, ln_gamma, erf and erfc for each type, placed after the type's atanh entry and
+     before its to_degrees entry, with the reason text of the entries around them.
+     No entry has an "allow-invalid" field. Nothing is removed or moved: 8 lines in,
+     none out. The four banned types and the two comment lines are unchanged.
+     Decision: D-004 (deferred to Phase 2 on 2026-12-02), and your order of 2026-12-08,
+     item 3: add them to this patch if the pinned Clippy accepts them without error or
+     warning. It does (see "What was tested").
+
+How to apply
+  From the project folder:
+      git apply --check docs/phases/phase-02/P02-locked-files.patch
+      git apply docs/phases/phase-02/P02-locked-files.patch
+  Then lock with your outside copy of the gate, and commit. The lock code changes.
+  To take only one of the two changes, add one of these after "git apply":
+      --include=CLAUDE.md
+      --include=tools/gate/core-clippy.toml
+
+READ THIS BEFORE YOU LOCK: the five copies of the lint list
+  Each core crate has a copy of the list as crates/<name>/clippy.toml. Today the five
+  copies are identical to the locked list with 66 entries, as you ordered.
+  - After change 2 the copies differ from the list, and the gate is RED for each of them
+    ("clippy.toml differs from tools/gate/core-clippy.toml") until they are copied again.
+  - The gate protects every file named clippy.toml. The next lock therefore locks the five
+    copies as they are at that moment, and after that Claude Code cannot change them.
+  You ordered: "I will apply the patch and you copy again in part B". For that to work,
+  one of these has to happen. The choice is yours:
+    A. You copy them yourself after applying, then lock once. In PowerShell:
+         foreach ($c in 'phys_math','phys_collision','phys_dynamics','phys_world','phys_toolkit') { Copy-Item tools\gate\core-clippy.toml crates\$c\clippy.toml }
+       Part B then only checks that the six files are identical.
+    B. You apply and lock. At the start of part B you unlock the five copies, Claude Code
+       copies the list into them, and you lock again.
+    C. You apply and do not lock before part B. Part B copies, and you lock afterwards.
+       Until that lock the gate is RED, because two locked files were modified.
+
+What was tested (2026-12-08, pinned toolchain: rustc 1.100.1, clippy 0.1.100; throwaway
+copies outside the project; the real output is in docs/phases/phase-02/NOTES.md)
+  - With the 74-entry list in all five core crates, Clippy passes on the seven crates
+    under crates/ with no error and no warning.
+  - Control. Clippy also accepts an entry whose method does not exist (f32::no_such_method)
+    with no error and no warning. It reports a path that does not exist only when the path
+    starts with a crate name (std::f32::no_such_function gave a warning). So "accepted"
+    alone does not show that an entry of this list does anything, for these 8 or for the
+    66 that are locked today.
+  - The 66 locked entries and the 4 banned types do work: each of the 70 was used once in
+    a core crate, and Clippy refused all 70.
+  - The pinned stable compiler refuses a call of any of the four methods (error E0658:
+    the library features float_gamma and float_erf are unstable). So today no core code
+    can call them, with or without the 8 entries. The entries guard a later toolchain.
+  - Where unstable features are switched on by force (the environment variable
+    RUSTC_BOOTSTRAP=1 and two feature gates; a demonstration, not a supported build),
+    Clippy refuses all 8 calls because of these entries: 78 of 78 listed paths refused.
+  - The Rust documentation installed with 1.100.1 marks 33 methods of f32 and 33 of f64
+    with "Unspecified precision". 29 of each are in the locked list. The other 4 of each
+    are these 8.
+  NOT TESTED: the list under "cargo clippy --workspace --all-targets". On this PC that
+  command stops at the build scripts of proptest's dependencies, because no MSVC linker
+  is installed. The seven crates were linted with "--workspace --exclude phys_acceptance".
+
+Lock hashes (sha256 of the file with LF line endings, which is how gate.py computes them)
+  CLAUDE.md
+    today:           5819ff5a5c86ba57f37b03698ea3651923c40aba14847d706598e43371f75b66
+    after change 1:  2b6315805b257942ebbbc7604c2b71c929d74b3b6eac6592f95391ff528339a1
+  tools/gate/core-clippy.toml
+    today:           45cc81a4a1064ab6967bed12a451e07726638805e7fb6a6c7c5478f93fca98d2
+    after change 2:  e292579f898817788be7e798a9c20c40d132e3af51db627d8ae2d872092decdf
+  The two "today" values are the ones in tools/gate/protected.lock.json (lock code
+  2981a3e5d9a2). After you apply, compare the "after" values with what your lock records.
+
+How this file was checked
+  - The diff was made by git in a throwaway clone of commit fd8a4fb, in which the two
+    changes were made by a script. Nothing was typed into the diff by hand.
+  - "git apply --check" passes on a second throwaway clone of the same commit.
+  - "git apply --numstat": CLAUDE.md 0 added and 1 removed; core-clippy.toml 8 added and
+    0 removed. No other file.
+  - Applied in the clone, the list parses as TOML: 4 types and 74 methods, no duplicate,
+    37 names for f32 and the same 37 for f64, a reason on every entry.
+  - Applied in the clone, the two files have the "after" hashes above.
+
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 580789a..014d0ad 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -1,7 +1,6 @@
+ # Rigid-body physics engine in Rust
+ 
+ A from-scratch 3D rigid-body engine for developers of co-op games (Unity first, Unreal later).
+-The user must be able to explain every part of it.
+ 
+ ## Start of every session
+ 1. Read `docs/STATUS.md`, the current phase and "Every gate" in `docs/ROADMAP.md`, that phase's
+diff --git a/tools/gate/core-clippy.toml b/tools/gate/core-clippy.toml
+index 86827d0..81e8d8a 100644
+--- a/tools/gate/core-clippy.toml
++++ b/tools/gate/core-clippy.toml
+@@ -34,6 +34,10 @@ disallowed-methods = [
+   { path = "f32::asinh", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f32::acosh", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f32::atanh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::gamma", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::ln_gamma", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::erf", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f32::erfc", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f32::to_degrees", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f32::to_radians", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f32::min", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },
+@@ -67,6 +71,10 @@ disallowed-methods = [
+   { path = "f64::asinh", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f64::acosh", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f64::atanh", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::gamma", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::ln_gamma", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::erf", reason = "route math through the deterministic math module in phys_math" },
++  { path = "f64::erfc", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f64::to_degrees", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f64::to_radians", reason = "route math through the deterministic math module in phys_math" },
+   { path = "f64::min", reason = "may return either +0.0 or -0.0; use the fixed-rule version in phys_math" },

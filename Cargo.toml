@@ -1,0 +1,26 @@
+# Rust workspace of the physics engine. The layout is fixed by docs/BRIEF.md section 12.
+#
+# tools/comparison is NOT a member. It is a separate Cargo workspace, the only place where
+# other physics engines may appear (BRIEF section 11), and it never ships. The folder does
+# not exist yet; the "exclude" line keeps it out from the day it does.
+[workspace]
+resolver = "3"
+members = [
+    "crates/phys_math",
+    "crates/phys_collision",
+    "crates/phys_dynamics",
+    "crates/phys_world",
+    "crates/phys_toolkit",
+    "crates/phys_ffi",
+    "crates/phys_wasm",
+    "acceptance",
+]
+exclude = ["tools/comparison"]
+
+# Shared by the seven crates under crates/. The acceptance package states its own values,
+# because its Cargo.toml is a locked file and must not take its meaning from this one.
+# No "license" field: the engine's license is proposed (BRIEF section 11), not decided.
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+publish = false

@@ -1,0 +1,10 @@
+[package]
+name = "phys_math"
+description = "Vectors, quaternions, matrices, AABB, mass properties and the deterministic math module. Empty scaffold."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# No dependencies, now or later: phys_math is the bottom of the dependency order
+# (docs/spec/ARCHITECTURE.md section 1).
+[dependencies]

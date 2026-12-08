@@ -1,0 +1,73 @@
+# CI: format, lint and tests on Windows, Linux and macOS, the wasm32 build, and the gate's
+# self-test (docs/ROADMAP.md G2.5). The cargo commands are the ones in tools/gate/gate.json,
+# so CI and the gate measure the same thing.
+#
+# Protected file (.github/workflows/** in tools/gate/gate.json). Once the user has locked it,
+# only the user changes it.
+#
+# Both actions are pinned to a full commit hash, so a moved tag cannot change what runs.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  checks:
+    name: checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      # One system failing must not hide the result of the others.
+      fail-fast: false
+      matrix:
+        # windows-latest and ubuntu-latest are x86_64; macos-latest is arm64.
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # With no argument, rustup installs the toolchain that rust-toolchain.toml names:
+      # the exact version, rustfmt, clippy and the wasm32 target.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - name: Show versions
+        shell: bash
+        run: |
+          rustup show
+          rustc --version --verbose
+          cargo --version
+          cargo clippy --version
+          cargo fmt --version
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Tests (debug)
+        run: cargo test --workspace --locked --no-fail-fast
+
+      # Gate item E2: all tests pass in debug and in release.
+      - name: Tests (release)
+        run: cargo test --workspace --release --locked --no-fail-fast
+
+      - name: Build for wasm32
+        run: cargo build -p phys_wasm --target wasm32-unknown-unknown --locked
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Gate self-test
+        run: python tools/gate/selftest.py
