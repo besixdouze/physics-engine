@@ -49,4 +49,5 @@ There is nothing to install yet. This section will be written with the first Uni
 
 ## License
 
-Not chosen yet. The proposal is MIT or Apache-2.0, at your choice.
+MIT OR Apache-2.0, at your choice (decided on 2026-12-08). The texts are in `LICENSE-MIT`
+and `LICENSE-APACHE`.

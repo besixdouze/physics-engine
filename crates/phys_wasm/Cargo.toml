@@ -3,6 +3,7 @@ name = "phys_wasm"
 description = "Browser bindings of the engine. Empty scaffold: it exports nothing."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 # cdylib: so that a wasm32 build produces a .wasm module. rlib: for native builds and tests.

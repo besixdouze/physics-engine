@@ -19,8 +19,10 @@ exclude = ["tools/comparison"]
 
 # Shared by the seven crates under crates/. The acceptance package states its own values,
 # because its Cargo.toml is a locked file and must not take its meaning from this one.
-# No "license" field: the engine's license is proposed (BRIEF section 11), not decided.
+# License: MIT OR Apache-2.0, the user's decision of 2026-12-08 (docs/DECISIONS.md D-027).
+# The texts are LICENSE-MIT and LICENSE-APACHE in this folder.
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
+license = "MIT OR Apache-2.0"
 publish = false

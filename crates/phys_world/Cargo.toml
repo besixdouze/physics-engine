@@ -3,6 +3,7 @@ name = "phys_world"
 description = "The public API: world, fixed step, events, snapshots and the state hash. Empty scaffold."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 # No dependencies yet: an empty crate uses none, and Cargo warns about a dependency that
