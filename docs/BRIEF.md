@@ -10,13 +10,15 @@ This file is locked. To change it, write the proposal in `docs/research/BRIEF_CH
 
 ## 1. Goals
 
+Priorities when goals compete (DECISIONS.md D-006): first, developer adoption (usable and fully
+functional for big indie co-op games, Unity first); second, written from scratch.
+
 - [REQ] A 3D rigid-body physics engine written from scratch in Rust, built with Claude Code.
 - [REQ] A tool for developers: they download it and use it in their own games. It must solve real
   problems they have (section 3), not only run demos.
 - [REQ] Main target: 3D games made in Unity and Unreal, especially chaotic co-op "friendslop"
   games such as PEAK, R.E.P.O., Lethal Company and Backrooms-style games.
 - [REQ] It offers a real reason to try it instead of what already exists.
-- [REQ] It is a resume project. I must be able to explain how every part works.
 - [REQ] A nice interactive 3D viewport to spawn and move blocks and other shapes and test collisions.
 - [REQ] The browser version is a limited preview. It must never weaken the main engine.
 - [REQ] Optimized: no unnecessary draw calls, stable with large piles of objects, no crashes.
@@ -58,36 +60,63 @@ Not goals: shipping a game, building a game engine, playing audio, or doing netw
 
 Re-verify each item in Phase 0 and add what is missing.
 
-- Rapier (Rust): snapshots and optional cross-platform determinism.
+- Rapier (Rust): snapshots and optional cross-platform determinism. It ships C bindings with an
+  ABI check function and a C# example.
   https://rapier.rs/docs/user_guides/rust/determinism/
+  https://github.com/dimforge/rapier/blob/master/bindings/c/README.md
 - Jolt (C++): saves and restores simulation state.
   https://github.com/jrouwe/JoltPhysics/blob/master/Docs/Architecture.md
 - Box3D (C): continuous collision, cross-platform determinism, recording and replay.
   https://box2d.org/posts/2026/06/announcing-box3d/
-- box3d-unity: open-source Unity bindings for Box3D.
+- box3d-unity: open-source Unity bindings for Box3D (latest tag v0.8.4; its README calls its
+  status early), with determinism record and replay and a collision debugger.
+  https://github.com/Suvitruf/box3d-unity
   https://discussions.unity.com/t/box3d-for-unity-c-bindings-for-erin-cattos-new-3d-physics-engine/1730144
 - unified-box3d: a Box3D port to Odin that adds whole-world snapshots for rollback, made for
-  co-op games. https://github.com/FylmTM/unified-box3d
-- Photon Quantum (Unity): deterministic predict and rollback with its own 3D physics.
-  https://blog.photonengine.com/quantum-3-1-stable-release/
+  co-op games. It states that loading a snapshot is safe on any bytes.
+  https://github.com/FylmTM/unified-box3d
+  Two forks of Box3D add rollback snapshots as well: https://github.com/erincatto/box3d/issues/134
+- Photon Quantum (Unity): deterministic predict and rollback with its own 3D physics. Version 3.1
+  added ragdolls that stay in sync on all clients. It ships "Quantum Friendslop", a sample game of
+  this genre with grab, carry and throw, ragdolls and jointed props; one player at a time holds a
+  prop. https://blog.photonengine.com/quantum-3-1-stable-release/
+  https://doc.photonengine.com/quantum/v3/game-samples/friendslop/overview
+- Photon Fusion (Unity): networks Unity's own physics in three ways, including full prediction and
+  re-simulation. https://doc.photonengine.com/fusion/v2/manual/physics
+- Klotho: an open-source deterministic rollback framework with its own fixed-point physics, for
+  Unity and Godot. https://github.com/xpTURN/Klotho
 - Unity physics backend API: may let a native engine run underneath Unity's own Rigidbody and
-  Collider components. Not proven: a community project's PhysX backend is only a stub
+  Collider components. Not proven for this engine, or on my Unity version (6000.3): a community
+  project runs PhysX 5 as a backend on Unity 6000.6.3f1 or newer, with listed gaps
   (https://github.com/lge-ros2/unity-physics-backends), and a forum report says a registered
   backend cannot be selected
   (https://discussions.unity.com/t/iunityphysicsbackendsystem-a-registered-backend-can-never-be-selected-because-native-plugins-load-after-backendsystem-select-6000-3-and-6000-6/1738344).
+  A staff post of 2026-09-15 says the load-order problem is fixed in 6000.6.3f1 and the 6000.7
+  betas, and that 6000.3 is in the works
+  (https://discussions.unity.com/t/physics-development-status-and-next-milestones-may-2025/1637988).
   Phase 5 investigates it.
 - Unreal Chaos: its Networked Physics has a built-in resimulation mode that rewinds the physics,
   applies the server's corrections and simulates forward again. Check its current maturity.
   https://dev.epicgames.com/documentation/en-us/unreal-engine/networked-physics-overview
+- Havok: Havok Physics for Unity, a package for ECS projects, is dropped from Unity's plans from
+  6.3 on (https://unity.com/products/pricing-updates). A Havok backend for GameObject projects is
+  off Unity's roadmap (`docs/research/COMPARISON.md` section 4).
 - Also assess PhysX, Unity Physics (DOTS) and Avian.
 
-Determinism, rollback, replay and Unity bindings are NOT unique.
+Determinism, rollback, replay, Unity bindings, a C ABI from Rust and validated snapshots are NOT
+unique.
 
-[PROPOSED] Candidate position, a HYPOTHESIS to test: **co-op physics that is proven to behave under
-bad networks.** Grab, carry, rope and ragdoll that stay stable with several players, full
-rollback-safe state, an easy Unity package, and a public test lab (`tools/netlab`) where anyone can
-re-run the latency and packet-loss results. Phase 0 must say plainly if someone already offers this
-or if the gap is not real. No marketing claim without a test or a cited source.
+Position (DECISIONS.md D-001, accepted 2026-12-02): **a from-scratch co-op physics
+engine built in the open, and a public lab that measures how any engine, this one included, behaves
+for carrying, ropes and ragdolls under stated network conditions.** It replaces the earlier
+candidate, "co-op physics that is proven to behave under bad networks": Phase 0 found that others
+already offer most of that. The planned features are unchanged: grab, carry, rope and ragdoll that
+stay stable with several players, full rollback-safe state, an easy Unity package, and the lab
+(`tools/netlab`), where anyone can re-run the latency and packet-loss results. As a product that
+studios would adopt, the case for this engine is NOT SHOWN until the kill tests (ROADMAP G2.7)
+have run. After their results I decide between this project's own engine and building on an
+existing one. No claim of being first or unique. No marketing claim without a test or a cited
+source.
 
 ## 5. Scope
 
@@ -123,7 +152,8 @@ or if the gap is not real. No marketing claim without a test or a cited source.
 
 ### 5.4 Netcode readiness (the engine itself does NO networking)
 One networking model does not fit every game, so support both [PROPOSED]:
-- Rollback or lockstep: fixed ticks, ordered inputs, determinism, full save and restore.
+- Rollback or lockstep: fixed ticks, ordered inputs, determinism, full save and restore. Rollback
+  is for small active scenes: every re-played tick costs a full step (section 8).
 - Host-authoritative with prediction or state sync: read and set body state, apply corrections,
   keep resting and sleeping bodies at rest, report which bodies changed. Visual smoothing of
   corrections belongs on the rendering side and must not change simulation state.
@@ -226,7 +256,13 @@ One networking model does not fit every game, so support both [PROPOSED]:
   projectile against a thin wall.
 - [PROPOSED] Benchmarks: 1,000 awake bodies and a 5,000-body settling pile. Record CPU, OS, build
   flags, thread count, median and worst-percentile step time. Goal to evaluate: 1,000 awake bodies
-  within 8 ms per 60 Hz tick on my machine.
+  within 8 ms per 60 Hz tick on my machine. This goal is for host-authoritative scenes. Meeting it
+  does not make rollback possible: re-playing k ticks and running the new one costs at least
+  k + 1 step times inside one frame.
+- [PROPOSED] A second, separate goal for rollback: a two-player carry scene with 200 awake bodies
+  steps in 0.5 ms or less, so that 10 re-played ticks and the new one take 5.5 ms plus save and
+  restore. Both numbers are placeholders with no measurement behind them. Numbers from the phase 8
+  prototypes replace them, recorded in `docs/DECISIONS.md`.
 
 ### 8.1 Big piles
 Simulating a pile and drawing it are two separate problems. Solving one does not solve the other.
