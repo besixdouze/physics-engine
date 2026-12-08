@@ -1,0 +1,21 @@
+EXTRA RUN, OUTSIDE THE KILL TEST'S GRID, NOT COUNTED: KT-2 on Rapier (rapier3d 0.36.1)
+with num_solver_iterations alone raised to 8 and to 12 (its documentation's advice for stacks)
+machine: Windows 11 (10.0.26300), AMD64, processor 'AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD', 12 logical processors; Python 3.15.2
+  num_solver_iterations = 8, every other setting at its default
+    settings: ok dt=0.016666668 num_solver_iterations=8 num_internal_pgs_iterations=1 num_internal_stabilization_iterations=1 normalized_allowed_linear_error=0.005 length_unit=1 max_ccd_substeps=1 body_ccd_enabled=default(false) normalized_prediction_distance=0.02 normalized_max_corrective_velocity=3 contact_softness_hz=30 contact_softness_ratio=10 static_contact_softness_hz=60 static_contact_softness_ratio=10 warmstart_coefficient=1 warmstart_joints=false contact_clustering=true contact_recycling=true friction_in_bias_pass=false friction_model=Simplified
+    n = 10: settle, 300 ticks: largest linear speed 0.000386 m/s (limit < 0.01), largest angular speed 0.000134 rad/s (limit < 0.01), largest distance from the settled pose 3.4273 mm (limit 50 mm): settled
+      K = 1: largest distance from the reference 0.6966 mm (limit 2.0 mm); E_first 0.6966 mm, E_last 0.6957 mm; largest speed 0.002246 m/s (limit 0.05): would pass
+      K = 6: largest distance from the reference 0.6965 mm (limit 2.0 mm); E_first 0.6965 mm, E_last 0.6957 mm; largest speed 0.002102 m/s (limit 0.05): would pass
+    n = 20: settle, 300 ticks: largest linear speed 0.005785 m/s (limit < 0.01), largest angular speed 0.000866 rad/s (limit < 0.01), largest distance from the settled pose 2.6567 mm (limit 50 mm): settled
+      K = 1: largest distance from the reference 13.8005 mm (limit 2.0 mm); E_first 9.6107 mm, E_last 2.8721 mm; largest speed 0.006222 m/s (limit 0.05): would fail (rules 1)
+      K = 6: largest distance from the reference 13.0235 mm (limit 2.0 mm); E_first 8.5048 mm, E_last 3.8781 mm; largest speed 0.006203 m/s (limit 0.05): would fail (rules 1)
+    with 8 solver iterations all four runs would not pass
+  num_solver_iterations = 12, every other setting at its default
+    settings: ok dt=0.016666668 num_solver_iterations=12 num_internal_pgs_iterations=1 num_internal_stabilization_iterations=1 normalized_allowed_linear_error=0.005 length_unit=1 max_ccd_substeps=1 body_ccd_enabled=default(false) normalized_prediction_distance=0.02 normalized_max_corrective_velocity=3 contact_softness_hz=30 contact_softness_ratio=10 static_contact_softness_hz=60 static_contact_softness_ratio=10 warmstart_coefficient=1 warmstart_joints=false contact_clustering=true contact_recycling=true friction_in_bias_pass=false friction_model=Simplified
+    n = 10: settle, 300 ticks: largest linear speed 0.001058 m/s (limit < 0.01), largest angular speed 0.000345 rad/s (limit < 0.01), largest distance from the settled pose 18.4791 mm (limit 50 mm): settled
+      K = 1: largest distance from the reference 1.5929 mm (limit 2.0 mm); E_first 1.5929 mm, E_last 1.2662 mm; largest speed 0.002361 m/s (limit 0.05): would pass
+      K = 6: largest distance from the reference 1.5927 mm (limit 2.0 mm); E_first 1.5927 mm, E_last 1.2662 mm; largest speed 0.002427 m/s (limit 0.05): would pass
+    n = 20: settle, 300 ticks: largest linear speed 0.005675 m/s (limit < 0.01), largest angular speed 0.000870 rad/s (limit < 0.01), largest distance from the settled pose 3.4357 mm (limit 50 mm): settled
+      K = 1: largest distance from the reference 14.3187 mm (limit 2.0 mm); E_first 9.8062 mm, E_last 2.1887 mm; largest speed 0.006258 m/s (limit 0.05): would fail (rules 1)
+      K = 6: largest distance from the reference 13.6925 mm (limit 2.0 mm); E_first 8.8441 mm, E_last 3.1963 mm; largest speed 0.006197 m/s (limit 0.05): would fail (rules 1)
+    with 12 solver iterations all four runs would not pass

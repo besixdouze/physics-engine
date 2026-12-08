@@ -16,6 +16,7 @@ used by the engine's tests.
 | `kt/driver.py` | The scenes, the inputs per tick, the rounding of KT-2 and the host loops of KT-3 part A. |
 | `kt/run.py` | Runs both tests on one engine and prints every measured value. |
 | `kt/summary.py` | Makes the tables of the results file from `results/*.json`. |
+| `kt/extra.py` | One run outside the kill test's grid, labelled and not counted: KT-2 on Rapier with its solver iterations alone at 8 and 12. |
 | `rapier/` | Harness for Rapier: its own Cargo workspace, `rapier3d = "=0.36.1"` from crates.io. |
 | `jolt/` | Harness for Jolt Physics, release tag `v5.7.0` (commit `cf16769bb0ede9c45d57d06068ff0689e9702f5c`). |
 | `box3d/` | Harness for Box3D, release tag `v0.1.0` (commit `8441b4a06d6d09dcfb0b0f704df4d847d1437b92`). |
@@ -45,8 +46,16 @@ python -I tools/comparison/kt/judge.py
 python -I tools/comparison/kt/run.py rapier
 python -I tools/comparison/kt/run.py jolt
 python -I tools/comparison/kt/run.py box3d
+python -I tools/comparison/kt/extra.py
 python -I tools/comparison/kt/summary.py
 ```
+
+`build_cpp.bat` finds `vcvars64.bat` under the Visual Studio Build Tools and calls it in its
+own `cmd` process, so the shell's PATH is not changed. From Git Bash, call the batch file by
+its full Windows path: `cmd //c "$(cygpath -w "$PWD/tools/comparison/build_cpp.bat")" jolt`.
+
+`run.py` runs the pass rules' negative checks first. If one fails, it runs no engine and
+records nothing. Each run rewrites `results/<engine>.txt` and `results/<engine>.json`.
 
 ## The harness commands
 
@@ -55,7 +64,7 @@ One command per line on stdin. Only `info`, `world`, `get` and `force` answer, w
 | Command | Meaning |
 | --- | --- |
 | `info` | Engine, version, and the defaults the harness leaves alone. |
-| `world gx gy gz mult slop ccd candidate mode` | A new, empty world. `mult`: every solver count times 1, 2 or 4. `slop`: `default` or metres. `ccd`: `default`, `off` or `on`. `candidate`: which of the engine's constraints is the grabber. `mode`: `anchor` or `kinematic`. |
+| `world gx gy gz mult slop ccd candidate mode` | A new, empty world. `mult`: every solver count times 1, 2 or 4. `slop`: `default` or metres. `ccd`: `default`, `off` or `on`. `candidate`: which of the engine's constraints is the grabber. `mode`: `anchor` or `kinematic`. The Rapier harness also takes one more word, `iters=N`, used by `kt/extra.py` only. |
 | `static hx hy hz px py pz friction restitution` | A static box. |
 | `cube id side mass px py pz friction restitution` | A dynamic cube, sleeping disabled. |
 | `step` | One tick of 1/60 s. |

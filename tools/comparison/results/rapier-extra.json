@@ -1,0 +1,270 @@
+[
+ {
+  "iters": 8,
+  "n": 10,
+  "case": {
+   "n": 10,
+   "world": "ok dt=0.016666668 num_solver_iterations=8 num_internal_pgs_iterations=1 num_internal_stabilization_iterations=1 normalized_allowed_linear_error=0.005 length_unit=1 max_ccd_substeps=1 body_ccd_enabled=default(false) normalized_prediction_distance=0.02 normalized_max_corrective_velocity=3 contact_softness_hz=30 contact_softness_ratio=10 static_contact_softness_hz=60 static_contact_softness_ratio=10 warmstart_coefficient=1 warmstart_joints=false contact_clustering=true contact_recycling=true friction_in_bias_pass=false friction_model=Simplified",
+   "settle_300": {
+    "ok": true,
+    "speed": 0.0003858625283695933,
+    "spin": 0.00013420127579373485,
+    "dist": 0.0034272674753764404,
+    "nonfinite": false
+   },
+   "settle_ticks": 300,
+   "settled": true,
+   "moved_0_60": [
+    0.0009593305900778295,
+    0.005631674373103888,
+    0.010043428534266952,
+    0.013840024132566034,
+    0.017173635241419738,
+    0.01990354688341334,
+    0.022157761156851204,
+    0.023827665585569112,
+    0.025006323677382186,
+    0.025621839424091932
+   ],
+   "repeat": {
+    "ok": true,
+    "worst": 0.0
+   },
+   "runs": {
+    "1": {
+     "broken": [],
+     "max_dist": 0.0006965719865970242,
+     "e_first": 0.0006965719865970242,
+     "e_last": 0.0006957403450037624,
+     "max_speed": 0.0022461585935705636,
+     "same_settle_as_reference": true,
+     "settle_ok": true,
+     "max_angle": 4.99392848568851e-05,
+     "ref_max_speed": 0.00043059002249890417,
+     "pass": true
+    },
+    "6": {
+     "broken": [],
+     "max_dist": 0.0006965456729075208,
+     "e_first": 0.0006965456729075208,
+     "e_last": 0.0006957305642525762,
+     "max_speed": 0.002102412211261969,
+     "same_settle_as_reference": true,
+     "settle_ok": true,
+     "max_angle": 8.084813654612415e-05,
+     "ref_max_speed": 0.00043059002249890417,
+     "pass": true
+    }
+   },
+   "pass": true
+  }
+ },
+ {
+  "iters": 8,
+  "n": 20,
+  "case": {
+   "n": 20,
+   "world": "ok dt=0.016666668 num_solver_iterations=8 num_internal_pgs_iterations=1 num_internal_stabilization_iterations=1 normalized_allowed_linear_error=0.005 length_unit=1 max_ccd_substeps=1 body_ccd_enabled=default(false) normalized_prediction_distance=0.02 normalized_max_corrective_velocity=3 contact_softness_hz=30 contact_softness_ratio=10 static_contact_softness_hz=60 static_contact_softness_ratio=10 warmstart_coefficient=1 warmstart_joints=false contact_clustering=true contact_recycling=true friction_in_bias_pass=false friction_model=Simplified",
+   "settle_300": {
+    "ok": true,
+    "speed": 0.005784740365966998,
+    "spin": 0.0008660714441328696,
+    "dist": 0.00265673185621821,
+    "nonfinite": false
+   },
+   "settle_ticks": 300,
+   "settled": true,
+   "moved_0_60": [
+    0.001979587144056546,
+    0.011841969661153627,
+    0.0217597507477356,
+    0.031000252382410273,
+    0.03984030839850261,
+    0.047995321171755395,
+    0.05573558810534629,
+    0.06281039528580643,
+    0.06944812295064258,
+    0.0754391014822219,
+    0.0809729870836263,
+    0.0858785116810641,
+    0.09030783035959741,
+    0.09412345213106353,
+    0.09744725101684822,
+    0.10017552571821675,
+    0.10239461079112665,
+    0.10403308860847771,
+    0.1051475290020918,
+    0.1056971237927075
+   ],
+   "repeat": {
+    "ok": true,
+    "worst": 0.0
+   },
+   "runs": {
+    "1": {
+     "broken": [
+      1
+     ],
+     "max_dist": 0.013800535383400071,
+     "e_first": 0.00961069432302181,
+     "e_last": 0.002872128659056005,
+     "max_speed": 0.006222151019390742,
+     "same_settle_as_reference": true,
+     "settle_ok": true,
+     "max_angle": 0.0013207683073306,
+     "ref_max_speed": 0.006173254228699684,
+     "pass": false
+    },
+    "6": {
+     "broken": [
+      1
+     ],
+     "max_dist": 0.013023505673009986,
+     "e_first": 0.008504822147127417,
+     "e_last": 0.0038780903421599296,
+     "max_speed": 0.00620313026613368,
+     "same_settle_as_reference": true,
+     "settle_ok": true,
+     "max_angle": 0.0013260534758107352,
+     "ref_max_speed": 0.006173254228699684,
+     "pass": false
+    }
+   },
+   "pass": false
+  }
+ },
+ {
+  "iters": 12,
+  "n": 10,
+  "case": {
+   "n": 10,
+   "world": "ok dt=0.016666668 num_solver_iterations=12 num_internal_pgs_iterations=1 num_internal_stabilization_iterations=1 normalized_allowed_linear_error=0.005 length_unit=1 max_ccd_substeps=1 body_ccd_enabled=default(false) normalized_prediction_distance=0.02 normalized_max_corrective_velocity=3 contact_softness_hz=30 contact_softness_ratio=10 static_contact_softness_hz=60 static_contact_softness_ratio=10 warmstart_coefficient=1 warmstart_joints=false contact_clustering=true contact_recycling=true friction_in_bias_pass=false friction_model=Simplified",
+   "settle_300": {
+    "ok": true,
+    "speed": 0.0010584291444262622,
+    "spin": 0.00034541422465429955,
+    "dist": 0.018479081543657006,
+    "nonfinite": false
+   },
+   "settle_ticks": 300,
+   "settled": true,
+   "moved_0_60": [
+    0.000947735285668899,
+    0.0056360405300299645,
+    0.010449158993944403,
+    0.014389011179399967,
+    0.017766965577722726,
+    0.021041388628247608,
+    0.024293831163501887,
+    0.026948575091462555,
+    0.029130236266853817,
+    0.031187128246479588
+   ],
+   "repeat": {
+    "ok": true,
+    "worst": 0.0
+   },
+   "runs": {
+    "1": {
+     "broken": [],
+     "max_dist": 0.0015928657843196227,
+     "e_first": 0.0015928657843196227,
+     "e_last": 0.0012662235201806253,
+     "max_speed": 0.002361070916942942,
+     "same_settle_as_reference": true,
+     "settle_ok": true,
+     "max_angle": 0.00027430389275672363,
+     "ref_max_speed": 0.001737716628832691,
+     "pass": true
+    },
+    "6": {
+     "broken": [],
+     "max_dist": 0.001592748585349267,
+     "e_first": 0.001592748585349267,
+     "e_last": 0.0012662235201806253,
+     "max_speed": 0.002426825126075813,
+     "same_settle_as_reference": true,
+     "settle_ok": true,
+     "max_angle": 0.0002494676308541028,
+     "ref_max_speed": 0.001737716628832691,
+     "pass": true
+    }
+   },
+   "pass": true
+  }
+ },
+ {
+  "iters": 12,
+  "n": 20,
+  "case": {
+   "n": 20,
+   "world": "ok dt=0.016666668 num_solver_iterations=12 num_internal_pgs_iterations=1 num_internal_stabilization_iterations=1 normalized_allowed_linear_error=0.005 length_unit=1 max_ccd_substeps=1 body_ccd_enabled=default(false) normalized_prediction_distance=0.02 normalized_max_corrective_velocity=3 contact_softness_hz=30 contact_softness_ratio=10 static_contact_softness_hz=60 static_contact_softness_ratio=10 warmstart_coefficient=1 warmstart_joints=false contact_clustering=true contact_recycling=true friction_in_bias_pass=false friction_model=Simplified",
+   "settle_300": {
+    "ok": true,
+    "speed": 0.005675405170155774,
+    "spin": 0.0008699504883187486,
+    "dist": 0.003435681548134784,
+    "nonfinite": false
+   },
+   "settle_ticks": 300,
+   "settled": true,
+   "moved_0_60": [
+    0.00198232722970215,
+    0.011815430127440695,
+    0.021721007857385143,
+    0.030927818860707428,
+    0.03975492901824141,
+    0.04788084683083377,
+    0.05561063002734035,
+    0.06265934110127933,
+    0.06928812778186531,
+    0.07525660738959748,
+    0.08078346221760249,
+    0.08567069856390382,
+    0.09009435659098713,
+    0.09389834291924153,
+    0.09721834647511365,
+    0.09993682168959878,
+    0.10215346339478637,
+    0.10378668206975275,
+    0.10490036575010177,
+    0.10544860780017232
+   ],
+   "repeat": {
+    "ok": true,
+    "worst": 0.0
+   },
+   "runs": {
+    "1": {
+     "broken": [
+      1
+     ],
+     "max_dist": 0.014318712131264103,
+     "e_first": 0.00980617025627927,
+     "e_last": 0.002188717572687281,
+     "max_speed": 0.006257594611133902,
+     "same_settle_as_reference": true,
+     "settle_ok": true,
+     "max_angle": 0.0013066030260295838,
+     "ref_max_speed": 0.006156544209441807,
+     "pass": false
+    },
+    "6": {
+     "broken": [
+      1
+     ],
+     "max_dist": 0.01369249565664185,
+     "e_first": 0.00884407803287204,
+     "e_last": 0.0031963124878410685,
+     "max_speed": 0.0061969249991810004,
+     "same_settle_as_reference": true,
+     "settle_ok": true,
+     "max_angle": 0.0013060397520915222,
+     "ref_max_speed": 0.006156544209441807,
+     "pass": false
+    }
+   },
+   "pass": false
+  }
+ }
+]

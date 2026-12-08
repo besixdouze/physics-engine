@@ -85,7 +85,7 @@ fn hex3(out: &mut String, v: Vector) {
 }
 
 fn new_world(words: &[&str]) -> (Sim, String) {
-    // world gx gy gz mult slop ccd candidate mode
+    // world gx gy gz mult slop ccd candidate mode [iters=N]
     let mut world = PhysicsWorld::new();
     world.gravity = vec3(words, 1);
     let mult = num(words, 4) as usize;
@@ -99,6 +99,12 @@ fn new_world(words: &[&str]) -> (Sim, String) {
         p.num_internal_stabilization_iterations = d.num_internal_stabilization_iterations * mult;
         if words[5] != "default" {
             p.normalized_allowed_linear_error = num(words, 5) as f32;
+        }
+        // Only for the extra run that is outside the kill test's grid (kt/extra.py): Rapier's
+        // documentation advises 8 to 12 solver iterations for stacks, the other counts as they are.
+        if let Some(n) = words.get(9).and_then(|w| w.strip_prefix("iters=")) {
+            p.num_solver_iterations =
+                n.parse().unwrap_or_else(|_| fail("bad iters= value"));
         }
     }
     let body_ccd = match words[6] {
