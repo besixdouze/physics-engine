@@ -124,10 +124,11 @@ def dist(a, b): return judge.norm(judge.sub(a, b))
 
 
 # ================================================================= KT-2
-def kt2_run(h, mult, n, settle_ticks, every):
+def kt2_run(h, mult, n, settle_ticks, every, extra=()):
     """One run of KT-2: build, settle, then 600 ticks. every = None: reference run, no corrections.
-    every = K: after every K-th step each cube's state is read, rounded and written back."""
-    world = h.ask("world", 0.0, -9.81, 0.0, mult, "default", "default", "none", "anchor")
+    every = K: after every K-th step each cube's state is read, rounded and written back.
+    extra: more words for the harness's `world` command; empty for every run of the kill test."""
+    world = h.ask("world", 0.0, -9.81, 0.0, mult, "default", "default", "none", "anchor", *extra)
     h.send(*GROUND)
     for i in range(n):
         # side 0.5 m, 125 kg (density 1000 kg/m^3), centre (0, 0.25 + 0.5 i, 0), no rotation, no gap
@@ -160,25 +161,25 @@ def kt2_run(h, mult, n, settle_ticks, every):
             "quats": quats, "values": values}
 
 
-def kt2_case(h, mult, n):
+def kt2_case(h, mult, n, extra=()):
     """KT-2 for one stack height at one grid point: the settle, two reference runs, K = 1 and 6."""
     out = {"n": n}
-    ref = kt2_run(h, mult, n, 300, None)
+    ref = kt2_run(h, mult, n, 300, None, extra)
     out["world"] = ref["world"]
     out["settle_300"] = ref["settle"]
     out["settle_ticks"] = 300
     if not ref["settle"]["ok"]:
         # "the whole run is repeated once with 600 settle ticks"
-        ref = kt2_run(h, mult, n, 600, None)
+        ref = kt2_run(h, mult, n, 600, None, extra)
         out["settle_600"] = ref["settle"]
         out["settle_ticks"] = 600
     out["settled"] = ref["settle"]["ok"]
     out["moved_0_60"] = ref["moved"]
-    second = kt2_run(h, mult, n, out["settle_ticks"], None)             # "Run it twice."
+    second = kt2_run(h, mult, n, out["settle_ticks"], None, extra)      # "Run it twice."
     out["repeat"] = judge.kt2_repeatable(ref["centres"], second["centres"])
     out["runs"] = {}
     for every in (1, 6):
-        run = kt2_run(h, mult, n, out["settle_ticks"], every)
+        run = kt2_run(h, mult, n, out["settle_ticks"], every, extra)
         rule = judge.kt2_rule(ref["centres"], run["centres"], run["speeds"], run["values"])
         rule["same_settle_as_reference"] = run["settle_raw"] == ref["settle_raw"]
         rule["settle_ok"] = run["settle"]["ok"]

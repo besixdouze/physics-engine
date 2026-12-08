@@ -609,4 +609,4 @@ KT-3. Several players carrying one object
   Candidate 'distance', world end 'kinematic': 0 of 6 grid points pass A, B, C and D together
   KT-3 RESULT for this engine: FAIL (no candidate passes A, B, C and D together at any grid point)
 
-finished in 18 s
+finished in 26 s

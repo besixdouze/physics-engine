@@ -2406,6 +2406,109 @@ is about the lab, not the engine.**
   and the copyright line of point 2 are choices the order left to the run: **not yet**
   seen by the user.
 
+### D-028: G2.7 results: the kill tests KT-2 and KT-3 on Rapier, Jolt Physics and Box3D (recorded 2026-12-08; Path A or Path B is NOT decided here)
+- Phase: 2 (build run, part B; 2026-12-08). The order's item 3 ("G2.7"). Gate item G2.7 of
+  `docs/ROADMAP.md`; the tests are `docs/spec/ACCEPTANCE.md` section 2 as locked (D-015,
+  D-022, D-023, D-025). No number and no rule of them was changed.
+- **What this entry is.** A record of measured results, with this engine's expected result
+  from the Phase 1 models next to them. It decides nothing. Path A against Path B is the
+  user's decision (D-001); what the results mean for each path is listed at the end and in
+  `docs/phases/phase-02/G2.7-RESULTS.md`, section 9.
+- What ran: `rapier3d` 0.36.1 (crates.io, default features, `f32`); Jolt Physics `v5.7.0`
+  (commit `cf16769b`); Box3D `v0.1.0` (commit `8441b4a0`, its only release tag). One driver
+  and one set of pass rules for all three (`tools/comparison/kt`), one thin harness per
+  engine. The rules' negative checks hold, 39 of 39, before every run. Both tests were run
+  twice on every engine, with the same numbers both times.
+- **Result: no outside engine passes KT-2, and no outside engine passes KT-3.**
+
+  | Engine | KT-2, 10 cubes | KT-2, 20 cubes | KT-2 | KT-3 A | KT-3 B (0.90 to 1.01 of n x 400 N) | KT-3 C (< 0.1 J) | KT-3 D (<= 5 mm) | KT-3 |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Rapier 0.36.1 | passes at G0, G1, G2: rule 1 at most 1.06 mm (limit 2.0) | fails at all three: did not settle at G0 (0.0105 m/s at tick 600) and G2 (0.0178 m/s); at G1 rule 1 is 23.5 mm (K = 1) and 440 mm (K = 6, rules 1, 2, 3) | **FAIL** | pass, 12 of 12 points | `spring`: pass, 1.0000. `motors`: FAIL, 1.41 to 1.73 | `spring`: FAIL at 12 of 12, up to 5.4 J. `motors`: pass at 8 of 12 | pass, 12 of 12; at most 2.07 mm | **FAIL** |
+  | Jolt 5.7.0 | passes at G2 only (0.58 mm). G0: did not settle (0.26 m/s at tick 600). G1: rule 1 is 43 mm | fails at all three: fell over at G0 (13 m); did not settle at G1; at G2 rule 1 is 3.69 mm (K = 1) and 19.97 mm (K = 6) | **FAIL** | pass, 12 of 12 | `sixdof`: FAIL at 12 of 12, 1.41 to 1.74 | pass, 12 of 12; at most 1.8e-8 J | pass at 6 of 12; 16.6 to 27.4 mm at the other 6 | **FAIL** |
+  | Box3D 0.1.0 | passes at G0, G1, G2: at most 0.75 mm | settles at all three and fails rule 1 at all three: 14.9 mm (K = 1) and 409 mm (K = 6) at G0; 6.95 and 6.28 mm at G1; 9.55 and 8.76 mm at G2 | **FAIL** | pass, 6 of 6 | `motor`: pass, 0.93 to 1.00. `distance`: pass, 1.0000 | `motor`: FAIL at 6 of 6 in one case of six (two opposing grabbers, 2.7 to 3.1 J). `distance`: FAIL, up to 4.0 J | pass, 6 of 6; at most 0.59 mm | **FAIL** |
+  | **This engine: a MODEL, not a run** | settles (16.3 mm of 50); rules 1 to 4 under corrections are not modelled | **expected to FAIL**: tips, "did not settle" (5.6 m at tick 300; D-023) | **expected FAIL** | not modelled; a fixed step is the design | 0.9997 to 1.0000 | at most 2.5e-3 J | not modelled | **not known** |
+
+  "Largest value seen" for each rule, every grid point, and the full outputs:
+  `docs/phases/phase-02/G2.7-RESULTS.md`.
+- What it means for D-002, stated narrowly:
+  - Candidate 2 (an awake stack under rounded states): **not removed** (no outside engine
+    passes the same procedure). **Not shown either:** this design is expected to fail the
+    20-cube run itself, before any correction, and the 10-cube run under corrections is not
+    modelled. Two outside engines pass the 10-cube half at their defaults.
+  - Candidate 3 (several players carrying one object): **not removed** (no standard joint of
+    an outside engine passes parts B and C together). The Phase 1 model of this design passes
+    B and C. Part A is passed by everything, as D-002 expected.
+  - D-001's first condition for "STOP as a tool for others" (outside engines pass tests 2 and
+    3) is not met. The verdict NOT SHOWN stands: D-001 already said that the kill tests
+    cannot by themselves turn it into "shown".
+- Why each engine failed, in one line each (the evidence is in the results file):
+  - KT-2, 20 cubes: Box3D's and Rapier's stacks stand; with corrections they leave the
+    uncorrected run by millimetres to decimetres. Jolt's stack at its defaults falls over
+    with sleeping disabled.
+  - KT-3 part B: Jolt's and Rapier's motor limits are per axis, so a diagonal pull reaches
+    1.41 or 1.73 times 400 N. No setting of the grid changes that.
+  - KT-3 part C: Rapier's spring joint and Box3D's distance joint are springs along one line
+    and do not damp a swing across it. Box3D's motor joint clamps an impulse that was solved
+    with the effective-mass matrix, so at the limit the force does not point at the target
+    (VERIFIED in `src/motor_joint.c`); with two opposing grabbers the cube bobs for seconds.
+    This is variant (a) of review finding R2 in the Phase 1 model.
+- **One observation against this design** (a model against engines, so not a proof): the
+  model's 20-cube stack falls over, and it says a stack stands up to 12 cubes at 30 Hz. The
+  20-cube stacks of Box3D and Rapier, which report the same 30 Hz softness between moving
+  bodies, stand. Why, I did not find out. It bears on the Phase 9 limit of D-023.
+- What an engine could not do (none is counted as a pass; details in the results file,
+  section 7): Box3D has no slop setting, so its KT-3 grid has 6 points and not 12; Box3D's
+  distance joint has a smallest length of 5 mm; Jolt's and Rapier's per-axis limits (run as
+  candidates, failed by part B); Rapier gives no joint force to read (part B measures the
+  cube's acceleration, so the verdict does not need it); no engine documents a
+  stable-stacking option, so KT-2 ran without one; Box3D's and Jolt's velocity setters have
+  no "do not wake" option (sleeping is disabled in KT-2).
+- Choices of the run that the test leaves open (the same for every engine; results file,
+  section 8): which joints count as grabber candidates (every standard joint that leaves
+  rotation free and limits the pull: two in Rapier, one in Jolt, two in Box3D, each with
+  both forms of the world end); how each engine's settings map onto the grid; a state "at
+  tick k" is the state after k steps and an input "at tick k" is applied before the next
+  step; the host loops of part A; Rapier's spring as stiffness and damping, Jolt's and
+  Box3D's as frequency and ratio.
+- One run outside the grid, **not counted**: KT-2 on Rapier with `num_solver_iterations`
+  alone at 8 and 12 (its documentation's advice for stacks). Ten cubes would pass; twenty
+  settle and fail rule 1 by 13.0 to 14.3 mm.
+- For the user's decision, not decided here (results file, section 9, has the full lists):
+  - Both paths: nothing passed, so no differentiator is removed and none is shown. KT-2's
+    20-cube half is failed by all three engines and, in its model, by this design.
+  - Path A: candidate 3 keeps a specific, small reason (one rule for the grab's force at its
+    limit, MATH 11.5). Candidate 2 has none yet: to be better at KT-2 than Rapier and Box3D
+    this engine would have to pass the 20-cube run, which its own specification says it will
+    not. Part D and the 10-cube corrected runs are open.
+  - Path B: neither Box3D nor Rapier passes either test as it comes. The 20-cube failure
+    would be theirs ("reported and not fixable here", ACCEPTANCE section 9). The carry
+    feature would need the toolkit's own grabber on top of the engine. Box3D is the nearer
+    one on both tests and is at its first release tag.
+- Options considered: Box3D's `main` branch instead of its release tag (not taken: the order
+  says "name the exact version or commit", and a tag is a fixed point; `main` was 54 commits
+  ahead); Jolt or Box3D alone (both built, so both ran); settings beyond the grid until
+  something passes (not taken: the kill tests fix the grid so that nothing is tuned
+  afterwards, D-002; the one extra run is labelled and not counted).
+- Why: the order; ROADMAP G2.7; D-001 and D-002 name these results as the next evidence.
+- Evidence (2026-12-08; this PC, D-003): `docs/phases/phase-02/G2.7-RESULTS.md` (commands,
+  tables, full outputs); `tools/comparison/results/*.txt` and `*.json`; the model output of
+  `python -I -B docs/spec/check_spec_math.py o v` in the same file.
+  - NOT RUN: this project's engine (it has no code); double-precision builds, Rapier's
+    `enhanced-determinism`, Jolt's cross-platform determinism option, Box3D's `main`;
+    Rapier's candidates with the `AccelerationBased` motor model; Linux and macOS; a second
+    machine.
+  - Least sure: Jolt's KT-2 result at its defaults (a ten-cube stack that never rests is a
+    strong result; the harness follows Jolt's HelloWorld and the numbers repeat exactly, but
+    I am not that engine's author); and whether a grabber built from several joints, or a
+    user-written constraint, would pass where the standard joints do not (not tried: the
+    test asks for the engine's own constraint).
+- What would make us change it: a new release of one of the engines (the harnesses can be
+  run again as they are); a set-up by someone who knows an engine better, inside the grid; a
+  grabber candidate that was missed; the user changing a kill test.
+- Approved by user: this entry is a record, made on the user's order of 2026-12-08. The
+  choices of the run named above are **not yet** seen by the user. **The decision that these
+  results feed, Path A or Path B, is open and is the user's.**
+
 ### D-029: The guard reads shell commands (proposed; it takes effect when the user applies `P02-guard.patch`)
 - Phase: 2 (build run, part B; 2026-12-08). The order's item 1 ("GUARD HOLE"). The number
   D-028 is kept for the G2.7 results, as the order names it.
