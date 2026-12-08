@@ -27,9 +27,10 @@ updated in the Phase 1 approval run of 2026-12-05):
   old line. The exact wording is block 1 of `docs/phases/phase-01/P01-brief.patch`, for
   the user to apply by hand together with BC-01 to BC-04.
 - BC-37 (new, section 9): `CLAUDE.md` line 4 still states the "explain" requirement.
-  **Accepted by the user on 2026-12-08** (`docs/DECISIONS.md`, D-025, point a). CLAUDE.md is
-  locked and still has the sentence. The exact change is the first block of
-  `docs/phases/phase-02/P02-locked-files.patch`, for the user to apply by hand.
+  **Accepted by the user on 2026-12-08** (`docs/DECISIONS.md`, D-025, point a), and
+  **applied and locked by the user the same day** (commit 709545e): the sentence is gone
+  from CLAUDE.md. The change was the first block of
+  `docs/phases/phase-02/P02-locked-files.patch`.
 - BC-05 to BC-31: not decided, **except BC-17 and BC-25, which are decided** (the user,
   2026-12-08; D-025, point b): BC-17 by D-013, BC-25 by D-010. Phase 1 writes its
   specifications as if the brief were unchanged on the others, and says so where one of them
@@ -43,7 +44,9 @@ updated in the Phase 1 approval run of 2026-12-05):
     "the old line", it is the record of its day.
   - BC-35's 8 deferred entries were tested with the pinned toolchain (Rust 1.100.1,
     Clippy 0.1.100): Clippy accepts them with no error and no warning. They are the second
-    block of `docs/phases/phase-02/P02-locked-files.patch`. **Not applied.** D-025, point e.
+    block of `docs/phases/phase-02/P02-locked-files.patch`. **Applied and locked by the
+    user on 2026-12-08** (commit 709545e): the lint list has 74 methods, and the five
+    copies in the core crates are identical to it. D-025, point e.
 - Wording corrected in the fix run of 2026-12-01: BC-01, BC-02, BC-07 and item 1 of section 6.
 
 Evidence files: `PROBLEMS.md`, `COMPARISON.md`, `RESEARCH.md` in this folder. "R" plus a number
@@ -524,13 +527,14 @@ until the user applies the patch.
   project, so ..." was removed on 2026-12-02 in Phase 0, and "I must be able to explain every
   part" on 2026-12-02 in the Phase 1 run.
 
-### BC-37. `CLAUDE.md` line 4: the "explain" requirement (accepted on 2026-12-08; patch written, not applied)
+### BC-37. `CLAUDE.md` line 4: the "explain" requirement (accepted and applied on 2026-12-08)
 - **Accepted by the user on 2026-12-08** ("BC-37 accepted"; `docs/DECISIONS.md` D-025,
   point a). The change is the one given below, word for word: the sentence goes and nothing
-  takes its place. It is the first block of `docs/phases/phase-02/P02-locked-files.patch`,
-  written in the Phase 2 build run, part A. CLAUDE.md is locked, so the user applies the
-  patch and locks again; Claude Code did not edit the file. The lines below are as they were
-  written while the item was a proposal.
+  takes its place. It was the first block of `docs/phases/phase-02/P02-locked-files.patch`,
+  written in the Phase 2 build run, part A. **The user applied the patch and locked
+  (commit 709545e);** Claude Code did not edit the file. CLAUDE.md now has the hash the
+  patch's header predicted. The lines below are as they were written while the item was a
+  proposal.
 - What is wrong: `CLAUDE.md` says, under its title: "The user must be able to explain every
   part of it." The user dropped that requirement on 2026-12-02 (DECISIONS.md D-008).
   CLAUDE.md is locked, and Claude Code reads it at the start of every session.
