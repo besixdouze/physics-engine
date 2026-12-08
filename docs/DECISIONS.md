@@ -2478,6 +2478,62 @@ is about the lab, not the engine.**
   (that would be a gate fault, far worse than any guard gap).
 - Approved by user: **not yet.** Applying blocks 1 and 2 and locking is the approval.
 
+### D-030: The Clippy lint `cfg_not_test` is on in the five core crates (2026-12-08)
+- Phase: 2 (build run, part B; 2026-12-08). The order's item 2: "add cfg_not_test = "deny"
+  for the core crates where it belongs. If that needs a locked file, put it in the patch
+  above and say so."
+- Decision: each of the five core crates (`phys_math`, `phys_collision`, `phys_dynamics`,
+  `phys_world`, `phys_toolkit`) has in its own `Cargo.toml`:
+  `[lints.clippy]` with `cfg_not_test = "deny"`, and a comment that says why. Clippy then
+  refuses `#[cfg(not(test))]` in that crate. The gate's Clippy command already runs with
+  `-D warnings` over the whole workspace, so a use of it turns the gate RED.
+- **It needed no locked file.** The five manifests are not locked. Nothing about it is in
+  `P02-guard.patch`.
+- What it does not do, stated plainly:
+  1. It does not see a `#[cfg(test)]` item outside a test module (measured, see Evidence).
+     `ACCEPTANCE.md` section 7 says "no `cfg(test)` in core crates outside unit-test
+     modules (lint in Phase 2)"; this lint covers the `not(test)` half of that sentence.
+     I know of no Clippy or rustc lint for the other half (INFERENCE: I did not go through
+     the lint list of the pinned Clippy for it in this run). The gate has a WARN marker
+     for `cfg!(test)` only.
+  2. **The gate does not check that the line stays.** A later run could take the two
+     lines out of a manifest and the gate would not say so (CLAUDE.md "Never" 15 forbids
+     it; nothing measures it). Making the gate measure it needs `tools/gate/gate.json`,
+     which is locked: for example a FAIL marker with the pattern
+     `cfg\s*\(\s*not\s*\(\s*test` on the five `src` folders, which would not depend on
+     any manifest. That is a change of what the gate measures, so it is a question for
+     the user and not in the patch.
+  3. `phys_ffi` and `phys_wasm` do not have the line. The order and `ACCEPTANCE.md` name
+     the core crates.
+- Options considered:
+  - `[workspace.lints.clippy]` in the root `Cargo.toml` with `lints.workspace = true` in
+    each crate. Not taken: it would also bind `phys_ffi`, `phys_wasm` and, once its
+    manifest says so, the locked `acceptance` package, which the order does not name; and
+    a crate's own manifest then no longer shows its own rule.
+  - `#![deny(clippy::cfg_not_test)]` in each `lib.rs`. Not taken: the gate's marker
+    "lint allowed locally" watches the source for `allow`; lint levels are in one place,
+    the manifest, where `disallowed_*` already may not be switched off (marker "clippy
+    ban switched off").
+  - `-D clippy::cfg_not_test` in the gate's Clippy command (`gate.json`, locked). Not
+    taken now: see point 2.
+- Why: the user's order; CLAUDE.md "Never" 8 and 15 (the same engine code under test).
+- Evidence (2026-12-08, clippy 0.1.100, throwaway copy of the project at commit b7e05cf;
+  full output `docs/phases/phase-02/logs/part-b/2-cfg-not-test.txt`):
+  - Without the line, a function under `#[cfg(not(test))]` and one of the same name under
+    `#[cfg(test)]` in `phys_math` pass Clippy (exit 0).
+  - With the line, the same two functions fail Clippy in each of the five crates in turn:
+    "error: code is excluded from test builds", exit 101, five times.
+  - With the line and no probe, `cargo clippy --workspace --all-targets --locked -- -D
+    warnings` passes, in the copy and in the project.
+  - With the line, an item under `#[cfg(test)]` alone, outside a test module, passes
+    (exit 0): limit 1 above.
+  - The copy's gate check with one probe in `phys_world`: "VERDICT: RED", "[red] Command
+    'clippy' failed with exit code 101".
+- What would make us change it: a real need for `#[cfg(not(test))]` in a core crate (none
+  is known; it would be a decision of its own); the user's answer on point 2 or 3.
+- Approved by user: the lint is the user's order of 2026-12-08. Its place (each crate's
+  own manifest, five crates) is the run's choice: **not yet** seen by the user.
+
 ---
 
 ## Questions to post to developers of co-op games

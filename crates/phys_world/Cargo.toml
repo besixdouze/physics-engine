@@ -10,3 +10,10 @@ publish.workspace = true
 # is declared and not used. Each one is added with the first code that needs it.
 # docs/spec/ARCHITECTURE.md section 1 allows: phys_math, phys_collision, phys_dynamics.
 [dependencies]
+
+# Clippy refuses `#[cfg(not(test))]` in this core crate: the code that the tests run is the
+# code that ships (CLAUDE.md, "Never" 8 and 15; docs/spec/ACCEPTANCE.md section 7;
+# docs/DECISIONS.md D-030). The gate's Clippy command runs with `-D warnings`, so a use of it
+# turns the gate RED. The lint does not see a `#[cfg(test)]` item outside a test module.
+[lints.clippy]
+cfg_not_test = "deny"
