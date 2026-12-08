@@ -31,6 +31,9 @@ updated in the Phase 1 approval run of 2026-12-05):
   **applied and locked by the user the same day** (commit 709545e): the sentence is gone
   from CLAUDE.md. The change was the first block of
   `docs/phases/phase-02/P02-locked-files.patch`.
+- BC-38 (new, section 9): the licence is **decided by the user on 2026-12-08** (MIT OR
+  Apache-2.0; `docs/DECISIONS.md`, D-027). The brief still marks it [PROPOSED] in
+  sections 11 and 12. No patch is written for the brief.
 - BC-05 to BC-31: not decided, **except BC-17 and BC-25, which are decided** (the user,
   2026-12-08; D-025, point b): BC-17 by D-013, BC-25 by D-010. Phase 1 writes its
   specifications as if the brief were unchanged on the others, and says so where one of them
@@ -544,3 +547,17 @@ until the user applies the patch.
   accepts this, it is a one-line edit by hand, followed by a new lock.
 - Until then: CLAUDE.md and D-008 disagree on this sentence. Claude Code follows D-008, the
   later statement, and does nothing that the sentence alone would require.
+
+### BC-38. Sections 11 and 12: the licence is decided (the user's decision of 2026-12-08; the brief's text is not changed)
+- **Decided by the user on 2026-12-08:** "Licence MIT OR Apache-2.0 (set it in every
+  Cargo.toml and add both licence files)" (`docs/DECISIONS.md` D-027, point 2). Written in
+  the Phase 2 build run, part B.
+- What the brief still says: section 11, "[PROPOSED] License the engine MIT OR Apache-2.0.";
+  section 12, in the layout, "LICENSE-MIT, LICENSE-APACHE  [PROPOSED]".
+- Change, exact text, if the user wants the brief to follow: remove the mark "[PROPOSED] "
+  from the line in section 11, and the mark "[PROPOSED]" after the two file names in
+  section 12. Nothing else.
+- Not in any patch: the order names none, and BRIEF.md is locked. Until it is changed, the
+  brief and D-027 differ in these two marks only, and D-027 is the later statement. The two
+  files exist, and the manifests carry the field (`acceptance/Cargo.toml` after the user
+  applies block 3 of `docs/phases/phase-02/P02-guard.patch`).

@@ -2336,7 +2336,75 @@ is about the lab, not the engine.**
     (item 7) or the CI file (item 9) now means a change of a locked file.
   - With the MSVC linker installed, proptest 1.12.0 with its default features compiles on
     this PC, and the whole workspace passes lint and tests, in debug and in release.
-- Approved by user: not yet.
+- Approved by user: **yes, 2026-12-08** (the order for part B of the Phase 2 build run:
+  "D-026 approved"). Item 2's "no `license` field" is replaced the same day by D-027,
+  point 2. Items 7 and 9 stand as written (D-027, point 4). Until that order this line
+  read "not yet".
+
+### D-027: The user's decisions that open part B of Phase 2: D-026, the licence, the Phase 1 text-check script, proptest's features and the hook's form (2026-12-08)
+- Phase: 2 (build run, part B; 2026-12-08). The order is the user's of that day ("Decisions
+  to record as D-027 (2026-12-08)"). Words in quotation marks are the user's.
+- Decision:
+  1. **"D-026 approved."** D-026's approval line says so now.
+  2. **"Licence MIT OR Apache-2.0 (set it in every Cargo.toml and add both licence
+     files)."** This decides what BRIEF section 11 has as [PROPOSED] and replaces D-026,
+     item 2 ("no `license` field"). Carried out:
+     - `license = "MIT OR Apache-2.0"` is in the root `Cargo.toml` under
+       `[workspace.package]`, and each of the seven crates under `crates/` has
+       `license.workspace = true`, next to its version and edition.
+     - **`acceptance/Cargo.toml` does not have it yet.** That file is locked, and the run
+       did not touch it. The line is block 3 of `docs/phases/phase-02/P02-guard.patch`,
+       for the user to apply. Written out there and not inherited, as D-026 item 6 wants.
+     - `LICENSE-APACHE` is the Apache License 2.0 text, an unchanged copy of the file of
+       that name in the crate `proptest` 1.12.0 as cargo downloaded it (201 lines, sha256
+       `a60eea81…`; the crates `bitflags` 2.13.2 and `fastrand` 2.5.0 carry the same
+       bytes). `LICENSE-MIT` is the MIT text of the same crate with the copyright line
+       replaced.
+     - **Chosen by me, for the user to correct:** the copyright line of `LICENSE-MIT`
+       reads "Copyright (c) 2026 The physics-engine contributors". The order names no
+       holder, and the engine has no name yet. A person's name there is the user's to
+       write.
+     - `README.md`, "License", says MIT OR Apache-2.0 and names the two files.
+     - The manifests of `tools/comparison` carry the same field. That folder never ships
+       (BRIEF section 11).
+     - **Not changed: `docs/BRIEF.md`** (locked). Sections 11 and 12 still mark the
+       licence and the two files [PROPOSED]. `docs/research/BRIEF_CHANGES.md` has it as
+       BC-38; no patch is written for it, because the order names none.
+  3. **"Phase 1 text-check script retired (keep the file, say so in STATUS.md)."**
+     `docs/phases/phase-01/check_spec_docs.py` stays in the project, unedited, with its
+     saved outputs. No run executes it any more, and no run adapts it. It pinned the
+     documents as Phase 1 left them; since Phase 2 it stops with an error (D-026's notes;
+     `docs/STATUS.md`). It was never a gate item. The model script
+     `docs/spec/check_spec_math.py` is **not** retired: part B uses its models.
+  4. **"Proptest features and hook exec form: your choice, recorded."** Both choices are
+     mine:
+     - **proptest keeps its default features** (D-026, item 7, unchanged). Why: the
+       defaults bring the child process and the time limit for a case that hangs, which
+       a physics test can do (a solver loop that does not end). The cost is packages that
+       are built for the acceptance package only and are no part of an engine crate. And
+       `acceptance/Cargo.toml` is locked: leaving it as it is needs no change of a locked
+       file. What stays open is the seed (D-026's note for Phase 3): the Phase 3 plan run
+       says how proptest is seeded and where it keeps failing cases.
+     - **The guard hook keeps the shell form** in `.claude/settings.json` (D-026's
+       evidence, "Step 6", point a). Why: it works on this PC; with `onFailure: "block"`
+       it fails closed if it ever does not start; and the exec form would change a file
+       that only the user edits, for no change in what the guard does. I have not run the
+       exec form, so I cannot say it works here. What would change the choice: Git Bash
+       removed from this PC (the shell form then runs in PowerShell, where the path
+       variable does not expand, and every matched tool call is blocked until the form is
+       changed).
+- Options considered: point 2, each manifest with the field written out (not taken: the
+  seven crates already inherit version and edition from the workspace, and one line then
+  decides all seven); point 4, `default-features = false` with `std` for proptest, and the
+  exec form for the hook (both in D-026).
+- Why: the user's order. For point 4 the reasons are with each choice.
+- Evidence: `cargo metadata` after the change gives "MIT OR Apache-2.0" for the seven
+  crates and no licence for `phys_acceptance` (the locked manifest);
+  `docs/phases/phase-02/NOTES.md`.
+- What would make us change it: the user.
+- Approved by user: points 1 to 3 are the user's own decisions of 2026-12-08. Point 4
+  and the copyright line of point 2 are choices the order left to the run: **not yet**
+  seen by the user.
 
 ---
 

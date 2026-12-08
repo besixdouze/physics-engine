@@ -327,8 +327,11 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     with an error in its group KT6, because it reads this file by its Phase 1 headings
     ("- Before Phase 2:"). The 7 are: the brief and CLAUDE.md are no longer what the fix
     runs left (your two patches); D-004 has its Phase 2 result; this file no longer
-    counts D-015's differences. It is not a gate item. Whether it is retired or adapted
-    is a question in the Phase 2 NOTES.md.
+    counts D-015's differences. It is not a gate item.
+    **The script is retired** (your decision of 2026-12-08, D-027, point 3). The file
+    and its saved outputs stay where they are, unedited, as the record of Phase 1. No
+    run executes it or adapts it any more. The model script
+    `docs/spec/check_spec_math.py` is not retired.
   - `docs/phases/phase-01/DECISIONS-FOR-ANDREW.md`: D-009 to D-023 in plain language, as
     fix run 6 left it, with one line that all were answered with yes on 2026-12-05. A
     summary; `docs/DECISIONS.md` is right where the two differ.
