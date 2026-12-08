@@ -2406,6 +2406,78 @@ is about the lab, not the engine.**
   and the copyright line of point 2 are choices the order left to the run: **not yet**
   seen by the user.
 
+### D-029: The guard reads shell commands (proposed; it takes effect when the user applies `P02-guard.patch`)
+- Phase: 2 (build run, part B; 2026-12-08). The order's item 1 ("GUARD HOLE"). The number
+  D-028 is kept for the G2.7 results, as the order names it.
+- Decision (proposed): the guard hook `tools/guard/protect_files.py` also reads the text
+  of every Bash and PowerShell command and refuses the command when the text shows that it
+  could write a protected file. "Protected" is what the file tools are refused today: the
+  files of the lock, and everything under `.claude/`, `tools/gate/` and `tools/guard/`.
+  The four rules:
+  1. S1: output redirected into a protected file is refused.
+  2. S2: a line that names a protected file may use it only in commands from a fixed list
+     of commands known not to write file contents. Any other command of the line is
+     refused if it names the file itself, is in the same pipeline as a command that does,
+     or uses a variable while a word of the line names the file.
+  3. S3: a copy, move, delete or unpack on a folder that holds protected files is refused.
+  4. S4: a git command that rewrites working files is refused, unless every path it names
+     stands after `--` and none is protected.
+  Where the text does not make the working folder certain, a relative name counts if it
+  could be the end of a protected path. A command the guard cannot read is blocked. The
+  two checks the guard has today (the gate's owner-only commands, the trusted folder's
+  name) are unchanged and run first.
+- The guard is locked, so the change is a patch for the user:
+  `docs/phases/phase-02/P02-guard.patch`, block 1 (the guard, 96 to 786 lines) and block 2
+  (44 new checks in `tools/gate/selftest.py`, 37 to 81). Block 3 of the same file is the
+  licence line of D-027. The run did not touch any of the three files in the project.
+- **What it does not do, stated plainly.** No guard that reads command text can catch a
+  script, batch file or program that writes later; a name put together at run time; a
+  tool that chooses its own targets (an archive, `cargo fmt` without `--check`, a build
+  script); anything that is not a Bash or PowerShell tool call. Eight such writes are in
+  the test, and all eight pass the patched guard. **The gate's lock check is the
+  backstop:** it hashes every locked file whatever changed it, and the check goes RED and
+  names the file. The guard makes the honest path loud and early; it is not the proof.
+- The price: the guard refuses some commands that write nothing (reading a locked file
+  with `python -c` or `sed -n`, `cp x docs/`, `git checkout <branch>`, `git stash`,
+  `git apply`, work on copies of locked files in a folder reached through a variable).
+  The list is in the patch file. A refused run stops and reports BLOCKED (CLAUDE.md).
+- Options considered:
+  - A list of forbidden commands (cp, copy, mv, ...) next to a locked name. Not taken:
+    part A's hole was exactly a command nobody had listed. The rule is turned round: with
+    a locked file named, only listed read commands pass.
+  - Block every shell command that names a locked file, reads included. Not taken: the
+    gate check itself, `git diff`, `sha256sum` and `cat` on locked files are ordinary work
+    of a run.
+  - No text reading; rely on the lock check alone. Not taken: the order asks for the fix,
+    and the check reports a change only after it happened.
+  - Take a snapshot of the locked files before each shell command and restore after
+    (a PostToolUse hook). Not taken: it changes `.claude/settings.json`, hides the event
+    instead of stopping it, and a restore is itself a write to a locked file.
+- Why: in part A a `cmd /c "for %c in (...) do copy ..."` overwrote five locked files and
+  the guard was silent (D-025, STATUS). Measured in this run in a throwaway copy: with
+  today's guard 0 of 100 writing commands are blocked and all 100 changed or deleted a
+  locked file.
+- Evidence (2026-12-08; two throwaway copies of the project at commit 27296a9, outside
+  the project; full outputs in `docs/phases/phase-02/logs/part-b/1-guard-*.txt`, the
+  summary in `docs/phases/phase-02/NOTES.md`):
+  - 175 commands (117 as Bash, 58 as PowerShell). Guard today: 0 blocked; 108 really
+    changed a locked file. Patched guard: 100 of 100 writing commands blocked, 55 of 55
+    ordinary commands allowed, 12 harmless commands refused (the price), 8 uncatchable
+    writes allowed and they changed a file.
+  - Selftest as locked today with the patched guard: 37/37. Selftest with block 2: 81/81
+    with the patched guard, 52/81 with today's guard (the 29 failures are new checks).
+  - 120,000 random command texts through the shell check: no exception.
+  - One uncaught write, then the copy's gate check: RED, "Locked files were modified:
+    ... docs/BRIEF.md".
+  - The patch file applied to a fresh copy gives the three tested files byte for byte,
+    and 81/81.
+  - NOT RUN: the patched guard as a live hook in a Claude Code session; Linux and macOS.
+- What would make us change it: a write route that the text does show and the guard
+  misses (add a case to the selftest, then fix); a refused command that a run needs
+  often (add it to the read list, with a check); the lock check ever missing a change
+  (that would be a gate fault, far worse than any guard gap).
+- Approved by user: **not yet.** Applying blocks 1 and 2 and locking is the approval.
+
 ---
 
 ## Questions to post to developers of co-op games
