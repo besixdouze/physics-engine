@@ -1,0 +1,6 @@
+check_spec_docs.py: text checks for the Phase 1 fix run
+
+NUMBERS7
+    AT-08-03: new since 9d989b1: 0.003 0.006 0.8659 0.94298 0.9434 1.06 15 94
+    tests that lost a number since 9d989b1: 0 of 93; tests with a new number: 1
+

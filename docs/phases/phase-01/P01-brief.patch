@@ -1,13 +1,18 @@
-P01 brief changes: BC-01 to BC-04 (accepted) and BC-36 (PROPOSED)
-==================================================================
+P01 brief changes: BC-01 to BC-04 and BC-36 (all accepted)
+===========================================================
 
 STATUS: NOT APPLIED. Written by Claude Code on 2026-12-02, in the Phase 1 docs run, for you to
 apply by hand. docs/BRIEF.md is locked and Claude Code did not touch it. This file changes
 docs/BRIEF.md only. Git ignores everything above the first "diff" line.
 
+BC-36 IS ACCEPTED. You accepted it on 2026-12-05 ("BC-36 accepted"; DECISIONS.md D-005;
+BRIEF_CHANGES.md BC-36). This header was changed for that in the Phase 1 approval run.
+Nothing below the header was changed: the diff is byte for byte what it was. So all four
+blocks are accepted now, and the first of the two hashes further down is the one to expect.
+
 The exact wording is the diff below. It has four blocks; each starts with a line beginning "@@".
 
-  Block 1  section 1            BC-36   PROPOSED. You have not decided it. See "BC-36" below.
+  Block 1  section 1            BC-36   accepted on 2026-12-05. See "BC-36" below.
   Block 2  section 4            BC-01, BC-03, BC-04   accepted (DECISIONS.md D-005)
   Block 3  section 5.4          BC-02   accepted
   Block 4  section 8            BC-02   accepted
@@ -49,11 +54,13 @@ How the open points of BRIEF_CHANGES.md section 9 were settled
          NOT SHOWN until the kill tests (G2.7) have run, and you decide between an own engine
          and an existing one after their results. That part of the brief may change again then.
 
-BC-36: proposed, and changed since Phase 0
+BC-36: accepted on 2026-12-05, and changed since Phase 0
   The Phase 0 version of BC-36 kept "I must be able to explain how every part works". You
-  dropped that requirement on 2026-12-02 (DECISIONS.md D-008), so block 1 now removes the whole
-  line. An alternative you may prefer is in BRIEF_CHANGES.md BC-36; it is not in this file.
-  To apply everything EXCEPT BC-36: make a copy of this file, delete block 1 from the copy (the
+  dropped that requirement on 2026-12-02 (DECISIONS.md D-008), so block 1 removes the whole
+  line. That is the wording you accepted. The alternative in BRIEF_CHANGES.md BC-36 was not
+  taken; it is not in this file.
+  You no longer need to leave block 1 out. If you ever want to, this is how (written while
+  BC-36 was a proposal): make a copy of this file, delete block 1 from the copy (the
   line that starts "@@ -10,13" and the 16 lines after it, up to but not including the line
   that starts "@@ -58,36"), and apply the copy. Git still places the other three blocks.
 

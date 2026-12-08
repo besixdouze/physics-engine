@@ -61,6 +61,20 @@ its 63 modelled runs as the check script counts them now (the same finding m1); 
 limits are as they were. **No other limit was widened, and no case was taken out of a
 range.**
 
+**Approval run (2026-12-05).** The user approved D-009 to D-018 and every choice the
+runs had made inside D-019 to D-023: tick 60 for KT-2's settled pose and the three
+readings of AT-08-03's group among them. The user also decided how gate item G1.8 is
+met (D-024). `docs/DECISIONS.md` has each line. A fifth fresh-context review had read
+fix run 6 (`docs/phases/phase-01/P01-fresh-context-REVIEW-5.md`: PASS with known
+limits, five minor findings). The approval run changed wording only, for its findings
+n1 to n4: three notes in KT-2's bullet "Settle", a bullet and a note in AT-08-03, and
+one paragraph each at the start of Phase 9, in section 5 and in section 10, item 21.
+**No number, range, limit or rule of any test changed, and no sentence was taken out.**
+Each added piece is marked "unreviewed (approval run)": nobody has reviewed it. The
+approval run did not lock this file. The words "nobody has reviewed it" in the four
+paragraphs above are the record of the day each was written; D-024 has the reviews that
+came after.
+
 No engine code exists. No test in this file has been run on any engine, this one or another.
 Rust is not installed on this PC.
 
@@ -371,12 +385,27 @@ the list.
     60. A later tick would leave fewer ticks for a drift to show: 240 are left in the
     first try and 540 in the retry. The tick is a fixed number in this text. It is not
     read from an engine and not chosen for one.
+    (Approval run, 2026-12-05; review 5, finding n2; wording only; unreviewed (approval
+    run). With contacts at 20 Hz the sink is not over at tick 60. The stack is still
+    sinking then: at 0.0117 m/s for 10 cubes and 0.037 m/s for 20 in review 5's model
+    of the sink alone, faster than this check's own 0.01 m/s limit. The project's
+    model of the sink alone gives the same two speeds. So "it happens once, in the
+    first second" above holds for contacts at 30 Hz and stiffer, and not at 20 Hz.
+    20 Hz is not a default. This is a known limit for Phase 9. The tick, 60, was
+    approved by the user on 2026-12-05 (D-023) and is unchanged.)
   - **What the check still catches, and what it no longer does.** A stack that leans,
     creeps or falls after tick 60 is caught as before, and so is one that is still
     moving at the end. What is no longer caught: a stack that sinks deep in the first
     second and then lies still. KT-2 judges no depth. For this engine AT-09-01 limits
     the overlap of a resting stack to 10 mm. For an outside engine no kill test limits
     the static sink of a stack.
+    (Approval run, 2026-12-05; review 5, finding n1; wording only; unreviewed (approval
+    run). "A stack that sinks deep" names too little. The settled pose is taken at
+    the end of tick 60, so the check misses any movement that ends before tick 60, in
+    any direction: a stack that slides or leans in the first 60 ticks and then lies
+    still is "settled", not only one that sinks deep. That comes with a reference
+    taken at a fixed tick, which the user ordered (D-023, point 1 a). The rule is
+    unchanged.)
   - **Expected result of this engine** (D-023, point 1 c). **The engine as `MATH.md`
     specifies it is expected to FAIL KT-2's run with 20 cubes, at this settle check, by
     tipping over.** Not by sinking: by review 4's statics and its model, a stack of 0.5 m
@@ -389,6 +418,13 @@ the list.
     with 48.8 mm from the start, 1.2 mm inside the limit as it stood. Whether the 10
     cubes then pass rules 1 to 4 under corrections is not modelled. All of this is
     from models and statics; no engine exists.
+    (Approval run, 2026-12-05; review 5, finding n4; wording only; unreviewed (approval
+    run). The margins of the 10-cube run, 16 mm and 48.8 mm, come from one model, the
+    project's. Review 5's own model of the same run gives 24.6 mm from the settled
+    pose and 54.7 mm from the start, so there the rule as it stood up to fix run 5
+    would have failed the run. Review 4's model gives 48.76 mm from the start. Review
+    5 finds that the run settles by the rule as it stands now in all three models.
+    The 1.2 mm is a property of one model and not a margin of the design.)
     **This is a known limit for Phase 9** (section 3, the paragraph at the start of
     Phase 9). It is judged as written, here and in AT-14-04, and it is not PROVISIONAL.
     **The G2.7 decision between Path A and Path B must take into account that our own
@@ -1254,6 +1290,18 @@ D-023.
   correct box could not pass in part of the ranges. At 5 degrees with a 2 m base the box
   is 28.6 m tall and reaches 0.025 rad/s in 2 s; 116 of 720 grid cases were like that.
   482 of the 720 qualify under the new rule. The 0.5 rad/s and the 2 s are unchanged.)
+- Which side is `b` (approval run, 2026-12-05; review 5, finding n3; wording only;
+  unreviewed (approval run)): the Ranges line does not say that the base is square, and
+  it need not be. If the two sides of the base differ, **`b` is the smaller one**,
+  wherever this test writes `b`: in `b / c` of the Ranges line, at the corner
+  (`b / c = 1.5 tan(theta)`) and in the tallest allowed height
+  `b / (1.5 max(tan(theta), mu_k))` of the group below. That is how the models behind
+  every count in this test used it. The project's check script draws each side of the
+  base on its own from 0.2 to 2 m, turns the box by any angle about the incline's
+  normal, and takes the smaller side for the height (`incline_cases`, `incline_band`,
+  `in_o1_group`); review 5's model ran the same cases with the same rule. A test that
+  took the longer side would allow a taller box and would put other cases in the
+  group. No range changed: this states what the Ranges line left open.
 - Expected: stays: during the settling the box's centre of mass moves less than 1 mm from
   where it was placed, and during the 5 s after the settling less than 1 mm from where
   it was when the settling ended. A move is the distance between the two places of the
@@ -1370,6 +1418,17 @@ D-023.
   (6%, 19 degrees, 0.86) are the user's. They were read off the failing cases of the
   model; they are not derived. The group is wider than the cases that fail: 121 of
   the 950 modelled cases are in it and 116 of those stay.
+  (Approval run, 2026-12-05; review 5, finding n3; wording only; unreviewed (approval
+  run). Two of the five failing cases sit at the group's edges. Case C[94] has a
+  height of 0.94298 of the tallest allowed: 0.003 inside the edge at 0.94. Case D2[15]
+  has `tan(theta) / mu_s` = 0.8659: 0.006 inside the edge at 0.86. The names are the
+  model script's, a row of its sweep and an index in it (check script U). "Within 6%"
+  stands as "at least 0.94 of the tallest allowed height, the boundary included"; the
+  user approved that reading on 2026-12-05 (D-023). Read the other way, as "the
+  tallest allowed is at most 1.06 times the height" (`c` at least 0.9434 of the
+  tallest), C[94] would be outside the group: a judged case that fails in the model.
+  With edges this close, an engine may fail a judged case just outside the group.
+  That would be reported as a failure.)
   It overlaps the line above. A corner case with a slope under 19 degrees is in both
   at 60 Hz. A corner case on a steeper slope, or in a run at 120 Hz, is PROVISIONAL
   by the line above only; D-023 did not change that line. In the model no such case
@@ -1623,6 +1682,14 @@ is **KT-2's run with 20 cubes** (section 2), and with it AT-14-04, which runs KT
 this engine: expected to fail at the settle step, by tipping. The roadmap is locked and
 has no line for this. The reminder is also in `docs/STATUS.md` ("In Phase 9") and in
 D-023. No contact softness and no rule of `MATH.md` was changed for either.
+
+**A third known limit for Phase 9, named in the approval run (2026-12-05; review 5,
+finding n2; unreviewed (approval run)).** KT-2's settle check takes each cube's settled
+pose at the end of tick 60. With contacts at 20 Hz, the softest value of the list in
+`MATH.md` 8.7, a stack is still sinking at tick 60, faster than the check's 0.01 m/s
+(0.0117 m/s for 10 cubes and 0.037 m/s for 20 in review 5's model of the sink alone).
+20 Hz is not this engine's default. KT-2 says so under "Why tick 60". The tick and the
+check are unchanged.
 
 **AT-09-01. 15-box stack** (G9.1)
 - Setup: as KT-2 with n = 15. Settle 600 ticks. Then 1,000 ticks. With sleeping off and on.
@@ -2599,6 +2666,20 @@ Fix run 6; the user's decision D-023, point 5; review 4 rated the three NOT MET
 | E8 | "Known limits are written down. README.md matches what exists, and each capability it lists names a passing test or benchmark." | (a) Every limit that a model, a review or the design itself has shown is written where the claim it limits stands, and listed in NOTES.md, "Known limits". (b) README.md's "What exists today" is true. (c) Each engine capability it lists names a passing test or benchmark | (a) a document: the list is in NOTES.md and `docs/STATUS.md`. (b) and (c): README.md lists no engine capability today, and there is no engine. Fix run 6 was told not to edit README.md. Whether it needs a line for Phase 1's documents after approval is the user's to say |
 | E11 | "I approve: tag and lock, following PROMPTS.md." | The user's yes or no on every decision that waits (D-009 to D-018, and what the runs chose inside D-019 to D-023), the twenty-one differences of D-015 read, the outside gate report with no RED (E1), then the three steps that `docs/prompts/PROMPTS.md` lists under "Approving a phase": the lock, the commit "P01 approved" and the tag `phase-01-approved` | only the user. A document can only list what waits; NOTES.md has the list |
 
+- **After the approval run (2026-12-05; unreviewed (approval run)).** The table above is
+  as fix run 6 wrote it. Since then:
+  - **G1.8.** A fifth fresh-context review read fix run 6
+    (`docs/phases/phase-01/P01-fresh-context-REVIEW-5.md`: PASS with known limits). It
+    was ordered narrow and rated G1.8 NOT MET on its own. On 2026-12-05 the user decided
+    that G1.8 is met by the series of reviews 1 to 5, and stated the gap that leaves
+    (D-024).
+  - **E8.** Review 5 rated it MET, with two gaps in KT-2's text (its findings n1 and
+    n2). KT-2 now has both, in marked notes. README.md is unchanged.
+  - **E11.** The user's yes to D-009 to D-018 and to the choices inside D-019 to D-023
+    is recorded in `docs/DECISIONS.md`, dated 2026-12-05. Still the user's to do: the
+    lock of this file, the outside gate report (E1), and the steps of
+    `docs/prompts/PROMPTS.md`, "Approving a phase".
+
 ## 6. Tests I found missing from BRIEF section 9 and the roadmap
 
 AT-03-06, AT-03-12, AT-03-13, AT-05-03, AT-06-06, the tipping case of AT-08-03, AT-08-12 to
@@ -2935,3 +3016,12 @@ Added in fix run 2 (unreviewed (fix run 2)):
     is not a default, the 10 cubes keep moving near the check's 0.01 m/s (0.0095 m/s
     at tick 300 in the project's model, 0.0110 m/s in review 4's), so that run could
     end as "did not settle" on the speed limit.
+    **After the approval run (2026-12-05; unreviewed (approval run)).** The user
+    approved the tick, 60 (D-023), so (a) is no longer only my choice. Review 5 (PASS
+    with known limits) built the stack in models of its own and added three things,
+    which KT-2 now says in marked notes. The check misses any movement that ends
+    before tick 60: a slide or a lean as well as a sink (n1). With contacts at 20 Hz
+    the stack is still sinking at tick 60, at 0.0117 m/s for 10 cubes and 0.037 m/s
+    for 20, so the 10.6 mm of (a) is not all there is to say there; a known limit for
+    Phase 9 (n2). And the margins of the 10-cube run (16 mm, 48.8 mm) are one
+    model's: review 5's model gives 24.6 mm and 54.7 mm (n4).

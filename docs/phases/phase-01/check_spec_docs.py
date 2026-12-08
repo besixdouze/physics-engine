@@ -3,7 +3,14 @@
 P01-fresh-context-REVIEW-2.md, groups N1 to N11 and NOTES, added in fix run 2; groups O1 to O3 and NOTES3, added in
 fix run 3 for the open points O-1 to O-3 of fix run 2's NOTES.md; groups D21, O4, O1P, NEAR, PROV, PLAIN, MARKS4 and
 NOTES4, added in fix run 4 for the user's decisions of 2026-12-04, D-021; groups D22, RULE5, SWEEP5, T5, MINOR5, KEEP5,
-MARKS, NOTES5 and SELF, added in fix run 5 for the user's decisions of 2026-12-04 on review 3, D-022).
+MARKS, NOTES5 and SELF, added in fix run 5 for the user's decisions of 2026-12-04 on review 3, D-022; groups D23, KT6,
+PROV6, LIMITS6, MINOR6, GATE6, KEEP6 and NOTES6, added in fix run 6 for D-023; groups APPROVAL7, D24, BC36, WORDING7,
+STATUS7 and NOTES7, added in the approval run for the user's order dated 2026-12-05).
+
+The approval run recorded the user's yes to D-009 to D-023. The checks of earlier groups that pinned "not yet approved"
+now pin the approval, and the checks that compare DECISIONS.md with an earlier run's text take the approval run's
+paragraphs back first (decisions_but_approval; group APPROVAL7 checks that nothing else changed). The list of changed
+checks is in docs/phases/phase-01/NOTES.md of that run.
 
 Fix run 5 (review 3, finding m3) took out every check that could not fail on today's text: the groups NOTES, NOTES3 and
 NOTES4 and the lines of R22 and MARKS3 that read only an earlier run's files in git history, the checks that read only
@@ -72,6 +79,7 @@ REV2 = "136140d"     # the end of fix run 2: the text that fix run 3 started fro
 REV3 = "8453f1b"     # the end of fix run 3: the text that fix run 4 started from
 REV4 = "34a57de"     # the end of fix run 4: the text that fix run 5 started from (review 3, 2a58e02, added only its own file)
 REV5 = "c9349ca"     # the end of fix run 5: the text that fix run 6 started from (review 4, d6301cc, added only its own file)
+REV6 = "9d989b1"     # the end of fix run 6: the text that the approval run started from (review 5, c17642a, added only its own file)
 
 FIELDS = ("Setup", "Step and platforms", "Ranges", "Expected", "Tolerance", "Catches", "Negative check")
 
@@ -243,7 +251,9 @@ def r10():
     check("scene 8 has one ranked measure", "reported, not ranked" in plan)
     check("the tie rule no longer gives Soft Step a 10% margin", "within 10% of the best, Soft Step is chosen" not in plan)
     check("8.7 says what happens when Soft Step itself fails a hurdle", "Soft Step included" in plan)
-    check("D-014 is updated, marked unreviewed (fix run), and still not approved", "unreviewed (fix run)" in d014 and "Approved by user: not yet" in d014 and "4 ms" in d014)
+    # Approval run: the user approved D-014 on 2026-12-05. This check pinned "not yet"; it now pins the approval (group APPROVAL7 has the whole line).
+    check("D-014 is updated, marked unreviewed (fix run), and approved by the user on 2026-12-05", "unreviewed (fix run)" in d014 and YES7 in d014 and "4 ms" in d014
+          and "Approved by user: not yet" not in d014)
 
 
 def r12():
@@ -359,8 +369,10 @@ def r19():
     dec = read("docs/DECISIONS.md")
     d18 = between(dec, "### D-018", "### D-019") if "### D-018" in dec else ""
     # Fix run 5: D-018 was rewritten on the user's decision D-022. Its rule at the limit is the user's; the rest is proposed.
-    check("the change is recorded as a decision (D-018): its rule at the limit is the user's (D-022) and the rest is not approved",
-          "unreviewed (fix run 5)" in d18.split("\n")[0] and "**yes, 2026-12-04 (D-022, point 1)**" in d18 and "**Not yet approved:**" in d18)
+    # Approval run: the user approved D-018 in full on 2026-12-05. This check pinned "**Not yet approved:**"; it now pins the approval.
+    check("the change is recorded as a decision (D-018): its rule at the limit is the user's since 2026-12-04 (D-022), and the whole entry is approved since 2026-12-05",
+          "unreviewed (fix run 5)" in d18.split("\n")[0] and "since 2026-12-04 (D-022, point 1)" in flat(d18) and YES7 + ", **in full**" in flat(d18)
+          and "**Not yet approved:**" not in d18)
 
 
 def r21():
@@ -465,9 +477,10 @@ def n1():
           "13. **O-1, open" in sec10_2 and "14. **O-2, open" in sec10_2 and "13. **O-1" in sec10 and "14. **O-2" in sec10 and "15. **Friction at the limit" in sec10)
     dec = read("docs/DECISIONS.md")
     d18 = between(dec, "### D-018", "### D-019")
-    check("D-018 is rewritten for fix run 5, marked, and says what the user decided and what is not approved",
-          "unreviewed (fix run 5)" in d18.split("\n")[0] and "the exact Coulomb law for one point" in flat(d18) and "**yes, 2026-12-04 (D-022, point 1)**" in flat(d18)
-          and "**Not yet approved:** how it is written out" in flat(d18))
+    # Approval run: the approval line of D-018 was rewritten on the user's yes of 2026-12-05 ("D-018 in full"). This check pinned what was not approved.
+    check("D-018 is rewritten for fix run 5, marked, and says what the user decided on 2026-12-04 and that the user approved all of it on 2026-12-05",
+          "unreviewed (fix run 5)" in d18.split("\n")[0] and "the exact Coulomb law for one point" in flat(d18) and "since 2026-12-04 (D-022, point 1)" in flat(d18)
+          and YES7 + ", **in full**: point 1 as it is written out" in flat(d18) and "**Not yet approved:**" not in flat(d18))
     check("D-018 records the options at the limit, that the user chose (a) and then replaced it by (b), and that O-1 is still open",
           "The user chose (a) on 2026-12-03 (D-019)." in flat(d18) and "**On 2026-12-04 the user replaced it by (b) (D-022).**" in flat(d18)
           and "**Still open after fix run 5: O-1.**" in flat(d18))
@@ -516,7 +529,8 @@ def n2():
         check(f"the saved script output has: {line[5:75]}...", line in out)
     dec = read("docs/DECISIONS.md")
     d17 = flat(between(dec, "### D-017", "### D-018"))
-    check("D-017 has the note of fix run 2 and is still not approved", "Note of fix run 2" in d17 and "end-of-tick" in d17 and "Approved by user: not yet." in d17)
+    check("D-017 has the note of fix run 2 and is approved by the user on 2026-12-05 (approval run; this check pinned 'not yet')",
+          "Note of fix run 2" in d17 and "end-of-tick" in d17 and YES7 in d17 and "Approved by user: not yet." not in d17)
     d19 = flat(between(dec, "### D-019", "### D-020"))
     check("D-019 has the user's words on N2, which option was chosen and why the other was not",
           "I prefer redefining the reported impact speed" in d19 and "Chosen: the wider bound, derived." in d19 and "Not chosen: the user's preference" in d19)
@@ -698,8 +712,10 @@ def n10():
           "which fix run 6 rewrote on the user's order (D-023, point 1)",
           settle != "" and settle_then != "" and settle != settle_then and kt.replace(add, "").replace(settle, "") == kt_then.replace(settle_then, ""),
           f"{len(kt_then)} characters, {len(settle_then)} of them the bullet as it was")
-    check("every count of the differences is twenty-one now (DECISIONS, STATUS, the plain-language page)", "Read the twenty-one differences" in dec and "Read the twenty differences" not in dec
-          and "**twenty-one** stated differences" in read("docs/STATUS.md") and "**twenty** stated differences" not in read("docs/STATUS.md")
+    # Approval run: D-015's approval line and STATUS.md were rewritten, so the two phrases this check looked for are other phrases now. The count is the same.
+    check("every count of the differences is twenty-one (DECISIONS, STATUS, the plain-language page), and none says twenty",
+          "with all twenty-one differences from D-002's text" in flat(dec) and "the twenty differences" not in flat(dec)
+          and "D-015 with its twenty-one differences from D-002's text" in flat(read("docs/STATUS.md")) and "twenty differences" not in flat(read("docs/STATUS.md"))
           and "with twenty-one differences from your wording" in flat(read("docs/phases/phase-01/DECISIONS-FOR-ANDREW.md")))
 
 
@@ -795,8 +811,9 @@ def o1():
     check("D-020 says that 0 of 60 was not reached, gives option (b) as not adopted, and approves only the user's own points",
           "0 of 60 was NOT reached" in d20 and "offered and NOT adopted" in d20 and "Approved by user: yes, 2026-12-03, for the four points as worded above" in flat(d20)
           and 'stay "not yet"' in flat(d20))
-    check("D-013 and D-014 have their notes of fix run 3 and are still not approved (D-018 was rewritten in fix run 5: groups N1 and D22)",
-          all("fix run 3" in between(dec, a, b_) and "Approved by user: not yet." in between(dec, a, b_) for a, b_ in (("### D-013", "### D-014"), ("### D-014", "### D-015"))))
+    check("D-013 and D-014 have their notes of fix run 3 and are approved by the user on 2026-12-05 (approval run; this check pinned 'not yet')",
+          all("fix run 3" in between(dec, a, b_) and "- " + YES7 + "." in between(dec, a, b_) and "Approved by user: not yet." not in between(dec, a, b_)
+              for a, b_ in (("### D-013", "### D-014"), ("### D-014", "### D-015"))))
     out = read("docs/phases/phase-01/check_spec_math.out.txt")
     for line in ("ok   O-1 reproduced: at the corner of AT-08-03's stay range the modelled box slides away, the same boxes with either rule: 16 of 60",
                  "ok   O-1 after fix run 3: the change to 9.3 lowers the count and does NOT reach 0 with MATH 9.1 of fix run 4: 10 of 60 fail, and 10 of them slide away for good; 16 before",
@@ -904,7 +921,9 @@ def o3():
     d20 = flat(between(dec, "### D-020", "## Questions to post"))
     check("D-020 says which option was chosen for O-3 and why, what the model showed, and that nothing was widened",
           "**Point 4 (O-3)" in d20 and "needs no new number" in d20 and "306 of 900" in d20 and "did not widen the rule" in d20 and "O-4" in d20)
-    check("D-017 has its note of fix run 3 and is still not approved", "Note of fix run 3" in between(dec, "### D-017", "### D-018") and "Approved by user: not yet." in between(dec, "### D-017", "### D-018"))
+    check("D-017 has its note of fix run 3 and is approved by the user on 2026-12-05 (approval run; this check pinned 'not yet')",
+          "Note of fix run 3" in between(dec, "### D-017", "### D-018") and YES7 in flat(between(dec, "### D-017", "### D-018"))
+          and "Approved by user: not yet." not in between(dec, "### D-017", "### D-018"))
     script = read("docs/spec/check_spec_math.py")
     check("the check script has the model of the scene in three dimensions", "def push_run" in script and "def section_t" in script and "def push_body" in script)
     out = read("docs/phases/phase-01/check_spec_math.out.txt")
@@ -942,6 +961,47 @@ def decision_entries(dec):
     out = {p[4:9]: p for p in parts[1:]}
     out["end"] = tail
     return out
+
+
+YES7 = "Approved by user: yes, 2026-12-05 (recorded in the approval run)"      # the approval run's line for D-009 to D-018
+
+
+def approval_par(entry):
+    """A decision entry as (everything above its line "- Approved by user", that line with its continuation lines). In
+    every entry the approval run touched, that line is the entry's last bullet, so the second part runs to the entry's end."""
+    i = entry.rfind("\n- Approved by user")
+    return (entry[:i + 1], entry[i + 1:]) if i >= 0 else (entry, "")
+
+
+def decisions_but_approval(dec):
+    """DECISIONS.md with what the approval run did taken back: D-024 taken out, and in each entry that fix run 6 had
+    (9d989b1) the approval paragraph put back to the one it had then. Group APPROVAL7 checks that this is ALL the approval
+    run did to the file: the result must be fix run 6's text, character for character. The earlier groups that compare an
+    entry with an earlier run's text use this form, so they still compare everything above the approval paragraph of
+    today's text, character for character. An empty text comes back empty."""
+    head, sep, tail = dec.replace("\r\n", "\n").partition("\n---\n\n## Questions to post")
+    parts = re.split(r"\n(?=### D-\d\d\d)", head)
+    if len(parts) < 2:
+        return dec
+    then = decision_entries(at_rev("docs/DECISIONS.md", REV6).replace("\r\n", "\n"))
+    out = [parts[0]]
+    for p in parts[1:]:
+        if p[4:9] in then:                                              # an entry that is new in the approval run (D-024) is left out
+            out.append(approval_par(p)[0] + approval_par(then[p[4:9]])[1])
+    return "\n".join(out) + sep + tail
+
+
+def at0803_but_approval(block):
+    """AT-08-03 with the two pieces of wording that the approval run added taken out (review 5, finding n3): the bullet
+    "Which side is `b`" and the note on the group's edges in the second PROVISIONAL bullet. Returns (the test without
+    them, the bullet, the note). Group WORDING7 checks the two pieces themselves."""
+    side = re.search(r"^- Which side is `b` \(approval run, .*?(?=^- )", block, re.M | re.S)
+    start, end = "\n  (Approval run, 2026-12-05; review 5, finding n3; wording only; unreviewed (approval\n  run). Two of the five failing cases", "That would be reported as a failure.)"
+    i = block.find(start)
+    j = block.find(end, i) if i != -1 else -1
+    note = block[i:j + len(end)] if j != -1 else ""
+    text = block.replace(side.group(0), "") if side else block
+    return (text.replace(note, "") if note else text), (side.group(0) if side else ""), note
 
 
 def only_gained(old_text, new_text):
@@ -992,7 +1052,10 @@ def changed_blocks(old_text, new_text):
 
 
 def marks():
-    """The user's rule in fix runs 3, 4, 5 and 6: changed text carries the run's mark. One group from fix run 5 on (it replaces
+    """The user's rule in fix runs 3, 4, 5 and 6: changed text carries the run's mark. The approval run kept to it: what it
+    wrote in a spec document holds "unreviewed (approval run)", and each approval line it wrote in DECISIONS.md says that it
+    was recorded in the approval run. One more comparison was added for it, with fix run 6's text (9d989b1), and its mark
+    counts in the four older comparisons too. One group from fix run 5 on (it replaces
     MARKS3 and MARKS4, whose lines on an earlier run's text in git history could not fail on today's text: review 3, m3).
     For each spec document, the benchmark plan (from fix run 6 on) and DECISIONS.md, four comparisons of the text AS IT IS NOW:
       with fix run 5's text (c9349ca): every changed block holds "unreviewed (fix run 6)";
@@ -1005,10 +1068,12 @@ def marks():
     A file that reads as empty fails every line: all of its earlier text was taken out and nothing is marked."""
     for rel in MARKED_FILES:
         now = read(rel)
-        for rev, since, allowed in ((REV5, "fix run 5's text (c9349ca)", ("unreviewed (fix run 6)",)),
-                                    (REV4, "fix run 4's text (34a57de)", ("unreviewed (fix run 5)", "unreviewed (fix run 6)")),
-                                    (REV3, "fix run 3's text (8453f1b)", ("unreviewed (fix run 4)", "unreviewed (fix run 5)", "unreviewed (fix run 6)")),
-                                    (REV2, "fix run 2's text (136140d)", ("fix run 3", "unreviewed (fix run 4)", "unreviewed (fix run 5)", "unreviewed (fix run 6)"))):
+        run7 = "approval run" if rel == "docs/DECISIONS.md" else "unreviewed (approval run)"       # the approval run's mark: see the docstring
+        for rev, since, allowed in ((REV6, "fix run 6's text (9d989b1)", (run7,)),
+                                    (REV5, "fix run 5's text (c9349ca)", ("unreviewed (fix run 6)", run7)),
+                                    (REV4, "fix run 4's text (34a57de)", ("unreviewed (fix run 5)", "unreviewed (fix run 6)", run7)),
+                                    (REV3, "fix run 3's text (8453f1b)", ("unreviewed (fix run 4)", "unreviewed (fix run 5)", "unreviewed (fix run 6)", run7)),
+                                    (REV2, "fix run 2's text (136140d)", ("fix run 3", "unreviewed (fix run 4)", "unreviewed (fix run 5)", "unreviewed (fix run 6)", run7))):
             blocks, changed, new_, deletions = changed_blocks(at_rev(rel, rev), now)
 
             def marked(lines):
@@ -1024,9 +1089,12 @@ def marks():
 
 
 def d21():
-    """Fix run 4, item 1: the user's decisions of 2026-12-04 are recorded in D-021, and nothing else was approved."""
+    """Fix run 4, item 1: the user's decisions of 2026-12-04 are recorded in D-021, and nothing else was approved in that run.
+    Approval run: the user approved D-009 to D-018 and the choices inside D-019 to D-023 on 2026-12-05. The checks here that
+    pinned "not yet" pin the approval now, and the comparisons with fix run 4's and fix run 5's text are made with the
+    approval run's paragraphs taken back (decisions_but_approval; group APPROVAL7)."""
     dec, dec3 = read("docs/DECISIONS.md"), at_rev("docs/DECISIONS.md", REV3)
-    d21_raw = between(dec, "### D-021", "\n---\n\n## Questions to post")
+    d21_raw = between(dec, "### D-021", "### D-022")
     d = flat(d21_raw)
     check("D-021 is there, dated 2026-12-04, and its heading names fix run 4", "2026-12-04" in d21_raw.split("\n")[0] and "fix run 4" in d21_raw.split("\n")[0])
     for name, words in (("O-4", "choice (d) with a safeguard. AT-10-08's upper speed bound stays for the sphere only. For the box, capsule and hull cases mark the upper bound "
@@ -1039,25 +1107,30 @@ def d21():
                         ("the table", "Add to ACCEPTANCE.md a short table of every PROVISIONAL item (test, case, reason, phase that settles it), so the gates for those phases "
                                       "cannot treat them as failures by accident.")):
         check(f"D-021 has the user's words on {name}", words in d)
-    check("D-021 approves the user's own points and nothing the run chose", "Approved by user: yes, 2026-12-04, for the five points as worded above" in d and 'stay "not yet"' in d)
+    check("D-021's approval line of 2026-12-04 is kept: it approved the user's own points and nothing the run chose; the user's yes of 2026-12-05 for those "
+          "choices follows it",
+          "Approved by user: yes, 2026-12-04, for the five points as worded above" in d and 'stay "not yet"' in d
+          and "**Approved by user: yes, 2026-12-05 (recorded in the approval run), for every choice the run made inside this entry" in d)
     check("D-021 has the reminder that Phase 8 must settle the two PROVISIONAL items, and says the roadmap was not edited",
           "**Phase 8 must settle the two PROVISIONAL items**" in d and "`docs/ROADMAP.md` is locked and was not edited" in d and "AT-10-08, the upper speed bound for a box, a capsule and a hull" in d
           and "AT-08-03, the stay cases at the corner of the stay range" in d)
     ids = ["D-%03d" % i for i in range(9, 18)]
-    still = [i for i in ids if "Approved by user: not yet" in flat(between(dec, f"### {i}", f"### D-{int(i[2:]) + 1:03d}"))]
-    check("all else is still 'not yet approved': D-009 to D-017 each say 'Approved by user: not yet' (D-018: group N1; fix run 5, D-022)", still == ids, " ".join(i for i in ids if i not in still))
+    still = [i for i in ids if YES7 in flat(between(dec, f"### {i}", f"### D-{int(i[2:]) + 1:03d}"))
+             and "Approved by user: not yet" not in flat(between(dec, f"### {i}", f"### D-{int(i[2:]) + 1:03d}"))]
+    check("D-009 to D-017 each say 'Approved by user: yes, 2026-12-05 (recorded in the approval run)' and none says 'not yet' (approval run; this check pinned "
+          "'not yet' for all nine. D-018: group N1)", still == ids, " ".join(i for i in ids if i not in still))
     # Fix run 5: this check compared the whole file with fix run 3's text. Fix run 5 changed five entries and added D-022, by the
     # user's order. The comparison is now made entry by entry, with fix run 4's text (34a57de).
-    now_e, then_e = decision_entries(dec), decision_entries(at_rev("docs/DECISIONS.md", REV4))
+    now_e, then_e = decision_entries(decisions_but_approval(dec)), decision_entries(at_rev("docs/DECISIONS.md", REV4))
     differ = sorted(k for k in then_e if now_e.get(k) != then_e[k])
-    check("DECISIONS.md against fix run 4's text (34a57de): fix runs 5 and 6 changed D-014, D-015, D-017, D-018 and D-020 and added D-022 and D-023; every other entry, "
-          "and the questions at the end, are character for character the same",
+    check("DECISIONS.md against fix run 4's text (34a57de), the approval run's paragraphs taken back: fix runs 5 and 6 changed D-014, D-015, D-017, D-018 and D-020 "
+          "and added D-022 and D-023; every other entry, and the questions at the end, are character for character the same",
           differ == ["D-014", "D-015", "D-017", "D-018", "D-020"] and sorted(set(now_e) - set(then_e)) == ["D-022", "D-023"] and len(then_e) == 23, f"differ: {' '.join(differ)}; {len(now_e)} parts now")
     # Fix run 6: the same comparison with the text that fix run 6 started from (c9349ca).
     then5 = decision_entries(at_rev("docs/DECISIONS.md", REV5))
     differ5 = sorted(k for k in then5 if now_e.get(k) != then5[k])
-    check("DECISIONS.md against fix run 5's text (c9349ca): fix run 6 changed D-015, D-018 and D-022 and added D-023; every other entry, and the questions at the end, "
-          "are character for character the same",
+    check("DECISIONS.md against fix run 5's text (c9349ca), the approval run's paragraphs taken back: fix run 6 changed D-015, D-018 and D-022 and added D-023; "
+          "every other entry, and the questions at the end, are character for character the same",
           differ5 == ["D-015", "D-018", "D-022"] and sorted(set(now_e) - set(then5)) == ["D-023"] and len(then5) == 24, f"differ: {' '.join(differ5)}; {len(now_e)} parts now")
     check("D-018 and D-022 have only gained text in fix run 6: every line fix run 5 left is still there, in order (the notes on m1, m2 and m3)",
           all(only_gained(then5.get(k, ""), now_e.get(k, "")) for k in ("D-018", "D-022")))
@@ -1380,29 +1453,40 @@ def plain():
     """Fix run 4, item 6, kept up in fix runs 5 and 6: docs/phases/phase-01/DECISIONS-FOR-ANDREW.md lists D-009 to D-023 in plain language: for each,
     what it decides, what happens if the user says no, and the run's recommendation. A text check cannot tell whether
     the language is plain or the summary right; it checks that nothing is missing and that the quoted facts are the
-    ones DECISIONS.md has."""
+    ones DECISIONS.md has.
+    Approval run: the user answered the page on 2026-12-05 with yes to all. The page is kept as what the user was asked: it
+    is fix run 6's text but for two lines that say so. An entry that the page shows as waiting must now be approved in
+    DECISIONS.md with that date (this check required the opposite until the approval), and an entry that the page calls
+    the user's own must have the user's yes for what was open inside it."""
     page, dec = read("docs/phases/phase-01/DECISIONS-FOR-ANDREW.md"), read("docs/DECISIONS.md")
-    check("the page says that it is unreviewed (fix run 6) and that DECISIONS.md is right where the two differ",
-          "unreviewed (fix run 6)" in flat(page[:600]) and "where they differ, that file is right" in flat(page[:600]) and "D-009 to D-023" in page[:60])
-    entries = re.findall(r"^\*\*(D-\d\d\d)(?::\*\*|\*\* \(yours, (\d{4}-\d\d-\d\d)\):) (.*?)(?=^\*\*D-\d\d\d|^A yes is recorded)", page, re.M | re.S)
+    check("the page says that it is unreviewed (fix run 6), that DECISIONS.md is right where the two differ, and that it was answered on 2026-12-05 with yes to all",
+          "unreviewed (fix run 6)" in flat(page[:600]) and "where they differ, that file is right" in flat(page[:600]) and "D-009 to D-023" in page[:60]
+          and "**Answered 2026-12-05: yes to all.**" in page[:600] and "\nYes to all, 2026-12-05; `docs/DECISIONS.md` has each line.\n" in page)
+    lines, lines6 = page.replace("\r\n", "\n").split("\n"), at_rev("docs/phases/phase-01/DECISIONS-FOR-ANDREW.md", REV6).replace("\r\n", "\n").split("\n")
+    moved = [k for k in range(min(len(lines), len(lines6))) if lines[k] != lines6[k]]
+    check("the page is line for line what fix run 6 left (9d989b1), but for the two lines that say it was answered",
+          len(lines) == len(lines6) > 50 and len(moved) == 2 and all("2026-12-05" in lines[k] for k in moved), f"{len(moved)} lines differ")
+    entries = re.findall(r"^\*\*(D-\d\d\d)(?::\*\*|\*\* \(yours, (\d{4}-\d\d-\d\d)\):) (.*?)(?=^\*\*D-\d\d\d|^Yes to all, 2026-12-05)", page, re.M | re.S)
     ids = [e[0] for e in entries]
     check("the page has one entry for each of D-009 to D-023, in order", ids == ["D-%03d" % i for i in range(9, 24)], " ".join(ids))
     for did, date, body in entries:
         body = flat(body)
         head = [l for l in dec.split("\n") if l.startswith(f"### {did}:")][0]
-        nxt = "## Questions to post" if did == "D-023" else "### D-%03d" % (int(did[2:]) + 1)
-        approved = "Approved by user: yes" in flat(between(dec, f"### {did}:", nxt))
+        entry = flat(between(dec, f"### {did}:", "### D-%03d" % (int(did[2:]) + 1)))
+        approved = "Approved by user: yes" in entry
         ok = "**If no" in body and "**I recommend" in body and len(body.split("**If no")[0].split()) >= 8
-        if date:      # the page calls it the user's own: DECISIONS.md must say so, with the same date, and the page must say what is open inside it
+        if date:      # the page calls it the user's own: DECISIONS.md must say so, with the same date; the page must say what was open inside it, and that has the yes of 2026-12-05
             ok = ok and approved and date in head and "**Open inside it:**" in body
-        else:         # the page says it waits for a yes or no: DECISIONS.md must not have it approved
-            ok = ok and not approved
-        check(f"{did}: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives ({'yours, ' + date if date else 'waiting'})", ok)
+            ok = ok and "**Approved by user: yes, 2026-12-05 (recorded in the approval run), for every choice the run made inside this entry" in entry
+        else:         # the page shows it as waiting for a yes or no: the user has said yes, and DECISIONS.md has it with the date of the answer
+            ok = ok and YES7 in entry and "Approved by user: not yet" not in entry
+        check(f"{did}: what it decides, what happens on a no, a recommendation; and DECISIONS.md has "
+              + (f"it as the user's own of {date}, with the yes of 2026-12-05 for what was open inside it" if date else "the user's yes of 2026-12-05 for what the page shows as waiting"), ok)
     d = flat(dec)
-    d23 = flat(between(dec, "### D-023", "## Questions to post"))
+    d23 = flat(between(dec, "### D-023", "### D-024"))
     facts = (("D-011: 30% of the rotation energy in 10 s", "lost 30%" in page and "lost 30% of the rotation energy" in d),
              ("D-015: twenty-one differences, and the last one changes a rule", "twenty-one differences" in page and "the last one changes a rule" in flat(page)
-              and "Read the twenty-one differences before you lock the file" in d and "20. (Fix run 5, review 3 finding m5" in d
+              and "with all twenty-one differences from D-002's text" in d and "20. (Fix run 5, review 3 finding m5" in d
               and "Unlike items 13 to 20, this one changes a rule:** 21. KT-2's settle check measures each cube's centre from its **settled pose**" in d),
              ("D-016: 4 km and MPL-2.0", "4 km working range" in flat(page) and "working range 4 km" in d and "MPL-2.0" in page and "`cbindgen` MPL-2.0" in d),
              ("D-018: 166 operations against under a dozen; five steps", "166 arithmetic operations per sliding point and pass" in flat(page) and "under a dozen" in flat(page) and "five fixed refinement steps" in flat(page)
@@ -1417,6 +1501,7 @@ def plain():
               "5 of 950 slope cases fail at 60 steps a second, none at 120" in flat(page) and "their group is PROVISIONAL at 60" in flat(page)
               and "expected to fail its 20-cube run, by tipping" in flat(page) and '"settled" is step 60' in flat(page) and "step 120 is the other choice" in flat(page)
               and "**The count the documents use from now on: 5 of 950 at 60 Hz**" in d and "At 120 Hz 0 of 950 fail." in d23 and "**Chosen by me, not yet approved: the tick, 60.**" in d23
+              and "**tick 60 for KT-2's settled pose**" in d23
               and "The other choice I looked at is tick 120" in d23 and "to FAIL the 20-cube run at 30 Hz by tipping" in d23))
     for name, ok in facts:
         check(f"the page's numbers are the ones DECISIONS.md has: {name}", ok)
@@ -1478,8 +1563,10 @@ def d22():
                                                  "gate.py " "report, lock or unlock, do not run G2.7, do not edit locked files, BRIEF.md or README.md. Do not tune KT-2 or KT-3. Claim "
                                                  "nothing about Rust.")):
         check(f"D-022 has the user's words on {name}", words in d)
-    check("D-022 approves the user's five points and nothing the run chose",
-          "Approved by user: yes, 2026-12-04, for the five points as worded above" in d and 'are proposals and stay "not yet"' in d and 'D-009 to D-017 are still "not yet"' in d)
+    check("D-022's approval line of 2026-12-04 is kept: it approved the user's five points and nothing the run chose; the user's yes of 2026-12-05 for those choices "
+          "follows it",
+          "Approved by user: yes, 2026-12-04, for the five points as worded above" in d and 'are proposals and stay "not yet"' in d and 'D-009 to D-017 are still "not yet"' in d
+          and "**Approved by user: yes, 2026-12-05 (recorded in the approval run), for every choice the run made inside this entry" in d)
     check("D-022 says which earlier orders of the user point 1 replaces, and that each of those entries keeps its text",
           "Point 1 replaces three earlier orders, and each of those entries keeps its text as the record of its day" in d
           and all(w in d for w in ("D-019 point 1", "D-020 point 2", "D-021 point 2")))
@@ -1495,8 +1582,10 @@ def d22():
     check("D-022 reports O-5 as found on the way, outside the review's findings, with nothing changed for it",
           "**Found while carrying out point 2, and not one of the review's findings: O-5**" in d and "**Nothing was changed for it.**" in d and "(`CLAUDE.md`, rule 13)" in d)
     d18 = flat(between(dec, "### D-018", "### D-019"))
-    check("D-018's approval line names the one thing D-022 decides in it, the rule at the limit, and keeps the rest 'not yet'",
-          "Approved by user: point 1's rule at the limit, **yes, 2026-12-04 (D-022, point 1)**" in d18 and "**Not yet approved:**" in d18 and "Approved by user: yes" not in d18)
+    # Approval run: until 2026-12-05 this check required that D-018's line approve the rule at the limit and nothing else. The user then approved D-018 in full.
+    check("D-018's approval line still names the one thing D-022 decided in it, the rule at the limit with its date, and approves the rest since 2026-12-05",
+          "Point 1's rule at the limit has had the user's yes since 2026-12-04 (D-022, point 1): option (b), a root search with a fixed number of steps and a fixed "
+          "start, no exit that depends on the data." in d18 and "- " + YES7 + ", **in full**" in d18 and "**Not yet approved:**" not in d18)
 
 
 def rule5():
@@ -1867,13 +1956,15 @@ def keep6():
               note in now.get(tid, "") and now[tid].split(note)[0].rstrip() == then.get(tid, "").rstrip() != ""
               and "unreviewed (fix run 6)" in flat(now[tid].split(note)[1]) and "judged as written" in flat(now[tid].split(note)[1]) and "D-023" in flat(now[tid].split(note)[1]))
     # AT-08-03: the lines fix run 6 added are one paragraph in the bullet on the open point and a second PROVISIONAL line
-    b, b5 = now.get("AT-08-03", ""), then.get("AT-08-03", "")
+    # Approval run: AT-08-03 gained two marked pieces of wording (review 5, finding n3). They are taken out first; group WORDING7 checks them.
+    (b, side7, edges7), b5 = at0803_but_approval(now.get("AT-08-03", "")), then.get("AT-08-03", "")
     lines6 = provisionals(b)
     second = b[b.index("\n- PROVISIONAL (fix run 6;"):] if "\n- PROVISIONAL (fix run 6;" in b and len(lines6) == 2 else ""        # it runs to the end of the test
     counted = between(b, "\n  **Counted again in fix run 6", "\n- PROVISIONAL (fix run 4;") if "\n  **Counted again in fix run 6" in b else ""
-    check("AT-08-03: with the paragraph 'Counted again in fix run 6' and the second PROVISIONAL line taken out, the test is character for character what fix run 5 left",
-          second != "" and counted != "" and b.replace(counted, "").replace(second, "").rstrip() == b5.rstrip() != "",
-          f"{len(counted)} + {len(second)} characters added")
+    check("AT-08-03: with the paragraph 'Counted again in fix run 6' and the second PROVISIONAL line taken out (and, first, the two pieces of wording of the "
+          "approval run), the test is character for character what fix run 5 left",
+          second != "" and counted != "" and side7 != "" and edges7 != "" and b.replace(counted, "").replace(second, "").rstrip() == b5.rstrip() != "",
+          f"{len(counted)} + {len(second)} characters added in fix run 6; {len(side7)} + {len(edges7)} in the approval run")
     # the kill tests
     sec2, sec2_5 = between(acc, "## 2. The two kill tests", "## 3. Tests by phase"), between(acc5, "## 2. The two kill tests", "## 3. Tests by phase")
     kt2, kt2_5 = between(sec2, "### KT-2.", "### KT-3."), between(sec2_5, "### KT-2.", "### KT-3.")
@@ -1926,9 +2017,11 @@ def keep6():
 
 def d23():
     """Fix run 6: the user's decisions of 2026-12-04 on review 4 are recorded in D-023 in the user's words; what the run
-    did with them, and what it chose itself, is said there as the run's own; nothing else was approved."""
+    did with them, and what it chose itself, is said there as the run's own; nothing else was approved in that run.
+    Approval run: the user approved those choices on 2026-12-05 (group APPROVAL7). The entry's text is kept as the record of
+    its day, so the checks on it stand; the one that compares approval lines takes the approval run's paragraphs back first."""
     dec = read("docs/DECISIONS.md")
-    raw = between(dec, "### D-023", "\n---\n\n## Questions to post")
+    raw = between(dec, "### D-023", "### D-024")
     d, head = flat(raw), raw.split("\n")[0]
     check("D-023 is there, dated 2026-12-04; its heading names fix run 6 and says that what the run wrote is unreviewed",
           "2026-12-04" in head and "fix run 6" in head and "unreviewed (fix run 6)" in head and "review 4's findings M1 and m1 to m5" in head and "G1.8, E8 and E11" in head)
@@ -1966,17 +2059,19 @@ def d23():
                                                  "gate.py " "report, lock or unlock; do not run G2.7; do not edit locked files, BRIEF.md or README.md; claim nothing about Rust. No "
                                                  "limit may be widened except item 1a, and no case removed from any range.")):
         check(f"D-023 has the user's words on {name}", words in d)
-    check("D-023 approves the user's five points and the rules, and nothing the run chose",
+    check("D-023's approval line of 2026-12-04 is kept: it approved the user's five points and the rules, and nothing the run chose; the user's yes of 2026-12-05 "
+          "for those choices follows it",
           "Approved by user: yes, 2026-12-04, for the five points and the rules as worded above." in d and 'are proposals and stay "not yet"' in d
-          and "D-009 to D-018 keep the approval lines they had." in d)
+          and "D-009 to D-018 keep the approval lines they had." in d
+          and "**Approved by user: yes, 2026-12-05 (recorded in the approval run), for every choice the run made inside this entry" in d)
 
     def approval(entry):
         found = re.search(r"^- Approved by user:.*$", entry, re.M)
         return found.group(0) if found else ""
-    now, then5 = decision_entries(dec), decision_entries(at_rev("docs/DECISIONS.md", REV5))
+    now, then5 = decision_entries(decisions_but_approval(dec)), decision_entries(at_rev("docs/DECISIONS.md", REV5))
     moved = [k for k in then5 if k != "end" and approval(now.get(k, "")) != approval(then5[k])]
-    check("fix run 6 approved nothing else: the approval line of every decision from D-000 to D-022 is what fix run 5 left, but for D-015's count of the differences "
-          "to read first (twenty became twenty-one)",
+    check("fix run 6 approved nothing else (the approval run's paragraphs taken back): the approval line of every decision from D-000 to D-022 is what fix run 5 "
+          "left, but for D-015's count of the differences to read first (twenty became twenty-one)",
           moved == ["D-015"] and "Read the twenty-one differences before you lock the file" in approval(now["D-015"])
           and sorted(k for k in then5 if k != "end") == [f"D-{k:03d}" for k in range(23)]
           and all(approval(then5[k]) != "" for k in then5 if k != "end"), "changed: " + " ".join(moved))
@@ -1987,7 +2082,8 @@ def d23():
           and "**Made before any outside engine has been run**" in settle and not os.path.exists(os.path.join(ROOT, "tools", "comparison")))
     check("D-023 says how each of its five points was carried out",
           all(f"**Point {k}, carried out.**" in d for k in ("1 (KT-2)", "2 (O-1)", "3 (O-5)", "4 (m2 to m5 and `--full`)", "5 (G1.8, E8, E11)")))
-    check("what the run chose inside the points is listed in D-023 as the run's own and not approved: the tick, the retry and the centre-only pose, and three readings of the group",
+    check("what the run chose inside the points is listed in D-023 as the run's own, not approved on its day (the user approved it on 2026-12-05: group APPROVAL7): "
+          "the tick, the retry and the centre-only pose, and three readings of the group",
           "**Chosen by me, not yet approved: the tick, 60.**" in d and "**Also chosen by me:**" in d
           and '**Chosen by me, not yet approved:** (a) "within 6%" is read as "at least 0.94 of the tallest allowed height", the boundary included' in d
           and "(b) the same cases are judged in runs at 120 Hz ticks" in d and "(c) the older corner row of D-021 was left exactly as it was" in d)
@@ -2336,7 +2432,9 @@ def minor6():
 
 def gate6():
     """Fix run 6, D-023 point 5: gate items G1.8, E8 and E11, which review 4 rated NOT MET. What each requires is written out
-    with the roadmap's own words; what a document can fix is fixed; what only the user can do is said plainly."""
+    with the roadmap's own words; what a document can fix is fixed; what only the user can do is said plainly.
+    Approval run: the user has done part of it (the approvals; D-024 for G1.8). The two checks on STATUS.md and on the gate
+    table of NOTES.md required "NOT MET" and "Only you" for all three items; they now require what stands after that run."""
     acc, bench, road = read("docs/spec/ACCEPTANCE.md"), read("docs/benchmarks/BENCHMARKS.md"), flat(read("docs/ROADMAP.md"))
     status, notes, readme = read("docs/STATUS.md"), read("docs/phases/phase-01/NOTES.md"), read("README.md")
     sec5 = between(acc, '## 5. "Every gate" E1 to E11', "## 6. Tests I found missing")
@@ -2367,14 +2465,19 @@ def gate6():
           len(bench) > 3000 and len(rest) < len(bench) and timed == [] and all(("BRIEF" in l.split("|")[2] or "BC-" in l.split("|")[2]) for l in goals) and len(goals) == 4
           and "These are goals from BRIEF section 8 and BRIEF_CHANGES.md. None is a claim." in bench
           and "Reminder of the arithmetic (RESEARCH.md section 11, not a measurement)" in bench, " ".join(timed))
-    d23 = flat(between(read("docs/DECISIONS.md"), "### D-023", "## Questions to post"))
+    d23 = flat(between(read("docs/DECISIONS.md"), "### D-023", "### D-024"))
     wait = flat(between(status, "- Waiting on: you.", "- Open BLOCKED items:"))
-    check("what only the user can do is said plainly, item by item, in D-023 and in STATUS.md under 'Waiting on: you'",
-          d23.count("**What only the user can do:**") == 3 and "**Gate item E11 (your approval)" in wait and "**Gate item G1.8 (a fresh-context review of all documents).**" in wait
-          and "**Gate item E8 (known limits; README.md).**" in wait and "Only you can order it, and a fix run cannot review its own text." in wait)
+    check("what only the user can do is said plainly, item by item, in D-023 (as fix run 6 wrote it) and, after the approval run, in STATUS.md under 'Waiting on: "
+          "you': the lock, the brief patch, the outside report and the approval (gate items E1 and E11), with BC-37 and README.md (E8) named",
+          d23.count("**What only the user can do:**") == 3 and "(gate items E1 and E11)" in wait and "**Lock `docs/spec/ACCEPTANCE.md`**" in wait
+          and "**Apply `docs/phases/phase-01/P01-brief.patch`**" in wait and "**Make the report**" in wait and "**Approve Phase 1:**" in wait and "**BC-37**" in wait
+          and "README.md (gate item E8)." in wait)
     gate_rows = {k: [l for l in notes.split("\n") if l.startswith(f"| {k} ")] for k in ("G1.8", "E8", "E11")}
-    check("NOTES.md does not claim the three items: its gate table rates G1.8, E8 and E11 NOT MET and says for each what only the user can do",
-          all(len(v) == 1 and "**NOT MET" in v[0] and "Only you" in v[0] for v in gate_rows.values()))
+    g = {k: (v[0] if len(v) == 1 else "") for k, v in gate_rows.items()}
+    check("NOTES.md rates the three items as they stand after the approval run and claims no more: G1.8 met by the user's decision D-024 and not by a review of all "
+          "documents, with the gap named; E8 met as review 5 rated it; E11 NOT MET, with what only the user can still do",
+          "**MET by your decision (D-024)**" in g["G1.8"] and "no review has read every document" in g["G1.8"] and "had no second read" in g["G1.8"]
+          and "| MET (review 5" in g["E8"] and "NOT MET" not in g["E8"] and "**NOT MET" in g["E11"] and "Only you" in g["E11"] and "recorded" in g["E11"])
     check("E8: README.md was not edited (it is what fix run 5 left), lists no engine capability and says that there is no engine yet",
           readme.replace("\r\n", "\n") == at_rev("README.md", REV5).replace("\r\n", "\n") and "**Status: planning. There is no engine yet.**" in readme and "There is no engine code." in readme)
     known = between(notes, "## Known limits", "\n## ")
@@ -2382,9 +2485,329 @@ def gate6():
           all(w in known for w in ("O-5", "KT-2", "AT-14-04", "O-1", "O-4", "PROVISIONAL", "AT-10-08", "Phase 8", "Phase 9", "no engine")))
 
 
-def notes6():
-    """Fix run 6: NOTES.md is the report of this run, from the template, and STATUS.md says where the project stands. (It takes
-    the place of group NOTES5: NOTES.md is rewritten every run, and fix run 5's report is in git at c9349ca.)"""
+def approval7():
+    """The approval run, the user's item 1 (the order dated 2026-12-05): "Record my approvals with today's date (2026-12-05),
+    'Approved by user: yes'": D-009 to D-018 with three additions, D-018 in full, and every choice inside D-019 to D-023.
+    The run changed approval paragraphs and added D-024, and nothing else in DECISIONS.md."""
+    dec, then = read("docs/DECISIONS.md"), at_rev("docs/DECISIONS.md", REV6).replace("\r\n", "\n")
+    now_e, then_e = decision_entries(dec), decision_entries(then)
+    differ = sorted(k for k in then_e if now_e.get(k) != then_e[k])
+    check("DECISIONS.md is character for character what fix run 6 left (9d989b1), but for the approval paragraphs of D-005 and of D-009 to D-023 and for the new entry "
+          "D-024: with those taken back nothing differs, in the text above every approval line and in the questions at the end",
+          len(dec) > 100000 and decisions_but_approval(dec) == then and sorted(set(now_e) - set(then_e)) == ["D-024"]
+          and differ == ["D-005"] + [f"D-{k:03d}" for k in range(9, 24)], "differ: " + " ".join(differ))
+    pars = {k: flat(approval_par(v)[1]) for k, v in now_e.items() if k != "end"}
+    olds = {k: flat(approval_par(v)[1]) for k, v in then_e.items() if k != "end"}
+    plain_yes = [k for k in ("D-009", "D-012", "D-013", "D-014") if pars.get(k, "").strip() == "- " + YES7 + "."]
+    check("D-009, D-012, D-013 and D-014: the approval line is 'Approved by user: yes, 2026-12-05 (recorded in the approval run).' and nothing more",
+          plain_yes == ["D-009", "D-012", "D-013", "D-014"], " ".join(plain_yes))
+    adds = (("D-010", "because the decision reverses Phase 0's suggestion in BC-25"),
+            ("D-011", 'with the user\'s addition: "with caution: AT-03-06 in Phase 3 checks it".'),
+            ("D-016", 'with the user\'s addition: "cbindgen licence decided in Phase 5".'),
+            ("D-017", 'with the user\'s addition: "cost measured in Phase 10".'))
+    for k, words in adds:
+        check(f"{k}: approved on 2026-12-05, with these words on its approval line: {words[:70]}",
+              pars.get(k, "").startswith("- " + YES7) and words in pars.get(k, "") and "not yet" not in pars.get(k, ""))
+    acc = read("docs/spec/ACCEPTANCE.md")
+    check("the test that the user's addition to D-011 names exists: AT-03-06 is a Phase 3 test of the orientation update",
+          "AT-03-06 in Phase 3" in pars.get("D-011", "") and "**AT-03-06. Orientation update accuracy** (G3.1, G3.3" in acc)
+    p15 = pars.get("D-015", "")
+    check("D-015: approved on 2026-12-05 with all twenty-one differences, the tick of item 21 among them; final when the user locks ACCEPTANCE.md, which the approval "
+          "run did not do; what the line said before is kept as history",
+          p15.startswith("- " + YES7 + ": the kill-test numbers with all twenty-one differences from D-002's text, the tick of item 21, 60, among them (D-023).")
+          and "They become final when the user locks `docs/spec/ACCEPTANCE.md`" in p15 and "the approval run did not lock it" in p15
+          and '(Until the approval run this line read "not yet"' in p15 and "Approved by user: not yet" not in p15)
+    p18 = pars.get("D-018", "")
+    check("D-018: approved in full on 2026-12-05: point 1 as it is written out (the division, Newton's method, five steps, the scaling) and points 2 and 3; the rule at "
+          "the limit has had the user's yes since 2026-12-04 (D-022, point 1)",
+          p18.startswith("- " + YES7 + ", **in full**: point 1 as it is written out (the division by `|j*|`, Newton's method, five steps, the scaling at the end) and points 2 and 3.")
+          and "has had the user's yes since 2026-12-04 (D-022, point 1)" in p18 and "Not yet approved" not in p18)
+    inside = "**Approved by user: yes, 2026-12-05 (recorded in the approval run), for every choice the run made inside this entry"
+    names = (("D-019", ("the derived impact-speed bound of AT-13-07, `v + (1 - 1/(2 n_sub)) g h_tick`", "in place of the fix the user had preferred")),
+             ("D-020", ('(listed above as "chosen by me")',)),
+             ("D-021", ("what PROVISIONAL means", "which cases are the corner cases")),
+             ("D-022", ('the run\'s reading of "STOP"',)),
+             ("D-023", ("**tick 60 for KT-2's settled pose**", "**the three readings of the O-1 group:**",
+                        '(a) "within 6%" is "at least 0.94 of the tallest allowed height", the boundary included',
+                        "(b) the same cases are judged in runs at 120 Hz ticks", "(c) the older corner row of D-021 stays as it was")))
+    for k, words in names:
+        p, old = pars.get(k, ""), olds.get(k, "")
+        check(f"{k}: the approval line of its day is kept word for word, and after it stands the user's yes of 2026-12-05 for every choice the run made inside the entry"
+              + (", naming: " + "; ".join(w[:45] for w in words) if k in ("D-019", "D-023") else ""),
+              old != "" and p.startswith(old.strip()) and p.count(inside) == 1 and all(w in p for w in words) and 'is "not yet" any more' in p)
+    p5, old5 = pars.get("D-005", ""), olds.get("D-005", "")
+    check("D-005: its approval line is kept and has gained BC-36, accepted on 2026-12-05 and not applied",
+          old5 != "" and p5.startswith(old5.strip()) and "BC-36: accepted on 2026-12-05 (recorded in the approval run" in p5 and "`docs/BRIEF.md` is locked and still has the old line" in p5)
+    dated = [k for k, p in pars.items() if k != "D-000" and "Approved by user: yes" in p and re.search(r"2026-12-0\d", p)]
+    check("every decision from D-001 to D-024 has 'Approved by user: yes' with a date on its approval line (the file's rule: a decision is final only when "
+          "'Approved' has a date), and no approval line says 'Approved by user: not yet'",
+          sorted(dated) == [f"D-{k:03d}" for k in range(1, 25)] and not any("Approved by user: not yet" in p for k, p in pars.items() if k != "D-000"),
+          f"{len(dated)} of {len(pars) - 1}")
+    check("the approvals carry the user's date, 2026-12-05: fifteen approval lines say 'yes, 2026-12-05 (recorded in the approval run)' (D-009 to D-018 and the five "
+          "entries D-019 to D-023), and the two later days on which the run itself took place stand nowhere in the file",
+          dec.count("yes, 2026-12-05 (recorded in the approval run)") == 15 and "2026-12-06" not in dec and "2026-12-07" not in dec,
+          f"{dec.count('yes, 2026-12-05 (recorded in the approval run)')} times")
+
+
+def d24():
+    """The approval run, the user's item 2: D-024 in the user's words: gate item G1.8 is met by the series of fresh-context
+    reviews 1 to 5, with the gap stated; the sub-agent's patch of fix run 6 is accepted; the rule for the guard from now on."""
+    dec, status, acc = read("docs/DECISIONS.md"), flat(read("docs/STATUS.md")), read("docs/spec/ACCEPTANCE.md")
+    raw = between(dec, "### D-024", "\n---\n\n## Questions to post")
+    d, head = flat(raw), raw.split("\n")[0]
+    check("D-024 is there, the last entry; its heading has the date 2026-12-05, names gate item G1.8 and the sub-agent's patch, and carries the run's mark",
+          "2026-12-05" in head and "G1.8" in head and "sub-agent's patch of fix run 6" in head and "approval run" in head and sorted(decision_entries(dec))[-2] == "D-024")
+    for name, words in (("G1.8 and the gap", "G1.8 is met by the series of fresh-context reviews 1 to 5 (review 1 read all documents; reviews 2 to 5 reviewed every fix). Gap stated: "
+                                             "the ARCHITECTURE and NETCODE edits of fix runs 1 and 3 had no second read; Phases 2 and 3 test them in code."),
+                        ("the sub-agent's patch and the guard", "applying the sub-agent's patch in fix run 6 is accepted; from now on, if the guard blocks a sub-agent, stop and report.")):
+        check(f"D-024 has the user's words on {name}", f'"{words}"' in d)
+    check("D-024 is approved by the user on 2026-12-05, and says what answer it gives to: review 5's rating of G1.8 and its finding n5",
+          "Approved by user: yes, 2026-12-05 (the user's own decision; recorded in the approval run)." in d and "rates G1.8 NOT MET" in d and "finding n5" in d)
+    revs = {k: flat(read(f"docs/phases/phase-01/P01-fresh-context-REVIEW{'' if k == 1 else '-' + str(k)}.md")) for k in range(1, 6)}
+    check("the five review files are there, and the verdicts D-024 gives for reviews 2 to 5 are the ones in the files: FAIL, FAIL, FAIL, PASS with known limits",
+          all(len(v) > 5000 for v in revs.values()) and "**Result: FAIL.**" in revs[2] and "**Verdict: FAIL.**" in revs[3] and "**Verdict: FAIL.**" in revs[4]
+          and "**Verdict: PASS with known limits.**" in revs[5] and "Verdicts: FAIL, FAIL, FAIL, PASS with known limits (VERIFIED)." in d)
+    check("what D-024 quotes from the reviews is in them: review 5's 'no review has read every document' and its two options; review 2's 'Read in full' for NETCODE.md; "
+          "and review 1 names all seven documents in its findings and none as unread",
+          '"no review has read every document"' in d and "no review has read every document" in revs[5]
+          and "order a full review, or decide that the series of reviews is enough and have DECISIONS.md record it" in revs[5] and "Read in full" in revs[2]
+          and all(w in revs[1] for w in ("ACCEPTANCE.md", "MATH.md", "ARCHITECTURE.md", "NETCODE.md", "FFI.md", "DETERMINISM.md", "BENCHMARKS.md")))
+    import subprocess
+    log = subprocess.run(["git", "-C", ROOT, "log", "--format=%h", "--", "docs/spec/ARCHITECTURE.md", "docs/spec/NETCODE.md"], capture_output=True, text=True).stdout.split()
+    listed = sorted(re.findall(r"\b[0-9a-f]{7}\b", between(d, "- The gap.", "- Review 5 says") if "- The gap." in d and "- Review 5 says" in d else ""))
+    check("the gap, against git: the commits that changed ARCHITECTURE.md or NETCODE.md are the six D-024 lists (the docs run, four of the first fix run, one of fix "
+          "run 3) and no other, so no run after fix run 3 changed either file",
+          len(log) == 6 and sorted(log) == listed, f"git: {' '.join(sorted(log))}; D-024: {' '.join(listed)}")
+    sec5 = between(acc, '## 5. "Every gate" E1 to E11', "## 6. Tests I found missing")
+    check("the gap is carried where D-024 says: STATUS.md has it in the table of known limits and under 'Before Phase 2'; ACCEPTANCE section 5 says how G1.8 is met",
+          status.count("the ARCHITECTURE and NETCODE edits of fix runs 1 and 3 had no second read") >= 2 and "Phases 2 and 3** test them in code" in status
+          and "G1.8 is met by the series of reviews 1 to 5, and stated the gap that leaves (D-024)" in flat(sec5))
+    check("the rule for the guard is carried into STATUS.md: from now on a run stops and reports when the guard blocks a sub-agent",
+          "from now on a run stops and reports when the guard blocks a sub-agent" in status and "It does not apply the sub-agent's change itself" in d)
+
+
+def bc36():
+    """The approval run, the user's item 1: "BC-36 accepted. Update BRIEF_CHANGES.md and P01-brief.patch's header to say BC-36
+    is accepted. Do not change the patch's content." The brief itself is locked and was not touched."""
+    import subprocess
+    changes, patch = read("docs/research/BRIEF_CHANGES.md"), read("docs/phases/phase-01/P01-brief.patch").replace("\r\n", "\n")
+    then = at_rev("docs/phases/phase-01/P01-brief.patch", REV6).replace("\r\n", "\n")
+
+    def split(text):
+        i = text.find("\ndiff --git ")
+        return (text[:i + 1], text[i + 1:]) if i != -1 else (text, "")
+    (head, body), (head6, body6) = split(patch), split(then)
+    check("the patch's content was not changed: from its first 'diff' line to its end it is byte for byte what fix run 6 left (9d989b1)",
+          body != "" and body == body6 and len(body) > 5000 and body.startswith("diff --git a/docs/BRIEF.md b/docs/BRIEF.md\n"), f"{len(body)} characters")
+    check("the patch's header says that BC-36 is accepted, with the date: in its title, in a paragraph of its own, in the list of blocks and under 'BC-36'; and that "
+          "the patch is still not applied",
+          head.split("\n")[0] == "P01 brief changes: BC-01 to BC-04 and BC-36 (all accepted)" and "BC-36 IS ACCEPTED. You accepted it on 2026-12-05" in head
+          and "  Block 1  section 1            BC-36   accepted on 2026-12-05." in head and "BC-36: accepted on 2026-12-05, and changed since Phase 0" in head
+          and "STATUS: NOT APPLIED." in head)
+    check("no line of the header calls BC-36 proposed or undecided any more (the word still stands, rightly, for the rollback goal's tag and for BC-37), and no header "
+          "line starts with 'diff' (git would take it for the start of the patch)",
+          head != "" and not any("BC-36" in l and ("PROPOSED" in l or "proposed" in l) for l in head.split("\n")) and "You have not decided" not in head
+          and "To apply everything EXCEPT BC-36" not in head and "(PROPOSED)" not in head and not any(l.startswith("diff") for l in head.split("\n")))
+    hashes, hashes6 = re.findall(r"\b[0-9a-f]{64}\b", head), re.findall(r"\b[0-9a-f]{64}\b", head6)
+    check("the header's hashes of the brief (before, with all four blocks, without block 1) are the ones fix run 6 left: the diff did not change, so neither did they",
+          len(hashes6) >= 3 and hashes == hashes6, f"{len(hashes)} hashes")
+    applies = subprocess.run(["git", "-C", ROOT, "apply", "--check", "docs/phases/phase-01/P01-brief.patch"], capture_output=True, text=True)
+    brief = read("docs/BRIEF.md")
+    check("the patch still fits the brief as it is today (`git apply --check`, which changes nothing), and the brief is not changed: it is what fix run 6 left and still "
+          "has the line that BC-36 removes",
+          applies.returncode == 0 and len(brief) > 20000 and brief.replace("\r\n", "\n") == at_rev("docs/BRIEF.md", REV6).replace("\r\n", "\n")
+          and "It is a resume project." in brief, applies.stderr.strip()[:200])
+    blocks, _, _, deletions = changed_blocks(at_rev("docs/research/BRIEF_CHANGES.md", REV6), changes)
+    heads = [l for l in changes.split("\n") if l.startswith("### BC-36.") or l.startswith("### BC-37.")]
+    check("BRIEF_CHANGES.md says that BC-36 is accepted (2026-12-05) and not applied, in its status list, in BC-36's heading and in a first line under it; BC-37 is "
+          "still proposed; and nothing else in the file changed (four blocks differ from fix run 6's text, each with the date; no line was taken out)",
+          len(heads) == 2 and heads[0].endswith("(accepted on 2026-12-05; not applied yet)") and heads[1].endswith("(new; proposed, no patch)")
+          and "**Accepted by the user on 2026-12-05** (recorded in the approval run; `docs/DECISIONS.md`, D-005):" in flat(changes)
+          and '- **Accepted by the user on 2026-12-05** ("BC-36 accepted"; recorded in the Phase 1 approval run;' in flat(changes)
+          and len(blocks) == 4 and all("2026-12-05" in " ".join(lines) for _, lines, _ in blocks) and not deletions,
+          f"{len(blocks)} blocks differ; {len(deletions)} places with lines taken out")
+    d5 = flat(between(read("docs/DECISIONS.md"), "### D-005", "### D-006"))
+    check("DECISIONS.md records it on D-005's approval line, and STATUS.md says that BC-36 is accepted and not applied",
+          'BC-36: accepted on 2026-12-05 (recorded in the approval run; the user: "BC-36 accepted").' in d5
+          and "**BC-36 accepted.**" in read("docs/STATUS.md") and "BC-36 is accepted (2026-12-05) and not applied" in flat(read("docs/STATUS.md")))
+
+
+def wording7():
+    """The approval run, the user's item 3: "Review 5's minor findings 1 to 4, wording only, no number or rule changes."
+    ACCEPTANCE.md gained marked notes and lost nothing; each note says what the user ordered, with the numbers of review 5's
+    own file, of the saved model output or of the model script."""
+    import difflib
+    acc, acc6 = read("docs/spec/ACCEPTANCE.md"), at_rev("docs/spec/ACCEPTANCE.md", REV6).replace("\r\n", "\n")
+    review = flat(read("docs/phases/phase-01/P01-fresh-context-REVIEW-5.md"))
+    out, script = read("docs/phases/phase-01/check_spec_math.out.txt"), read("docs/spec/check_spec_math.py")
+    ops = difflib.SequenceMatcher(None, acc6.split("\n"), acc.split("\n"), autojunk=False).get_opcodes()
+    added = sum(j2 - j1 for tag, i1, i2, j1, j2 in ops if tag == "insert")
+    check("ACCEPTANCE.md only gained lines in the approval run: every line fix run 6 left (9d989b1) is still there, unchanged and in order; no line was taken out or reworded",
+          len(acc) > len(acc6) > 100000 and all(tag in ("equal", "insert") for tag, *_ in ops) and added > 50, f"{added} lines added in {sum(tag == 'insert' for tag, *_ in ops)} places")
+    now, then = dict(at_blocks(acc)), dict(at_blocks(acc6))
+    off = [f"{t} {f}" for t in now for f in FIELDS if field(now[t], f) != field(then.get(t, ""), f) or field(now[t], f) == ""]
+    check("no number or rule of a test changed: no test was added or removed, and the seven fields of all 93 tests (setup, step and platforms, ranges, expected, "
+          "tolerance, catches, negative check) are word for word what fix run 6 left",
+          sorted(now) == sorted(then) and len(now) == 93 and not off, f"{len(now)} tests; fields that differ: {len(off)}" + (": " + "; ".join(off[:6]) if off else ""))
+    differ = sorted(t for t in now if now[t] != then.get(t))
+    b, side, edges = at0803_but_approval(now.get("AT-08-03", ""))
+    check("AT-08-03 is the one test that differs from fix run 6's text, and with its two marked pieces of the approval run taken out (the bullet 'Which side is `b`', "
+          "the note on the group's edges) it is character for character what fix run 6 left",
+          differ == ["AT-08-03"] and side != "" and edges != "" and b == then.get("AT-08-03", "") != "", " ".join(differ))
+    sec2, sec2_6 = between(acc, "## 2. The two kill tests", "## 3. Tests by phase"), between(acc6, "## 2. The two kill tests", "## 3. Tests by phase")
+    kt2, kt2_6 = between(sec2, "### KT-2.", "### KT-3."), between(sec2_6, "### KT-2.", "### KT-3.")
+    s, s6 = settle_bullet(kt2), settle_bullet(kt2_6)
+    ends = (("n2", "(D-023) and is unchanged.)"), ("n1", "The rule is\n    unchanged.)"), ("n4", "and not a margin of the design.)"))
+    bare, notes, sf = s, {}, flat(s)
+    for f, end in ends:
+        start = f"\n    (Approval run, 2026-12-05; review 5, finding {f}; wording only; unreviewed (approval\n    run)."
+        notes[f] = flat(between(s, start, end) + end) if start in s and end in s[s.index(start):] else ""
+        bare = cut(bare, start, end)
+    check("the kill tests: KT-3 is character for character what fix run 6 left; so is KT-2 outside its bullet 'Settle'; so is the rule of that bullet (its text down to "
+          "the first sub-bullet); and the whole bullet is, once its three marked notes of the approval run are taken out",
+          sec2[sec2.index("### KT-3."):] == sec2_6[sec2_6.index("### KT-3."):] and kt2.replace(s, "") == kt2_6.replace(s6, "") and len(kt2_6) > 3000
+          and s.split("\n  - ")[0] == s6.split("\n  - ")[0] != "" and s != s6 and bare == s6 and all(notes.values()), f"notes found: {' '.join(k for k, v in notes.items() if v)}")
+    check("n1: KT-2 says that the settle check misses any movement that ends before tick 60, a slide or a lean as well as a deep sink; the note stands under 'What is no "
+          "longer caught' and changes no rule",
+          'the check misses any movement that ends before tick 60, in any direction: a stack that slides or leans in the first 60 ticks and then lies still is "settled", '
+          "not only one that sinks deep." in notes["n1"] and notes["n1"].endswith("The rule is unchanged.)")
+          and "What is no longer caught: a stack that sinks deep in the first second and then lies still." in sf and "finding n1;" in sf
+          and sf.index("What is no longer caught: a stack that sinks deep in the first second and then lies still.") < sf.index("finding n1;")
+          and "it misses any movement that ends before tick 60" in review)
+    v = re.search(r"\| 10 \| 20 Hz \| [\d.]+ mm \| [\d.]+ mm \| \*\*([\d.]+) m/s\*\* \|.*?\| 20 \| 20 Hz \| [\d.]+ mm \| [\d.]+ mm \| \*\*([\d.]+) m/s\*\* \|", review)
+    check("n2: KT-2 says that with contacts at 20 Hz the stack is still sinking at tick 60, with review 5's two speeds (0.0117 m/s for 10 cubes, 0.037 m/s for 20), "
+          "faster than the check's 0.01 m/s; a known limit for Phase 9; the tick is unchanged. The note stands under 'Why tick 60'",
+          bool(v) and v.group(1) == "0.0117" and agrees("0.037", v.group(2)) and "With contacts at 20 Hz the sink is not over at tick 60. The stack is still sinking then: "
+          "at 0.0117 m/s for 10 cubes and 0.037 m/s for 20 in review 5's model of the sink alone, faster than this check's own 0.01 m/s limit." in notes["n2"]
+          and "This is a known limit for Phase 9." in notes["n2"] and "20 Hz is not a default." in notes["n2"]
+          and all(w in sf for w in ("- **Why tick 60.**", "finding n2;", "- **What the check still catches, and what it no longer does.**"))
+          and sf.index("- **Why tick 60.**") < sf.index("finding n2;") < sf.index("- **What the check still catches, and what it no longer does.**"),
+          f"review 5: {v.group(1) if v else '?'} and {v.group(2) if v else '?'} m/s")
+    sec3 = between(acc, "## 3. Tests by phase", "## 4. Gate items that are not automated tests")
+    start9 = flat(between(sec3, "### Phase 9.", "\n**AT-09-01"))
+    in9 = flat(between(read("docs/STATUS.md"), "- **In Phase 9: deal with the known limits**", "- Later (your list of 2026-12-02"))
+    check("n2 as a known limit for Phase 9: the start of Phase 9 in ACCEPTANCE.md names it as a third known limit, marked, and STATUS.md has it as item 3 of the Phase 9 "
+          "list, both with the same two speeds",
+          "**A third known limit for Phase 9, named in the approval run (2026-12-05; review 5, finding n2; unreviewed (approval run)).**" in start9
+          and "(0.0117 m/s for 10 cubes and 0.037 m/s for 20 in review 5's model of the sink alone)" in start9 and "The tick and the check are unchanged." in start9
+          and "3. **KT-2's settle check with contacts at 20 Hz**" in in9 and "at 0.0117 m/s for 10 cubes and 0.037 m/s for 20" in in9)
+    l10 = ok_lines(out, "KT-2 with 10 cubes at CONTACT_HERTZ 30: the stack settles by the rule of D-023 at the first try")
+    m10 = re.search(r": ([\d.]+) mm from the pose at tick 60; ([\d.]+) mm from the start", l10[0] if l10 else "")
+    check("n4: KT-2 says that the margins of its 10-cube run come from one model, the project's, and gives review 5's numbers next to them (24.6 mm and 54.7 mm, with "
+          "which the rule up to fix run 5 would have failed the run) and review 4's 48.76 mm; the project's two numbers are the saved model output's",
+          bool(m10) and agrees("16", m10.group(1)) and agrees("48.8", m10.group(2))
+          and "The margins of the 10-cube run, 16 mm and 48.8 mm, come from one model, the project's." in notes["n4"]
+          and "Review 5's own model of the same run gives 24.6 mm from the settled pose and 54.7 mm from the start, so there the rule as it stood up to fix run 5 would "
+          "have failed the run." in notes["n4"] and "Review 4's model gives 48.76 mm from the start." in notes["n4"]
+          and "| mine (10 cubes, 30 Hz contacts) | 24.6 mm | 54.7 mm | would have failed |" in review and "| review 4's | not given | 48.76 mm | passed |" in review
+          and "- **Expected result of this engine**" in sf and "finding n4;" in sf and sf.index("- **Expected result of this engine**") < sf.index("finding n4;"), f"saved output: {m10.group(1) if m10 else '?'} and {m10.group(2) if m10 else '?'} mm")
+    side_f = flat(side)
+    check("n3, which side is `b`: AT-08-03 says that `b` is the smaller side of a base that is not square, wherever the test writes `b`, and that the models used it so; "
+          "the model script does take the smaller side in the three functions the bullet names; the bullet stands outside the seven fields and says that no range changed",
+          "If the two sides of the base differ, **`b` is the smaller one**, wherever this test writes `b`" in side_f and "(`incline_cases`, `incline_band`, `in_o1_group`)" in side_f
+          and "No range changed: this states what the Ranges line left open." in side_f and "unreviewed (approval run)" in side_f
+          and script.count("b1, b2 = rng.uniform(0.2, 2.0), rng.uniform(0.2, 2.0)") == 2 and script.count("height = min(b1, b2) / (1.5 * max(tan, mu_k) * ") == 2
+          and "tallest = 2 * min(c[4][0], c[4][2]) / (1.5 * max(tan, c[3]))" in script
+          and all(f"def {name}(" in script for name in ("incline_cases", "incline_band", "in_o1_group")) and "min(c[4][0], c[4][2])" in review)
+    l5 = ok_lines(out, "every case that fails is in the group of D-023, point 2")
+    e = re.search(r"height at least ([\d.]+) of the tallest allowed; slope at most ([\d.]+) degrees; tan / mu_s at least ([\d.]+)", l5[0] if l5 else "")
+    edges_f = flat(edges)
+    check("n3, the edges: AT-08-03 says that the failing cases C[94] and D2[15] sit 0.003 and 0.006 inside the group's edges, with review 5's two numbers (0.94298 of the "
+          "tallest height; tan / mu_s 0.8659), which agree with the saved model output's; it says which reading of 'within 6%' stands and what the other would do",
+          bool(e) and agrees(e.group(1), "0.94298") and e.group(3) == "0.8659"
+          and "Case C[94] has a height of 0.94298 of the tallest allowed: 0.003 inside the edge at 0.94." in edges_f
+          and "Case D2[15] has `tan(theta) / mu_s` = 0.8659: 0.006 inside the edge at 0.86." in edges_f
+          and '"Within 6%" stands as "at least 0.94 of the tallest allowed height, the boundary included"' in edges_f and "(`c` at least 0.9434 of the tallest), C[94] would be outside the group" in edges_f
+          and "That would be reported as a failure.)" in edges_f
+          and "C[94] is 0.003 inside the height edge (0.94298 against 0.94)." in review and "D2[15] is 0.006 inside the edge of `tan / mu_s` (0.8659 against 0.86)." in review
+          and "(`c >= 0.9434` of the tallest), C[94] falls outside the group." in review,
+          f"saved output: height at least {e.group(1) if e else '?'}, tan / mu_s at least {e.group(3) if e else '?'}")
+    (part, rows), (part6, rows6) = provisional_rule(acc), provisional_rule(acc6)
+    check("nothing became PROVISIONAL and no group edge moved: section 1's part on PROVISIONAL limits and cases, with its table of three rows, is character for "
+          "character what fix run 6 left",
+          part == part6 and len(rows) == 3 and len(part6) > 2000)
+    head_ = flat(acc[:acc.index("\n## ")]) if "\n## " in acc else ""
+    item21 = flat(acc[acc.index("\n21. **KT-2's settle check after fix run 6**"):] if "\n21. **KT-2's settle check after fix run 6**" in acc else "")
+    check("the file's first lines and section 10, item 21 say what the approval run did: wording only, no number, range, limit or rule changed, nothing taken out, "
+          "nothing locked; item 21 has the three additions of review 5 and that the tick is approved",
+          "**Approval run (2026-12-05).**" in head_ and "**No number, range, limit or rule of any test changed, and no sentence was taken out.**" in head_
+          and "The approval run did not lock this file." in head_ and "**After the approval run (2026-12-05; unreviewed (approval run)).**" in item21
+          and "The user approved the tick, 60 (D-023), so (a) is no longer only my choice." in item21 and all(f"({f})" in item21 for f in ("n1", "n2", "n4")))
+    for rel in ("docs/spec/MATH.md", "docs/spec/ARCHITECTURE.md", "docs/spec/DETERMINISM.md", "docs/spec/NETCODE.md", "docs/spec/FFI.md", "docs/benchmarks/BENCHMARKS.md",
+                "docs/spec/check_spec_math.py", "docs/phases/phase-01/check_spec_math_mutations.py", "README.md", "docs/BRIEF.md", "docs/ROADMAP.md", "CLAUDE.md",
+                "tools/gate/gate.py", "tools/gate/gate.json", "tools/gate/core-clippy.toml", "tools/guard/protect_files.py"):
+        check(f"{rel} is character for character what fix run 6 left", len(read(rel)) > 500 and read(rel).replace("\r\n", "\n") == at_rev(rel, REV6).replace("\r\n", "\n"))
+
+
+def status7():
+    """The approval run, the user's item 4: "Update STATUS.md: Phase 1 ready for lock; list every PROVISIONAL item and known
+    limit with the phase that settles it; Phase 2 reminders (install Rust and pin the toolchain, add the 8 deferred lint
+    entries, G2.7 reports this engine's expected KT-2 result next to the outside engines)."."""
+    status, acc, out = read("docs/STATUS.md"), read("docs/spec/ACCEPTANCE.md"), read("docs/phases/phase-01/check_spec_math.out.txt")
+    s = flat(status)
+    check("STATUS.md says in its first lines that Phase 1 is ready for the user to lock, that the last run is the approval run, and that it locked nothing",
+          "**Phase 1 is ready for you to lock.**" in flat(status[:400]) and "Last run: Phase 1 **approval run**" in s and "It locked nothing, edited no locked file" in s
+          and "It is protected and **not locked**" in s)
+    sec = between(status, "## PROVISIONAL items and known limits, each with the phase that settles it", "\n## ") if "## PROVISIONAL items and known limits" in status else ""
+    rows = [[c.strip() for c in l.strip().strip("|").split("|")] for l in sec.split("\n") if re.match(r"\| [PK]\d+ \|", l)]
+    p_rows, k_rows = [r for r in rows if r[0].startswith("P")], [r for r in rows if r[0].startswith("K")]
+    _, acc_rows = provisional_rule(acc)
+    check("the table lists every PROVISIONAL item: three rows, for the same tests as the three rows of the table in ACCEPTANCE section 1 (AT-10-08, AT-08-03 twice), "
+          "and each names Phase 8 as the phase that settles it, as that table does",
+          [r[0] for r in p_rows] == ["P1", "P2", "P3"] and all(len(r) == 5 for r in p_rows) and [r[1][:8] for r in p_rows] == ["AT-10-08", "AT-08-03", "AT-08-03"]
+          and sorted(r[0][:8] for r in acc_rows) == ["AT-08-03", "AT-08-03", "AT-10-08"] and all(r[4].startswith("**Phase 8**") for r in p_rows)
+          and all("Phase 8" in r[-1] for r in acc_rows), f"{len(p_rows)} rows; ACCEPTANCE has {len(acc_rows)}")
+    l60 = ok_lines(out, "dense sweep, 60 Hz, MATH 8.4's reading: NOT 0 FAILURES.")
+    m = re.search(r"NOT 0 FAILURES\. (\d+) of (\d+):.*? and (\d+) of (\d+) at the corner", l60[0] if l60 else "")
+    lg = ok_lines(out, "the group of D-023, point 2, counted with MATH 8.4's reading:")
+    g = re.search(r": (\d+) of the (\d+) cases are in it", lg[0] if lg else "")
+    check("the numbers in the three PROVISIONAL rows are the saved model output's: the corner's count, the sweep's count, the size of the group, and O-4's 306 of 900",
+          bool(m) and bool(g) and len(p_rows) == 3 and f"{m.group(3)} of {m.group(4)} fail at 60 Hz, 0 of {m.group(4)} at 120 Hz" in p_rows[1][2]
+          and f"{m.group(1)} of {m.group(2)} stay cases fail at 60 Hz, all in the group ({g.group(1)} cases); 0 of {int(m.group(2)) - int(g.group(1))} outside it; "
+              f"0 of {m.group(2)} at 120 Hz" in p_rows[2][2] and "306 of 900 leave faster than the bound" in p_rows[0][2]
+          and "= 306 of 900" in flat(read("docs/DECISIONS.md")))
+    check("the table lists the known limits, each row with a place where it is written and a last cell that names a phase or says plainly that none is named",
+          [r[0] for r in k_rows] == [f"K{k}" for k in range(1, len(k_rows) + 1)] and len(k_rows) >= 12 and all(len(r) == 4 and r[1] and r[2] for r in k_rows)
+          and all(re.search(r"\*\*Phases? \d+", r[3]) or r[3].startswith(("None", "No ")) for r in k_rows), f"{len(k_rows)} rows")
+    k = {r[0]: r for r in k_rows}
+
+    def row(name, *words):
+        return all(w in " | ".join(k.get(name, [])) for w in words) and name in k
+    check("the known limits that a decision gives to Phase 9 are there with that phase: O-5 (AT-09-01), KT-2's run with 20 cubes with AT-14-04, and KT-2's settle check "
+          "with contacts at 20 Hz, with review 5's two speeds",
+          row("K1", "O-5", "AT-09-01", "expected to FAIL", "**Phase 9.**") and row("K2", "KT-2's run with 20 cubes", "AT-14-04", "expected to FAIL", "**Phase 9.**", "G2.7")
+          and row("K3", "contacts at 20 Hz", "0.0117 m/s for 10 cubes, 0.037 m/s for 20", "**Phase 9**"))
+    check("the limits that came with the approvals of 2026-12-05 are there with the phases the user named: D-011 in Phase 3 (AT-03-06), D-016's licence in Phase 5, "
+          "D-017's cost in Phase 10; and D-024's gap in Phases 2 and 3",
+          row("K6", "D-011", "**Phase 3:** AT-03-06") and row("K7", "D-016", "MPL-2.0", "**Phase 5**") and row("K8", "D-017", "**Phase 10**")
+          and row("K11", "D-024", "had no second read", "**Phases 2 and 3**"))
+    check("what review 5 found and no decision gives to a phase is listed too, and says so: the settle check misses movement that ends before tick 60 (n1), and the "
+          "margins of the 10-cube run are one model's (n4)",
+          row("K4", "misses any movement that ends before tick 60", "None.") and row("K5", "its margins are one model's", "24.6 mm and 54.7 mm", "No decision names one."))
+    before2 = flat(between(status, "- Before Phase 2:", "- Before Phase 5:"))
+    check("the reminders for Phase 2 are the three the user ordered: install Rust and pin the toolchain; add the 8 deferred lint entries (the four functions, for f32 "
+          "and f64; the lint file is locked); G2.7 reports this engine's expected KT-2 result next to the outside engines'",
+          "**Install Rust on this PC and pin the toolchain**" in before2 and "`rust-toolchain.toml`" in before2
+          and "**Add the 8 deferred lint entries** (`gamma`, `ln_gamma`, `erf`, `erfc`, for `f32` and `f64`)" in before2 and "`tools/gate/core-clippy.toml`" in before2
+          and "**G2.7 must report this engine's expected result next to the outside engines' results**" in before2
+          and "expected to FAIL KT-2's run with 20 cubes" in before2)
+    lint = read("tools/gate/core-clippy.toml")
+    check("the 8 lint entries are still deferred: the locked lint file has no entry for gamma, ln_gamma, erf or erfc",
+          len(lint) > 500 and '{ path = "f32::sin",' in lint and not any(f'"{ty}::{name}"' in lint for ty in ("f32", "f64") for name in ("gamma", "ln_gamma", "erf", "erfc")))
+    wait = flat(between(status, "- Waiting on: you.", "- Open BLOCKED items:"))
+    check("STATUS.md says what is left for the user, in order: lock ACCEPTANCE.md, apply the brief patch, BC-37, the outside report, the approval; and that G2.7 must "
+          "not run before the lock",
+          wait.index("1. **Lock `docs/spec/ACCEPTANCE.md`**") < wait.index("2. **Apply `docs/phases/phase-01/P01-brief.patch`**") < wait.index("3. **BC-37**")
+          < wait.index("4. **Make the report**") < wait.index("5. **Approve Phase 1:**") and "**G2.7 must not run before this file is locked.**" in wait
+          if all(w in wait for w in ("1. **Lock `docs/spec/ACCEPTANCE.md`**", "2. **Apply `docs/phases/phase-01/P01-brief.patch`**", "3. **BC-37**", "4. **Make the report**",
+                                     "5. **Approve Phase 1:**")) else False)
+    check("STATUS.md says when the run took place and which date the approvals carry: the PC's clock said 2026-12-07, the approvals are recorded with the user's date",
+          "It ran on 2026-12-07 by this PC's clock; every approval is recorded with your date, 2026-12-05." in s)
+
+
+def notes7():
+    """The approval run: NOTES.md is the report of this run, from the template, and STATUS.md says where the project stands.
+    (It takes the place of group NOTES6: NOTES.md is rewritten every run, and fix run 6's report is in git at 9d989b1.)"""
     import subprocess
     notes, status = read("docs/phases/phase-01/NOTES.md"), read("docs/STATUS.md")
     n, s = flat(notes), flat(status)
@@ -2392,43 +2815,49 @@ def notes6():
              "## Known limits", "## Benchmarks", "## Scenes to open", "## What I am least sure about", "## Questions for the user", "## Plain-language explanation"]
     got = [l for l in notes.split("\n") if l.startswith("## ")]
     check("NOTES.md has the template's eleven sections, in the template's order, and after them the files changed and what is still unfixed",
-          [h for h in got if h in heads] == heads and "## Files changed in fix run 6" in got and "## Still unfixed" in got, f"{len(got)} sections")
-    check("NOTES.md says what run this is and what did not happen: a fix run on review 4 and D-023; no engine code; nothing compiled; no Rust test",
-          "- Run type: **fix** (fix run 6)" in notes and "P01-fresh-context-REVIEW-4.md" in n and "D-023" in n and "No engine code was written." in n and "Nothing was compiled. No Rust test ran." in n
-          and "FIX RUN 6: NOT FINISHED" not in notes)
+          [h for h in got if h in heads] == heads and "## Files changed in the approval run" in got and "## Still unfixed" in got, f"{len(got)} sections")
+    check("NOTES.md says what run this is and what did not happen: the approval run, a docs run on the user's order dated 2026-12-05 and on review 5; no engine code; "
+          "nothing compiled; no Rust test; and when it ran",
+          "- Run type: **docs** (the approval run" in notes and "P01-fresh-context-REVIEW-5.md" in n and "D-024" in n and "No engine code was written." in n
+          and "Nothing was compiled. No Rust test ran." in n and "2026-12-07 by this PC's clock" in n)
     table = between(notes, "## Review findings handled (fix runs only)", "\n## ")
     rows = [l.split("|")[1].strip() for l in table.split("\n") if l.startswith("| ") and not l.startswith("| Finding") and not l.startswith("|---")]
-    check("the table of findings has a row for D-023, for M1, for each of m1 to m5, for O-5, for the flag --full and for the gate items",
-          all(any(r == want or r.startswith(want + " ") or r.startswith(want + ",") for r in rows) for want in ("D-023", "M1", "m1", "m2", "m3", "m4", "m5"))
-          and any("O-5" in r for r in rows) and any("--full" in r for r in rows) and any("G1.8" in r for r in rows), "; ".join(r[:40] for r in rows))
-    out = read("docs/phases/phase-01/check_spec_math.out.txt")
-    l60 = ok_lines(out, "dense sweep, 60 Hz, MATH 8.4's reading: NOT 0 FAILURES.")
-    m = re.search(r"NOT 0 FAILURES\. (\d+) of (\d+):", l60[0] if l60 else "")
+    check("the table of findings has a row for each of review 5's minor findings n1 to n5",
+          all(any(r == want or r.startswith(want + " ") or r.startswith(want + ",") for r in rows) for want in ("n1", "n2", "n3", "n4", "n5")), "; ".join(r[:40] for r in rows))
     three = flat(between(notes, "## Result in three lines", "## Gate criteria and evidence"))
-    check("the result in three lines reports the saved output's count for O-1, the expected failure of KT-2's 20-cube run, and that the three gate items are not met",
-          bool(m) and f"{m.group(1)} of {m.group(2)}" in three and "PROVISIONAL" in three and "expected to FAIL" in three and "G1.8, E8 and E11" in three and "Nobody has reviewed" in three)
-    oks = len([l for l in out.split("\n") if l.startswith("    ok   ")])
-    check("NOTES.md and STATUS.md give the number of checks of the saved model output as it is",
-          oks > 200 and f"{oks} checks" in n and f"{oks} checks" in s and not any(l.startswith("    FAIL") for l in out.split("\n")), f"{oks} ok lines")
-    files = between(notes, "## Files changed in fix run 6", "\n## ")
-    names = subprocess.run(["git", "diff", "--name-only", REV5], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    check("the result in three lines reports the approvals, D-024 and BC-36; that the wording changed no number or rule; and that nothing is locked yet",
+          all(w in three for w in ("D-009 to D-018", "D-019 to D-023", "D-024", "BC-36", "n1 to n4", "no number", "not locked", "NEEDS YOUR APPROVAL")))
+    out, quick = read("docs/phases/phase-01/check_spec_math.out.txt"), read("docs/phases/phase-01/check_spec_math.quick.out.txt")
+    oks, oks_quick = len([l for l in out.split("\n") if l.startswith("    ok   ")]), len([l for l in quick.split("\n") if l.startswith("    ok   ")])
+    check("NOTES.md and STATUS.md give the number of checks of the saved model output as it is, and NOTES.md says that the run with `--full` was NOT RUN in this run "
+          "and gives the count of the run without the flag",
+          oks > 200 and f"{oks} checks" in n and f"{oks} checks" in s and not any(l.startswith("    FAIL") for l in out.split("\n"))
+          and oks_quick > 150 and f"{oks_quick} checks" in n and "`--full`: NOT RUN in this run" in n, f"{oks} ok lines with the flag, {oks_quick} without")
+    dev = flat(between(notes, "## Deviations from the spec or plan", "\n## "))
+    changed = ("R10", "R19", "N1", "N2", "N10", "O1", "O3", "D21", "PLAIN", "D22", "D23", "GATE6", "KEEP6", "MARKS", "NOTES6")
+    check("the deviations list the text checks of earlier runs that were changed because the text they quote changed, group by group, and say that NOTES6 gave way to NOTES7",
+          all(re.search(r"\b" + g + r"\b", dev) for g in changed) and "NOTES7" in dev and "No acceptance test, tolerance or range was touched" in dev,
+          "not named: " + " ".join(g for g in changed if not re.search(r"\b" + g + r"\b", dev)))
+    files = between(notes, "## Files changed in the approval run", "\n## ")
+    names = subprocess.run(["git", "diff", "--name-only", REV6], cwd=ROOT, capture_output=True, text=True).stdout.split()
     names += subprocess.run(["git", "ls-files", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True).stdout.split()
-    names = [x for x in names if x != "docs/phases/phase-01/P01-fresh-context-REVIEW-4.md"]         # the review's own file, added by its commit
+    names = [x for x in names if x != "docs/phases/phase-01/P01-fresh-context-REVIEW-5.md"]         # the review's own file, added by its commit
     missing = [x for x in names if f"`{x}`" not in files]
-    check("'Files changed in fix run 6' lists every file that differs from the end of fix run 5 in git (c9349ca), and no locked file is among them",
+    check("'Files changed in the approval run' lists every file that differs from the end of fix run 6 in git (9d989b1), and no locked file is among them",
           len(names) >= 8 and not missing and not any(x.startswith(("tools/", ".claude/", "acceptance/")) or x in ("docs/BRIEF.md", "docs/ROADMAP.md", "README.md", "CLAUDE.md") for x in names),
           f"{len(names)} files" + ("; not listed: " + " ".join(missing) if missing else ""))
     unfixed = flat(between(notes, "## Still unfixed", "\nFINAL GATE CHECK") if "\nFINAL GATE CHECK" in notes else "")
-    check("'Still unfixed' names what is left: the two known limits, the PROVISIONAL items, the three gate items, the count of m5 against the review's, and that nobody "
-          "reviewed this run",
-          all(w in unfixed for w in ("O-5", "KT-2", "PROVISIONAL", "G1.8", "E8", "E11", "34", "Nobody has reviewed")))
-    last = notes[notes.index("FINAL GATE CHECK OF FIX RUN 6"):] if "FINAL GATE CHECK OF FIX RUN 6" in notes else ""
-    check("NOTES.md ends with the final gate check of fix run 6 and its output: the command, a verdict and the lock code that STATUS.md gives",
-          "tools/gate/gate.py check --phase 1 --type fix" in last and re.search(r"^VERDICT: ", last, re.M) is not None
+    check("'Still unfixed' names what is left: the known limits for Phase 9 (the one at 20 Hz among them), the PROVISIONAL items, D-024's gap, BC-37, and that nothing "
+          "is locked and nobody has reviewed this run's wording",
+          all(w in unfixed for w in ("O-5", "KT-2", "20 Hz", "PROVISIONAL", "D-024", "BC-37", "not locked", "Nobody has reviewed")))
+    last = notes[notes.index("FINAL GATE CHECK OF THE APPROVAL RUN"):] if "FINAL GATE CHECK OF THE APPROVAL RUN" in notes else ""
+    check("NOTES.md ends with the final gate check of the approval run and its output: the command, a verdict and the lock code that STATUS.md gives",
+          "tools/gate/gate.py check --phase 1 --type docs" in last and re.search(r"^VERDICT: ", last, re.M) is not None
           and re.search(r"^Lock code: ([0-9a-f]{12})$", last, re.M) is not None and re.search(r"^Lock code: ([0-9a-f]{12})$", last, re.M).group(1) in s)
-    check("STATUS.md: the last run is fix run 6 on D-023; ACCEPTANCE.md is not locked and nobody has reviewed fix run 6; the line for G2.7 is there",
-          "Last run: Phase 1 **fix run 6**" in s and "D-023 (2026-12-04" in s and "**not locked**" in s and "**Nobody has reviewed fix run 6**" in s
-          and "FIX RUN 6 IS NOT FINISHED" not in s and "G2.7 must report this engine's expected result next to the outside engines' results" in s)
+    check("STATUS.md: the last run is the approval run; Phase 1 is ready for the user to lock; ACCEPTANCE.md is not locked; the line for G2.7 is there",
+          "Last run: Phase 1 **approval run**" in s and "**Phase 1 is ready for you to lock.**" in s and "**not locked**" in s
+          and "G2.7 must report this engine's expected result next to the outside engines' results" in s)
+
 
 
 def numbers(rev="2ebaf62"):
@@ -2551,13 +2980,15 @@ CHECKS = {"R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6, "R7": r7, 
           "N1": n1, "N2": n2, "N3": n3, "N4": n4, "N5": n5, "N6": n6, "N7": n7, "N8": n8, "N9": n9, "N10": n10, "N11": n11, "O1": o1, "O2": o2, "O3": o3,
           "D21": d21, "O4": o4, "O1P": o1p, "NEAR": near, "PROV": prov, "PLAIN": plain,
           "D22": d22, "RULE5": rule5, "SWEEP5": sweep5, "T5": tnumbers5, "MINOR5": minor5, "KEEP5": keep5,
-          "D23": d23, "KT6": kt6, "PROV6": prov6, "LIMITS6": limits6, "MINOR6": minor6, "GATE6": gate6, "KEEP6": keep6, "NOTES6": notes6,
+          "D23": d23, "KT6": kt6, "PROV6": prov6, "LIMITS6": limits6, "MINOR6": minor6, "GATE6": gate6, "KEEP6": keep6,
+          "APPROVAL7": approval7, "D24": d24, "BC36": bc36, "WORDING7": wording7, "STATUS7": status7, "NOTES7": notes7,
           "MARKS": marks, "SELF": self_test, "NUMBERS": numbers,
           "NUMBERS2": lambda: numbers("fe78bcd"),       # the same report against the text that review 2 read (fix run 2)
           "NUMBERS3": lambda: numbers(REV2),            # and against the text that fix run 3 started from
           "NUMBERS4": lambda: numbers(REV3),            # and against the text that fix run 4 started from
           "NUMBERS5": lambda: numbers(REV4),            # and against the text that fix run 5 started from
-          "NUMBERS6": lambda: numbers(REV5)}            # and against the text that fix run 6 started from
+          "NUMBERS6": lambda: numbers(REV5),            # and against the text that fix run 6 started from
+          "NUMBERS7": lambda: numbers(REV6)}            # and against the text that the approval run started from
 
 
 def main():
