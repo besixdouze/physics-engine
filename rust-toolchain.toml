@@ -1,0 +1,9 @@
+# The one compiler that every run, every reviewer and CI builds with.
+# An exact version, not "stable": "stable" moves every six weeks, and a new compiler may
+# change float code generation, lints and formatting.
+# Protected by the gate. Once the user has locked this file, only the user changes it.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]

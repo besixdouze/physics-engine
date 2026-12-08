@@ -1,7 +1,6 @@
 # Rigid-body physics engine in Rust
 
 A from-scratch 3D rigid-body engine for developers of co-op games (Unity first, Unreal later).
-The user must be able to explain every part of it.
 
 ## Start of every session
 1. Read `docs/STATUS.md`, the current phase and "Every gate" in `docs/ROADMAP.md`, that phase's

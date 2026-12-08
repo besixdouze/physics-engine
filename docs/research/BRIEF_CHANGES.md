@@ -27,9 +27,23 @@ updated in the Phase 1 approval run of 2026-12-05):
   old line. The exact wording is block 1 of `docs/phases/phase-01/P01-brief.patch`, for
   the user to apply by hand together with BC-01 to BC-04.
 - BC-37 (new, section 9): `CLAUDE.md` line 4 still states the "explain" requirement.
-  **Proposed.** No patch written.
-- BC-05 to BC-31: not decided. Phase 1 writes its specifications as if the brief were
-  unchanged on these points, and says so where one of them matters.
+  **Accepted by the user on 2026-12-08** (`docs/DECISIONS.md`, D-025, point a). CLAUDE.md is
+  locked and still has the sentence. The exact change is the first block of
+  `docs/phases/phase-02/P02-locked-files.patch`, for the user to apply by hand.
+- BC-05 to BC-31: not decided, **except BC-17 and BC-25, which are decided** (the user,
+  2026-12-08; D-025, point b): BC-17 by D-013, BC-25 by D-010. Phase 1 writes its
+  specifications as if the brief were unchanged on the others, and says so where one of them
+  matters.
+- **Added in the Phase 2 build run, part A (2026-12-08). What changed since the lines above
+  were written:**
+  - BC-01 to BC-04 and BC-36 are **applied and locked**. The user applied
+    `docs/phases/phase-01/P01-brief.patch` on 2026-12-08 (commit fd8a4fb, "P01 approved").
+    `git apply --check --reverse` of that patch passes, so all four blocks are in
+    `docs/BRIEF.md`. Where a line above says that BRIEF.md "still has the old text" or
+    "the old line", it is the record of its day.
+  - BC-35's 8 deferred entries were tested with the pinned toolchain (Rust 1.100.1,
+    Clippy 0.1.100): Clippy accepts them with no error and no warning. They are the second
+    block of `docs/phases/phase-02/P02-locked-files.patch`. **Not applied.** D-025, point e.
 - Wording corrected in the fix run of 2026-12-01: BC-01, BC-02, BC-07 and item 1 of section 6.
 
 Evidence files: `PROBLEMS.md`, `COMPARISON.md`, `RESEARCH.md` in this folder. "R" plus a number
@@ -190,6 +204,11 @@ No formula in section 9 is wrong. Five are incomplete as test definitions.
   untrusted bytes applies to this one." Reason: R11; unified-box3d does this split. Its plain
   memory copy saves 1,000 boxes in 58 µs, where the original Box3D's serializer takes 105 µs in
   the same test.
+- **Decided (the user, 2026-12-08; `docs/DECISIONS.md` D-025, point b): by D-013.** D-013
+  takes the split this item proposes (an in-process rollback snapshot and a portable,
+  versioned image), and the user approved D-013 on 2026-12-05. The design is in
+  `docs/spec/NETCODE.md`. The brief's own text was not changed for this item: the user's
+  order names no brief change, and the sentence above is not in `docs/BRIEF.md`.
 
 ### BC-18. Section 6: divergence sources to add to the list
 - History-dependent containers (broad-phase tree order; Box3D issue 186), floating-point
@@ -242,6 +261,13 @@ No formula in section 9 is wrong. Five are incomplete as test definitions.
   proposes the other option BRIEF 8.1 allows: a full pair or contact buffer refuses the step
   with the state unchanged, and nothing is ever dropped. The reasons are there and in
   DECISIONS.md D-010. It waits for the user's decision.
+- **Decided (the user, 2026-12-08; `docs/DECISIONS.md` D-025, point b): by D-010, against
+  this item's proposal.** D-010 is the rule: a full pair or contact buffer refuses the step
+  with the world unchanged, and nothing is dropped. The user approved D-010 on 2026-12-05.
+  The default proposed in the first bullet above (drop contacts in a fixed order and finish
+  the step) is **not** taken. The sentence "It waits for the user's decision" is the record
+  of 2026-12-02. The brief's own text was not changed: BRIEF section 8.1 lets Phase 1
+  choose "per limit" between the two, and D-010 is that choice.
 
 ### BC-26. ROADMAP: compare against other engines as each feature lands
 - Today `tools/comparison` first matters in phase 14. Each differentiator in D-002 is disproved
@@ -498,7 +524,13 @@ until the user applies the patch.
   project, so ..." was removed on 2026-12-02 in Phase 0, and "I must be able to explain every
   part" on 2026-12-02 in the Phase 1 run.
 
-### BC-37. `CLAUDE.md` line 4: the "explain" requirement (new; proposed, no patch)
+### BC-37. `CLAUDE.md` line 4: the "explain" requirement (accepted on 2026-12-08; patch written, not applied)
+- **Accepted by the user on 2026-12-08** ("BC-37 accepted"; `docs/DECISIONS.md` D-025,
+  point a). The change is the one given below, word for word: the sentence goes and nothing
+  takes its place. It is the first block of `docs/phases/phase-02/P02-locked-files.patch`,
+  written in the Phase 2 build run, part A. CLAUDE.md is locked, so the user applies the
+  patch and locks again; Claude Code did not edit the file. The lines below are as they were
+  written while the item was a proposal.
 - What is wrong: `CLAUDE.md` says, under its title: "The user must be able to explain every
   part of it." The user dropped that requirement on 2026-12-02 (DECISIONS.md D-008).
   CLAUDE.md is locked, and Claude Code reads it at the start of every session.

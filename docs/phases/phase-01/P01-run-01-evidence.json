@@ -1,0 +1,19 @@
+{
+  "verdict": "GREEN",
+  "red": [],
+  "approval": [],
+  "warn": [],
+  "lock_code": "2981a3e5d9a2",
+  "saved_code": "2981a3e5d9a2",
+  "script_matches": true,
+  "locked_test_count": 0,
+  "new_tests": [],
+  "modified": [],
+  "deleted": [],
+  "added": [],
+  "forbidden": [],
+  "core": [],
+  "markers": [],
+  "notes_hash": "14f48cee679c91a5510d0f335d53efee03c62a671569aa3438c9c36d0bd1cd7f",
+  "commands": []
+}
