@@ -483,6 +483,10 @@ is about the lab, not the engine.**
   define the tests precisely enough to be fair to outside engines.
 - Approved by user: yes. BC-32 on 2026-12-01. Its place inside Phase 2, BC-01 to BC-04 and
   BC-35 on 2026-12-02. BC-33: on hold. BC-34: not decided.
+  BC-36: accepted on 2026-12-05 (recorded in the approval run; the user: "BC-36 accepted").
+  Its wording is block 1 of `docs/phases/phase-01/P01-brief.patch`, which the user applies
+  by hand; `docs/BRIEF.md` is locked and still has the old line. Where the text above and
+  D-006 to D-008 call BC-36 "proposed", that is the record of 2026-12-02.
 
 ### D-006: The user's priorities
 - Phase: 0
@@ -620,7 +624,7 @@ is about the lab, not the engine.**
   cannot be a joint or body in the world. (Then that memory becomes a world record. It
   still does not live in the toolkit.)
 - Under Path B: kept as it is, pointed at the other engine.
-- Approved by user: not yet.
+- Approved by user: yes, 2026-12-05 (recorded in the approval run).
 
 ### D-010: A full pair or contact buffer refuses the step (proposed; changes BC-25)
 - Phase: 1 (BRIEF 8.1: "Phase 1 chooses, per limit")
@@ -651,7 +655,8 @@ is about the lab, not the engine.**
     "`InvalidArgument` or `CapacityExceeded`" before (review finding R20).
   - Tests: AT-04-04 now also covers shapes; AT-07-05 (assets, hull and mesh limits) and
     AT-12-06 (joints) are new. Neither has a gate item of its own.
-- Approved by user: not yet. **This reverses a Phase 0 suggestion, so it needs your yes.**
+- Approved by user: yes, 2026-12-05 (recorded in the approval run). The entry asked for this yes
+  because the decision reverses Phase 0's suggestion in BC-25.
 
 ### D-011: Free rotation by a splitting rule, not the implicit gyroscopic step (proposed)
 - Phase: 1
@@ -686,7 +691,8 @@ is about the lab, not the engine.**
     second order and are corrected in `MATH.md` 3.3 and 4.6.
   - The decision itself (splitting, rational turns) is unchanged.
 - Under Path B: unused.
-- Approved by user: not yet.
+- Approved by user: yes, 2026-12-05 (recorded in the approval run), with the user's
+  addition: "with caution: AT-03-06 in Phase 3 checks it".
 
 ### D-012: Narrow-phase without EPA (proposed)
 - Phase: 1
@@ -701,7 +707,7 @@ is about the lab, not the engine.**
 - What would make us change it: a new shape that is neither (cylinder, cone); SAT on
   64-vertex hulls being too slow in Phase 6 profiles.
 - Under Path B: unused.
-- Approved by user: not yet.
+- Approved by user: yes, 2026-12-05 (recorded in the approval run).
 
 ### D-013: Two snapshot formats; derived data stays out of the state (proposed; BC-17)
 - Phase: 1
@@ -742,7 +748,7 @@ is about the lab, not the engine.**
   the user's decision on O-1 (D-020 point 1). No test restores a snapshot between the
   two ticks in which a point turns kinetic; AT-03-08 does compare the saved field list
   with the hashed one.
-- Approved by user: not yet.
+- Approved by user: yes, 2026-12-05 (recorded in the approval run).
 
 ### D-014: Solver comparison: criteria fixed before any prototype (proposed; gate G1.2)
 - Phase: 1
@@ -802,7 +808,7 @@ is about the lab, not the engine.**
   model nobody has reviewed, with stated simplifications, and not a result. Nothing in
   this entry was changed for it.
 - Under Path B: unused; the kill tests choose the engine instead.
-- Approved by user: not yet.
+- Approved by user: yes, 2026-12-05 (recorded in the approval run).
 
 ### D-015: The kill-test numbers are fixed (D-002 tests 2 and 3), before any result
 - Phase: 1 (the user's item 4 for this run; D-005 "Two things follow", point 1)
@@ -942,13 +948,15 @@ is about the lab, not the engine.**
   alone does not show that this engine would do better. G2.7 must report this engine's
   expected result next to the outside engines' results (`docs/STATUS.md`, "Before
   Phase 2"). From models and statics; no engine exists.
-- Approved by user: not yet. **Read the twenty-one differences before you lock the file.**
-  (Twelve until fix run 2; seven more are listed since, unreviewed (fix run 2); one
-  more, item 20, since fix run 5, unreviewed (fix run 5); one more, item 21, since fix
-  run 6, unreviewed (fix run 6): the rule of item 21 is the user's decision D-023, and
-  its tick, 60, waits for your yes.)
-  Review findings R1, R2, R8 and R11 are fixed in the text, and the fixes are
-  unreviewed (fix run). The file's own first lines say whether it is ready to lock.
+- Approved by user: yes, 2026-12-05 (recorded in the approval run): the kill-test
+  numbers with all twenty-one differences from D-002's text, the tick of item 21, 60,
+  among them (D-023). They become final when the user locks `docs/spec/ACCEPTANCE.md`,
+  as the Decision line above says; the approval run did not lock it.
+  (Until the approval run this line read "not yet" and asked the user to read the
+  twenty-one differences before locking: twelve until fix run 2, seven more listed in
+  fix run 2, item 20 in fix run 5 and item 21 in fix run 6. The words "unreviewed (fix
+  run ...)" on those items are the record of the day each was written; D-024 has the
+  reviews that came after.)
 
 ### D-016: Tools and smaller choices of Phase 1 (proposed)
 - Phase: 1
@@ -981,7 +989,9 @@ is about the lab, not the engine.**
   decision (the alternative is a header written by hand).
 - What would make us change it: a schedule that cannot afford an own maths module; a
   target game with a map larger than the range.
-- Approved by user: not yet.
+- Approved by user: yes, 2026-12-05 (recorded in the approval run), with the user's
+  addition: "cbindgen licence decided in Phase 5". So the question the entry leaves to
+  the user (a build tool under MPL-2.0, or a header written by hand) is open until then.
 
 ### D-017: Continuous collision: sweep at the contact margin, a backstop for pairs in contact, kinematic reach (proposed; unreviewed (fix run))
 - Phase: 1 (fix run of 2026-12-02, review findings R3 and R4). All of it is unreviewed.
@@ -1053,7 +1063,9 @@ is about the lab, not the engine.**
   (Fix run 5, unreviewed (fix run 5): check script T uses the friction rule of D-018,
   which the user replaced on 2026-12-04, D-022. With it the same model gives the same
   depths, up to 2.20 m/s, and 12 of 400.)
-- Approved by user: not yet.
+- Approved by user: yes, 2026-12-05 (recorded in the approval run), with the user's
+  addition: "cost measured in Phase 10". This is the yes that CLAUDE.md rule 13 asks for
+  before a change of design.
 
 ### D-018: Friction: one 2x2 solve per point; at the limit the exact law for one point, by five Newton steps; the stored tangent impulse is a world vector (proposed; point 1 rewritten in fix run 5 on the user's decision D-022; unreviewed (fix run 5))
 - Phase: 1. First written in the fix run of 2026-12-02 (review finding R19). Point 1 was
@@ -1218,10 +1230,12 @@ is about the lab, not the engine.**
   in a real scene whose `K_t` is more uneven than the table allows for; how O-1 is
   settled.
 - Under Path B: unused.
-- Approved by user: point 1's rule at the limit, **yes, 2026-12-04 (D-022, point 1)**:
-  option (b), a root search with a fixed number of steps and a fixed start, no exit
-  that depends on the data. **Not yet approved:** how it is written out (the division
-  by `|j*|`, Newton's method, five steps, the scaling at the end), and points 2 and 3.
+- Approved by user: yes, 2026-12-05 (recorded in the approval run), **in full**: point 1
+  as it is written out (the division by `|j*|`, Newton's method, five steps, the scaling
+  at the end) and points 2 and 3. Point 1's rule at the limit has had the user's yes
+  since 2026-12-04 (D-022, point 1): option (b), a root search with a fixed number of
+  steps and a fixed start, no exit that depends on the data. This is the yes that
+  CLAUDE.md rule 13 asks for before a change of design.
 
 ### D-019: The user's decisions on review 2's findings N1 and N2 (2026-12-03)
 - Phase: 1 (fix run 2, `docs/phases/phase-01/P01-fresh-context-REVIEW-2.md`).
@@ -1264,6 +1278,11 @@ is about the lab, not the engine.**
 - What would make us change it: the user.
 - Approved by user: yes, 2026-12-03, for the three points as worded above. The texts
   that carry them out (D-018, D-017 and the specs) are proposals and stay "not yet".
+  **Approved by user: yes, 2026-12-05 (recorded in the approval run), for every choice
+  the run made inside this entry and for the texts that carry the points out.** Among
+  them: the derived impact-speed bound of AT-13-07, `v + (1 - 1/(2 n_sub)) g h_tick`,
+  taken in place of the fix the user had preferred. Nothing in this entry is "not yet"
+  any more; the sentence before this one is the record of 2026-12-03.
 
 ### D-020: The user's decisions on the open points O-1 to O-3 (2026-12-03, fix run 3)
 - Phase: 1 (fix run 3). O-1 to O-3 are the three points that fix run 2 found and left
@@ -1424,6 +1443,10 @@ is about the lab, not the engine.**
 - Approved by user: yes, 2026-12-03, for the four points as worded above. What the run
   chose inside them (listed above as "chosen by me") and the texts that carry them out
   are proposals and stay "not yet".
+  **Approved by user: yes, 2026-12-05 (recorded in the approval run), for every choice
+  the run made inside this entry (listed above as "chosen by me") and for the texts that
+  carry the points out.** Nothing in this entry is "not yet" any more; the sentence
+  before this one is the record of 2026-12-03.
 
 ### D-021: The user's decisions on O-4, O-1, AT-08-01's near side and AT-08-03's two limits (2026-12-04, fix run 4; what the run wrote in this entry is unreviewed (fix run 4))
 - Phase: 1 (fix run 4). These answer questions 1 to 4 of fix run 3's report, which is in
@@ -1564,6 +1587,11 @@ is about the lab, not the engine.**
   chose inside them (listed in this entry as "chosen by me") and the texts that carry
   them out are proposals and stay "not yet". Every other entry keeps the approval line
   it had: D-009 to D-018 are still "not yet".
+  **Approved by user: yes, 2026-12-05 (recorded in the approval run), for every choice
+  the run made inside this entry (listed as "chosen by me": what PROVISIONAL means and
+  which cases are the corner cases among them) and for the texts that carry the points
+  out.** Nothing in this entry is "not yet" any more, and D-009 to D-018 are approved,
+  each on its own line; the sentences before this one are the record of 2026-12-04.
 
 ### D-022: The user's decisions on review 3's findings M1, M2 and m1 to m5 (2026-12-04, fix run 5; what the run wrote in this entry is unreviewed (fix run 5))
 - Phase: 1 (fix run 5, `docs/phases/phase-01/P01-fresh-context-REVIEW-3.md`, verdict FAIL:
@@ -1760,6 +1788,11 @@ is about the lab, not the engine.**
   them out are proposals and stay "not yet". D-009 to D-017 are still "not yet". D-018's
   line now names the one thing in it that this entry decides, the rule at the limit, and
   keeps the rest "not yet".
+  **Approved by user: yes, 2026-12-05 (recorded in the approval run), for every choice
+  the run made inside this entry (listed as "chosen by me", and the run's reading of
+  "STOP") and for the texts that carry the points out.** Nothing in this entry is "not
+  yet" any more, and D-009 to D-018 are approved, each on its own line; the sentences
+  before this one are the record of 2026-12-04.
 
 ### D-023: The user's decisions on review 4's findings M1 and m1 to m5, on O-1 and O-5, and on gate items G1.8, E8 and E11 (2026-12-04, fix run 6; what the run wrote in this entry is unreviewed (fix run 6))
 - Phase: 1 (fix run 6, `docs/phases/phase-01/P01-fresh-context-REVIEW-4.md`, verdict FAIL:
@@ -2003,6 +2036,84 @@ is about the lab, not the engine.**
   What the run chose inside them (listed in this entry as "chosen by me") and the texts
   that carry them out are proposals and stay "not yet". D-009 to D-018 keep the approval
   lines they had.
+  **Approved by user: yes, 2026-12-05 (recorded in the approval run), for every choice
+  the run made inside this entry and for the texts that carry the points out:**
+  - **tick 60 for KT-2's settled pose**, with the retry taking its settled pose at the
+    same tick and the pose being the cube's centre only;
+  - **the three readings of the O-1 group:** (a) "within 6%" is "at least 0.94 of the
+    tallest allowed height", the boundary included; (b) the same cases are judged in runs
+    at 120 Hz ticks; (c) the older corner row of D-021 stays as it was, overlapping the
+    new row.
+  Nothing in this entry is "not yet" any more, and D-009 to D-018 are approved, each on
+  its own line. The words "not yet approved" in the bullets above and the sentences
+  before this one are the record of 2026-12-04.
+  Wording added in the approval run for the minor findings n1 to n4 of review 5
+  (`docs/phases/phase-01/P01-fresh-context-REVIEW-5.md`), with no number or rule
+  changed: KT-2 now says that the settle check misses any movement that ends before
+  tick 60, a slide or a lean as well as a deep sink (the bullet "What the changed rule
+  no longer catches" above names only the sink); that with contacts at 20 Hz the stack
+  is still sinking at tick 60, faster than the check's 0.01 m/s, a known limit for
+  Phase 9; and that the margins of the 10-cube run are one model's. AT-08-03 now says
+  that `b` is the smaller side of a base that is not square, as the models used it,
+  and that two of the five failing cases sit at the group's edges.
+
+### D-024: Gate item G1.8 is met by the series of fresh-context reviews 1 to 5; the sub-agent's patch of fix run 6 is accepted (the user's decisions of 2026-12-05, approval run)
+- Phase: 1 (approval run). It answers the fifth fresh-context review
+  (`docs/phases/phase-01/P01-fresh-context-REVIEW-5.md`, 2026-12-05, verdict PASS with
+  known limits), which rates G1.8 NOT MET "on its own" and says that only the user can
+  supply it: "order a full review, or decide that the series of reviews is enough and
+  have DECISIONS.md record it". It also answers that review's finding n5 and question
+  3 (c) of fix run 6's report (`git show 9d989b1:docs/phases/phase-01/NOTES.md`).
+- Decision (the user's, 2026-12-05, in the user's words; copied by the run):
+  1. "G1.8 is met by the series of fresh-context reviews 1 to 5 (review 1 read all
+     documents; reviews 2 to 5 reviewed every fix). Gap stated: the ARCHITECTURE and
+     NETCODE edits of fix runs 1 and 3 had no second read; Phases 2 and 3 test them in
+     code."
+  2. "applying the sub-agent's patch in fix run 6 is accepted; from now on, if the guard
+     blocks a sub-agent, stop and report."
+- Options considered: for G1.8, review 5's two: one more review that reads every
+  document in full, or the user's decision that the series is enough. The user took the
+  second and stated the gap. For the patch: accept it, or have the m5 commit (2cb11b0)
+  taken back (fix run 6 had said it can be taken back alone). The user accepted it.
+- Why: the user's choice.
+- What the review files and git say about point 1 (the run's reading, not the user's
+  words; VERIFIED means that I opened the file or ran the command in the approval run):
+  - Review 1 (2026-12-02, `P01-fresh-context-REVIEW.md`) reviewed the first text of the
+    Phase 1 documents. Its 22 findings name ACCEPTANCE, MATH, ARCHITECTURE, NETCODE,
+    FFI, DETERMINISM and BENCHMARKS, and its list "COULD NOT CHECK" names no document
+    as unread (VERIFIED). It does not say in so many words that it read each one in
+    full.
+  - Review 2 (2026-12-03) reviewed the first fix run and says of NETCODE.md "Read in
+    full". Review 3 (2026-12-04) reviewed fix runs 2 to 4, review 4 (2026-12-04) fix
+    runs 2 to 5, review 5 (2026-12-05) fix run 6. Verdicts: FAIL, FAIL, FAIL, PASS with
+    known limits (VERIFIED).
+  - The gap. `git log -- docs/spec/ARCHITECTURE.md docs/spec/NETCODE.md` lists the docs
+    run (b0e220a), four commits of the first fix run (ab514f5, fcd1a5e, ce6e956,
+    57ccc0c) and one of fix run 3 (94c7688), and no other (VERIFIED). So no run after
+    fix run 3 changed either file.
+  - What the review files say of those edits (VERIFIED). Review 2 rates NETCODE.md
+    "Read in full. No finding", and names the lines of both files at which it checked
+    the fixes of R7, R20 and R21 (R21: "FIXED as far as checked"); it does not say that
+    it read ARCHITECTURE.md in full. Review 3 rates NETCODE.md "MET (changed text
+    only)" for fix run 3's additions, and says of ARCHITECTURE.md and four other
+    files that it did not read them in full: "Only the changed parts and the parts
+    the request named." Review 4 lists both files as not read in full, and review 5
+    did not read them. **So the review files show a second read of part of these
+    edits, and no read of either file as a whole after fix run 3. The gap as the user
+    states it is the wider of the two readings, and it is the one recorded.**
+  - Review 5 says, under G1.8, that "no review has read every document" (VERIFIED).
+    The user's decision is how the gate item is read from here on; the sentence stays
+    in the review file as its author wrote it.
+- What point 2 means for the runs (my reading): if the guard refuses an edit that a
+  sub-agent tries, the run stops, writes BLOCKED in NOTES.md with the evidence and the
+  options, and waits. It does not apply the sub-agent's change itself, in the main
+  checkout or anywhere else. The m5 change of fix run 6 (commit 2cb11b0) stays.
+- Where the gap is carried: `docs/STATUS.md`, in the list of known limits and under
+  "Before Phase 2". The roadmap is locked and has no line for it.
+- What would make us change it: the user; a fault that Phase 2 or Phase 3 code finds in
+  the ARCHITECTURE or NETCODE text that the gap names.
+- Approved by user: yes, 2026-12-05 (the user's own decision; recorded in the approval
+  run).
 
 ---
 

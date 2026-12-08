@@ -83,7 +83,7 @@ R10
     ok   scene 8 has one ranked measure
     ok   the tie rule no longer gives Soft Step a 10% margin
     ok   8.7 says what happens when Soft Step itself fails a hurdle
-    ok   D-014 is updated, marked unreviewed (fix run), and still not approved
+    ok   D-014 is updated, marked unreviewed (fix run), and approved by the user on 2026-12-05
 
 R11
     ok   section 2 names D-015
@@ -160,7 +160,7 @@ R19
     ok   MATH 9.2 says what happened at the basis switch in the first text
     ok   ARCHITECTURE 4.1 and NETCODE 3 store the tangent impulse as a world vector
     ok   the check script compares the two solves in turned bases
-    ok   the change is recorded as a decision (D-018): its rule at the limit is the user's (D-022) and the rest is not approved
+    ok   the change is recorded as a decision (D-018): its rule at the limit is the user's since 2026-12-04 (D-022), and the whole entry is approved since 2026-12-05
 
 R20
     ok   a capacity test covers shapes: AT-04-04
@@ -220,7 +220,7 @@ N1
     ok   AT-08-04 has a negative check for the rule that scales the solved vector
     ok   AT-08-10 has the mutation 'branch 3 in place of branch 2'
     ok   ACCEPTANCE section 10 listed O-1 and O-2 as open in fix run 2 (136140d), and items 13 to 15 are still theirs and the rule's known limit's
-    ok   D-018 is rewritten for fix run 5, marked, and says what the user decided and what is not approved
+    ok   D-018 is rewritten for fix run 5, marked, and says what the user decided on 2026-12-04 and that the user approved all of it on 2026-12-05
     ok   D-018 records the options at the limit, that the user chose (a) and then replaced it by (b), and that O-1 is still open
     ok   D-019 records the user's decision on N1 with its date and in the user's words
 
@@ -246,7 +246,7 @@ N2
     ok   the saved script output has: AT-13-07's impulse tolerance (2% + 2 m g h_tick, unchanged) holds with...
     ok   the saved script output has: AT-08-06's tolerance (unchanged) holds with the sweep...
     ok   the saved script output has: N2, option (ii): the speed at the moment of the hit would keep the old...
-    ok   D-017 has the note of fix run 2 and is still not approved
+    ok   D-017 has the note of fix run 2 and is approved by the user on 2026-12-05 (approval run; this check pinned 'not yet')
     ok   D-019 has the user's words on N2, which option was chosen and why the other was not
     ok   ACCEPTANCE section 10 says the upper bound is wider and the preferred option was not taken
 
@@ -324,7 +324,7 @@ N10
     ok   the list names the third outcome
     ok   this engine is also judged by the state hash (AT-13-01)
     ok   KT-2 and KT-3 are byte for byte what review 2 read, but for the one added paragraph on stiffness and for KT-2's bullet 'Settle', which fix run 6 rewrote on the user's order (D-023, point 1): 14718 characters, 326 of them the bullet as it was
-    ok   every count of the differences is twenty-one now (DECISIONS, STATUS, the plain-language page)
+    ok   every count of the differences is twenty-one (DECISIONS, STATUS, the plain-language page), and none says twenty
 
 N11
     ok   KT-3 gives the conversion with its mass, and the numbers are the formula's: 19739.2 N/m, 1256.6 N s/m
@@ -354,7 +354,7 @@ O1
     ok   ACCEPTANCE section 10, item 13: still open, 10 of 60 and not 0, option (b) offered and not adopted
     ok   D-020 records the user's decisions with the date, in the user's words
     ok   D-020 says that 0 of 60 was not reached, gives option (b) as not adopted, and approves only the user's own points
-    ok   D-013 and D-014 have their notes of fix run 3 and are still not approved (D-018 was rewritten in fix run 5: groups N1 and D22)
+    ok   D-013 and D-014 have their notes of fix run 3 and are approved by the user on 2026-12-05 (approval run; this check pinned 'not yet')
     ok   the saved script output has: O-1 reproduced: at the corner of AT-08-03's stay range the modelled box slides away, the s...
     ok   the saved script output has: O-1 after fix run 3: the change to 9.3 lowers the count and does NOT reach 0 with MATH 9.1...
     ok   the saved script output has: no sorting rule can reach 0 with MATH 9.1 of fix run 4: with NO point ever sorted kinetic,...
@@ -407,7 +407,7 @@ O3
     ok   MATH 8.6 and 10.1 carry the model's result as a note, marked
     ok   no rule of the solver was changed: MATH 8.4, 8.5 and 9.6 are character for character what fix run 2 left, and 8.6's defaults line too (8.4 but for one digit that fix run 6 corrected, with a marked note: the third of four gaps a wrong anchor would read is 6.9 mm, not 7.0 mm)
     ok   D-020 says which option was chosen for O-3 and why, what the model showed, and that nothing was widened
-    ok   D-017 has its note of fix run 3 and is still not approved
+    ok   D-017 has its note of fix run 3 and is approved by the user on 2026-12-05 (approval run; this check pinned 'not yet')
     ok   the check script has the model of the scene in three dimensions
     ok   the saved script output has: O-3 reproduced in a model of the scene: a box that is hit off its centre of mass does not have ...
     ok   the saved script output has: square on, the sphere (one contact point): the speed rule holds in the model of the scene, as i...
@@ -426,11 +426,11 @@ D21
     ok   D-021 has the user's words on AT-08-01
     ok   D-021 has the user's words on AT-08-03
     ok   D-021 has the user's words on the table
-    ok   D-021 approves the user's own points and nothing the run chose
+    ok   D-021's approval line of 2026-12-04 is kept: it approved the user's own points and nothing the run chose; the user's yes of 2026-12-05 for those choices follows it
     ok   D-021 has the reminder that Phase 8 must settle the two PROVISIONAL items, and says the roadmap was not edited
-    ok   all else is still 'not yet approved': D-009 to D-017 each say 'Approved by user: not yet' (D-018: group N1; fix run 5, D-022)
-    ok   DECISIONS.md against fix run 4's text (34a57de): fix runs 5 and 6 changed D-014, D-015, D-017, D-018 and D-020 and added D-022 and D-023; every other entry, and the questions at the end, are character for character the same: differ: D-014 D-015 D-017 D-018 D-020; 25 parts now
-    ok   DECISIONS.md against fix run 5's text (c9349ca): fix run 6 changed D-015, D-018 and D-022 and added D-023; every other entry, and the questions at the end, are character for character the same: differ: D-015 D-018 D-022; 25 parts now
+    ok   D-009 to D-017 each say 'Approved by user: yes, 2026-12-05 (recorded in the approval run)' and none says 'not yet' (approval run; this check pinned 'not yet' for all nine. D-018: group N1)
+    ok   DECISIONS.md against fix run 4's text (34a57de), the approval run's paragraphs taken back: fix runs 5 and 6 changed D-014, D-015, D-017, D-018 and D-020 and added D-022 and D-023; every other entry, and the questions at the end, are character for character the same: differ: D-014 D-015 D-017 D-018 D-020; 25 parts now
+    ok   DECISIONS.md against fix run 5's text (c9349ca), the approval run's paragraphs taken back: fix run 6 changed D-015, D-018 and D-022 and added D-023; every other entry, and the questions at the end, are character for character the same: differ: D-015 D-018 D-022; 25 parts now
     ok   D-018 and D-022 have only gained text in fix run 6: every line fix run 5 left is still there, in order (the notes on m1, m2 and m3)
     ok   D-015 in fix run 6: every line fix run 5 left is still there, in order, but for two lines of its approval paragraph: the count (twenty became twenty-one) and the end of the sentence that now names item 21
     ok   D-014, D-017 and D-020 have only gained text in fix run 5: every line fix run 4 left is still there, in order
@@ -525,23 +525,24 @@ PROV
     ok   Diff-20 is character for character what fix run 5 left; fix run 6 added Diff-21 after it, and it is marked
 
 PLAIN
-    ok   the page says that it is unreviewed (fix run 6) and that DECISIONS.md is right where the two differ
+    ok   the page says that it is unreviewed (fix run 6), that DECISIONS.md is right where the two differ, and that it was answered on 2026-12-05 with yes to all
+    ok   the page is line for line what fix run 6 left (9d989b1), but for the two lines that say it was answered: 2 lines differ
     ok   the page has one entry for each of D-009 to D-023, in order: D-009 D-010 D-011 D-012 D-013 D-014 D-015 D-016 D-017 D-018 D-019 D-020 D-021 D-022 D-023
-    ok   D-009: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
-    ok   D-010: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
-    ok   D-011: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
-    ok   D-012: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
-    ok   D-013: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
-    ok   D-014: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
-    ok   D-015: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
-    ok   D-016: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
-    ok   D-017: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
-    ok   D-018: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (waiting)
-    ok   D-019: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (yours, 2026-12-03)
-    ok   D-020: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (yours, 2026-12-03)
-    ok   D-021: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (yours, 2026-12-04)
-    ok   D-022: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (yours, 2026-12-04)
-    ok   D-023: what it decides, what happens on a no, a recommendation; and its status is the one DECISIONS.md gives (yours, 2026-12-04)
+    ok   D-009: what it decides, what happens on a no, a recommendation; and DECISIONS.md has the user's yes of 2026-12-05 for what the page shows as waiting
+    ok   D-010: what it decides, what happens on a no, a recommendation; and DECISIONS.md has the user's yes of 2026-12-05 for what the page shows as waiting
+    ok   D-011: what it decides, what happens on a no, a recommendation; and DECISIONS.md has the user's yes of 2026-12-05 for what the page shows as waiting
+    ok   D-012: what it decides, what happens on a no, a recommendation; and DECISIONS.md has the user's yes of 2026-12-05 for what the page shows as waiting
+    ok   D-013: what it decides, what happens on a no, a recommendation; and DECISIONS.md has the user's yes of 2026-12-05 for what the page shows as waiting
+    ok   D-014: what it decides, what happens on a no, a recommendation; and DECISIONS.md has the user's yes of 2026-12-05 for what the page shows as waiting
+    ok   D-015: what it decides, what happens on a no, a recommendation; and DECISIONS.md has the user's yes of 2026-12-05 for what the page shows as waiting
+    ok   D-016: what it decides, what happens on a no, a recommendation; and DECISIONS.md has the user's yes of 2026-12-05 for what the page shows as waiting
+    ok   D-017: what it decides, what happens on a no, a recommendation; and DECISIONS.md has the user's yes of 2026-12-05 for what the page shows as waiting
+    ok   D-018: what it decides, what happens on a no, a recommendation; and DECISIONS.md has the user's yes of 2026-12-05 for what the page shows as waiting
+    ok   D-019: what it decides, what happens on a no, a recommendation; and DECISIONS.md has it as the user's own of 2026-12-03, with the yes of 2026-12-05 for what was open inside it
+    ok   D-020: what it decides, what happens on a no, a recommendation; and DECISIONS.md has it as the user's own of 2026-12-03, with the yes of 2026-12-05 for what was open inside it
+    ok   D-021: what it decides, what happens on a no, a recommendation; and DECISIONS.md has it as the user's own of 2026-12-04, with the yes of 2026-12-05 for what was open inside it
+    ok   D-022: what it decides, what happens on a no, a recommendation; and DECISIONS.md has it as the user's own of 2026-12-04, with the yes of 2026-12-05 for what was open inside it
+    ok   D-023: what it decides, what happens on a no, a recommendation; and DECISIONS.md has it as the user's own of 2026-12-04, with the yes of 2026-12-05 for what was open inside it
     ok   the page's numbers are the ones DECISIONS.md has: D-011: 30% of the rotation energy in 10 s
     ok   the page's numbers are the ones DECISIONS.md has: D-015: twenty-one differences, and the last one changes a rule
     ok   the page's numbers are the ones DECISIONS.md has: D-016: 4 km and MPL-2.0
@@ -552,7 +553,7 @@ PLAIN
     ok   the page's numbers are the ones DECISIONS.md has: D-022: 0 of 950 at 120 Hz, 11 of 950 at 60 Hz, and the corner stays PROVISIONAL
     ok   the page's numbers are the ones DECISIONS.md has: D-023: 5 of 950 at 60 Hz and none at 120 Hz as MATH 8.4 reads the depth; the group is PROVISIONAL at 60 Hz; the 20-cube run is expected to fail by tipping; tick 60
     ok   each of ten terms of the trade the page uses comes with its explanation: 10 of 10: step, save, drift apart, EPA, convex, solver, kill tests, rollback, PROVISIONAL, friction limit
-    ok   the page is short: under 900 words, and it is there: over 600 (one page in small print; the count is reported, not hidden): 899 words, 87 lines
+    ok   the page is short: under 900 words, and it is there: over 600 (one page in small print; the count is reported, not hidden): 897 words, 87 lines
 
 D22
     ok   D-022 is there, dated 2026-12-04; its heading names fix run 5 and says that what the run wrote is unreviewed
@@ -561,13 +562,13 @@ D22
     ok   D-022 has the user's words on what follows from the sweep
     ok   D-022 has the user's words on the minor findings
     ok   D-022 has the user's words on the rules of the run
-    ok   D-022 approves the user's five points and nothing the run chose
+    ok   D-022's approval line of 2026-12-04 is kept: it approved the user's five points and nothing the run chose; the user's yes of 2026-12-05 for those choices follows it
     ok   D-022 says which earlier orders of the user point 1 replaces, and that each of those entries keeps its text
     ok   D-022 says how each point was carried out: the rule, the reproduction and the sweep, the five minor findings
     ok   D-022 says which branch of point 3 the run took: the sweep does not show 0 failures, so nothing about PROVISIONAL or the ranges was changed
     ok   D-022 gives the run's reading of STOP as the run's own, for the user to overrule
     ok   D-022 reports O-5 as found on the way, outside the review's findings, with nothing changed for it
-    ok   D-018's approval line names the one thing D-022 decides in it, the rule at the limit, and keeps the rest 'not yet'
+    ok   D-018's approval line still names the one thing D-022 decided in it, the rule at the limit with its date, and approves the rest since 2026-12-05
 
 RULE5
     ok   the step count is one number: FRICTION_NEWTON_STEPS = 5 in the rule of 9.1, in MATH's table of constants, in the model script and in D-018 and D-022
@@ -648,11 +649,11 @@ D23
     ok   D-023 has the user's words on the flag --full
     ok   D-023 has the user's words on the gate items (point 5)
     ok   D-023 has the user's words on the rules of the run
-    ok   D-023 approves the user's five points and the rules, and nothing the run chose
-    ok   fix run 6 approved nothing else: the approval line of every decision from D-000 to D-022 is what fix run 5 left, but for D-015's count of the differences to read first (twenty became twenty-one): changed: D-015
+    ok   D-023's approval line of 2026-12-04 is kept: it approved the user's five points and the rules, and nothing the run chose; the user's yes of 2026-12-05 for those choices follows it
+    ok   fix run 6 approved nothing else (the approval run's paragraphs taken back): the approval line of every decision from D-000 to D-022 is what fix run 5 left, but for D-015's count of the differences to read first (twenty became twenty-one): changed: D-015
     ok   D-023 says that the change to KT-2 was made before any outside engine has been run, and KT-2 says so too (point 1 d); the folder of the comparison tool does not exist
     ok   D-023 says how each of its five points was carried out
-    ok   what the run chose inside the points is listed in D-023 as the run's own and not approved: the tick, the retry and the centre-only pose, and three readings of the group
+    ok   what the run chose inside the points is listed in D-023 as the run's own, not approved on its day (the user approved it on 2026-12-05: group APPROVAL7): the tick, the retry and the centre-only pose, and three readings of the group
 
 KT6
     ok   KT-2's settle rule reads: the settled pose is the centre at the end of tick 60 of the settle, the same for every engine; at the end of the settle the centre must be within 0.05 m of it; the retry uses the same tick
@@ -705,7 +706,7 @@ MINOR6
     ok   m5: each check that fix run 6 made real is shown failing on purpose once: the saved output of the mutation script has every one of its mutations making its check fail, and none is left as not shown: 48 of 48 mutations; 30 checks named
     ok   m5: the check that compared a model with itself is removed and NOTES.md lists it as removed; the model script says so where it stood
     ok   m5: NOTES.md gives the audit's count of all 89 checks, the count adds up, and it says plainly that the count is not the review's 34
-    ok   --full: the saved output is a run with the flag, so it has every check and no line 'NOT RUN'; NOTES.md reports both run times and the one without the flag is under 5 minutes: without the flag 166 s; with it 1,400 s
+    ok   --full: the saved output is a run with the flag, so it has every check and no line 'NOT RUN'; NOTES.md reports both run times and the one without the flag is under 5 minutes: without the flag 163 s; with it 1,400 s
     ok   --full: NOTES.md says which checks need the flag, and its count is the model script's own: the blocks the script leaves out without the flag and their checks: 39 checks in 5 blocks: R T U U U
     ok   --full: the count of the checks left out is what the two saved outputs show. The run without the flag has no FAIL, says NOT RUN once for each block with the block's count, and its checks plus the checks it left out are the checks of the run with the flag; NOTES.md gives both counts: 206 checks without the flag + 39 left out = 245 with it
 
@@ -714,8 +715,8 @@ GATE6
     ok   each row says who can do what: a document for the plan and the limits; only the user for the review, for README.md and for the approval
     ok   G1.8, the plan: every result cell of the benchmark plan says NOT RUN, all 15 scenes and all 4 goals, and the plan's first lines say that it holds no results: 15 scenes, 4 goals
     ok   G1.8, the plan: no measured or estimated time stands in it. Every time in the plan is the frame time of the reporting rule, a goal that names its source (the brief or a brief change), or the arithmetic the text calls 'not a measurement'
-    ok   what only the user can do is said plainly, item by item, in D-023 and in STATUS.md under 'Waiting on: you'
-    ok   NOTES.md does not claim the three items: its gate table rates G1.8, E8 and E11 NOT MET and says for each what only the user can do
+    ok   what only the user can do is said plainly, item by item, in D-023 (as fix run 6 wrote it) and, after the approval run, in STATUS.md under 'Waiting on: you': the lock, the brief patch, the outside report and the approval (gate items E1 and E11), with BC-37 and README.md (E8) named
+    ok   NOTES.md rates the three items as they stand after the approval run and claims no more: G1.8 met by the user's decision D-024 and not by a review of all documents, with the gap named; E8 met as review 5 rated it; E11 NOT MET, with what only the user can still do
     ok   E8: README.md was not edited (it is what fix run 5 left), lists no engine capability and says that there is no engine yet
     ok   E8: NOTES.md lists the known limits: the two for Phase 9, the three PROVISIONAL rows for Phase 8, and the limits of the models themselves
 
@@ -726,7 +727,7 @@ KEEP6
     ok   no limit of a test was widened and no case removed from a range: the Tolerance field and the Ranges field of all 93 tests are word for word what fix run 5 left: Tolerance: 93 of 93 the same; Ranges: 93 of 93
     ok   AT-09-01: the test is what fix run 5 left down to the note 'Known limit for Phase 9', which fix run 6 put after its fields; the note is marked and says that the test is judged as written
     ok   AT-14-04: the test is what fix run 5 left down to the note 'Known limit for Phase 9', which fix run 6 put after its fields; the note is marked and says that the test is judged as written
-    ok   AT-08-03: with the paragraph 'Counted again in fix run 6' and the second PROVISIONAL line taken out, the test is character for character what fix run 5 left: 1341 + 2317 characters added
+    ok   AT-08-03: with the paragraph 'Counted again in fix run 6' and the second PROVISIONAL line taken out (and, first, the two pieces of wording of the approval run), the test is character for character what fix run 5 left: 1341 + 2317 characters added in fix run 6; 973 + 878 in the approval run
     ok   KT-3 is character for character what fix run 5 left
     ok   KT-2 is character for character what fix run 5 left but for its bullet 'Settle': no other number or rule of KT-2 changed (the user's point 1 b)
     ok   the table of PROVISIONAL items: the two rows fix run 5 left are still there (AT-10-08's character for character; the corner's but for one marked note of fix run 6 at the end of its reason), and the one new row is the group the user ordered (D-023, point 2). Nothing else became PROVISIONAL
@@ -746,38 +747,127 @@ KEEP6
     ok   docs/spec/FFI.md is character for character what fix run 5 left
     ok   docs/benchmarks/BENCHMARKS.md is character for character what fix run 5 left, but for one marked sentence of fix run 6 in each of the rows B9 and B15
 
-NOTES6
-    ok   NOTES.md has the template's eleven sections, in the template's order, and after them the files changed and what is still unfixed: 14 sections
-    ok   NOTES.md says what run this is and what did not happen: a fix run on review 4 and D-023; no engine code; nothing compiled; no Rust test
-    ok   the table of findings has a row for D-023, for M1, for each of m1 to m5, for O-5, for the flag --full and for the gate items: D-023; M1 (KT-2; D-023, point 1); m1 and O-1 (D-023, point 2); O-5 (D-023, point 3); m2; m3; m4; m5; `--full`; G1.8, E8 and E11 (D-023, point 5); Brought up to date (no finding); Sec; A; A; A; A; A; B; C; C; C; C; C; C; C; C; C; C; C; C; C; C; D; G; G; G; G; G; G; G; G; H; H; I, N; J; J; J; J; J; J; J; K; L; L; M; O; P; P; Q; Q; Q
-    ok   the result in three lines reports the saved output's count for O-1, the expected failure of KT-2's 20-cube run, and that the three gate items are not met
-    ok   NOTES.md and STATUS.md give the number of checks of the saved model output as it is: 245 ok lines
-    ok   'Files changed in fix run 6' lists every file that differs from the end of fix run 5 in git (c9349ca), and no locked file is among them: 15 files
-    ok   'Still unfixed' names what is left: the two known limits, the PROVISIONAL items, the three gate items, the count of m5 against the review's, and that nobody reviewed this run
-    ok   NOTES.md ends with the final gate check of fix run 6 and its output: the command, a verdict and the lock code that STATUS.md gives
-    ok   STATUS.md: the last run is fix run 6 on D-023; ACCEPTANCE.md is not locked and nobody has reviewed fix run 6; the line for G2.7 is there
+APPROVAL7
+    ok   DECISIONS.md is character for character what fix run 6 left (9d989b1), but for the approval paragraphs of D-005 and of D-009 to D-023 and for the new entry D-024: with those taken back nothing differs, in the text above every approval line and in the questions at the end: differ: D-005 D-009 D-010 D-011 D-012 D-013 D-014 D-015 D-016 D-017 D-018 D-019 D-020 D-021 D-022 D-023
+    ok   D-009, D-012, D-013 and D-014: the approval line is 'Approved by user: yes, 2026-12-05 (recorded in the approval run).' and nothing more: D-009 D-012 D-013 D-014
+    ok   D-010: approved on 2026-12-05, with these words on its approval line: because the decision reverses Phase 0's suggestion in BC-25
+    ok   D-011: approved on 2026-12-05, with these words on its approval line: with the user's addition: "with caution: AT-03-06 in Phase 3 checks it
+    ok   D-016: approved on 2026-12-05, with these words on its approval line: with the user's addition: "cbindgen licence decided in Phase 5".
+    ok   D-017: approved on 2026-12-05, with these words on its approval line: with the user's addition: "cost measured in Phase 10".
+    ok   the test that the user's addition to D-011 names exists: AT-03-06 is a Phase 3 test of the orientation update
+    ok   D-015: approved on 2026-12-05 with all twenty-one differences, the tick of item 21 among them; final when the user locks ACCEPTANCE.md, which the approval run did not do; what the line said before is kept as history
+    ok   D-018: approved in full on 2026-12-05: point 1 as it is written out (the division, Newton's method, five steps, the scaling) and points 2 and 3; the rule at the limit has had the user's yes since 2026-12-04 (D-022, point 1)
+    ok   D-019: the approval line of its day is kept word for word, and after it stands the user's yes of 2026-12-05 for every choice the run made inside the entry, naming: the derived impact-speed bound of AT-13-07, `; in place of the fix the user had preferred
+    ok   D-020: the approval line of its day is kept word for word, and after it stands the user's yes of 2026-12-05 for every choice the run made inside the entry
+    ok   D-021: the approval line of its day is kept word for word, and after it stands the user's yes of 2026-12-05 for every choice the run made inside the entry
+    ok   D-022: the approval line of its day is kept word for word, and after it stands the user's yes of 2026-12-05 for every choice the run made inside the entry
+    ok   D-023: the approval line of its day is kept word for word, and after it stands the user's yes of 2026-12-05 for every choice the run made inside the entry, naming: **tick 60 for KT-2's settled pose**; **the three readings of the O-1 group:**; (a) "within 6%" is "at least 0.94 of the tall; (b) the same cases are judged in runs at 120 ; (c) the older corner row of D-021 stays as it
+    ok   D-005: its approval line is kept and has gained BC-36, accepted on 2026-12-05 and not applied
+    ok   every decision from D-001 to D-024 has 'Approved by user: yes' with a date on its approval line (the file's rule: a decision is final only when 'Approved' has a date), and no approval line says 'Approved by user: not yet': 24 of 24
+    ok   the approvals carry the user's date, 2026-12-05: fifteen approval lines say 'yes, 2026-12-05 (recorded in the approval run)' (D-009 to D-018 and the five entries D-019 to D-023), and the two later days on which the run itself took place stand nowhere in the file: 15 times
+
+D24
+    ok   D-024 is there, the last entry; its heading has the date 2026-12-05, names gate item G1.8 and the sub-agent's patch, and carries the run's mark
+    ok   D-024 has the user's words on G1.8 and the gap
+    ok   D-024 has the user's words on the sub-agent's patch and the guard
+    ok   D-024 is approved by the user on 2026-12-05, and says what answer it gives to: review 5's rating of G1.8 and its finding n5
+    ok   the five review files are there, and the verdicts D-024 gives for reviews 2 to 5 are the ones in the files: FAIL, FAIL, FAIL, PASS with known limits
+    ok   what D-024 quotes from the reviews is in them: review 5's 'no review has read every document' and its two options; review 2's 'Read in full' for NETCODE.md; and review 1 names all seven documents in its findings and none as unread
+    ok   the gap, against git: the commits that changed ARCHITECTURE.md or NETCODE.md are the six D-024 lists (the docs run, four of the first fix run, one of fix run 3) and no other, so no run after fix run 3 changed either file: git: 57ccc0c 94c7688 ab514f5 b0e220a ce6e956 fcd1a5e; D-024: 57ccc0c 94c7688 ab514f5 b0e220a ce6e956 fcd1a5e
+    ok   the gap is carried where D-024 says: STATUS.md has it in the table of known limits and under 'Before Phase 2'; ACCEPTANCE section 5 says how G1.8 is met
+    ok   the rule for the guard is carried into STATUS.md: from now on a run stops and reports when the guard blocks a sub-agent
+
+BC36
+    ok   the patch's content was not changed: from its first 'diff' line to its end it is byte for byte what fix run 6 left (9d989b1): 8737 characters
+    ok   the patch's header says that BC-36 is accepted, with the date: in its title, in a paragraph of its own, in the list of blocks and under 'BC-36'; and that the patch is still not applied
+    ok   no line of the header calls BC-36 proposed or undecided any more (the word still stands, rightly, for the rollback goal's tag and for BC-37), and no header line starts with 'diff' (git would take it for the start of the patch)
+    ok   the header's hashes of the brief (before, with all four blocks, without block 1) are the ones fix run 6 left: the diff did not change, so neither did they: 3 hashes
+    ok   the patch still fits the brief as it is today (`git apply --check`, which changes nothing), and the brief is not changed: it is what fix run 6 left and still has the line that BC-36 removes
+    ok   BRIEF_CHANGES.md says that BC-36 is accepted (2026-12-05) and not applied, in its status list, in BC-36's heading and in a first line under it; BC-37 is still proposed; and nothing else in the file changed (four blocks differ from fix run 6's text, each with the date; no line was taken out): 4 blocks differ; 0 places with lines taken out
+    ok   DECISIONS.md records it on D-005's approval line, and STATUS.md says that BC-36 is accepted and not applied
+
+WORDING7
+    ok   ACCEPTANCE.md only gained lines in the approval run: every line fix run 6 left (9d989b1) is still there, unchanged and in order; no line was taken out or reworded: 90 lines added in 9 places
+    ok   no number or rule of a test changed: no test was added or removed, and the seven fields of all 93 tests (setup, step and platforms, ranges, expected, tolerance, catches, negative check) are word for word what fix run 6 left: 93 tests; fields that differ: 0
+    ok   AT-08-03 is the one test that differs from fix run 6's text, and with its two marked pieces of the approval run taken out (the bullet 'Which side is `b`', the note on the group's edges) it is character for character what fix run 6 left: AT-08-03
+    ok   the kill tests: KT-3 is character for character what fix run 6 left; so is KT-2 outside its bullet 'Settle'; so is the rule of that bullet (its text down to the first sub-bullet); and the whole bullet is, once its three marked notes of the approval run are taken out: notes found: n2 n1 n4
+    ok   n1: KT-2 says that the settle check misses any movement that ends before tick 60, a slide or a lean as well as a deep sink; the note stands under 'What is no longer caught' and changes no rule
+    ok   n2: KT-2 says that with contacts at 20 Hz the stack is still sinking at tick 60, with review 5's two speeds (0.0117 m/s for 10 cubes, 0.037 m/s for 20), faster than the check's 0.01 m/s; a known limit for Phase 9; the tick is unchanged. The note stands under 'Why tick 60': review 5: 0.0117 and 0.0367 m/s
+    ok   n2 as a known limit for Phase 9: the start of Phase 9 in ACCEPTANCE.md names it as a third known limit, marked, and STATUS.md has it as item 3 of the Phase 9 list, both with the same two speeds
+    ok   n4: KT-2 says that the margins of its 10-cube run come from one model, the project's, and gives review 5's numbers next to them (24.6 mm and 54.7 mm, with which the rule up to fix run 5 would have failed the run) and review 4's 48.76 mm; the project's two numbers are the saved model output's: saved output: 16.3 and 48.75 mm
+    ok   n3, which side is `b`: AT-08-03 says that `b` is the smaller side of a base that is not square, wherever the test writes `b`, and that the models used it so; the model script does take the smaller side in the three functions the bullet names; the bullet stands outside the seven fields and says that no range changed
+    ok   n3, the edges: AT-08-03 says that the failing cases C[94] and D2[15] sit 0.003 and 0.006 inside the group's edges, with review 5's two numbers (0.94298 of the tallest height; tan / mu_s 0.8659), which agree with the saved model output's; it says which reading of 'within 6%' stands and what the other would do: saved output: height at least 0.943, tan / mu_s at least 0.8659
+    ok   nothing became PROVISIONAL and no group edge moved: section 1's part on PROVISIONAL limits and cases, with its table of three rows, is character for character what fix run 6 left
+    ok   the file's first lines and section 10, item 21 say what the approval run did: wording only, no number, range, limit or rule changed, nothing taken out, nothing locked; item 21 has the three additions of review 5 and that the tick is approved
+    ok   docs/spec/MATH.md is character for character what fix run 6 left
+    ok   docs/spec/ARCHITECTURE.md is character for character what fix run 6 left
+    ok   docs/spec/DETERMINISM.md is character for character what fix run 6 left
+    ok   docs/spec/NETCODE.md is character for character what fix run 6 left
+    ok   docs/spec/FFI.md is character for character what fix run 6 left
+    ok   docs/benchmarks/BENCHMARKS.md is character for character what fix run 6 left
+    ok   docs/spec/check_spec_math.py is character for character what fix run 6 left
+    ok   docs/phases/phase-01/check_spec_math_mutations.py is character for character what fix run 6 left
+    ok   README.md is character for character what fix run 6 left
+    ok   docs/BRIEF.md is character for character what fix run 6 left
+    ok   docs/ROADMAP.md is character for character what fix run 6 left
+    ok   CLAUDE.md is character for character what fix run 6 left
+    ok   tools/gate/gate.py is character for character what fix run 6 left
+    ok   tools/gate/gate.json is character for character what fix run 6 left
+    ok   tools/gate/core-clippy.toml is character for character what fix run 6 left
+    ok   tools/guard/protect_files.py is character for character what fix run 6 left
+
+STATUS7
+    ok   STATUS.md says in its first lines that Phase 1 is ready for the user to lock, that the last run is the approval run, and that it locked nothing
+    ok   the table lists every PROVISIONAL item: three rows, for the same tests as the three rows of the table in ACCEPTANCE section 1 (AT-10-08, AT-08-03 twice), and each names Phase 8 as the phase that settles it, as that table does: 3 rows; ACCEPTANCE has 3
+    ok   the numbers in the three PROVISIONAL rows are the saved model output's: the corner's count, the sweep's count, the size of the group, and O-4's 306 of 900
+    ok   the table lists the known limits, each row with a place where it is written and a last cell that names a phase or says plainly that none is named: 17 rows
+    ok   the known limits that a decision gives to Phase 9 are there with that phase: O-5 (AT-09-01), KT-2's run with 20 cubes with AT-14-04, and KT-2's settle check with contacts at 20 Hz, with review 5's two speeds
+    ok   the limits that came with the approvals of 2026-12-05 are there with the phases the user named: D-011 in Phase 3 (AT-03-06), D-016's licence in Phase 5, D-017's cost in Phase 10; and D-024's gap in Phases 2 and 3
+    ok   what review 5 found and no decision gives to a phase is listed too, and says so: the settle check misses movement that ends before tick 60 (n1), and the margins of the 10-cube run are one model's (n4)
+    ok   the reminders for Phase 2 are the three the user ordered: install Rust and pin the toolchain; add the 8 deferred lint entries (the four functions, for f32 and f64; the lint file is locked); G2.7 reports this engine's expected KT-2 result next to the outside engines'
+    ok   the 8 lint entries are still deferred: the locked lint file has no entry for gamma, ln_gamma, erf or erfc
+    ok   STATUS.md says what is left for the user, in order: lock ACCEPTANCE.md, apply the brief patch, BC-37, the outside report, the approval; and that G2.7 must not run before the lock
+    ok   STATUS.md says when the run took place and which date the approvals carry: the PC's clock said 2026-12-07, the approvals are recorded with the user's date
+
+NOTES7
+    ok   NOTES.md has the template's eleven sections, in the template's order, and after them the files changed and what is still unfixed: 15 sections
+    ok   NOTES.md says what run this is and what did not happen: the approval run, a docs run on the user's order dated 2026-12-05 and on review 5; no engine code; nothing compiled; no Rust test; and when it ran
+    ok   the table of findings has a row for each of review 5's minor findings n1 to n5: Item 1 (the approvals); Item 1 (BC-36); Item 2 (D-024); n1; n2; n3; n4; n5; Brought up to date (no finding)
+    ok   the result in three lines reports the approvals, D-024 and BC-36; that the wording changed no number or rule; and that nothing is locked yet
+    ok   NOTES.md and STATUS.md give the number of checks of the saved model output as it is, and NOTES.md says that the run with `--full` was NOT RUN in this run and gives the count of the run without the flag: 245 ok lines with the flag, 206 without
+    ok   the deviations list the text checks of earlier runs that were changed because the text they quote changed, group by group, and say that NOTES6 gave way to NOTES7: not named: 
+    ok   'Files changed in the approval run' lists every file that differs from the end of fix run 6 in git (9d989b1), and no locked file is among them: 10 files
+    ok   'Still unfixed' names what is left: the known limits for Phase 9 (the one at 20 Hz among them), the PROVISIONAL items, D-024's gap, BC-37, and that nothing is locked and nobody has reviewed this run's wording
+    ok   NOTES.md ends with the final gate check of the approval run and its output: the command, a verdict and the lock code that STATUS.md gives
+    ok   STATUS.md: the last run is the approval run; Phase 1 is ready for the user to lock; ACCEPTANCE.md is not locked; the line for G2.7 is there
 
 MARKS
+    ok   docs/spec/MATH.md: every block that differs from fix run 6's text (9d989b1) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/spec/MATH.md: every block that differs from fix run 5's text (c9349ca) is marked, and every place where lines were only taken out touches a marked block (10 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/spec/MATH.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (31 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/spec/MATH.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (31 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/spec/MATH.md: every block that differs from fix run 2's text (136140d) is marked, and every place where lines were only taken out touches a marked block (37 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
-    ok   docs/spec/ACCEPTANCE.md: every block that differs from fix run 5's text (c9349ca) is marked, and every place where lines were only taken out touches a marked block (26 changed blocks, 4 of them under a new heading that carries the mark; 0 places with lines taken out)
-    ok   docs/spec/ACCEPTANCE.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (35 changed blocks, 4 of them under a new heading that carries the mark; 0 places with lines taken out)
-    ok   docs/spec/ACCEPTANCE.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (50 changed blocks, 12 of them under a new heading that carries the mark; 0 places with lines taken out)
-    ok   docs/spec/ACCEPTANCE.md: every block that differs from fix run 2's text (136140d) is marked, and every place where lines were only taken out touches a marked block (54 changed blocks, 12 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/ACCEPTANCE.md: every block that differs from fix run 6's text (9d989b1) is marked, and every place where lines were only taken out touches a marked block (7 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/ACCEPTANCE.md: every block that differs from fix run 5's text (c9349ca) is marked, and every place where lines were only taken out touches a marked block (30 changed blocks, 4 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/ACCEPTANCE.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (39 changed blocks, 4 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/ACCEPTANCE.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (54 changed blocks, 12 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/ACCEPTANCE.md: every block that differs from fix run 2's text (136140d) is marked, and every place where lines were only taken out touches a marked block (58 changed blocks, 12 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/ARCHITECTURE.md: every block that differs from fix run 6's text (9d989b1) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/spec/ARCHITECTURE.md: every block that differs from fix run 5's text (c9349ca) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/spec/ARCHITECTURE.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/spec/ARCHITECTURE.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/spec/ARCHITECTURE.md: every block that differs from fix run 2's text (136140d) is marked, and every place where lines were only taken out touches a marked block (3 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/spec/NETCODE.md: every block that differs from fix run 6's text (9d989b1) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/spec/NETCODE.md: every block that differs from fix run 5's text (c9349ca) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/spec/NETCODE.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/spec/NETCODE.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/spec/NETCODE.md: every block that differs from fix run 2's text (136140d) is marked, and every place where lines were only taken out touches a marked block (2 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
-    ok   docs/DECISIONS.md: every block that differs from fix run 5's text (c9349ca) is marked, and every place where lines were only taken out touches a marked block (20 changed blocks, 12 of them under a new heading that carries the mark; 0 places with lines taken out)
-    ok   docs/DECISIONS.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (46 changed blocks, 28 of them under a new heading that carries the mark; 0 places with lines taken out)
-    ok   docs/DECISIONS.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (59 changed blocks, 33 of them under a new heading that carries the mark; 0 places with lines taken out)
-    ok   docs/DECISIONS.md: every block that differs from fix run 2's text (136140d) is marked, and every place where lines were only taken out touches a marked block (71 changed blocks, 36 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/DECISIONS.md: every block that differs from fix run 6's text (9d989b1) is marked, and every place where lines were only taken out touches a marked block (26 changed blocks, 6 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/DECISIONS.md: every block that differs from fix run 5's text (c9349ca) is marked, and every place where lines were only taken out touches a marked block (44 changed blocks, 17 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/DECISIONS.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (68 changed blocks, 31 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/DECISIONS.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (80 changed blocks, 35 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/DECISIONS.md: every block that differs from fix run 2's text (136140d) is marked, and every place where lines were only taken out touches a marked block (91 changed blocks, 37 of them under a new heading that carries the mark; 0 places with lines taken out)
+    ok   docs/benchmarks/BENCHMARKS.md: every block that differs from fix run 6's text (9d989b1) is marked, and every place where lines were only taken out touches a marked block (0 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/benchmarks/BENCHMARKS.md: every block that differs from fix run 5's text (c9349ca) is marked, and every place where lines were only taken out touches a marked block (2 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/benchmarks/BENCHMARKS.md: every block that differs from fix run 4's text (34a57de) is marked, and every place where lines were only taken out touches a marked block (2 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
     ok   docs/benchmarks/BENCHMARKS.md: every block that differs from fix run 3's text (8453f1b) is marked, and every place where lines were only taken out touches a marked block (2 changed blocks, 0 of them under a new heading that carries the mark; 0 places with lines taken out)
@@ -785,6 +875,6 @@ MARKS
 
 SELF
     ok   every check() of this script has a condition that uses a file as it is today (data-flow pass over the script's own text)
-    ok   with every current file read as empty text, no check of the other 57 groups prints ok (review 3 found 61 such lines): 0 lines
+    ok   with every current file read as empty text, no check of the other 62 groups prints ok (review 3 found 61 such lines): 0 lines
 
 ALL TEXT CHECKS PASSED

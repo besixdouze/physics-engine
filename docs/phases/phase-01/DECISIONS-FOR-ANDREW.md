@@ -1,6 +1,6 @@
 # Decisions D-009 to D-023 in plain language
 
-Claude Code, 2026-12-04. **This page is unreviewed (fix run 6).** It sums up
+Claude Code, 2026-12-04. **Answered 2026-12-05: yes to all.** **This page is unreviewed (fix run 6).** It sums up
 `docs/DECISIONS.md`; where they differ, that file is right. D-009 to D-018 wait for your yes or no. D-019 to
 D-023 are yours; open there is what I chose inside them. All numbers
 are from Python models. No engine exists. A *step* is one tick (1/60 s). A *save* is a
@@ -84,4 +84,4 @@ cases fail at 60 steps a second, none at 120; their group is PROVISIONAL at 60. 
 "within 6%" is my reading. **If no:** step 120 is the other choice. **I recommend that
 you confirm both.**
 
-A yes is recorded in `docs/DECISIONS.md` with its date. A no starts a fix run.
+Yes to all, 2026-12-05; `docs/DECISIONS.md` has each line.

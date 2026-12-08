@@ -5,7 +5,8 @@ evidence, and the exact change I propose. You decide. When this file was written
 was in the locked files. The list below says what is in them now.
 
 **Status on 2026-12-02, after Phase 0 was approved** (updated in the Phase 1 docs run;
-decisions are in `docs/DECISIONS.md`, D-004, D-005 and D-008):
+decisions are in `docs/DECISIONS.md`, D-004, D-005 and D-008; the line on BC-36 was
+updated in the Phase 1 approval run of 2026-12-05):
 - BC-01 to BC-04: **accepted.** BRIEF.md is locked and still has the old text. Their exact
   wording for the brief is written: `docs/phases/phase-01/P01-brief.patch`, for the user to
   apply by hand. Section 9 says what had to be settled for each.
@@ -20,9 +21,11 @@ decisions are in `docs/DECISIONS.md`, D-004, D-005 and D-008):
   deferred to Phase 2, when the pinned toolchain exists.
 - BC-36 (section 9): the brief still has "[REQ] It is a resume project. I must be able to
   explain how every part works." The user's priorities say the resume is not a goal (D-006),
-  and on 2026-12-02 the user dropped the "explain" requirement too (D-008). **Proposed**:
-  remove the whole line and add a line of priorities. Its exact wording is in
-  `P01-brief.patch`, marked proposed. The user decides.
+  and on 2026-12-02 the user dropped the "explain" requirement too (D-008). **Accepted by
+  the user on 2026-12-05** (recorded in the approval run; `docs/DECISIONS.md`, D-005):
+  remove the whole line and add a line of priorities. BRIEF.md is locked and still has the
+  old line. The exact wording is block 1 of `docs/phases/phase-01/P01-brief.patch`, for
+  the user to apply by hand together with BC-01 to BC-04.
 - BC-37 (new, section 9): `CLAUDE.md` line 4 still states the "explain" requirement.
   **Proposed.** No patch written.
 - BC-05 to BC-31: not decided. Phase 1 writes its specifications as if the brief were
@@ -462,7 +465,13 @@ until the user applies the patch.
 | BC-03 | No: a list of eight things, without bullet text or links | Two phrases are looser than the corrected facts in COMPARISON.md. "box3d-unity is at 0.8.4": the newest tag is v0.8.4, its README says 0.8.x, and it has no releases. "Havok for Unity is being withdrawn": it is dropped from Unity's plans from 6.3 on, it is a package for ECS projects, and the Havok backend for GameObject projects is off the roadmap. The brief text should take its wording and links from COMPARISON.md sections 2 and 4 |
 | BC-04 | No: it points to DECISIONS.md D-001, point 2 of "What changes if you accept" | That position sentence was accepted with D-001. Path A or Path B is decided after the BC-32 results (D-001), so this part of the brief may change again then |
 
-### BC-36. Section 1: the resume goal, the "explain" requirement and the order of priorities (proposed)
+### BC-36. Section 1: the resume goal, the "explain" requirement and the order of priorities (accepted on 2026-12-05; not applied yet)
+- **Accepted by the user on 2026-12-05** ("BC-36 accepted"; recorded in the Phase 1
+  approval run; `docs/DECISIONS.md`, D-005). What is accepted is the change below, word
+  for word: it is block 1 of `docs/phases/phase-01/P01-brief.patch`. The alternative at
+  the end of this item was not taken. BRIEF.md is locked, so the user applies the patch
+  and locks again. The lines below are as they were written while the item was a
+  proposal.
 - What is wrong: section 1 of the brief has "[REQ] It is a resume project. I must be able to
   explain how every part works." Both halves are out of date:
   - On 2026-12-02 the user set priorities (DECISIONS.md D-006): developer adoption first,
