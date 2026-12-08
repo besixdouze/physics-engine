@@ -1,0 +1,21 @@
+# Kill-test harness for Rapier (docs/ROADMAP.md G2.7; docs/DECISIONS.md D-028).
+# NOT part of the engine workspace: the root Cargo.toml excludes tools/comparison, so this
+# physics library never reaches the engine's Cargo.lock (CLAUDE.md, "Never" 16).
+[package]
+name = "kt_rapier"
+version = "0.0.0"
+edition = "2021"
+publish = false
+license = "MIT OR Apache-2.0"
+
+# Its own workspace, so Cargo does not look for the engine's.
+[workspace]
+
+[dependencies]
+# The latest release on crates.io on 2026-12-08. Pinned exactly: the result names this version.
+rapier3d = "=0.36.1"
+
+[profile.release]
+# Rapier's documented cross-platform determinism needs its "enhanced-determinism" feature; it
+# is NOT on here, because the kill tests ask for the documented defaults.
+debug = false

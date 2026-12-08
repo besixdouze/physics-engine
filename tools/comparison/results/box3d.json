@@ -1,0 +1,5053 @@
+{
+ "engine": "box3d",
+ "title": "Box3D v0.1.0",
+ "info": "info engine=Box3D version=0.1.0 real=f32 default_subStepCount=4 linear_slop=0.00499999989(constant,no_setting) default_enableContinuous=1 body_linearDamping=0 body_angularDamping=0 body_isBullet_default=0 body_allowFastRotation=0 body_enableContactRecycling=1 friction_combine=sqrt(f1*f2) restitution_combine=max grab_spring_form=frequency_and_damping_ratio grab_hertz=5 grab_ratio=1 grab_max_force=400 joint_force_unit=N(b3Joint_GetConstraintForce) threads=1 workerCount_default=0",
+ "machine": "machine: Windows 11 (10.0.26300), AMD64, processor 'AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD', 12 logical processors; Python 3.15.2",
+ "kt2": {
+  "points": [
+   {
+    "mult": 1,
+    "label": "G0, solver counts at their defaults",
+    "cases": [
+     {
+      "n": 10,
+      "world": "ok dt=0.0166666675 subStepCount=4 enableContinuous=default(true) linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "settle_300": {
+       "ok": true,
+       "speed": 0.001045009514261188,
+       "spin": 0.0003226964012015198,
+       "dist": 0.003172394432793358,
+       "nonfinite": false
+      },
+      "settle_ticks": 300,
+      "settled": true,
+      "moved_0_60": [
+       0.0007928334386939485,
+       0.00560876091034629,
+       0.010018696355154722,
+       0.013826165575143498,
+       0.017149822198920178,
+       0.01988003554305283,
+       0.022118082084382342,
+       0.02378010250505489,
+       0.02493633905538408,
+       0.025534195453655352
+      ],
+      "repeat": {
+       "ok": true,
+       "worst": 0.0
+      },
+      "runs": {
+       "1": {
+        "broken": [],
+        "max_dist": 0.0007464704657732882,
+        "e_first": 0.0007464704657732882,
+        "e_last": 0.0006443701184844495,
+        "max_speed": 0.005092735855046436,
+        "same_settle_as_reference": true,
+        "settle_ok": true,
+        "max_angle": 8.543917817662575e-05,
+        "ref_max_speed": 0.0010299041389716023,
+        "pass": true
+       },
+       "6": {
+        "broken": [],
+        "max_dist": 0.0007454427193221124,
+        "e_first": 0.0007454427193221124,
+        "e_last": 0.0006443582170414875,
+        "max_speed": 0.003950212598025115,
+        "same_settle_as_reference": true,
+        "settle_ok": true,
+        "max_angle": 0.00010028943343447631,
+        "ref_max_speed": 0.0010299041389716023,
+        "pass": true
+       }
+      },
+      "pass": true
+     },
+     {
+      "n": 20,
+      "world": "ok dt=0.0166666675 subStepCount=4 enableContinuous=default(true) linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "settle_300": {
+       "ok": true,
+       "speed": 0.008220498212590787,
+       "spin": 0.0011886630868718888,
+       "dist": 0.006283363779771007,
+       "nonfinite": false
+      },
+      "settle_ticks": 300,
+      "settled": true,
+      "moved_0_60": [
+       0.0016228459539045438,
+       0.011797427623165381,
+       0.02173588561076341,
+       0.03100813510696761,
+       0.03985542148619943,
+       0.048039260838180636,
+       0.055787659930553464,
+       0.06289021385490526,
+       0.06953865031534594,
+       0.07555862824037655,
+       0.08110626173658751,
+       0.0860400400238159,
+       0.0904856971347378,
+       0.09433162631304032,
+       0.09767630227899644,
+       0.10043425688418096,
+       0.10267722688950309,
+       0.1043472768938261,
+       0.10549235197980242,
+       0.10607532315362063
+      ],
+      "repeat": {
+       "ok": true,
+       "worst": 0.0
+      },
+      "runs": {
+       "1": {
+        "broken": [
+         1
+        ],
+        "max_dist": 0.014871022748609072,
+        "e_first": 0.012217866739226584,
+        "e_last": 0.007846118168757993,
+        "max_speed": 0.009016966179689985,
+        "same_settle_as_reference": true,
+        "settle_ok": true,
+        "max_angle": 0.0017928043212653273,
+        "ref_max_speed": 0.00822917249384412,
+        "pass": false
+       },
+       "6": {
+        "broken": [
+         1,
+         2,
+         3
+        ],
+        "max_dist": 0.40913711496501803,
+        "e_first": 0.008817542238463821,
+        "e_last": 0.40913711496501803,
+        "max_speed": 0.11059441992605129,
+        "same_settle_as_reference": true,
+        "settle_ok": true,
+        "max_angle": 0.055411856202577166,
+        "ref_max_speed": 0.00822917249384412,
+        "pass": false
+       }
+      },
+      "pass": false
+     }
+    ],
+    "pass": false
+   },
+   {
+    "mult": 2,
+    "label": "G1, every solver count at twice its default",
+    "cases": [
+     {
+      "n": 10,
+      "world": "ok dt=0.0166666675 subStepCount=8 enableContinuous=default(true) linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "settle_300": {
+       "ok": true,
+       "speed": 0.00018133163240798317,
+       "spin": 5.678616462231254e-05,
+       "dist": 0.0015658843533219305,
+       "nonfinite": false
+      },
+      "settle_ticks": 300,
+      "settled": true,
+      "moved_0_60": [
+       0.0008111574902812761,
+       0.005595938600159555,
+       0.00999821730224244,
+       0.01378399293202245,
+       0.017093035384399925,
+       0.01979769537626859,
+       0.022010823874219782,
+       0.02364032355748886,
+       0.024757936623038056,
+       0.025312457733111225
+      ],
+      "repeat": {
+       "ok": true,
+       "worst": 0.0
+      },
+      "runs": {
+       "1": {
+        "broken": [],
+        "max_dist": 0.0007044970150328615,
+        "e_first": 0.0007044970150328615,
+        "e_last": 0.000674882606861561,
+        "max_speed": 0.004366465567427207,
+        "same_settle_as_reference": true,
+        "settle_ok": true,
+        "max_angle": 2.398933308002201e-05,
+        "ref_max_speed": 0.00020087101564666876,
+        "pass": true
+       },
+       "6": {
+        "broken": [],
+        "max_dist": 0.0007044939111166574,
+        "e_first": 0.0007044939111166574,
+        "e_last": 0.000674882606861561,
+        "max_speed": 0.003575871072787745,
+        "same_settle_as_reference": true,
+        "settle_ok": true,
+        "max_angle": 6.396118581029363e-05,
+        "ref_max_speed": 0.00020087101564666876,
+        "pass": true
+       }
+      },
+      "pass": true
+     },
+     {
+      "n": 20,
+      "world": "ok dt=0.0166666675 subStepCount=8 enableContinuous=default(true) linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "settle_300": {
+       "ok": true,
+       "speed": 0.003269996187071799,
+       "spin": 0.00047652972112582665,
+       "dist": 0.0030261261201386083,
+       "nonfinite": false
+      },
+      "settle_ticks": 300,
+      "settled": true,
+      "moved_0_60": [
+       0.0016428369005167204,
+       0.011779659541550884,
+       0.021710056738144135,
+       0.03095560372513731,
+       0.039792423927160245,
+       0.04794823815103882,
+       0.055683731679765334,
+       0.06275664019370945,
+       0.06938959033248263,
+       0.07537822890741235,
+       0.08090774090040995,
+       0.08581062577883874,
+       0.09023766801605648,
+       0.0940541354645144,
+       0.09737617050731,
+       0.10010507752329029,
+       0.10232336257595202,
+       0.10396544320525397,
+       0.10508071735812016,
+       0.10563287554820792
+      ],
+      "repeat": {
+       "ok": true,
+       "worst": 0.0
+      },
+      "runs": {
+       "1": {
+        "broken": [
+         1
+        ],
+        "max_dist": 0.006946047924311209,
+        "e_first": 0.005288223564253247,
+        "e_last": 0.002578076646869991,
+        "max_speed": 0.005296410415025491,
+        "same_settle_as_reference": true,
+        "settle_ok": true,
+        "max_angle": 0.0007130321669799671,
+        "ref_max_speed": 0.003325822602403523,
+        "pass": false
+       },
+       "6": {
+        "broken": [
+         1
+        ],
+        "max_dist": 0.006278156174714685,
+        "e_first": 0.004379974838155409,
+        "e_last": 0.0033810733409343086,
+        "max_speed": 0.004337696760301881,
+        "same_settle_as_reference": true,
+        "settle_ok": true,
+        "max_angle": 0.0007244248643517898,
+        "ref_max_speed": 0.003325822602403523,
+        "pass": false
+       }
+      },
+      "pass": false
+     }
+    ],
+    "pass": false
+   },
+   {
+    "mult": 4,
+    "label": "G2, every solver count at four times its default",
+    "cases": [
+     {
+      "n": 10,
+      "world": "ok dt=0.0166666675 subStepCount=16 enableContinuous=default(true) linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "settle_300": {
+       "ok": true,
+       "speed": 0.00015216992946229097,
+       "spin": 4.813309159033577e-05,
+       "dist": 0.0023152512523293475,
+       "nonfinite": false
+      },
+      "settle_ticks": 300,
+      "settled": true,
+      "moved_0_60": [
+       0.0008119996555797421,
+       0.005568740597658271,
+       0.009957285944938886,
+       0.013716011807954169,
+       0.017016869828967888,
+       0.01970596190620732,
+       0.021919695008919715,
+       0.02354641406522697,
+       0.024675035700201128,
+       0.02524142654240509
+      ],
+      "repeat": {
+       "ok": true,
+       "worst": 0.0
+      },
+      "runs": {
+       "1": {
+        "broken": [],
+        "max_dist": 0.0007078567159565328,
+        "e_first": 0.0007078567159565328,
+        "e_last": 0.0006788913838603293,
+        "max_speed": 0.003721088103478989,
+        "same_settle_as_reference": true,
+        "settle_ok": true,
+        "max_angle": 3.0389748314294353e-05,
+        "ref_max_speed": 0.00020956273042672718,
+        "pass": true
+       },
+       "6": {
+        "broken": [],
+        "max_dist": 0.0007076636076910825,
+        "e_first": 0.0007076636076910825,
+        "e_last": 0.0006788908089125523,
+        "max_speed": 0.003633777183770715,
+        "same_settle_as_reference": true,
+        "settle_ok": true,
+        "max_angle": 5.8006865470475986e-05,
+        "ref_max_speed": 0.00020956273042672718,
+        "pass": true
+       }
+      },
+      "pass": true
+     },
+     {
+      "n": 20,
+      "world": "ok dt=0.0166666675 subStepCount=16 enableContinuous=default(true) linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "settle_300": {
+       "ok": true,
+       "speed": 0.004418432823600642,
+       "spin": 0.0006444317978842555,
+       "dist": 0.002696796177691329,
+       "nonfinite": false
+      },
+      "settle_ticks": 300,
+      "settled": true,
+      "moved_0_60": [
+       0.0016412610706134448,
+       0.01172500068701525,
+       0.02162949826189807,
+       0.030808400268597595,
+       0.03962008504789725,
+       0.0477158134697739,
+       0.055429819596206346,
+       0.06245087389463913,
+       0.0690654488328994,
+       0.07501137403318917,
+       0.08052686557847762,
+       0.08539458373742623,
+       0.08981019924419577,
+       0.09360037360171923,
+       0.09691636172436753,
+       0.09962773533098719,
+       0.10184474827277502,
+       0.10347831596469045,
+       0.10459495701897716,
+       0.10515063446463604
+      ],
+      "repeat": {
+       "ok": true,
+       "worst": 0.0
+      },
+      "runs": {
+       "1": {
+        "broken": [
+         1
+        ],
+        "max_dist": 0.009547324913973245,
+        "e_first": 0.006987631006217203,
+        "e_last": 0.002774130639071141,
+        "max_speed": 0.00580008845244574,
+        "same_settle_as_reference": true,
+        "settle_ok": true,
+        "max_angle": 0.0009666150401598443,
+        "ref_max_speed": 0.004552889722112211,
+        "pass": false
+       },
+       "6": {
+        "broken": [
+         1
+        ],
+        "max_dist": 0.008760703049552747,
+        "e_first": 0.006020730254615514,
+        "e_last": 0.0035665765724013053,
+        "max_speed": 0.005163067034751522,
+        "same_settle_as_reference": true,
+        "settle_ok": true,
+        "max_angle": 0.0009666150401598443,
+        "ref_max_speed": 0.004552889722112211,
+        "pass": false
+       }
+      },
+      "pass": false
+     }
+    ],
+    "pass": false
+   }
+  ],
+  "pass": false
+ },
+ "kt3": {
+  "candidates": [
+   {
+    "candidate": "motor",
+    "mode": "anchor",
+    "points": [
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.283087968826294,
+         "largest_height": 1.5848695039749146,
+         "end": [
+          -1.5494118928909302,
+          0.2499302178621292,
+          -1.1085695028305054
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.00029369987664,
+         "share": 1.0000007342496915,
+         "tick": 159,
+         "n": 1,
+         "moved": 2.77380724364855
+        },
+        {
+         "verdict": "pass",
+         "max_force": 799.9991218434855,
+         "share": 0.9999989023043568,
+         "tick": 60,
+         "n": 2,
+         "moved": 3.1560478349454946
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1176.3442165423676,
+         "share": 0.9802868471186397,
+         "tick": 91,
+         "n": 3,
+         "moved": 3.1638971935536575
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1486.1168996074218,
+         "share": 0.9288230622546386,
+         "tick": 68,
+         "n": 4,
+         "moved": 3.1605531942090175
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9271428471774,
+         "share": 0.9998178571179435,
+         "tick": 209,
+         "while_both_pull": 403.02692528924183,
+         "joint_reported": [
+          400.0000401384658,
+          400.000036129599
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": true,
+         "window_ke": 4.0323545343207477e-10,
+         "max_speed": 0.9680720567895561,
+         "peak_ke": 9.371635071367614,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 3.595700766593828e-11,
+         "max_speed": 0.9655376603889131,
+         "peak_ke": 9.322638179884182,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 6.05723512620526e-10,
+         "max_speed": 0.9702507666219141,
+         "peak_ke": 9.431906293427623,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 1.116916402477422e-09,
+         "max_speed": 0.948885240043682,
+         "peak_ke": 9.007951239415528,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 190
+        },
+        {
+         "ok": false,
+         "window_ke": 2.7255321573952584,
+         "max_speed": 1.1236202802008948,
+         "peak_ke": 12.664756888772901,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": 495
+        },
+        {
+         "ok": true,
+         "window_ke": 6.553093028995548e-05,
+         "max_speed": 0.7097883225204669,
+         "peak_ke": 5.048189247940561,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": 152
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014145830903622425,
+         "early": 0.0001979387726258608,
+         "centre_x": 0.7501408457756042,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.00047387891760708456,
+         "early": 0.0457018089648642,
+         "centre_x": 0.7484594583511353,
+         "end_x": 0.6921276450157166,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0004337649443113545,
+         "early": 0.06770545349766799,
+         "centre_x": 0.8177054524421692,
+         "end_x": 0.7504277229309082,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=4 enableContinuous=false linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 1,
+      "slop": "default",
+      "ccd": "off"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.283087968826294,
+         "largest_height": 1.5848695039749146,
+         "end": [
+          -1.548185110092163,
+          0.24993090331554413,
+          -1.1044247150421143
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.00029369987664,
+         "share": 1.0000007342496915,
+         "tick": 159,
+         "n": 1,
+         "moved": 2.77380724364855
+        },
+        {
+         "verdict": "pass",
+         "max_force": 799.9991218434855,
+         "share": 0.9999989023043568,
+         "tick": 60,
+         "n": 2,
+         "moved": 3.1560478349454946
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1176.3442165423676,
+         "share": 0.9802868471186397,
+         "tick": 91,
+         "n": 3,
+         "moved": 3.1638971935536575
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1486.1168996074218,
+         "share": 0.9288230622546386,
+         "tick": 68,
+         "n": 4,
+         "moved": 3.1605531942090175
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9271428471774,
+         "share": 0.9998178571179435,
+         "tick": 209,
+         "while_both_pull": 403.02692528924183,
+         "joint_reported": [
+          400.0000401384658,
+          400.000036129599
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": true,
+         "window_ke": 4.0323545343207477e-10,
+         "max_speed": 0.9680720567895561,
+         "peak_ke": 9.371635071367614,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 3.595700766593828e-11,
+         "max_speed": 0.9655376603889131,
+         "peak_ke": 9.322638179884182,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 6.05723512620526e-10,
+         "max_speed": 0.9702507666219141,
+         "peak_ke": 9.431906293427623,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 1.116916402477422e-09,
+         "max_speed": 0.948885240043682,
+         "peak_ke": 9.007951239415528,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 190
+        },
+        {
+         "ok": false,
+         "window_ke": 2.7255321573952584,
+         "max_speed": 1.1236202802008948,
+         "peak_ke": 12.664756888772901,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": 495
+        },
+        {
+         "ok": true,
+         "window_ke": 6.553093028995548e-05,
+         "max_speed": 0.7097883225204669,
+         "peak_ke": 5.048189247940561,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": 152
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014145830903622425,
+         "early": 0.0001979387726258608,
+         "centre_x": 0.7501408457756042,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005559457272070745,
+         "early": 0.00047968631413031204,
+         "centre_x": 0.7463041543960571,
+         "end_x": 0.7182921767234802,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0004337649443113545,
+         "early": 0.06770545349766799,
+         "centre_x": 0.8177054524421692,
+         "end_x": 0.7504277229309082,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=4 enableContinuous=true linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 1,
+      "slop": "default",
+      "ccd": "on"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.2827529907226562,
+         "largest_height": 1.5824837684631348,
+         "end": [
+          -1.5631130933761597,
+          0.24991145730018616,
+          -1.1646736860275269
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.0000889878189,
+         "share": 1.0000002224695472,
+         "tick": 161,
+         "n": 1,
+         "moved": 2.579707510943122
+        },
+        {
+         "verdict": "pass",
+         "max_force": 799.9990655602096,
+         "share": 0.999998831950262,
+         "tick": 60,
+         "n": 2,
+         "moved": 3.156047686862244
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1173.0898541543609,
+         "share": 0.9775748784619673,
+         "tick": 91,
+         "n": 3,
+         "moved": 3.163894302570502
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1490.6198223223828,
+         "share": 0.9316373889514893,
+         "tick": 68,
+         "n": 4,
+         "moved": 3.160552967901866
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9409137571548,
+         "share": 0.9998522843928871,
+         "tick": 218,
+         "while_both_pull": 366.6969406128936,
+         "joint_reported": [
+          400.000043622719,
+          400.00004048132047
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": true,
+         "window_ke": 7.10681927793358e-10,
+         "max_speed": 0.9754562974323565,
+         "peak_ke": 9.515149882004419,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 8.837424493971459e-10,
+         "max_speed": 0.9766325814531801,
+         "peak_ke": 9.538112260065446,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 1.3919510777318146e-10,
+         "max_speed": 0.9831820958845972,
+         "peak_ke": 9.686731087568916,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 1.1763390079131513e-09,
+         "max_speed": 0.9600433721289249,
+         "peak_ke": 9.219517115384082,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": false,
+         "window_ke": 2.941767785165633,
+         "max_speed": 1.129164457777311,
+         "peak_ke": 12.789293614449592,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": 544
+        },
+        {
+         "ok": true,
+         "window_ke": 9.17778222494272e-05,
+         "max_speed": 0.7105863690857797,
+         "peak_ke": 5.05943650495368,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": 152
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014126716224138747,
+         "early": 0.03125,
+         "centre_x": 0.78125,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005177628611594542,
+         "early": 0.04141243023628105,
+         "centre_x": 0.7477560639381409,
+         "end_x": 0.7339759469032288,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.00043385405795559606,
+         "early": 0.06135129971662545,
+         "centre_x": 0.8113512992858887,
+         "end_x": 0.7504287958145142,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=8 enableContinuous=false linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 2,
+      "slop": "default",
+      "ccd": "off"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.2827529907226562,
+         "largest_height": 1.5824837684631348,
+         "end": [
+          -1.5708122253417969,
+          0.2499309927225113,
+          -1.1504302024841309
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.0000889878189,
+         "share": 1.0000002224695472,
+         "tick": 161,
+         "n": 1,
+         "moved": 2.579707510943122
+        },
+        {
+         "verdict": "pass",
+         "max_force": 799.9990655602096,
+         "share": 0.999998831950262,
+         "tick": 60,
+         "n": 2,
+         "moved": 3.156047686862244
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1173.0898541543609,
+         "share": 0.9775748784619673,
+         "tick": 91,
+         "n": 3,
+         "moved": 3.163894302570502
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1490.6198223223828,
+         "share": 0.9316373889514893,
+         "tick": 68,
+         "n": 4,
+         "moved": 3.160552967901866
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9409137571548,
+         "share": 0.9998522843928871,
+         "tick": 218,
+         "while_both_pull": 366.6969406128936,
+         "joint_reported": [
+          400.000043622719,
+          400.00004048132047
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": true,
+         "window_ke": 7.10681927793358e-10,
+         "max_speed": 0.9754562974323565,
+         "peak_ke": 9.515149882004419,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 8.837424493971459e-10,
+         "max_speed": 0.9766325814531801,
+         "peak_ke": 9.538112260065446,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 1.3919510777318146e-10,
+         "max_speed": 0.9831820958845972,
+         "peak_ke": 9.686731087568916,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 1.1763390079131513e-09,
+         "max_speed": 0.9600433721289249,
+         "peak_ke": 9.219517115384082,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": false,
+         "window_ke": 2.941767785165633,
+         "max_speed": 1.129164457777311,
+         "peak_ke": 12.789293614449592,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": 544
+        },
+        {
+         "ok": true,
+         "window_ke": 9.17778222494272e-05,
+         "max_speed": 0.7105863690857797,
+         "peak_ke": 5.05943650495368,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": 152
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014126716224138747,
+         "early": 0.03125,
+         "centre_x": 0.78125,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005342905545573373,
+         "early": 0.0005238422028313039,
+         "centre_x": 0.7486689686775208,
+         "end_x": 0.7266167402267456,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.00043385405795559606,
+         "early": 0.06135129971662545,
+         "centre_x": 0.8113512992858887,
+         "end_x": 0.7504287958145142,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=8 enableContinuous=true linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 2,
+      "slop": "default",
+      "ccd": "on"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.2835522890090942,
+         "largest_height": 1.5738857984542847,
+         "end": [
+          -1.5673699378967285,
+          0.24992308020591736,
+          -1.1752870082855225
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.00041372193385,
+         "share": 1.0000010343048347,
+         "tick": 118,
+         "n": 1,
+         "moved": 2.482680266416404
+        },
+        {
+         "verdict": "pass",
+         "max_force": 799.9993509010701,
+         "share": 0.9999991886263376,
+         "tick": 114,
+         "n": 2,
+         "moved": 3.1560480615757385
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1170.5816157393228,
+         "share": 0.975484679782769,
+         "tick": 91,
+         "n": 3,
+         "moved": 3.163891872458284
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1499.5807364943994,
+         "share": 0.9372379603089996,
+         "tick": 89,
+         "n": 4,
+         "moved": 3.160552741594716
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.96792742118595,
+         "share": 0.9999198185529649,
+         "tick": 220,
+         "while_both_pull": 356.43459434509646,
+         "joint_reported": [
+          400.00003712755483,
+          400.0000452703113
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": true,
+         "window_ke": 7.315198958056848e-10,
+         "max_speed": 0.9772763252615199,
+         "peak_ke": 9.5506901591666,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 9.075427143095922e-10,
+         "max_speed": 0.9805103870451982,
+         "peak_ke": 9.614006198316218,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 9.793640706318934e-10,
+         "max_speed": 0.9880550835772131,
+         "peak_ke": 9.78318817056306,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 1.2124843636853933e-09,
+         "max_speed": 0.9625020624482786,
+         "peak_ke": 9.266578542409949,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": false,
+         "window_ke": 3.0545829856760465,
+         "max_speed": 1.1319323778401291,
+         "peak_ke": 12.851399826936252,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": 549
+        },
+        {
+         "ok": true,
+         "window_ke": 0.00010570156567703516,
+         "max_speed": 0.7108145952276275,
+         "peak_ke": 5.062658974888193,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": 168
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014124030402662413,
+         "early": 0.029513835906982422,
+         "centre_x": 0.7795138359069824,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.000500067260343684,
+         "early": 0.039236069518949535,
+         "centre_x": 0.7458874583244324,
+         "end_x": 0.7215721607208252,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.00043339380483731205,
+         "early": 0.05817490816698401,
+         "centre_x": 0.8081749081611633,
+         "end_x": 0.750429093837738,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=16 enableContinuous=false linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 4,
+      "slop": "default",
+      "ccd": "off"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.2835522890090942,
+         "largest_height": 1.5738857984542847,
+         "end": [
+          -1.5661007165908813,
+          0.24992898106575012,
+          -1.1613205671310425
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.00041372193385,
+         "share": 1.0000010343048347,
+         "tick": 118,
+         "n": 1,
+         "moved": 2.482680266416404
+        },
+        {
+         "verdict": "pass",
+         "max_force": 799.9993509010701,
+         "share": 0.9999991886263376,
+         "tick": 114,
+         "n": 2,
+         "moved": 3.1560480615757385
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1170.5816157393228,
+         "share": 0.975484679782769,
+         "tick": 91,
+         "n": 3,
+         "moved": 3.163891872458284
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1499.5807364943994,
+         "share": 0.9372379603089996,
+         "tick": 89,
+         "n": 4,
+         "moved": 3.160552741594716
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.96792742118595,
+         "share": 0.9999198185529649,
+         "tick": 220,
+         "while_both_pull": 356.43459434509646,
+         "joint_reported": [
+          400.00003712755483,
+          400.0000452703113
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": true,
+         "window_ke": 7.315198958056848e-10,
+         "max_speed": 0.9772763252615199,
+         "peak_ke": 9.5506901591666,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 9.075427143095922e-10,
+         "max_speed": 0.9805103870451982,
+         "peak_ke": 9.614006198316218,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 9.793640706318934e-10,
+         "max_speed": 0.9880550835772131,
+         "peak_ke": 9.78318817056306,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": true,
+         "window_ke": 1.2124843636853933e-09,
+         "max_speed": 0.9625020624482786,
+         "peak_ke": 9.266578542409949,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 189
+        },
+        {
+         "ok": false,
+         "window_ke": 3.0545829856760465,
+         "max_speed": 1.1319323778401291,
+         "peak_ke": 12.851399826936252,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": 549
+        },
+        {
+         "ok": true,
+         "window_ke": 0.00010570156567703516,
+         "max_speed": 0.7108145952276275,
+         "peak_ke": 5.062658974888193,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": 168
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014124030402662413,
+         "early": 0.029513835906982422,
+         "centre_x": 0.7795138359069824,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0004926526420885313,
+         "early": 0.0005153623705753674,
+         "centre_x": 0.7488018274307251,
+         "end_x": 0.7341289520263672,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.00043339380483731205,
+         "early": 0.05817490816698401,
+         "centre_x": 0.8081749081611633,
+         "end_x": 0.750429093837738,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=16 enableContinuous=true linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 4,
+      "slop": "default",
+      "ccd": "on"
+     }
+    ],
+    "pass": false
+   },
+   {
+    "candidate": "motor",
+    "mode": "kinematic",
+    "points": [
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.2558894157409668,
+         "largest_height": 1.6080825328826904,
+         "end": [
+          -1.4377022981643677,
+          0.24992959201335907,
+          -1.240082025527954
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.00009246757566,
+         "share": 1.000000231168939,
+         "tick": 159,
+         "n": 1,
+         "moved": 2.7737638506817035
+        },
+        {
+         "verdict": "pass",
+         "max_force": 799.9998776193662,
+         "share": 0.9999998470242077,
+         "tick": 60,
+         "n": 2,
+         "moved": 3.1560478349454946
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1176.660522470071,
+         "share": 0.9805504353917259,
+         "tick": 91,
+         "n": 3,
+         "moved": 3.1638971935122395
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1485.7434507838093,
+         "share": 0.9285896567398808,
+         "tick": 68,
+         "n": 4,
+         "moved": 3.1605531942090175
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.92773640605117,
+         "share": 0.9998193410151279,
+         "tick": 209,
+         "while_both_pull": 403.0566799275345,
+         "joint_reported": [
+          400.00005614353444,
+          400.0000306091825
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": true,
+         "window_ke": 5.47243485960559e-10,
+         "max_speed": 1.2473092514701523,
+         "peak_ke": 15.557803688030313,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 191
+        },
+        {
+         "ok": true,
+         "window_ke": 6.121594017862268e-10,
+         "max_speed": 1.12663553244415,
+         "peak_ke": 12.693076806771764,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 191
+        },
+        {
+         "ok": true,
+         "window_ke": 2.44064428962327e-10,
+         "max_speed": 1.0948499477301337,
+         "peak_ke": 12.023307019904971,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 193
+        },
+        {
+         "ok": true,
+         "window_ke": 7.049975417354115e-10,
+         "max_speed": 1.0905653487140514,
+         "peak_ke": 11.907608034752318,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 183
+        },
+        {
+         "ok": false,
+         "window_ke": 2.682297597493673,
+         "max_speed": 1.14209985976859,
+         "peak_ke": 13.105396836015988,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": 491
+        },
+        {
+         "ok": true,
+         "window_ke": 2.7029104985879197e-05,
+         "max_speed": 0.7129688264220381,
+         "peak_ke": 6.076295683637458,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": 165
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014145805501786235,
+         "early": 0.0001979388160278095,
+         "centre_x": 0.7501408457756042,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0004738256974214927,
+         "early": 0.045701817881469875,
+         "centre_x": 0.7484596967697144,
+         "end_x": 0.6921411156654358,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.00043376373583536854,
+         "early": 0.06770545349766799,
+         "centre_x": 0.8177054524421692,
+         "end_x": 0.7504277229309082,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=4 enableContinuous=false linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 1,
+      "slop": "default",
+      "ccd": "off"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.2558894157409668,
+         "largest_height": 1.6080825328826904,
+         "end": [
+          -1.4377022981643677,
+          0.24992959201335907,
+          -1.240082025527954
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.00009246757566,
+         "share": 1.000000231168939,
+         "tick": 159,
+         "n": 1,
+         "moved": 2.7737638506817035
+        },
+        {
+         "verdict": "pass",
+         "max_force": 799.9998776193662,
+         "share": 0.9999998470242077,
+         "tick": 60,
+         "n": 2,
+         "moved": 3.1560478349454946
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1176.660522470071,
+         "share": 0.9805504353917259,
+         "tick": 91,
+         "n": 3,
+         "moved": 3.1638971935122395
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1485.7434507838093,
+         "share": 0.9285896567398808,
+         "tick": 68,
+         "n": 4,
+         "moved": 3.1605531942090175
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.92773640605117,
+         "share": 0.9998193410151279,
+         "tick": 209,
+         "while_both_pull": 403.0566799275345,
+         "joint_reported": [
+          400.00005614353444,
+          400.0000306091825
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": true,
+         "window_ke": 5.47243485960559e-10,
+         "max_speed": 1.2473092514701523,
+         "peak_ke": 15.557803688030313,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 191
+        },
+        {
+         "ok": true,
+         "window_ke": 6.121594017862268e-10,
+         "max_speed": 1.12663553244415,
+         "peak_ke": 12.693076806771764,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 191
+        },
+        {
+         "ok": true,
+         "window_ke": 2.44064428962327e-10,
+         "max_speed": 1.0948499477301337,
+         "peak_ke": 12.023307019904971,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 193
+        },
+        {
+         "ok": true,
+         "window_ke": 7.049975417354115e-10,
+         "max_speed": 1.0905653487140514,
+         "peak_ke": 11.907608034752318,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 183
+        },
+        {
+         "ok": false,
+         "window_ke": 2.682297597493673,
+         "max_speed": 1.14209985976859,
+         "peak_ke": 13.105396836015988,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": 491
+        },
+        {
+         "ok": true,
+         "window_ke": 2.7029104985879197e-05,
+         "max_speed": 0.7129688264220381,
+         "peak_ke": 6.076295683637458,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": 165
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014145805501786235,
+         "early": 0.0001979388160278095,
+         "centre_x": 0.7501408457756042,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.000556169359019254,
+         "early": 0.00047967952517313783,
+         "centre_x": 0.7462997436523438,
+         "end_x": 0.7182908058166504,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.00043376373583536854,
+         "early": 0.06770545349766799,
+         "centre_x": 0.8177054524421692,
+         "end_x": 0.7504277229309082,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=4 enableContinuous=true linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 1,
+      "slop": "default",
+      "ccd": "on"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.2103180885314941,
+         "largest_height": 1.6290757656097412,
+         "end": [
+          -0.958430826663971,
+          0.2499258667230606,
+          -1.6348307132720947
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.00008997217293,
+         "share": 1.0000002249304323,
+         "tick": 120,
+         "n": 1,
+         "moved": 2.579682424321923
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0001763232749,
+         "share": 1.0000002204040936,
+         "tick": 60,
+         "n": 2,
+         "moved": 3.1560476868622453
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1173.3737621301852,
+         "share": 0.977811468441821,
+         "tick": 91,
+         "n": 3,
+         "moved": 3.163894302502299
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1490.5681319543944,
+         "share": 0.9316050824714965,
+         "tick": 68,
+         "n": 4,
+         "moved": 3.1605534205161714
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9404865799847,
+         "share": 0.9998512164499617,
+         "tick": 218,
+         "while_both_pull": 366.71610946665874,
+         "joint_reported": [
+          400.00005824265565,
+          400.0000537668843
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": true,
+         "window_ke": 5.928758001460665e-10,
+         "max_speed": 1.269254961977163,
+         "peak_ke": 16.110081585036497,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 191
+        },
+        {
+         "ok": true,
+         "window_ke": 6.583409059671145e-10,
+         "max_speed": 1.1380777462366676,
+         "peak_ke": 12.952209622169331,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 191
+        },
+        {
+         "ok": true,
+         "window_ke": 9.236934796343272e-10,
+         "max_speed": 1.1010388806086613,
+         "peak_ke": 12.160386362082248,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 193
+        },
+        {
+         "ok": true,
+         "window_ke": 7.686536394691835e-10,
+         "max_speed": 1.1002279352283166,
+         "peak_ke": 12.12359038381969,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 186
+        },
+        {
+         "ok": false,
+         "window_ke": 2.88095879729633,
+         "max_speed": 1.1466664077639217,
+         "peak_ke": 13.206845527097158,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": 542
+        },
+        {
+         "ok": true,
+         "window_ke": 5.522343332357331e-05,
+         "max_speed": 0.712916731847239,
+         "peak_ke": 6.174605464700628,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": 166
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014126735320685313,
+         "early": 0.03125,
+         "centre_x": 0.78125,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005127318071904696,
+         "early": 0.04141243023628105,
+         "centre_x": 0.7481850385665894,
+         "end_x": 0.735558807849884,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.00043384092614440206,
+         "early": 0.06135129971662545,
+         "centre_x": 0.8113512992858887,
+         "end_x": 0.7504287958145142,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=8 enableContinuous=false linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 2,
+      "slop": "default",
+      "ccd": "off"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.2103180885314941,
+         "largest_height": 1.6290757656097412,
+         "end": [
+          -0.958430826663971,
+          0.2499258667230606,
+          -1.6348307132720947
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.00008997217293,
+         "share": 1.0000002249304323,
+         "tick": 120,
+         "n": 1,
+         "moved": 2.579682424321923
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0001763232749,
+         "share": 1.0000002204040936,
+         "tick": 60,
+         "n": 2,
+         "moved": 3.1560476868622453
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1173.3737621301852,
+         "share": 0.977811468441821,
+         "tick": 91,
+         "n": 3,
+         "moved": 3.163894302502299
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1490.5681319543944,
+         "share": 0.9316050824714965,
+         "tick": 68,
+         "n": 4,
+         "moved": 3.1605534205161714
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9404865799847,
+         "share": 0.9998512164499617,
+         "tick": 218,
+         "while_both_pull": 366.71610946665874,
+         "joint_reported": [
+          400.00005824265565,
+          400.0000537668843
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": true,
+         "window_ke": 5.928758001460665e-10,
+         "max_speed": 1.269254961977163,
+         "peak_ke": 16.110081585036497,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 191
+        },
+        {
+         "ok": true,
+         "window_ke": 6.583409059671145e-10,
+         "max_speed": 1.1380777462366676,
+         "peak_ke": 12.952209622169331,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 191
+        },
+        {
+         "ok": true,
+         "window_ke": 9.236934796343272e-10,
+         "max_speed": 1.1010388806086613,
+         "peak_ke": 12.160386362082248,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 193
+        },
+        {
+         "ok": true,
+         "window_ke": 7.686536394691835e-10,
+         "max_speed": 1.1002279352283166,
+         "peak_ke": 12.12359038381969,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 186
+        },
+        {
+         "ok": false,
+         "window_ke": 2.88095879729633,
+         "max_speed": 1.1466664077639217,
+         "peak_ke": 13.206845527097158,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": 542
+        },
+        {
+         "ok": true,
+         "window_ke": 5.522343332357331e-05,
+         "max_speed": 0.712916731847239,
+         "peak_ke": 6.174605464700628,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": 166
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014126735320685313,
+         "early": 0.03125,
+         "centre_x": 0.78125,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005416589285858198,
+         "early": 0.000522447506897894,
+         "centre_x": 0.7482271790504456,
+         "end_x": 0.7254934906959534,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.00043384092614440206,
+         "early": 0.06135129971662545,
+         "centre_x": 0.8113512992858887,
+         "end_x": 0.7504287958145142,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=8 enableContinuous=true linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 2,
+      "slop": "default",
+      "ccd": "on"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.194820761680603,
+         "largest_height": 1.6314078569412231,
+         "end": [
+          -0.9600595235824585,
+          0.2499263435602188,
+          -1.6510380506515503
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.0006416442719,
+         "share": 1.0000016041106798,
+         "tick": 118,
+         "n": 1,
+         "moved": 2.482666746884342
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0001956353417,
+         "share": 1.0000002445441771,
+         "tick": 60,
+         "n": 2,
+         "moved": 3.156048061575739
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1170.8541570747898,
+         "share": 0.9757117975623248,
+         "tick": 91,
+         "n": 3,
+         "moved": 3.1638916459779325
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1499.711715534497,
+         "share": 0.9373198222090606,
+         "tick": 89,
+         "n": 4,
+         "moved": 3.160552741594716
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.96736946509566,
+         "share": 0.9999184236627392,
+         "tick": 220,
+         "while_both_pull": 356.4458953857473,
+         "joint_reported": [
+          400.00004739927226,
+          400.00004691396396
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": true,
+         "window_ke": 6.162209362473899e-10,
+         "max_speed": 1.280936323208391,
+         "peak_ke": 16.407978641146315,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 192
+        },
+        {
+         "ok": true,
+         "window_ke": 6.879945705791018e-10,
+         "max_speed": 1.1443726717985445,
+         "peak_ke": 13.095888124810449,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 191
+        },
+        {
+         "ok": true,
+         "window_ke": 1.637171956153712e-10,
+         "max_speed": 1.1045755821257697,
+         "peak_ke": 12.231548266693746,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 194
+        },
+        {
+         "ok": true,
+         "window_ke": 7.865814849521048e-10,
+         "max_speed": 1.1056173665685243,
+         "peak_ke": 12.245039948569671,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 186
+        },
+        {
+         "ok": false,
+         "window_ke": 2.9849916473829228,
+         "max_speed": 1.1490349769720645,
+         "peak_ke": 13.262212961045643,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": 546
+        },
+        {
+         "ok": true,
+         "window_ke": 7.97993088616723e-05,
+         "max_speed": 0.7128986120233048,
+         "peak_ke": 6.226179811610514,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": 167
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.0001412403270055762,
+         "early": 0.029513835906982422,
+         "centre_x": 0.7795138359069824,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.00048677652220896483,
+         "early": 0.03923607266394602,
+         "centre_x": 0.7460331320762634,
+         "end_x": 0.7211660742759705,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0004334495290425622,
+         "early": 0.05817490835130834,
+         "centre_x": 0.8081749081611633,
+         "end_x": 0.7504291534423828,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=16 enableContinuous=false linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 4,
+      "slop": "default",
+      "ccd": "off"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.194820761680603,
+         "largest_height": 1.6314078569412231,
+         "end": [
+          -0.9600595235824585,
+          0.2499263435602188,
+          -1.6510380506515503
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.0006416442719,
+         "share": 1.0000016041106798,
+         "tick": 118,
+         "n": 1,
+         "moved": 2.482666746884342
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0001956353417,
+         "share": 1.0000002445441771,
+         "tick": 60,
+         "n": 2,
+         "moved": 3.156048061575739
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1170.8541570747898,
+         "share": 0.9757117975623248,
+         "tick": 91,
+         "n": 3,
+         "moved": 3.1638916459779325
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1499.711715534497,
+         "share": 0.9373198222090606,
+         "tick": 89,
+         "n": 4,
+         "moved": 3.160552741594716
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.96736946509566,
+         "share": 0.9999184236627392,
+         "tick": 220,
+         "while_both_pull": 356.4458953857473,
+         "joint_reported": [
+          400.00004739927226,
+          400.00004691396396
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": true,
+         "window_ke": 6.162209362473899e-10,
+         "max_speed": 1.280936323208391,
+         "peak_ke": 16.407978641146315,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 192
+        },
+        {
+         "ok": true,
+         "window_ke": 6.879945705791018e-10,
+         "max_speed": 1.1443726717985445,
+         "peak_ke": 13.095888124810449,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 191
+        },
+        {
+         "ok": true,
+         "window_ke": 1.637171956153712e-10,
+         "max_speed": 1.1045755821257697,
+         "peak_ke": 12.231548266693746,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 194
+        },
+        {
+         "ok": true,
+         "window_ke": 7.865814849521048e-10,
+         "max_speed": 1.1056173665685243,
+         "peak_ke": 12.245039948569671,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 186
+        },
+        {
+         "ok": false,
+         "window_ke": 2.9849916473829228,
+         "max_speed": 1.1490349769720645,
+         "peak_ke": 13.262212961045643,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": 546
+        },
+        {
+         "ok": true,
+         "window_ke": 7.97993088616723e-05,
+         "max_speed": 0.7128986120233048,
+         "peak_ke": 6.226179811610514,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": 167
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.0001412403270055762,
+         "early": 0.029513835906982422,
+         "centre_x": 0.7795138359069824,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0004852886956205893,
+         "early": 0.0004399925842868413,
+         "centre_x": 0.7488315105438232,
+         "end_x": 0.7064913511276245,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0004334495290425622,
+         "early": 0.05817490835130834,
+         "centre_x": 0.8081749081611633,
+         "end_x": 0.7504291534423828,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=16 enableContinuous=true linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 4,
+      "slop": "default",
+      "ccd": "on"
+     }
+    ],
+    "pass": false
+   },
+   {
+    "candidate": "distance",
+    "mode": "anchor",
+    "points": [
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.3222733736038208,
+         "largest_height": 1.6064369678497314,
+         "end": [
+          1.46381676197052,
+          0.24993076920509338,
+          -1.3147095441818237
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.000062450689,
+         "share": 1.0000001561267224,
+         "tick": 130,
+         "n": 1,
+         "moved": 0.667344581424089
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0001315124,
+         "share": 1.0000001643905,
+         "tick": 111,
+         "n": 2,
+         "moved": 4.271378803429949
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1199.9960718288085,
+         "share": 0.9999967265240071,
+         "tick": 60,
+         "n": 3,
+         "moved": 2.9425875613992187
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1599.9966898500682,
+         "share": 0.9999979311562925,
+         "tick": 60,
+         "n": 4,
+         "moved": 3.1541597815757645
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9979347652823,
+         "share": 0.9999948369132058,
+         "tick": 184,
+         "while_both_pull": 368.3424579620362,
+         "joint_reported": [
+          400.00006192454447,
+          400.00004495199283
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": false,
+         "window_ke": 0.31791540334418444,
+         "max_speed": 1.9998234191587005,
+         "peak_ke": 39.99293707815596,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 453
+        },
+        {
+         "ok": false,
+         "window_ke": 0.2910716334860714,
+         "max_speed": 2.7717496550151215,
+         "peak_ke": 76.8260370748213,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 563
+        },
+        {
+         "ok": false,
+         "window_ke": 0.32809896685391776,
+         "max_speed": 1.7494926606578771,
+         "peak_ke": 31.503971873571736,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": null
+        },
+        {
+         "ok": true,
+         "window_ke": 0.015144707242620205,
+         "max_speed": 1.9460718735734612,
+         "peak_ke": 38.07254316921381,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 245
+        },
+        {
+         "ok": false,
+         "window_ke": 3.072040966453594,
+         "max_speed": 0.5173875601325942,
+         "peak_ke": 5.913402415964536,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": null
+        },
+        {
+         "ok": false,
+         "window_ke": 1.2894439016193182,
+         "max_speed": 0.44269079742815365,
+         "peak_ke": 5.935317051173052,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": null
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014141027594050115,
+         "early": 0.00019572450596161417,
+         "centre_x": 0.7501407265663147,
+         "end_x": 0.7501407265663147,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005686813755410025,
+         "early": 0.0006188982842776358,
+         "centre_x": 0.7497715950012207,
+         "end_x": 0.7347624897956848,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0005684344911762729,
+         "early": 0.04166674613952637,
+         "centre_x": 0.7916667461395264,
+         "end_x": 0.7505629658699036,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=4 enableContinuous=false linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 1,
+      "slop": "default",
+      "ccd": "off"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.3222733736038208,
+         "largest_height": 1.6064369678497314,
+         "end": [
+          1.2250384092330933,
+          0.2499299943447113,
+          -1.0503484010696411
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.000062450689,
+         "share": 1.0000001561267224,
+         "tick": 130,
+         "n": 1,
+         "moved": 0.667344581424089
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0001315124,
+         "share": 1.0000001643905,
+         "tick": 111,
+         "n": 2,
+         "moved": 4.271378803429949
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1199.9960718288085,
+         "share": 0.9999967265240071,
+         "tick": 60,
+         "n": 3,
+         "moved": 2.9425875613992187
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1599.9966898500682,
+         "share": 0.9999979311562925,
+         "tick": 60,
+         "n": 4,
+         "moved": 3.1541597815757645
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9979347652823,
+         "share": 0.9999948369132058,
+         "tick": 184,
+         "while_both_pull": 368.3424579620362,
+         "joint_reported": [
+          400.00006192454447,
+          400.00004495199283
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": false,
+         "window_ke": 0.31791540334418444,
+         "max_speed": 1.9998234191587005,
+         "peak_ke": 39.99293707815596,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 453
+        },
+        {
+         "ok": false,
+         "window_ke": 0.2910716334860714,
+         "max_speed": 2.7717496550151215,
+         "peak_ke": 76.8260370748213,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 563
+        },
+        {
+         "ok": false,
+         "window_ke": 0.32809896685391776,
+         "max_speed": 1.7494926606578771,
+         "peak_ke": 31.503971873571736,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": null
+        },
+        {
+         "ok": true,
+         "window_ke": 0.015144707242620205,
+         "max_speed": 1.9460718735734612,
+         "peak_ke": 38.07254316921381,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 245
+        },
+        {
+         "ok": false,
+         "window_ke": 3.072040966453594,
+         "max_speed": 0.5173875601325942,
+         "peak_ke": 5.913402415964536,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": null
+        },
+        {
+         "ok": false,
+         "window_ke": 1.2894439016193182,
+         "max_speed": 0.44269079742815365,
+         "peak_ke": 5.935317051173052,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": null
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014141027594050115,
+         "early": 0.00019572450596161417,
+         "centre_x": 0.7501407265663147,
+         "end_x": 0.7501407265663147,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005898596986211313,
+         "early": 0.0005779519471580397,
+         "centre_x": 0.749095618724823,
+         "end_x": 0.741096556186676,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0005684344911762729,
+         "early": 0.04166674613952637,
+         "centre_x": 0.7916667461395264,
+         "end_x": 0.7505629658699036,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=4 enableContinuous=true linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 1,
+      "slop": "default",
+      "ccd": "on"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.3282439708709717,
+         "largest_height": 1.642173409461975,
+         "end": [
+          1.1993684768676758,
+          0.24993100762367249,
+          -2.617948055267334
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.00005824546,
+         "share": 1.00000014561365,
+         "tick": 134,
+         "n": 1,
+         "moved": 0.6723845691627904
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0007413676435,
+         "share": 1.0000009267095544,
+         "tick": 110,
+         "n": 2,
+         "moved": 4.213837292045984
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1199.9960679992005,
+         "share": 0.9999967233326671,
+         "tick": 60,
+         "n": 3,
+         "moved": 2.9109740249058795
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1599.9961616169676,
+         "share": 0.9999976010106048,
+         "tick": 60,
+         "n": 4,
+         "moved": 3.1623576541384213
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.99801879227306,
+         "share": 0.9999950469806826,
+         "tick": 184,
+         "while_both_pull": 368.3270799636841,
+         "joint_reported": [
+          400.00006643343806,
+          400.00006643343806
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": false,
+         "window_ke": 0.3035344425093392,
+         "max_speed": 1.9791155855840434,
+         "peak_ke": 39.16898501101671,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 446
+        },
+        {
+         "ok": false,
+         "window_ke": 0.5628006845246127,
+         "max_speed": 2.7646336733152346,
+         "peak_ke": 76.43199536903431,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 566
+        },
+        {
+         "ok": false,
+         "window_ke": 0.3386489400231751,
+         "max_speed": 1.76729668012895,
+         "peak_ke": 32.21062577853833,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 898
+        },
+        {
+         "ok": true,
+         "window_ke": 0.023012965860309757,
+         "max_speed": 1.9404566184750756,
+         "peak_ke": 37.80200321007426,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 246
+        },
+        {
+         "ok": false,
+         "window_ke": 3.001942841769662,
+         "max_speed": 0.5116013096413234,
+         "peak_ke": 5.813754872951845,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": null
+        },
+        {
+         "ok": false,
+         "window_ke": 1.1984900286746554,
+         "max_speed": 0.4254553642506815,
+         "peak_ke": 5.4181144333867435,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": null
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014128116252298817,
+         "early": 0.03125,
+         "centre_x": 0.78125,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0004985919909779035,
+         "early": 0.03362045630275601,
+         "centre_x": 0.7469428181648254,
+         "end_x": 0.7005591988563538,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0005672817086752602,
+         "early": 0.03472214937210083,
+         "centre_x": 0.7847221493721008,
+         "end_x": 0.7505629658699036,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=8 enableContinuous=false linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 2,
+      "slop": "default",
+      "ccd": "off"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.3282439708709717,
+         "largest_height": 1.642173409461975,
+         "end": [
+          1.1042547225952148,
+          0.2499309927225113,
+          -2.7836875915527344
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.00005824546,
+         "share": 1.00000014561365,
+         "tick": 134,
+         "n": 1,
+         "moved": 0.6723845691627904
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0007413676435,
+         "share": 1.0000009267095544,
+         "tick": 110,
+         "n": 2,
+         "moved": 4.213837292045984
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1199.9960679992005,
+         "share": 0.9999967233326671,
+         "tick": 60,
+         "n": 3,
+         "moved": 2.9109740249058795
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1599.9961616169676,
+         "share": 0.9999976010106048,
+         "tick": 60,
+         "n": 4,
+         "moved": 3.1623576541384213
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.99801879227306,
+         "share": 0.9999950469806826,
+         "tick": 184,
+         "while_both_pull": 368.3270799636841,
+         "joint_reported": [
+          400.00006643343806,
+          400.00006643343806
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": false,
+         "window_ke": 0.3035344425093392,
+         "max_speed": 1.9791155855840434,
+         "peak_ke": 39.16898501101671,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 446
+        },
+        {
+         "ok": false,
+         "window_ke": 0.5628006845246127,
+         "max_speed": 2.7646336733152346,
+         "peak_ke": 76.43199536903431,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 566
+        },
+        {
+         "ok": false,
+         "window_ke": 0.3386489400231751,
+         "max_speed": 1.76729668012895,
+         "peak_ke": 32.21062577853833,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": 898
+        },
+        {
+         "ok": true,
+         "window_ke": 0.023012965860309757,
+         "max_speed": 1.9404566184750756,
+         "peak_ke": 37.80200321007426,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 246
+        },
+        {
+         "ok": false,
+         "window_ke": 3.001942841769662,
+         "max_speed": 0.5116013096413234,
+         "peak_ke": 5.813754872951845,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": null
+        },
+        {
+         "ok": false,
+         "window_ke": 1.1984900286746554,
+         "max_speed": 0.4254553642506815,
+         "peak_ke": 5.4181144333867435,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": null
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014128116252298817,
+         "early": 0.03125,
+         "centre_x": 0.78125,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005574841500968208,
+         "early": 0.0005830883092348138,
+         "centre_x": 0.7486174702644348,
+         "end_x": 0.7423364520072937,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0005672817086752602,
+         "early": 0.03472214937210083,
+         "centre_x": 0.7847221493721008,
+         "end_x": 0.7505629658699036,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=8 enableContinuous=true linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 2,
+      "slop": "default",
+      "ccd": "on"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.3350328207015991,
+         "largest_height": 1.64932119846344,
+         "end": [
+          0.8627974987030029,
+          0.24993100762367249,
+          -2.6078624725341797
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.0001119296703,
+         "share": 1.0000002798241758,
+         "tick": 131,
+         "n": 1,
+         "moved": 0.6749061269756546
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0012688973009,
+         "share": 1.000001586121626,
+         "tick": 111,
+         "n": 2,
+         "moved": 4.183047108684124
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1199.9960216548438,
+         "share": 0.9999966847123699,
+         "tick": 60,
+         "n": 3,
+         "moved": 2.915650175879065
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1599.996330291891,
+         "share": 0.9999977064324318,
+         "tick": 60,
+         "n": 4,
+         "moved": 3.1612145945069647
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9978758833461,
+         "share": 0.9999946897083654,
+         "tick": 184,
+         "while_both_pull": 368.3259534358979,
+         "joint_reported": [
+          400.00004815547277,
+          400.00004815547277
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": false,
+         "window_ke": 0.29701991231905867,
+         "max_speed": 1.968348961947213,
+         "peak_ke": 38.74397635998671,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 439
+        },
+        {
+         "ok": false,
+         "window_ke": 0.5906046883155398,
+         "max_speed": 2.7619835900006784,
+         "peak_ke": 76.28553380629246,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 557
+        },
+        {
+         "ok": false,
+         "window_ke": 0.34861045479213454,
+         "max_speed": 1.767596022959123,
+         "peak_ke": 32.173839572488774,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": null
+        },
+        {
+         "ok": true,
+         "window_ke": 0.024067114568919218,
+         "max_speed": 1.9297752650041917,
+         "peak_ke": 37.37603888755553,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 246
+        },
+        {
+         "ok": false,
+         "window_ke": 2.9647849736953757,
+         "max_speed": 0.5090095038179403,
+         "peak_ke": 5.7483480187784775,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": null
+        },
+        {
+         "ok": false,
+         "window_ke": 1.1368693114409434,
+         "max_speed": 0.41811713990940513,
+         "peak_ke": 5.178710876652316,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": null
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014124099143342228,
+         "early": 0.029513835906982422,
+         "centre_x": 0.7795138359069824,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005210095995000774,
+         "early": 0.03715355656067221,
+         "centre_x": 0.748140811920166,
+         "end_x": 0.6509808897972107,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0005668882443488066,
+         "early": 0.031250059604644775,
+         "centre_x": 0.7812500596046448,
+         "end_x": 0.7505629658699036,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=16 enableContinuous=false linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 4,
+      "slop": "default",
+      "ccd": "off"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.3350328207015991,
+         "largest_height": 1.64932119846344,
+         "end": [
+          0.707534909248352,
+          0.24993093311786652,
+          -2.4303653240203857
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.0001119296703,
+         "share": 1.0000002798241758,
+         "tick": 131,
+         "n": 1,
+         "moved": 0.6749061269756546
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0012688973009,
+         "share": 1.000001586121626,
+         "tick": 111,
+         "n": 2,
+         "moved": 4.183047108684124
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1199.9960216548438,
+         "share": 0.9999966847123699,
+         "tick": 60,
+         "n": 3,
+         "moved": 2.915650175879065
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1599.996330291891,
+         "share": 0.9999977064324318,
+         "tick": 60,
+         "n": 4,
+         "moved": 3.1612145945069647
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9978758833461,
+         "share": 0.9999946897083654,
+         "tick": 184,
+         "while_both_pull": 368.3259534358979,
+         "joint_reported": [
+          400.00004815547277,
+          400.00004815547277
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": false,
+         "window_ke": 0.29701991231905867,
+         "max_speed": 1.968348961947213,
+         "peak_ke": 38.74397635998671,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 439
+        },
+        {
+         "ok": false,
+         "window_ke": 0.5906046883155398,
+         "max_speed": 2.7619835900006784,
+         "peak_ke": 76.28553380629246,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 557
+        },
+        {
+         "ok": false,
+         "window_ke": 0.34861045479213454,
+         "max_speed": 1.767596022959123,
+         "peak_ke": 32.173839572488774,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": null
+        },
+        {
+         "ok": true,
+         "window_ke": 0.024067114568919218,
+         "max_speed": 1.9297752650041917,
+         "peak_ke": 37.37603888755553,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 246
+        },
+        {
+         "ok": false,
+         "window_ke": 2.9647849736953757,
+         "max_speed": 0.5090095038179403,
+         "peak_ke": 5.7483480187784775,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": null
+        },
+        {
+         "ok": false,
+         "window_ke": 1.1368693114409434,
+         "max_speed": 0.41811713990940513,
+         "peak_ke": 5.178710876652316,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": null
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014124099143342228,
+         "early": 0.029513835906982422,
+         "centre_x": 0.7795138359069824,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.000546530301260173,
+         "early": 0.0005416356628200614,
+         "centre_x": 0.7480013370513916,
+         "end_x": 0.7165684700012207,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0005668882443488066,
+         "early": 0.031250059604644775,
+         "centre_x": 0.7812500596046448,
+         "end_x": 0.7505629658699036,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=16 enableContinuous=true linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 4,
+      "slop": "default",
+      "ccd": "on"
+     }
+    ],
+    "pass": false
+   },
+   {
+    "candidate": "distance",
+    "mode": "kinematic",
+    "points": [
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.0947376489639282,
+         "largest_height": 1.959985375404358,
+         "end": [
+          -3.8080942630767822,
+          0.24992385506629944,
+          -1.0827134847640991
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.0000482534833,
+         "share": 1.0000001206337084,
+         "tick": 62,
+         "n": 1,
+         "moved": 0.6804546192681403
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.000288861743,
+         "share": 1.0000003610771788,
+         "tick": 109,
+         "n": 2,
+         "moved": 4.084917200426568
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1199.9823247179577,
+         "share": 0.9999852705982981,
+         "tick": 61,
+         "n": 3,
+         "moved": 3.186526092741872
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1599.9451409322135,
+         "share": 0.9999657130826334,
+         "tick": 61,
+         "n": 4,
+         "moved": 3.1647210417210534
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9981313005072,
+         "share": 0.999995328251268,
+         "tick": 184,
+         "while_both_pull": 368.60872979175264,
+         "joint_reported": [
+          400.0000407066076,
+          400.0000557488086
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": false,
+         "window_ke": 0.22830945872284905,
+         "max_speed": 1.7042778797401763,
+         "peak_ke": 29.045630913716707,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 427
+        },
+        {
+         "ok": false,
+         "window_ke": 0.2631462653009181,
+         "max_speed": 1.5352484827671908,
+         "peak_ke": 23.570132862621975,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 515
+        },
+        {
+         "ok": false,
+         "window_ke": 0.32397484389707726,
+         "max_speed": 1.4937039502788458,
+         "peak_ke": 22.957800843704035,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": null
+        },
+        {
+         "ok": true,
+         "window_ke": 0.007573518840282589,
+         "max_speed": 1.2958734742147329,
+         "peak_ke": 17.057642643942664,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 193
+        },
+        {
+         "ok": false,
+         "window_ke": 3.9813084098002585,
+         "max_speed": 0.7004211967282455,
+         "peak_ke": 8.114223171798427,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": null
+        },
+        {
+         "ok": false,
+         "window_ke": 2.9115502097820944,
+         "max_speed": 0.6652710043115969,
+         "peak_ke": 12.260505395385596,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": null
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014141065728923152,
+         "early": 0.00019572450596161417,
+         "centre_x": 0.7501407265663147,
+         "end_x": 0.7501407265663147,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005661071011513474,
+         "early": 0.0006200782630312318,
+         "centre_x": 0.7497766017913818,
+         "end_x": 0.7347424030303955,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0005684352021646522,
+         "early": 0.04166674613952637,
+         "centre_x": 0.7916667461395264,
+         "end_x": 0.7505629658699036,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=4 enableContinuous=false linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 1,
+      "slop": "default",
+      "ccd": "off"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.0947376489639282,
+         "largest_height": 1.959985375404358,
+         "end": [
+          -3.8123316764831543,
+          0.24992474913597107,
+          -1.0862971544265747
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.0000482534833,
+         "share": 1.0000001206337084,
+         "tick": 62,
+         "n": 1,
+         "moved": 0.6804546192681403
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.000288861743,
+         "share": 1.0000003610771788,
+         "tick": 109,
+         "n": 2,
+         "moved": 4.084917200426568
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1199.9823247179577,
+         "share": 0.9999852705982981,
+         "tick": 61,
+         "n": 3,
+         "moved": 3.186526092741872
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1599.9451409322135,
+         "share": 0.9999657130826334,
+         "tick": 61,
+         "n": 4,
+         "moved": 3.1647210417210534
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9981313005072,
+         "share": 0.999995328251268,
+         "tick": 184,
+         "while_both_pull": 368.60872979175264,
+         "joint_reported": [
+          400.0000407066076,
+          400.0000557488086
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": false,
+         "window_ke": 0.22830945872284905,
+         "max_speed": 1.7042778797401763,
+         "peak_ke": 29.045630913716707,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 427
+        },
+        {
+         "ok": false,
+         "window_ke": 0.2631462653009181,
+         "max_speed": 1.5352484827671908,
+         "peak_ke": 23.570132862621975,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 515
+        },
+        {
+         "ok": false,
+         "window_ke": 0.32397484389707726,
+         "max_speed": 1.4937039502788458,
+         "peak_ke": 22.957800843704035,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": null
+        },
+        {
+         "ok": true,
+         "window_ke": 0.007573518840282589,
+         "max_speed": 1.2958734742147329,
+         "peak_ke": 17.057642643942664,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 193
+        },
+        {
+         "ok": false,
+         "window_ke": 3.9813084098002585,
+         "max_speed": 0.7004211967282455,
+         "peak_ke": 8.114223171798427,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": null
+        },
+        {
+         "ok": false,
+         "window_ke": 2.9115502097820944,
+         "max_speed": 0.6652710043115969,
+         "peak_ke": 12.260505395385596,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": null
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014141065728923152,
+         "early": 0.00019572450596161417,
+         "centre_x": 0.7501407265663147,
+         "end_x": 0.7501407265663147,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005885663366456129,
+         "early": 0.0005793603468273734,
+         "centre_x": 0.7490959763526917,
+         "end_x": 0.7411086559295654,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0005684352021646522,
+         "early": 0.04166674613952637,
+         "centre_x": 0.7916667461395264,
+         "end_x": 0.7505629658699036,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=4 enableContinuous=true linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 1,
+      "slop": "default",
+      "ccd": "on"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.5850141048431396,
+         "largest_height": 1.7750273942947388,
+         "end": [
+          -0.6630346775054932,
+          0.24991443753242493,
+          -0.6053831577301025
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.0001478105015,
+         "share": 1.0000003695262538,
+         "tick": 131,
+         "n": 1,
+         "moved": 0.6787391396045996
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0018039003796,
+         "share": 1.0000022548754746,
+         "tick": 113,
+         "n": 2,
+         "moved": 4.111465287149093
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1199.9765242390736,
+         "share": 0.9999804368658947,
+         "tick": 61,
+         "n": 3,
+         "moved": 2.9453310938832824
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1599.9238130835863,
+         "share": 0.9999523831772414,
+         "tick": 71,
+         "n": 4,
+         "moved": 3.163463602937985
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9978827608609,
+         "share": 0.9999947069021522,
+         "tick": 185,
+         "while_both_pull": 368.5112225532532,
+         "joint_reported": [
+          400.0000469870759,
+          400.0000469870759
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": false,
+         "window_ke": 0.20504099690374158,
+         "max_speed": 1.7009143607005583,
+         "peak_ke": 28.93109662437389,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 412
+        },
+        {
+         "ok": false,
+         "window_ke": 0.25663496129352825,
+         "max_speed": 1.5307748067269251,
+         "peak_ke": 23.432739220207846,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 496
+        },
+        {
+         "ok": false,
+         "window_ke": 0.3422487585665625,
+         "max_speed": 1.5140067255727434,
+         "peak_ke": 23.549999454742277,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": null
+        },
+        {
+         "ok": true,
+         "window_ke": 0.002100153800602426,
+         "max_speed": 1.285344766236602,
+         "peak_ke": 16.691399881872208,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 193
+        },
+        {
+         "ok": false,
+         "window_ke": 3.9448328261592236,
+         "max_speed": 0.6886616184257941,
+         "peak_ke": 7.90375568459169,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": null
+        },
+        {
+         "ok": false,
+         "window_ke": 2.7807490157495054,
+         "max_speed": 0.6401434889119808,
+         "peak_ke": 11.581081753955626,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": null
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014128117464484724,
+         "early": 0.03125,
+         "centre_x": 0.78125,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.00046143919868679717,
+         "early": 0.0336222528179142,
+         "centre_x": 0.7483668327331543,
+         "end_x": 0.6923338174819946,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0005672820802009593,
+         "early": 0.03472214937210083,
+         "centre_x": 0.7847221493721008,
+         "end_x": 0.7505629658699036,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=8 enableContinuous=false linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 2,
+      "slop": "default",
+      "ccd": "off"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.5850141048431396,
+         "largest_height": 1.7750273942947388,
+         "end": [
+          -0.6630346775054932,
+          0.24991443753242493,
+          -0.6053831577301025
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.0001478105015,
+         "share": 1.0000003695262538,
+         "tick": 131,
+         "n": 1,
+         "moved": 0.6787391396045996
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0018039003796,
+         "share": 1.0000022548754746,
+         "tick": 113,
+         "n": 2,
+         "moved": 4.111465287149093
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1199.9765242390736,
+         "share": 0.9999804368658947,
+         "tick": 61,
+         "n": 3,
+         "moved": 2.9453310938832824
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1599.9238130835863,
+         "share": 0.9999523831772414,
+         "tick": 71,
+         "n": 4,
+         "moved": 3.163463602937985
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9978827608609,
+         "share": 0.9999947069021522,
+         "tick": 185,
+         "while_both_pull": 368.5112225532532,
+         "joint_reported": [
+          400.0000469870759,
+          400.0000469870759
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": false,
+         "window_ke": 0.20504099690374158,
+         "max_speed": 1.7009143607005583,
+         "peak_ke": 28.93109662437389,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 412
+        },
+        {
+         "ok": false,
+         "window_ke": 0.25663496129352825,
+         "max_speed": 1.5307748067269251,
+         "peak_ke": 23.432739220207846,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 496
+        },
+        {
+         "ok": false,
+         "window_ke": 0.3422487585665625,
+         "max_speed": 1.5140067255727434,
+         "peak_ke": 23.549999454742277,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": null
+        },
+        {
+         "ok": true,
+         "window_ke": 0.002100153800602426,
+         "max_speed": 1.285344766236602,
+         "peak_ke": 16.691399881872208,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 193
+        },
+        {
+         "ok": false,
+         "window_ke": 3.9448328261592236,
+         "max_speed": 0.6886616184257941,
+         "peak_ke": 7.90375568459169,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": null
+        },
+        {
+         "ok": false,
+         "window_ke": 2.7807490157495054,
+         "max_speed": 0.6401434889119808,
+         "peak_ke": 11.581081753955626,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": null
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014128117464484724,
+         "early": 0.03125,
+         "centre_x": 0.78125,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005559078335652945,
+         "early": 0.0005829183024101958,
+         "centre_x": 0.7486012578010559,
+         "end_x": 0.7423897385597229,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0005672820802009593,
+         "early": 0.03472214937210083,
+         "centre_x": 0.7847221493721008,
+         "end_x": 0.7505629658699036,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=8 enableContinuous=true linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 2,
+      "slop": "default",
+      "ccd": "on"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.5619287490844727,
+         "largest_height": 1.5970348119735718,
+         "end": [
+          -2.149819850921631,
+          0.24993036687374115,
+          -1.209662675857544
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.00001193114065,
+         "share": 1.0000000298278515,
+         "tick": 128,
+         "n": 1,
+         "moved": 0.6779202605655194
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0006848355611,
+         "share": 1.0000008560444513,
+         "tick": 146,
+         "n": 2,
+         "moved": 4.122620794169224
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1199.9723744782555,
+         "share": 0.9999769787318795,
+         "tick": 61,
+         "n": 3,
+         "moved": 2.907961909815348
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1599.9232931441838,
+         "share": 0.9999520582151149,
+         "tick": 71,
+         "n": 4,
+         "moved": 3.163897543205657
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9979291249574,
+         "share": 0.9999948228123935,
+         "tick": 239,
+         "while_both_pull": 368.48119969367986,
+         "joint_reported": [
+          400.00004727061787,
+          400.00004727061787
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": false,
+         "window_ke": 0.1877132297440154,
+         "max_speed": 1.6978137572169223,
+         "peak_ke": 28.825715541950423,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 397
+        },
+        {
+         "ok": false,
+         "window_ke": 0.251526602731125,
+         "max_speed": 1.5270718249873891,
+         "peak_ke": 23.31948548448789,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 486
+        },
+        {
+         "ok": false,
+         "window_ke": 0.34794136474812193,
+         "max_speed": 1.516536702148964,
+         "peak_ke": 23.644621228618412,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": null
+        },
+        {
+         "ok": true,
+         "window_ke": 0.0013195392406118965,
+         "max_speed": 1.2781040500179743,
+         "peak_ke": 16.472563847283705,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 194
+        },
+        {
+         "ok": false,
+         "window_ke": 3.9329782150611052,
+         "max_speed": 0.6824383472424911,
+         "peak_ke": 7.792570109143731,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": null
+        },
+        {
+         "ok": false,
+         "window_ke": 2.7153576983115615,
+         "max_speed": 0.6261610528394241,
+         "peak_ke": 11.20048682580217,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": null
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014124088233669063,
+         "early": 0.029513835906982422,
+         "centre_x": 0.7795138359069824,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0005882270539538936,
+         "early": 0.03714144057476276,
+         "centre_x": 0.7479748725891113,
+         "end_x": 0.7035050392150879,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0005668885177638749,
+         "early": 0.031250059604644775,
+         "centre_x": 0.7812500596046448,
+         "end_x": 0.7505629658699036,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=16 enableContinuous=false linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 4,
+      "slop": "default",
+      "ccd": "off"
+     },
+     {
+      "parts": {
+       "A": {
+        "ok": true,
+        "run": null,
+        "tick": null,
+        "loops": [
+         {
+          "loop": "600 steps, no host loop",
+          "frames": 0,
+          "most_ticks_in_a_frame": 0,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/30 s",
+          "frames": 301,
+          "most_ticks_in_a_frame": 2,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/60 s",
+          "frames": 600,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "frames of 1/144 s",
+          "frames": 1441,
+          "most_ticks_in_a_frame": 1,
+          "ticks_dropped": 0
+         },
+         {
+          "loop": "irregular frames",
+          "frames": 386,
+          "most_ticks_in_a_frame": 4,
+          "ticks_dropped": 11
+         }
+        ],
+        "cube": {
+         "height_at_tick_300": 1.5619287490844727,
+         "largest_height": 1.5970348119735718,
+         "end": [
+          -2.0252225399017334,
+          0.24993100762367249,
+          -1.4882407188415527
+         ],
+         "nonfinite": false
+        }
+       },
+       "B": [
+        {
+         "verdict": "pass",
+         "max_force": 400.00001193114065,
+         "share": 1.0000000298278515,
+         "tick": 128,
+         "n": 1,
+         "moved": 0.6779202605655194
+        },
+        {
+         "verdict": "pass",
+         "max_force": 800.0006848355611,
+         "share": 1.0000008560444513,
+         "tick": 146,
+         "n": 2,
+         "moved": 4.122620794169224
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1199.9723744782555,
+         "share": 0.9999769787318795,
+         "tick": 61,
+         "n": 3,
+         "moved": 2.907961909815348
+        },
+        {
+         "verdict": "pass",
+         "max_force": 1599.9232931441838,
+         "share": 0.9999520582151149,
+         "tick": 71,
+         "n": 4,
+         "moved": 3.163897543205657
+        },
+        {
+         "verdict": "pass",
+         "max_force": 399.9979291249574,
+         "share": 0.9999948228123935,
+         "tick": 239,
+         "while_both_pull": 368.48119969367986,
+         "joint_reported": [
+          400.00004727061787,
+          400.00004727061787
+         ]
+        }
+       ],
+       "C": [
+        {
+         "ok": false,
+         "window_ke": 0.1877132297440154,
+         "max_speed": 1.6978137572169223,
+         "peak_ke": 28.825715541950423,
+         "kind": "coop",
+         "n": 1,
+         "stop": 180,
+         "under_from": 397
+        },
+        {
+         "ok": false,
+         "window_ke": 0.251526602731125,
+         "max_speed": 1.5270718249873891,
+         "peak_ke": 23.31948548448789,
+         "kind": "coop",
+         "n": 2,
+         "stop": 180,
+         "under_from": 486
+        },
+        {
+         "ok": false,
+         "window_ke": 0.34794136474812193,
+         "max_speed": 1.516536702148964,
+         "peak_ke": 23.644621228618412,
+         "kind": "coop",
+         "n": 3,
+         "stop": 180,
+         "under_from": null
+        },
+        {
+         "ok": true,
+         "window_ke": 0.0013195392406118965,
+         "max_speed": 1.2781040500179743,
+         "peak_ke": 16.472563847283705,
+         "kind": "coop",
+         "n": 4,
+         "stop": 180,
+         "under_from": 194
+        },
+        {
+         "ok": false,
+         "window_ke": 3.9329782150611052,
+         "max_speed": 0.6824383472424911,
+         "peak_ke": 7.792570109143731,
+         "kind": "opp",
+         "n": 2,
+         "stop": 120,
+         "under_from": null
+        },
+        {
+         "ok": false,
+         "window_ke": 2.7153576983115615,
+         "max_speed": 0.6261610528394241,
+         "peak_ke": 11.20048682580217,
+         "kind": "opp",
+         "n": 4,
+         "stop": 120,
+         "under_from": null
+        }
+       ],
+       "D": [
+        {
+         "ok": true,
+         "late": 0.00014124088233669063,
+         "early": 0.029513835906982422,
+         "centre_x": 0.7795138359069824,
+         "end_x": 0.7501407861709595,
+         "case": "one grabber at the centre"
+        },
+        {
+         "ok": true,
+         "late": 0.0003776191972071352,
+         "early": 0.0003653520045614478,
+         "centre_x": 0.7476812601089478,
+         "end_x": 0.5909169912338257,
+         "case": "one grabber at (-0.25, 0.25, 0.25)"
+        },
+        {
+         "ok": true,
+         "late": 0.0005668885177638749,
+         "early": 0.031250059604644775,
+         "centre_x": 0.7812500596046448,
+         "end_x": 0.7505629658699036,
+         "case": "four grabbers at (-0.25, +-0.25, +-0.25)"
+        }
+       ]
+      },
+      "failed": [
+       "C"
+      ],
+      "world": "ok dt=0.0166666675 subStepCount=16 enableContinuous=true linear_slop=0.00499999989(constant) contactHertz=30 contactDampingRatio=10 contactSpeed=3 maximumLinearSpeed=400 restitutionThreshold=1 world_enableSleep=1 workerCount=0",
+      "pass": false,
+      "mult": 4,
+      "slop": "default",
+      "ccd": "on"
+     }
+    ],
+    "pass": false
+   }
+  ],
+  "pass": false
+ }
+}

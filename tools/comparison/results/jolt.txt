@@ -1,0 +1,609 @@
+Kill tests on Jolt Physics v5.7.0
+machine: Windows 11 (10.0.26300), AMD64, processor 'AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD', 12 logical processors; Python 3.15.2
+Negative checks of the pass rules (ACCEPTANCE 2, 'Negative check'), before any engine is run
+ KT-2: a made-up reference, 10 cubes at rest, each centre off its place by up to 0.5 mm per axis
+  ok   KT-2 every centre rounded to 1 mm, nothing else: accepted: must be accepted
+  ok   KT-2 one cube 3 mm to the side for ten ticks: rejected by rule 1: must be rejected by rule 1 alone
+  ok   KT-2 one cube drifting 0.002 mm per tick: rejected by rule 2: must be rejected by rule 2 alone
+  ok   KT-2 one cube at 0.06 m/s for one tick: rejected by rule 3: must be rejected by rule 3 alone
+  ok   KT-2 one NaN: rejected by rule 4: must be rejected by rule 4 alone
+ KT-3: made-up traces from the scene models of docs/spec/check_spec_math.py (sections O and P)
+  ok   part A accepts five identical runs
+  ok   part A rejects a run that differs in one bit at one tick: found at tick 417
+  ok   part B rejects a grab with no force limit: 90.3 times the limit
+  ok   part B rejects a limit applied to each axis on its own: 1.414 times the limit
+  ok   part B, opposing case, rejects a limit 10% too high after the release: 1.100 of 400 N after the release; 0.405 of 800 N while both pull
+  ok   part B accepts the model with the carry anchors, n = 1, continuous: 1.0000 of n * 400 N
+  ok   part B accepts the model with the carry anchors, n = 1, 60 Hz x 4: 1.0000 of n * 400 N
+  ok   part B accepts the model with the carry anchors, n = 2, continuous: 1.0000 of n * 400 N
+  ok   part B accepts the model with the carry anchors, n = 2, 60 Hz x 4: 1.0000 of n * 400 N
+  ok   part B accepts the model with the carry anchors, n = 3, continuous: 0.9999 of n * 400 N
+  ok   part B accepts the model with the carry anchors, n = 3, 60 Hz x 4: 0.9999 of n * 400 N
+  ok   part B accepts the model with the carry anchors, n = 4, continuous: 0.9997 of n * 400 N
+  ok   part B accepts the model with the carry anchors, n = 4, 60 Hz x 4: 0.9997 of n * 400 N
+  ok   part B, opposing case, accepts the model with a correct limit, continuous: 1.0000 of 400 N
+  ok   part B, opposing case, accepts the model with a correct limit, 60 Hz x 4: 1.0000 of 400 N
+  ok   part C rejects the first text's anchors, n = 1: 42.94 J in the window
+  ok   part C rejects the first text's anchors, n = 2: 10.24 J in the window
+  ok   part C rejects a limited force that does not point at the target: 459 J in the window
+  ok   part C accepts the model with the carry anchors, cooperating n = 1, continuous: 6.27e-26 J in the window, top speed 1.00 m/s
+  ok   part C accepts the model with the carry anchors, cooperating n = 1, 60 Hz x 4: 2.17e-26 J in the window, top speed 0.98 m/s
+  ok   part C accepts the model with the carry anchors, cooperating n = 2, continuous: 2.40e-25 J in the window, top speed 1.00 m/s
+  ok   part C accepts the model with the carry anchors, cooperating n = 2, 60 Hz x 4: 7.85e-26 J in the window, top speed 0.97 m/s
+  ok   part C accepts the model with the carry anchors, cooperating n = 3, continuous: 5.24e-25 J in the window, top speed 1.00 m/s
+  ok   part C accepts the model with the carry anchors, cooperating n = 3, 60 Hz x 4: 6.81e-26 J in the window, top speed 0.97 m/s
+  ok   part C accepts the model with the carry anchors, cooperating n = 4, continuous: 3.61e-25 J in the window, top speed 1.00 m/s
+  ok   part C accepts the model with the carry anchors, cooperating n = 4, 60 Hz x 4: 1.08e-25 J in the window, top speed 0.96 m/s
+  ok   part C accepts the model with the carry anchors, opposing n = 2, continuous: 3.62e-03 J in the window, top speed 0.25 m/s
+  ok   part C accepts the model with the carry anchors, opposing n = 2, 60 Hz x 4: 2.49e-03 J in the window, top speed 0.25 m/s
+  ok   part C accepts the model with the carry anchors, opposing n = 4, continuous: 1.39e-06 J in the window, top speed 0.12 m/s
+  ok   part C accepts the model with the carry anchors, opposing n = 4, 60 Hz x 4: 1.58e-06 J in the window, top speed 0.12 m/s
+  ok   part D rejects a trace that rests 6 mm inside the wall: overlap 6.0 mm
+  ok   part D accepts a trace that rests 4 mm inside the wall: overlap 4.0 mm
+  ok   part D rejects a trace whose centre crosses the plane x = 1.0: centre at x = 1.001
+  ok   part D's checker measures a turned cube by its corners: 103.55 mm
+ 39 of 39 negative checks hold
+
+harness: info engine=JoltPhysics version=5.7.0 real=f32 default_collision_steps=1 default_mNumVelocitySteps=10 default_mNumPositionSteps=2 default_mPenetrationSlop=0.0199999996 body_mLinearDamping=0.0500000007 body_mAngularDamping=0.0500000007 body_mMaxLinearVelocity=500 body_mMaxAngularVelocity=47.1238899 body_mApplyGyroscopicForce=0 body_mMotionQuality_default=Discrete box_convex_radius=0.0500000007 friction_combine=sqrt(f1*f2) restitution_combine=max grab_spring_form=frequency_and_damping_ratio grab_hertz=5 grab_ratio=1 grab_max_force=400 joint_force_unit=N(motor_lambda/substep) threads=11 job_system=JobSystemThreadPool
+
+KT-2. An awake stack under rounded network states
+  Stable-stacking option: none is documented by this engine as an option (see G2.7-RESULTS.md); every point runs without one.
+  Grid point G0, solver counts at their defaults
+    settings: ok dt=0.0166666675 collision_steps=1 mNumVelocitySteps=10 mNumPositionSteps=2 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=default(Discrete)
+    n = 10 cubes
+      settle, 300 ticks: largest linear speed 0.102718 m/s (limit < 0.01), largest angular speed 0.036051 rad/s (limit < 0.01), largest distance from the settled pose 53.1562 mm (limit 50 mm): NOT settled
+      settle repeated with 600 ticks: largest linear speed 0.257637 m/s (limit < 0.01), largest angular speed 0.074293 rad/s (limit < 0.01), largest distance from the settled pose 87.9529 mm (limit 50 mm): DID NOT SETTLE
+      moved between tick 0 and tick 60 (reported, not judged; D-025 K4): largest 57.6240 mm (cube 9); per cube, bottom first, in mm: 0.52 4.73 8.09 11.90 18.44 24.98 32.17 40.53 48.97 57.62
+      the two reference runs differ by at most 0.0000 mm (limit 0.1 mm): repeatable in one process
+      corrected run, K = 1: rule 1 largest distance from the reference 5945.4764 mm (limit 2.0 mm); rule 2 E_first 108.9724 mm, E_last 5945.4764 mm (limit E_first + 0.1 mm); rule 3 largest speed 9.261157 m/s (limit 0.05; the reference run's own largest 0.631547); rule 4 no NaN or infinite value; largest angle to the reference 3.108957 rad (reported); settle the same bits as the reference run's: yes
+        -> FAIL (rules broken: 1, 2, 3; the stack did not settle, so this run is information only)
+      corrected run, K = 6: rule 1 largest distance from the reference 484.9678 mm (limit 2.0 mm); rule 2 E_first 57.2932 mm, E_last 466.1636 mm (limit E_first + 0.1 mm); rule 3 largest speed 0.434932 m/s (limit 0.05; the reference run's own largest 0.631547); rule 4 no NaN or infinite value; largest angle to the reference 0.136871 rad (reported); settle the same bits as the reference run's: yes
+        -> FAIL (rules broken: 1, 2, 3; the stack did not settle, so this run is information only)
+      n = 10: FAIL
+    n = 20 cubes
+      settle, 300 ticks: largest linear speed 8.853497 m/s (limit < 0.01), largest angular speed 2.794397 rad/s (limit < 0.01), largest distance from the settled pose 6824.1776 mm (limit 50 mm): NOT settled
+      settle repeated with 600 ticks: largest linear speed 0.000000 m/s (limit < 0.01), largest angular speed 0.000000 rad/s (limit < 0.01), largest distance from the settled pose 13021.5517 mm (limit 50 mm): DID NOT SETTLE
+      moved between tick 0 and tick 60 (reported, not judged; D-025 K4): largest 66.5652 mm (cube 11); per cube, bottom first, in mm: 0.97 10.73 17.59 22.27 34.12 43.66 51.47 59.88 62.47 62.95 64.60 66.57 64.24 63.34 64.00 63.61 62.81 63.28 63.69 63.90
+      the two reference runs differ by at most 0.0000 mm (limit 0.1 mm): repeatable in one process
+      corrected run, K = 1: rule 1 largest distance from the reference 0.7631 mm (limit 2.0 mm); rule 2 E_first 0.7631 mm, E_last 0.7631 mm (limit E_first + 0.1 mm); rule 3 largest speed 0.010169 m/s (limit 0.05; the reference run's own largest 0.000000); rule 4 no NaN or infinite value; largest angle to the reference 0.001391 rad (reported); settle the same bits as the reference run's: yes
+        -> FAIL (the stack did not settle, so this run is information only)
+      corrected run, K = 6: rule 1 largest distance from the reference 0.7631 mm (limit 2.0 mm); rule 2 E_first 0.7631 mm, E_last 0.7631 mm (limit E_first + 0.1 mm); rule 3 largest speed 0.009724 m/s (limit 0.05; the reference run's own largest 0.000000); rule 4 no NaN or infinite value; largest angle to the reference 0.001526 rad (reported); settle the same bits as the reference run's: yes
+        -> FAIL (the stack did not settle, so this run is information only)
+      n = 20: FAIL
+    grid point G0: FAIL
+  Grid point G1, every solver count at twice its default
+    settings: ok dt=0.0166666675 collision_steps=2 mNumVelocitySteps=20 mNumPositionSteps=4 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=default(Discrete)
+    n = 10 cubes
+      settle, 300 ticks: largest linear speed 0.005091 m/s (limit < 0.01), largest angular speed 0.001452 rad/s (limit < 0.01), largest distance from the settled pose 0.5191 mm (limit 50 mm): settled
+      moved between tick 0 and tick 60 (reported, not judged; D-025 K4): largest 6.0488 mm (cube 9); per cube, bottom first, in mm: 0.04 0.49 0.83 1.20 1.89 2.60 3.35 4.24 5.13 6.05
+      the two reference runs differ by at most 0.0000 mm (limit 0.1 mm): repeatable in one process
+      corrected run, K = 1: rule 1 largest distance from the reference 43.2625 mm (limit 2.0 mm); rule 2 E_first 42.1441 mm, E_last 43.2625 mm (limit E_first + 0.1 mm); rule 3 largest speed 0.207402 m/s (limit 0.05; the reference run's own largest 0.009400); rule 4 no NaN or infinite value; largest angle to the reference 0.009108 rad (reported); settle the same bits as the reference run's: yes
+        -> FAIL (rules broken: 1, 2, 3)
+      corrected run, K = 6: rule 1 largest distance from the reference 42.1159 mm (limit 2.0 mm); rule 2 E_first 14.0052 mm, E_last 42.1159 mm (limit E_first + 0.1 mm); rule 3 largest speed 0.233746 m/s (limit 0.05; the reference run's own largest 0.009400); rule 4 no NaN or infinite value; largest angle to the reference 0.011834 rad (reported); settle the same bits as the reference run's: yes
+        -> FAIL (rules broken: 1, 2, 3)
+      n = 10: FAIL
+    n = 20 cubes
+      settle, 300 ticks: largest linear speed 0.103738 m/s (limit < 0.01), largest angular speed 0.013061 rad/s (limit < 0.01), largest distance from the settled pose 59.7438 mm (limit 50 mm): NOT settled
+      settle repeated with 600 ticks: largest linear speed 0.290507 m/s (limit < 0.01), largest angular speed 0.039919 rad/s (limit < 0.01), largest distance from the settled pose 83.1485 mm (limit 50 mm): DID NOT SETTLE
+      moved between tick 0 and tick 60 (reported, not judged; D-025 K4): largest 70.2018 mm (cube 19); per cube, bottom first, in mm: 0.20 1.44 2.63 4.00 6.31 8.92 11.71 15.13 18.81 22.62 26.67 31.11 35.67 40.36 45.21 50.12 55.07 60.08 65.12 70.20
+      the two reference runs differ by at most 0.0000 mm (limit 0.1 mm): repeatable in one process
+      corrected run, K = 1: rule 1 largest distance from the reference 15053.5552 mm (limit 2.0 mm); rule 2 E_first 128.9107 mm, E_last 14728.1703 mm (limit E_first + 0.1 mm); rule 3 largest speed 13.359586 m/s (limit 0.05; the reference run's own largest 5.622087); rule 4 no NaN or infinite value; largest angle to the reference 3.141566 rad (reported); settle the same bits as the reference run's: yes
+        -> FAIL (rules broken: 1, 2, 3; the stack did not settle, so this run is information only)
+      corrected run, K = 6: rule 1 largest distance from the reference 5090.0295 mm (limit 2.0 mm); rule 2 E_first 71.6207 mm, E_last 5090.0295 mm (limit E_first + 0.1 mm); rule 3 largest speed 0.444138 m/s (limit 0.05; the reference run's own largest 5.622087); rule 4 no NaN or infinite value; largest angle to the reference 0.602826 rad (reported); settle the same bits as the reference run's: yes
+        -> FAIL (rules broken: 1, 2, 3; the stack did not settle, so this run is information only)
+      n = 20: FAIL
+    grid point G1: FAIL
+  Grid point G2, every solver count at four times its default
+    settings: ok dt=0.0166666675 collision_steps=4 mNumVelocitySteps=40 mNumPositionSteps=8 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=default(Discrete)
+    n = 10 cubes
+      settle, 300 ticks: largest linear speed 0.000054 m/s (limit < 0.01), largest angular speed 0.000030 rad/s (limit < 0.01), largest distance from the settled pose 0.1555 mm (limit 50 mm): settled
+      moved between tick 0 and tick 60 (reported, not judged; D-025 K4): largest 0.4894 mm (cube 9); per cube, bottom first, in mm: 0.00 0.04 0.07 0.09 0.14 0.20 0.26 0.33 0.41 0.49
+      the two reference runs differ by at most 0.0000 mm (limit 0.1 mm): repeatable in one process
+      corrected run, K = 1: rule 1 largest distance from the reference 0.5796 mm (limit 2.0 mm); rule 2 E_first 0.5796 mm, E_last 0.5787 mm (limit E_first + 0.1 mm); rule 3 largest speed 0.000054 m/s (limit 0.05; the reference run's own largest 0.000055); rule 4 no NaN or infinite value; largest angle to the reference 0.000178 rad (reported); settle the same bits as the reference run's: yes
+        -> PASS
+      corrected run, K = 6: rule 1 largest distance from the reference 0.5796 mm (limit 2.0 mm); rule 2 E_first 0.5796 mm, E_last 0.5787 mm (limit E_first + 0.1 mm); rule 3 largest speed 0.000077 m/s (limit 0.05; the reference run's own largest 0.000055); rule 4 no NaN or infinite value; largest angle to the reference 0.000178 rad (reported); settle the same bits as the reference run's: yes
+        -> PASS
+      n = 10: PASS
+    n = 20 cubes
+      settle, 300 ticks: largest linear speed 0.021304 m/s (limit < 0.01), largest angular speed 0.003001 rad/s (limit < 0.01), largest distance from the settled pose 3.3486 mm (limit 50 mm): NOT settled
+      settle repeated with 600 ticks: largest linear speed 0.001344 m/s (limit < 0.01), largest angular speed 0.000188 rad/s (limit < 0.01), largest distance from the settled pose 5.9655 mm (limit 50 mm): settled
+      moved between tick 0 and tick 60 (reported, not judged; D-025 K4): largest 1.0768 mm (cube 19); per cube, bottom first, in mm: 0.02 0.15 0.21 0.23 0.35 0.41 0.42 0.53 0.58 0.59 0.65 0.73 0.75 0.79 0.86 0.90 0.93 0.98 1.03 1.08
+      the two reference runs differ by at most 0.0000 mm (limit 0.1 mm): repeatable in one process
+      corrected run, K = 1: rule 1 largest distance from the reference 3.6854 mm (limit 2.0 mm); rule 2 E_first 3.6854 mm, E_last 2.9117 mm (limit E_first + 0.1 mm); rule 3 largest speed 0.031915 m/s (limit 0.05; the reference run's own largest 0.010708); rule 4 no NaN or infinite value; largest angle to the reference 0.001005 rad (reported); settle the same bits as the reference run's: yes
+        -> FAIL (rules broken: 1)
+      corrected run, K = 6: rule 1 largest distance from the reference 19.9676 mm (limit 2.0 mm); rule 2 E_first 4.8471 mm, E_last 19.5689 mm (limit E_first + 0.1 mm); rule 3 largest speed 0.108332 m/s (limit 0.05; the reference run's own largest 0.010708); rule 4 no NaN or infinite value; largest angle to the reference 0.009913 rad (reported); settle the same bits as the reference run's: yes
+        -> FAIL (rules broken: 1, 2, 3)
+      n = 20: FAIL
+    grid point G2: FAIL
+  KT-2 RESULT for this engine: FAIL (no grid point passes all four runs)
+
+KT-3. Several players carrying one object
+  Candidate 'sixdof': SixDOFConstraint with every axis free and a position motor on each translation axis, each force limit 400 N
+  World end of the grabber, 'anchor': a point fixed in the world: the joint's anchor on a fixed body, moved to the target each tick
+    Grid point: solver counts x1; slop at its default; continuous collision off
+      settings: ok dt=0.0166666675 collision_steps=1 mNumVelocitySteps=10 mNumPositionSteps=2 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=Discrete
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4877 m at tick 300, largest height 1.7503 m, at tick 600 (-2.1066, 0.2500, -2.7454))
+      B: n = 1: largest F = 565.80 N = 1.4145 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.162 m by tick 180
+      B: n = 2: largest F = 1131.49 N = 1.4144 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.42 N = 1.4245 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.403 m by tick 180
+      B: n = 4: largest F = 2262.86 N = 1.4143 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.98 N = 1.7425 of 400 N at tick 217 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 556.48, grabber 2 556.48
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 1.090e-10 J (limit < 0.1); largest speed 1.000 m/s (limit 25); largest KE at any tick 10.000 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 8.796e-11 J (limit < 0.1); largest speed 1.000 m/s (limit 25); largest KE at any tick 10.008 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 6.440e-10 J (limit < 0.1); largest speed 1.077 m/s (limit 25); largest KE at any tick 11.644 J; KE stays under 0.1 J from tick 201 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 4.134e-10 J (limit < 0.1); largest speed 1.024 m/s (limit 25); largest KE at any tick 10.501 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 3.411e-10 J (limit < 0.1); largest speed 0.168 m/s (limit 25); largest KE at any tick 0.805 J; KE stays under 0.1 J from tick 71 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 5.185e-10 J (limit < 0.1); largest speed 0.092 m/s (limit 25); largest KE at any tick 1.033 J; KE stays under 0.1 J from tick 73 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0225 mm (limit 5 mm); largest centre x 0.75001 m (limit 1.0); largest overlap in ticks 0 to 119 0.0262 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 19.0624 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 53.7341 mm (reported): FAIL
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 20.0005 mm (limit 5 mm); largest centre x 0.83296 m (limit 1.0); largest overlap in ticks 0 to 119 82.9643 mm (reported): FAIL
+      -> grid point FAILS: part B, D
+    Grid point: solver counts x1; slop at its default; continuous collision on
+      settings: ok dt=0.0166666675 collision_steps=1 mNumVelocitySteps=10 mNumPositionSteps=2 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=LinearCast
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4877 m at tick 300, largest height 1.7503 m, at tick 600 (-2.1066, 0.2500, -2.7454))
+      B: n = 1: largest F = 565.80 N = 1.4145 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.162 m by tick 180
+      B: n = 2: largest F = 1131.49 N = 1.4144 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.42 N = 1.4245 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.403 m by tick 180
+      B: n = 4: largest F = 2262.86 N = 1.4143 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.98 N = 1.7425 of 400 N at tick 217 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 556.48, grabber 2 556.48
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 1.090e-10 J (limit < 0.1); largest speed 1.000 m/s (limit 25); largest KE at any tick 10.000 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 8.796e-11 J (limit < 0.1); largest speed 1.000 m/s (limit 25); largest KE at any tick 10.008 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 6.440e-10 J (limit < 0.1); largest speed 1.077 m/s (limit 25); largest KE at any tick 11.644 J; KE stays under 0.1 J from tick 201 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 4.134e-10 J (limit < 0.1); largest speed 1.024 m/s (limit 25); largest KE at any tick 10.501 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 3.411e-10 J (limit < 0.1); largest speed 0.168 m/s (limit 25); largest KE at any tick 0.805 J; KE stays under 0.1 J from tick 71 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 5.185e-10 J (limit < 0.1); largest speed 0.092 m/s (limit 25); largest KE at any tick 1.033 J; KE stays under 0.1 J from tick 73 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0225 mm (limit 5 mm); largest centre x 0.75001 m (limit 1.0); largest overlap in ticks 0 to 119 0.0262 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 19.0624 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 53.7341 mm (reported): FAIL
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 20.0005 mm (limit 5 mm); largest centre x 0.83296 m (limit 1.0); largest overlap in ticks 0 to 119 82.9643 mm (reported): FAIL
+      -> grid point FAILS: part B, D
+    Grid point: solver counts x1; slop 1 mm; continuous collision off
+      settings: ok dt=0.0166666675 collision_steps=1 mNumVelocitySteps=10 mNumPositionSteps=2 mPenetrationSlop=0.00100000005 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=Discrete
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4877 m at tick 300, largest height 1.7503 m, at tick 600 (-2.1057, 0.2500, -2.7571))
+      B: n = 1: largest F = 565.80 N = 1.4145 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.162 m by tick 180
+      B: n = 2: largest F = 1131.49 N = 1.4144 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.42 N = 1.4245 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.403 m by tick 180
+      B: n = 4: largest F = 2262.86 N = 1.4143 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.98 N = 1.7425 of 400 N at tick 217 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 556.48, grabber 2 556.48
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 1.090e-10 J (limit < 0.1); largest speed 1.000 m/s (limit 25); largest KE at any tick 10.000 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 8.796e-11 J (limit < 0.1); largest speed 1.000 m/s (limit 25); largest KE at any tick 10.008 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 6.440e-10 J (limit < 0.1); largest speed 1.077 m/s (limit 25); largest KE at any tick 11.644 J; KE stays under 0.1 J from tick 201 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 4.134e-10 J (limit < 0.1); largest speed 1.024 m/s (limit 25); largest KE at any tick 10.501 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 3.411e-10 J (limit < 0.1); largest speed 0.168 m/s (limit 25); largest KE at any tick 0.805 J; KE stays under 0.1 J from tick 71 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 5.185e-10 J (limit < 0.1); largest speed 0.092 m/s (limit 25); largest KE at any tick 1.033 J; KE stays under 0.1 J from tick 73 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0225 mm (limit 5 mm); largest centre x 0.75001 m (limit 1.0); largest overlap in ticks 0 to 119 0.0262 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 27.4197 mm (limit 5 mm); largest centre x 0.75005 m (limit 1.0); largest overlap in ticks 0 to 119 35.6245 mm (reported): FAIL
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 1.0005 mm (limit 5 mm); largest centre x 0.83296 m (limit 1.0); largest overlap in ticks 0 to 119 82.9643 mm (reported): pass
+      -> grid point FAILS: part B, D
+    Grid point: solver counts x1; slop 1 mm; continuous collision on
+      settings: ok dt=0.0166666675 collision_steps=1 mNumVelocitySteps=10 mNumPositionSteps=2 mPenetrationSlop=0.00100000005 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=LinearCast
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4877 m at tick 300, largest height 1.7503 m, at tick 600 (-2.1057, 0.2500, -2.7571))
+      B: n = 1: largest F = 565.80 N = 1.4145 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.162 m by tick 180
+      B: n = 2: largest F = 1131.49 N = 1.4144 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.42 N = 1.4245 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.403 m by tick 180
+      B: n = 4: largest F = 2262.86 N = 1.4143 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.98 N = 1.7425 of 400 N at tick 217 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 556.48, grabber 2 556.48
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 1.090e-10 J (limit < 0.1); largest speed 1.000 m/s (limit 25); largest KE at any tick 10.000 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 8.796e-11 J (limit < 0.1); largest speed 1.000 m/s (limit 25); largest KE at any tick 10.008 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 6.440e-10 J (limit < 0.1); largest speed 1.077 m/s (limit 25); largest KE at any tick 11.644 J; KE stays under 0.1 J from tick 201 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 4.134e-10 J (limit < 0.1); largest speed 1.024 m/s (limit 25); largest KE at any tick 10.501 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 3.411e-10 J (limit < 0.1); largest speed 0.168 m/s (limit 25); largest KE at any tick 0.805 J; KE stays under 0.1 J from tick 71 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 5.185e-10 J (limit < 0.1); largest speed 0.092 m/s (limit 25); largest KE at any tick 1.033 J; KE stays under 0.1 J from tick 73 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0225 mm (limit 5 mm); largest centre x 0.75001 m (limit 1.0); largest overlap in ticks 0 to 119 0.0262 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 27.4197 mm (limit 5 mm); largest centre x 0.75005 m (limit 1.0); largest overlap in ticks 0 to 119 35.6245 mm (reported): FAIL
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 1.0005 mm (limit 5 mm); largest centre x 0.83296 m (limit 1.0); largest overlap in ticks 0 to 119 82.9643 mm (reported): pass
+      -> grid point FAILS: part B, D
+    Grid point: solver counts x2; slop at its default; continuous collision off
+      settings: ok dt=0.0166666675 collision_steps=2 mNumVelocitySteps=20 mNumPositionSteps=4 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=Discrete
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4831 m at tick 300, largest height 1.7480 m, at tick 600 (-2.4586, 0.2500, -2.7240))
+      B: n = 1: largest F = 565.65 N = 1.4141 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.234 m by tick 180
+      B: n = 2: largest F = 1131.22 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.83 N = 1.4249 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.36 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.65 N = 1.7416 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 560.38, grabber 2 560.38
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 2.197e-09 J (limit < 0.1); largest speed 0.987 m/s (limit 25); largest KE at any tick 9.734 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 2.848e-10 J (limit < 0.1); largest speed 0.990 m/s (limit 25); largest KE at any tick 9.794 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 3.973e-09 J (limit < 0.1); largest speed 1.084 m/s (limit 25); largest KE at any tick 11.814 J; KE stays under 0.1 J from tick 201 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 3.058e-09 J (limit < 0.1); largest speed 1.023 m/s (limit 25); largest KE at any tick 10.489 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 2.465e-09 J (limit < 0.1); largest speed 0.183 m/s (limit 25); largest KE at any tick 0.861 J; KE stays under 0.1 J from tick 71 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 5.232e-09 J (limit < 0.1); largest speed 0.102 m/s (limit 25); largest KE at any tick 1.021 J; KE stays under 0.1 J from tick 73 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 16.5808 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 23.6369 mm (reported): FAIL
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0030 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0036 mm (reported): pass
+      -> grid point FAILS: part B, D
+    Grid point: solver counts x2; slop at its default; continuous collision on
+      settings: ok dt=0.0166666675 collision_steps=2 mNumVelocitySteps=20 mNumPositionSteps=4 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=LinearCast
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4831 m at tick 300, largest height 1.7480 m, at tick 600 (-2.4586, 0.2500, -2.7240))
+      B: n = 1: largest F = 565.65 N = 1.4141 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.234 m by tick 180
+      B: n = 2: largest F = 1131.22 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.83 N = 1.4249 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.36 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.65 N = 1.7416 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 560.38, grabber 2 560.38
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 2.197e-09 J (limit < 0.1); largest speed 0.987 m/s (limit 25); largest KE at any tick 9.734 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 2.848e-10 J (limit < 0.1); largest speed 0.990 m/s (limit 25); largest KE at any tick 9.794 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 3.973e-09 J (limit < 0.1); largest speed 1.084 m/s (limit 25); largest KE at any tick 11.814 J; KE stays under 0.1 J from tick 201 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 3.058e-09 J (limit < 0.1); largest speed 1.023 m/s (limit 25); largest KE at any tick 10.489 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 2.465e-09 J (limit < 0.1); largest speed 0.183 m/s (limit 25); largest KE at any tick 0.861 J; KE stays under 0.1 J from tick 71 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 5.232e-09 J (limit < 0.1); largest speed 0.102 m/s (limit 25); largest KE at any tick 1.021 J; KE stays under 0.1 J from tick 73 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 16.5808 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 23.6369 mm (reported): FAIL
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0030 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0036 mm (reported): pass
+      -> grid point FAILS: part B, D
+    Grid point: solver counts x2; slop 1 mm; continuous collision off
+      settings: ok dt=0.0166666675 collision_steps=2 mNumVelocitySteps=20 mNumPositionSteps=4 mPenetrationSlop=0.00100000005 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=Discrete
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4831 m at tick 300, largest height 1.7480 m, at tick 600 (-2.4435, 0.2500, -2.7073))
+      B: n = 1: largest F = 565.65 N = 1.4141 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.234 m by tick 180
+      B: n = 2: largest F = 1131.22 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.83 N = 1.4249 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.36 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.65 N = 1.7416 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 560.38, grabber 2 560.38
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 2.197e-09 J (limit < 0.1); largest speed 0.987 m/s (limit 25); largest KE at any tick 9.734 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 2.848e-10 J (limit < 0.1); largest speed 0.990 m/s (limit 25); largest KE at any tick 9.794 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 3.973e-09 J (limit < 0.1); largest speed 1.084 m/s (limit 25); largest KE at any tick 11.814 J; KE stays under 0.1 J from tick 201 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 3.058e-09 J (limit < 0.1); largest speed 1.023 m/s (limit 25); largest KE at any tick 10.489 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 2.465e-09 J (limit < 0.1); largest speed 0.183 m/s (limit 25); largest KE at any tick 0.861 J; KE stays under 0.1 J from tick 71 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 5.232e-09 J (limit < 0.1); largest speed 0.102 m/s (limit 25); largest KE at any tick 1.021 J; KE stays under 0.1 J from tick 73 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 26.5187 mm (reported): pass
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0030 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0036 mm (reported): pass
+      -> grid point FAILS: part B
+    Grid point: solver counts x2; slop 1 mm; continuous collision on
+      settings: ok dt=0.0166666675 collision_steps=2 mNumVelocitySteps=20 mNumPositionSteps=4 mPenetrationSlop=0.00100000005 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=LinearCast
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4831 m at tick 300, largest height 1.7480 m, at tick 600 (-2.4435, 0.2500, -2.7073))
+      B: n = 1: largest F = 565.65 N = 1.4141 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.234 m by tick 180
+      B: n = 2: largest F = 1131.22 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.83 N = 1.4249 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.36 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.65 N = 1.7416 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 560.38, grabber 2 560.38
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 2.197e-09 J (limit < 0.1); largest speed 0.987 m/s (limit 25); largest KE at any tick 9.734 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 2.848e-10 J (limit < 0.1); largest speed 0.990 m/s (limit 25); largest KE at any tick 9.794 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 3.973e-09 J (limit < 0.1); largest speed 1.084 m/s (limit 25); largest KE at any tick 11.814 J; KE stays under 0.1 J from tick 201 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 3.058e-09 J (limit < 0.1); largest speed 1.023 m/s (limit 25); largest KE at any tick 10.489 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 2.465e-09 J (limit < 0.1); largest speed 0.183 m/s (limit 25); largest KE at any tick 0.861 J; KE stays under 0.1 J from tick 71 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 5.232e-09 J (limit < 0.1); largest speed 0.102 m/s (limit 25); largest KE at any tick 1.021 J; KE stays under 0.1 J from tick 73 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 26.5187 mm (reported): pass
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0030 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0036 mm (reported): pass
+      -> grid point FAILS: part B
+    Grid point: solver counts x4; slop at its default; continuous collision off
+      settings: ok dt=0.0166666675 collision_steps=4 mNumVelocitySteps=40 mNumPositionSteps=8 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=Discrete
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4867 m at tick 300, largest height 1.7470 m, at tick 600 (-2.4187, 0.2500, -2.7927))
+      B: n = 1: largest F = 565.58 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.273 m by tick 180
+      B: n = 2: largest F = 1131.09 N = 1.4139 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1741.58 N = 1.4513 of n * 400 N at tick 87 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.11 N = 1.4138 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.75 N = 1.7419 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 561.82, grabber 2 561.82
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 6.417e-09 J (limit < 0.1); largest speed 0.981 m/s (limit 25); largest KE at any tick 9.630 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 1.245e-10 J (limit < 0.1); largest speed 0.986 m/s (limit 25); largest KE at any tick 9.719 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 1.668e-08 J (limit < 0.1); largest speed 1.090 m/s (limit 25); largest KE at any tick 11.956 J; KE stays under 0.1 J from tick 201 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 1.648e-08 J (limit < 0.1); largest speed 1.025 m/s (limit 25); largest KE at any tick 10.539 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 9.128e-09 J (limit < 0.1); largest speed 0.191 m/s (limit 25); largest KE at any tick 0.889 J; KE stays under 0.1 J from tick 70 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 1.841e-08 J (limit < 0.1); largest speed 0.108 m/s (limit 25); largest KE at any tick 1.013 J; KE stays under 0.1 J from tick 72 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 0.0000 mm (limit 5 mm); largest centre x 0.75010 m (limit 1.0); largest overlap in ticks 0 to 119 17.3496 mm (reported): pass
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      -> grid point FAILS: part B
+    Grid point: solver counts x4; slop at its default; continuous collision on
+      settings: ok dt=0.0166666675 collision_steps=4 mNumVelocitySteps=40 mNumPositionSteps=8 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=LinearCast
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4867 m at tick 300, largest height 1.7470 m, at tick 600 (-2.4187, 0.2500, -2.7927))
+      B: n = 1: largest F = 565.58 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.273 m by tick 180
+      B: n = 2: largest F = 1131.09 N = 1.4139 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1741.58 N = 1.4513 of n * 400 N at tick 87 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.11 N = 1.4138 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.75 N = 1.7419 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 561.82, grabber 2 561.82
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 6.417e-09 J (limit < 0.1); largest speed 0.981 m/s (limit 25); largest KE at any tick 9.630 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 1.245e-10 J (limit < 0.1); largest speed 0.986 m/s (limit 25); largest KE at any tick 9.719 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 1.668e-08 J (limit < 0.1); largest speed 1.090 m/s (limit 25); largest KE at any tick 11.956 J; KE stays under 0.1 J from tick 201 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 1.648e-08 J (limit < 0.1); largest speed 1.025 m/s (limit 25); largest KE at any tick 10.539 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 9.128e-09 J (limit < 0.1); largest speed 0.191 m/s (limit 25); largest KE at any tick 0.889 J; KE stays under 0.1 J from tick 70 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 1.841e-08 J (limit < 0.1); largest speed 0.108 m/s (limit 25); largest KE at any tick 1.013 J; KE stays under 0.1 J from tick 72 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 0.0000 mm (limit 5 mm); largest centre x 0.75010 m (limit 1.0); largest overlap in ticks 0 to 119 17.3496 mm (reported): pass
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      -> grid point FAILS: part B
+    Grid point: solver counts x4; slop 1 mm; continuous collision off
+      settings: ok dt=0.0166666675 collision_steps=4 mNumVelocitySteps=40 mNumPositionSteps=8 mPenetrationSlop=0.00100000005 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=Discrete
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4867 m at tick 300, largest height 1.7470 m, at tick 600 (-2.4210, 0.2500, -2.7255))
+      B: n = 1: largest F = 565.58 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.273 m by tick 180
+      B: n = 2: largest F = 1131.09 N = 1.4139 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1741.58 N = 1.4513 of n * 400 N at tick 87 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.11 N = 1.4138 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.75 N = 1.7419 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 561.82, grabber 2 561.82
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 6.417e-09 J (limit < 0.1); largest speed 0.981 m/s (limit 25); largest KE at any tick 9.630 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 1.245e-10 J (limit < 0.1); largest speed 0.986 m/s (limit 25); largest KE at any tick 9.719 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 1.668e-08 J (limit < 0.1); largest speed 1.090 m/s (limit 25); largest KE at any tick 11.956 J; KE stays under 0.1 J from tick 201 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 1.648e-08 J (limit < 0.1); largest speed 1.025 m/s (limit 25); largest KE at any tick 10.539 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 9.128e-09 J (limit < 0.1); largest speed 0.191 m/s (limit 25); largest KE at any tick 0.889 J; KE stays under 0.1 J from tick 70 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 1.841e-08 J (limit < 0.1); largest speed 0.108 m/s (limit 25); largest KE at any tick 1.013 J; KE stays under 0.1 J from tick 72 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 17.5375 mm (reported): pass
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      -> grid point FAILS: part B
+    Grid point: solver counts x4; slop 1 mm; continuous collision on
+      settings: ok dt=0.0166666675 collision_steps=4 mNumVelocitySteps=40 mNumPositionSteps=8 mPenetrationSlop=0.00100000005 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=LinearCast
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4867 m at tick 300, largest height 1.7470 m, at tick 600 (-2.4210, 0.2500, -2.7255))
+      B: n = 1: largest F = 565.58 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.273 m by tick 180
+      B: n = 2: largest F = 1131.09 N = 1.4139 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1741.58 N = 1.4513 of n * 400 N at tick 87 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.11 N = 1.4138 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.75 N = 1.7419 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 561.82, grabber 2 561.82
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 6.417e-09 J (limit < 0.1); largest speed 0.981 m/s (limit 25); largest KE at any tick 9.630 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 1.245e-10 J (limit < 0.1); largest speed 0.986 m/s (limit 25); largest KE at any tick 9.719 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 1.668e-08 J (limit < 0.1); largest speed 1.090 m/s (limit 25); largest KE at any tick 11.956 J; KE stays under 0.1 J from tick 201 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 1.648e-08 J (limit < 0.1); largest speed 1.025 m/s (limit 25); largest KE at any tick 10.539 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 9.128e-09 J (limit < 0.1); largest speed 0.191 m/s (limit 25); largest KE at any tick 0.889 J; KE stays under 0.1 J from tick 70 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 1.841e-08 J (limit < 0.1); largest speed 0.108 m/s (limit 25); largest KE at any tick 1.013 J; KE stays under 0.1 J from tick 72 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 17.5375 mm (reported): pass
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      -> grid point FAILS: part B
+  Candidate 'sixdof', world end 'anchor': 0 of 12 grid points pass A, B, C and D together
+  Candidate 'sixdof': SixDOFConstraint with every axis free and a position motor on each translation axis, each force limit 400 N
+  World end of the grabber, 'kinematic': a kinematic body that the test moves to the target each tick
+    Grid point: solver counts x1; slop at its default; continuous collision off
+      settings: ok dt=0.0166666675 collision_steps=1 mNumVelocitySteps=10 mNumPositionSteps=2 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=Discrete
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4126 m at tick 300, largest height 1.7002 m, at tick 600 (-1.3677, 0.2402, -3.3633))
+      B: n = 1: largest F = 565.80 N = 1.4145 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.162 m by tick 180
+      B: n = 2: largest F = 1131.49 N = 1.4144 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.42 N = 1.4245 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.403 m by tick 180
+      B: n = 4: largest F = 2262.86 N = 1.4143 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.98 N = 1.7425 of 400 N at tick 217 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 556.48, grabber 2 556.48
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 1.750e-10 J (limit < 0.1); largest speed 1.156 m/s (limit 25); largest KE at any tick 13.370 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 1.524e-09 J (limit < 0.1); largest speed 1.103 m/s (limit 25); largest KE at any tick 12.170 J; KE stays under 0.1 J from tick 188 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 8.650e-10 J (limit < 0.1); largest speed 1.156 m/s (limit 25); largest KE at any tick 13.440 J; KE stays under 0.1 J from tick 199 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 7.961e-10 J (limit < 0.1); largest speed 1.134 m/s (limit 25); largest KE at any tick 12.896 J; KE stays under 0.1 J from tick 193 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 6.185e-10 J (limit < 0.1); largest speed 0.168 m/s (limit 25); largest KE at any tick 1.469 J; KE stays under 0.1 J from tick 69 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 9.190e-10 J (limit < 0.1); largest speed 0.092 m/s (limit 25); largest KE at any tick 1.722 J; KE stays under 0.1 J from tick 70 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0225 mm (limit 5 mm); largest centre x 0.75001 m (limit 1.0); largest overlap in ticks 0 to 119 0.0262 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 19.0624 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 53.7341 mm (reported): FAIL
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 20.0005 mm (limit 5 mm); largest centre x 0.83296 m (limit 1.0); largest overlap in ticks 0 to 119 82.9643 mm (reported): FAIL
+      -> grid point FAILS: part B, D
+    Grid point: solver counts x1; slop at its default; continuous collision on
+      settings: ok dt=0.0166666675 collision_steps=1 mNumVelocitySteps=10 mNumPositionSteps=2 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=LinearCast
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4126 m at tick 300, largest height 1.7002 m, at tick 600 (-1.3677, 0.2402, -3.3633))
+      B: n = 1: largest F = 565.80 N = 1.4145 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.162 m by tick 180
+      B: n = 2: largest F = 1131.49 N = 1.4144 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.42 N = 1.4245 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.403 m by tick 180
+      B: n = 4: largest F = 2262.86 N = 1.4143 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.98 N = 1.7425 of 400 N at tick 217 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 556.48, grabber 2 556.48
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 1.750e-10 J (limit < 0.1); largest speed 1.156 m/s (limit 25); largest KE at any tick 13.370 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 1.524e-09 J (limit < 0.1); largest speed 1.103 m/s (limit 25); largest KE at any tick 12.170 J; KE stays under 0.1 J from tick 188 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 8.650e-10 J (limit < 0.1); largest speed 1.156 m/s (limit 25); largest KE at any tick 13.440 J; KE stays under 0.1 J from tick 199 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 7.961e-10 J (limit < 0.1); largest speed 1.134 m/s (limit 25); largest KE at any tick 12.896 J; KE stays under 0.1 J from tick 193 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 6.185e-10 J (limit < 0.1); largest speed 0.168 m/s (limit 25); largest KE at any tick 1.469 J; KE stays under 0.1 J from tick 69 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 9.190e-10 J (limit < 0.1); largest speed 0.092 m/s (limit 25); largest KE at any tick 1.722 J; KE stays under 0.1 J from tick 70 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0225 mm (limit 5 mm); largest centre x 0.75001 m (limit 1.0); largest overlap in ticks 0 to 119 0.0262 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 19.0624 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 53.7341 mm (reported): FAIL
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 20.0005 mm (limit 5 mm); largest centre x 0.83296 m (limit 1.0); largest overlap in ticks 0 to 119 82.9643 mm (reported): FAIL
+      -> grid point FAILS: part B, D
+    Grid point: solver counts x1; slop 1 mm; continuous collision off
+      settings: ok dt=0.0166666675 collision_steps=1 mNumVelocitySteps=10 mNumPositionSteps=2 mPenetrationSlop=0.00100000005 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=Discrete
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4126 m at tick 300, largest height 1.7002 m, at tick 600 (-1.3506, 0.2497, -3.3936))
+      B: n = 1: largest F = 565.80 N = 1.4145 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.162 m by tick 180
+      B: n = 2: largest F = 1131.49 N = 1.4144 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.42 N = 1.4245 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.403 m by tick 180
+      B: n = 4: largest F = 2262.86 N = 1.4143 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.98 N = 1.7425 of 400 N at tick 217 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 556.48, grabber 2 556.48
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 1.750e-10 J (limit < 0.1); largest speed 1.156 m/s (limit 25); largest KE at any tick 13.370 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 1.524e-09 J (limit < 0.1); largest speed 1.103 m/s (limit 25); largest KE at any tick 12.170 J; KE stays under 0.1 J from tick 188 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 8.650e-10 J (limit < 0.1); largest speed 1.156 m/s (limit 25); largest KE at any tick 13.440 J; KE stays under 0.1 J from tick 199 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 7.961e-10 J (limit < 0.1); largest speed 1.134 m/s (limit 25); largest KE at any tick 12.896 J; KE stays under 0.1 J from tick 193 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 6.185e-10 J (limit < 0.1); largest speed 0.168 m/s (limit 25); largest KE at any tick 1.469 J; KE stays under 0.1 J from tick 69 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 9.190e-10 J (limit < 0.1); largest speed 0.092 m/s (limit 25); largest KE at any tick 1.722 J; KE stays under 0.1 J from tick 70 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0225 mm (limit 5 mm); largest centre x 0.75001 m (limit 1.0); largest overlap in ticks 0 to 119 0.0262 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 27.4197 mm (limit 5 mm); largest centre x 0.75005 m (limit 1.0); largest overlap in ticks 0 to 119 35.6245 mm (reported): FAIL
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 1.0005 mm (limit 5 mm); largest centre x 0.83296 m (limit 1.0); largest overlap in ticks 0 to 119 82.9643 mm (reported): pass
+      -> grid point FAILS: part B, D
+    Grid point: solver counts x1; slop 1 mm; continuous collision on
+      settings: ok dt=0.0166666675 collision_steps=1 mNumVelocitySteps=10 mNumPositionSteps=2 mPenetrationSlop=0.00100000005 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=LinearCast
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4126 m at tick 300, largest height 1.7002 m, at tick 600 (-1.3506, 0.2497, -3.3936))
+      B: n = 1: largest F = 565.80 N = 1.4145 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.162 m by tick 180
+      B: n = 2: largest F = 1131.49 N = 1.4144 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.42 N = 1.4245 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.403 m by tick 180
+      B: n = 4: largest F = 2262.86 N = 1.4143 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.98 N = 1.7425 of 400 N at tick 217 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 556.48, grabber 2 556.48
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 1.750e-10 J (limit < 0.1); largest speed 1.156 m/s (limit 25); largest KE at any tick 13.370 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 1.524e-09 J (limit < 0.1); largest speed 1.103 m/s (limit 25); largest KE at any tick 12.170 J; KE stays under 0.1 J from tick 188 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 8.650e-10 J (limit < 0.1); largest speed 1.156 m/s (limit 25); largest KE at any tick 13.440 J; KE stays under 0.1 J from tick 199 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 7.961e-10 J (limit < 0.1); largest speed 1.134 m/s (limit 25); largest KE at any tick 12.896 J; KE stays under 0.1 J from tick 193 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 6.185e-10 J (limit < 0.1); largest speed 0.168 m/s (limit 25); largest KE at any tick 1.469 J; KE stays under 0.1 J from tick 69 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 9.190e-10 J (limit < 0.1); largest speed 0.092 m/s (limit 25); largest KE at any tick 1.722 J; KE stays under 0.1 J from tick 70 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0225 mm (limit 5 mm); largest centre x 0.75001 m (limit 1.0); largest overlap in ticks 0 to 119 0.0262 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 27.4197 mm (limit 5 mm); largest centre x 0.75005 m (limit 1.0); largest overlap in ticks 0 to 119 35.6245 mm (reported): FAIL
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 1.0005 mm (limit 5 mm); largest centre x 0.83296 m (limit 1.0); largest overlap in ticks 0 to 119 82.9643 mm (reported): pass
+      -> grid point FAILS: part B, D
+    Grid point: solver counts x2; slop at its default; continuous collision off
+      settings: ok dt=0.0166666675 collision_steps=2 mNumVelocitySteps=20 mNumPositionSteps=4 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=Discrete
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4621 m at tick 300, largest height 1.7121 m, at tick 600 (-1.7207, 0.2500, -3.0584))
+      B: n = 1: largest F = 565.65 N = 1.4141 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.234 m by tick 180
+      B: n = 2: largest F = 1131.22 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.83 N = 1.4249 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.36 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.65 N = 1.7416 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 560.38, grabber 2 560.38
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 2.525e-09 J (limit < 0.1); largest speed 1.214 m/s (limit 25); largest KE at any tick 14.733 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 3.357e-09 J (limit < 0.1); largest speed 1.125 m/s (limit 25); largest KE at any tick 12.649 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 6.347e-09 J (limit < 0.1); largest speed 1.175 m/s (limit 25); largest KE at any tick 13.889 J; KE stays under 0.1 J from tick 199 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 2.710e-09 J (limit < 0.1); largest speed 1.158 m/s (limit 25); largest KE at any tick 13.454 J; KE stays under 0.1 J from tick 193 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 2.115e-09 J (limit < 0.1); largest speed 0.183 m/s (limit 25); largest KE at any tick 1.680 J; KE stays under 0.1 J from tick 68 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 4.995e-09 J (limit < 0.1); largest speed 0.102 m/s (limit 25); largest KE at any tick 1.744 J; KE stays under 0.1 J from tick 70 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 16.5808 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 23.6369 mm (reported): FAIL
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0030 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0036 mm (reported): pass
+      -> grid point FAILS: part B, D
+    Grid point: solver counts x2; slop at its default; continuous collision on
+      settings: ok dt=0.0166666675 collision_steps=2 mNumVelocitySteps=20 mNumPositionSteps=4 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=LinearCast
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4621 m at tick 300, largest height 1.7121 m, at tick 600 (-1.7207, 0.2500, -3.0584))
+      B: n = 1: largest F = 565.65 N = 1.4141 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.234 m by tick 180
+      B: n = 2: largest F = 1131.22 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.83 N = 1.4249 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.36 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.65 N = 1.7416 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 560.38, grabber 2 560.38
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 2.525e-09 J (limit < 0.1); largest speed 1.214 m/s (limit 25); largest KE at any tick 14.733 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 3.357e-09 J (limit < 0.1); largest speed 1.125 m/s (limit 25); largest KE at any tick 12.649 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 6.347e-09 J (limit < 0.1); largest speed 1.175 m/s (limit 25); largest KE at any tick 13.889 J; KE stays under 0.1 J from tick 199 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 2.710e-09 J (limit < 0.1); largest speed 1.158 m/s (limit 25); largest KE at any tick 13.454 J; KE stays under 0.1 J from tick 193 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 2.115e-09 J (limit < 0.1); largest speed 0.183 m/s (limit 25); largest KE at any tick 1.680 J; KE stays under 0.1 J from tick 68 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 4.995e-09 J (limit < 0.1); largest speed 0.102 m/s (limit 25); largest KE at any tick 1.744 J; KE stays under 0.1 J from tick 70 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 16.5808 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 23.6369 mm (reported): FAIL
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0030 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0036 mm (reported): pass
+      -> grid point FAILS: part B, D
+    Grid point: solver counts x2; slop 1 mm; continuous collision off
+      settings: ok dt=0.0166666675 collision_steps=2 mNumVelocitySteps=20 mNumPositionSteps=4 mPenetrationSlop=0.00100000005 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=Discrete
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4621 m at tick 300, largest height 1.7121 m, at tick 600 (-1.7384, 0.2500, -3.0256))
+      B: n = 1: largest F = 565.65 N = 1.4141 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.234 m by tick 180
+      B: n = 2: largest F = 1131.22 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.83 N = 1.4249 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.36 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.65 N = 1.7416 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 560.38, grabber 2 560.38
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 2.525e-09 J (limit < 0.1); largest speed 1.214 m/s (limit 25); largest KE at any tick 14.733 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 3.357e-09 J (limit < 0.1); largest speed 1.125 m/s (limit 25); largest KE at any tick 12.649 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 6.347e-09 J (limit < 0.1); largest speed 1.175 m/s (limit 25); largest KE at any tick 13.889 J; KE stays under 0.1 J from tick 199 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 2.710e-09 J (limit < 0.1); largest speed 1.158 m/s (limit 25); largest KE at any tick 13.454 J; KE stays under 0.1 J from tick 193 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 2.115e-09 J (limit < 0.1); largest speed 0.183 m/s (limit 25); largest KE at any tick 1.680 J; KE stays under 0.1 J from tick 68 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 4.995e-09 J (limit < 0.1); largest speed 0.102 m/s (limit 25); largest KE at any tick 1.744 J; KE stays under 0.1 J from tick 70 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 26.5187 mm (reported): pass
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0030 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0036 mm (reported): pass
+      -> grid point FAILS: part B
+    Grid point: solver counts x2; slop 1 mm; continuous collision on
+      settings: ok dt=0.0166666675 collision_steps=2 mNumVelocitySteps=20 mNumPositionSteps=4 mPenetrationSlop=0.00100000005 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=LinearCast
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4621 m at tick 300, largest height 1.7121 m, at tick 600 (-1.7384, 0.2500, -3.0256))
+      B: n = 1: largest F = 565.65 N = 1.4141 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.234 m by tick 180
+      B: n = 2: largest F = 1131.22 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1709.83 N = 1.4249 of n * 400 N at tick 61 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.36 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.65 N = 1.7416 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 560.38, grabber 2 560.38
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 2.525e-09 J (limit < 0.1); largest speed 1.214 m/s (limit 25); largest KE at any tick 14.733 J; KE stays under 0.1 J from tick 190 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 3.357e-09 J (limit < 0.1); largest speed 1.125 m/s (limit 25); largest KE at any tick 12.649 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 6.347e-09 J (limit < 0.1); largest speed 1.175 m/s (limit 25); largest KE at any tick 13.889 J; KE stays under 0.1 J from tick 199 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 2.710e-09 J (limit < 0.1); largest speed 1.158 m/s (limit 25); largest KE at any tick 13.454 J; KE stays under 0.1 J from tick 193 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 2.115e-09 J (limit < 0.1); largest speed 0.183 m/s (limit 25); largest KE at any tick 1.680 J; KE stays under 0.1 J from tick 68 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 4.995e-09 J (limit < 0.1); largest speed 0.102 m/s (limit 25); largest KE at any tick 1.744 J; KE stays under 0.1 J from tick 70 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 26.5187 mm (reported): pass
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0030 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0036 mm (reported): pass
+      -> grid point FAILS: part B
+    Grid point: solver counts x4; slop at its default; continuous collision off
+      settings: ok dt=0.0166666675 collision_steps=4 mNumVelocitySteps=40 mNumPositionSteps=8 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=Discrete
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4912 m at tick 300, largest height 1.7182 m, at tick 600 (-1.5153, 0.2500, -2.7337))
+      B: n = 1: largest F = 565.58 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.273 m by tick 180
+      B: n = 2: largest F = 1131.09 N = 1.4139 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1741.58 N = 1.4513 of n * 400 N at tick 87 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.11 N = 1.4138 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.75 N = 1.7419 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 561.82, grabber 2 561.82
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 7.249e-09 J (limit < 0.1); largest speed 1.249 m/s (limit 25); largest KE at any tick 15.593 J; KE stays under 0.1 J from tick 191 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 1.244e-10 J (limit < 0.1); largest speed 1.141 m/s (limit 25); largest KE at any tick 13.013 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 1.748e-08 J (limit < 0.1); largest speed 1.185 m/s (limit 25); largest KE at any tick 14.142 J; KE stays under 0.1 J from tick 199 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 1.302e-08 J (limit < 0.1); largest speed 1.173 m/s (limit 25); largest KE at any tick 13.806 J; KE stays under 0.1 J from tick 192 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 9.998e-09 J (limit < 0.1); largest speed 0.191 m/s (limit 25); largest KE at any tick 1.799 J; KE stays under 0.1 J from tick 68 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 1.828e-08 J (limit < 0.1); largest speed 0.108 m/s (limit 25); largest KE at any tick 1.791 J; KE stays under 0.1 J from tick 69 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 0.0000 mm (limit 5 mm); largest centre x 0.75010 m (limit 1.0); largest overlap in ticks 0 to 119 17.3496 mm (reported): pass
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      -> grid point FAILS: part B
+    Grid point: solver counts x4; slop at its default; continuous collision on
+      settings: ok dt=0.0166666675 collision_steps=4 mNumVelocitySteps=40 mNumPositionSteps=8 mPenetrationSlop=0.0199999996 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=LinearCast
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4912 m at tick 300, largest height 1.7182 m, at tick 600 (-1.5153, 0.2500, -2.7337))
+      B: n = 1: largest F = 565.58 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.273 m by tick 180
+      B: n = 2: largest F = 1131.09 N = 1.4139 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1741.58 N = 1.4513 of n * 400 N at tick 87 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.11 N = 1.4138 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.75 N = 1.7419 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 561.82, grabber 2 561.82
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 7.249e-09 J (limit < 0.1); largest speed 1.249 m/s (limit 25); largest KE at any tick 15.593 J; KE stays under 0.1 J from tick 191 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 1.244e-10 J (limit < 0.1); largest speed 1.141 m/s (limit 25); largest KE at any tick 13.013 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 1.748e-08 J (limit < 0.1); largest speed 1.185 m/s (limit 25); largest KE at any tick 14.142 J; KE stays under 0.1 J from tick 199 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 1.302e-08 J (limit < 0.1); largest speed 1.173 m/s (limit 25); largest KE at any tick 13.806 J; KE stays under 0.1 J from tick 192 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 9.998e-09 J (limit < 0.1); largest speed 0.191 m/s (limit 25); largest KE at any tick 1.799 J; KE stays under 0.1 J from tick 68 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 1.828e-08 J (limit < 0.1); largest speed 0.108 m/s (limit 25); largest KE at any tick 1.791 J; KE stays under 0.1 J from tick 69 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 0.0000 mm (limit 5 mm); largest centre x 0.75010 m (limit 1.0); largest overlap in ticks 0 to 119 17.3496 mm (reported): pass
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      -> grid point FAILS: part B
+    Grid point: solver counts x4; slop 1 mm; continuous collision off
+      settings: ok dt=0.0166666675 collision_steps=4 mNumVelocitySteps=40 mNumPositionSteps=8 mPenetrationSlop=0.00100000005 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=Discrete
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4912 m at tick 300, largest height 1.7182 m, at tick 600 (-1.5108, 0.2500, -2.7378))
+      B: n = 1: largest F = 565.58 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.273 m by tick 180
+      B: n = 2: largest F = 1131.09 N = 1.4139 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1741.58 N = 1.4513 of n * 400 N at tick 87 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.11 N = 1.4138 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.75 N = 1.7419 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 561.82, grabber 2 561.82
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 7.249e-09 J (limit < 0.1); largest speed 1.249 m/s (limit 25); largest KE at any tick 15.593 J; KE stays under 0.1 J from tick 191 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 1.244e-10 J (limit < 0.1); largest speed 1.141 m/s (limit 25); largest KE at any tick 13.013 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 1.748e-08 J (limit < 0.1); largest speed 1.185 m/s (limit 25); largest KE at any tick 14.142 J; KE stays under 0.1 J from tick 199 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 1.302e-08 J (limit < 0.1); largest speed 1.173 m/s (limit 25); largest KE at any tick 13.806 J; KE stays under 0.1 J from tick 192 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 9.998e-09 J (limit < 0.1); largest speed 0.191 m/s (limit 25); largest KE at any tick 1.799 J; KE stays under 0.1 J from tick 68 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 1.828e-08 J (limit < 0.1); largest speed 0.108 m/s (limit 25); largest KE at any tick 1.791 J; KE stays under 0.1 J from tick 69 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 17.5375 mm (reported): pass
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      -> grid point FAILS: part B
+    Grid point: solver counts x4; slop 1 mm; continuous collision on
+      settings: ok dt=0.0166666675 collision_steps=4 mNumVelocitySteps=40 mNumPositionSteps=8 mPenetrationSlop=0.00100000005 mBaumgarte=0.200000003 mSpeculativeContactDistance=0.0199999996 mLinearCastThreshold=0.75 mLinearCastMaxPenetration=0.25 mMinVelocityForRestitution=1 mConstraintWarmStart=1 mUseBodyPairContactCache=1 mUseManifoldReduction=1 mUseLargeIslandSplitter=1 cube_motion_quality=LinearCast
+      A: five runs bit-identical at every tick 0 to 600: pass
+         host loops: frames of 1/30 s: 301 frames, at most 2 ticks in a frame, 0 ticks dropped; frames of 1/60 s: 600 frames, at most 1 ticks in a frame, 0 ticks dropped; frames of 1/144 s: 1441 frames, at most 1 ticks in a frame, 0 ticks dropped; irregular frames: 386 frames, at most 4 ticks in a frame, 11 ticks dropped
+         (the cube's centre: height 1.4912 m at tick 300, largest height 1.7182 m, at tick 600 (-1.5108, 0.2500, -2.7378))
+      B: n = 1: largest F = 565.58 N = 1.4140 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.273 m by tick 180
+      B: n = 2: largest F = 1131.09 N = 1.4139 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.156 m by tick 180
+      B: n = 3: largest F = 1741.58 N = 1.4513 of n * 400 N at tick 87 (pass 0.90 to 1.01): FAIL; the cube moved 3.165 m by tick 180
+      B: n = 4: largest F = 2262.11 N = 1.4138 of n * 400 N at tick 60 (pass 0.90 to 1.01): FAIL; the cube moved 3.159 m by tick 180
+      B: opposing case: largest F in ticks 180 to 239 = 696.75 N = 1.7419 of 400 N at tick 218 (pass 0.90 to 1.01): FAIL; largest net F while both pull (ticks 61 to 179) 196.20 N; the engine's own joint value, largest in ticks 60 to 179: grabber 1 561.82, grabber 2 561.82
+      C: cooperating n = 1: largest KE from tick 300 to 900 = 7.249e-09 J (limit < 0.1); largest speed 1.249 m/s (limit 25); largest KE at any tick 15.593 J; KE stays under 0.1 J from tick 191 (reported): pass
+      C: cooperating n = 2: largest KE from tick 300 to 900 = 1.244e-10 J (limit < 0.1); largest speed 1.141 m/s (limit 25); largest KE at any tick 13.013 J; KE stays under 0.1 J from tick 189 (reported): pass
+      C: cooperating n = 3: largest KE from tick 300 to 900 = 1.748e-08 J (limit < 0.1); largest speed 1.185 m/s (limit 25); largest KE at any tick 14.142 J; KE stays under 0.1 J from tick 199 (reported): pass
+      C: cooperating n = 4: largest KE from tick 300 to 900 = 1.302e-08 J (limit < 0.1); largest speed 1.173 m/s (limit 25); largest KE at any tick 13.806 J; KE stays under 0.1 J from tick 192 (reported): pass
+      C: opposing n = 2: largest KE from tick 240 to 840 = 9.998e-09 J (limit < 0.1); largest speed 0.191 m/s (limit 25); largest KE at any tick 1.799 J; KE stays under 0.1 J from tick 68 (reported): pass
+      C: opposing n = 4: largest KE from tick 240 to 840 = 1.828e-08 J (limit < 0.1); largest speed 0.108 m/s (limit 25); largest KE at any tick 1.791 J; KE stays under 0.1 J from tick 69 (reported): pass
+      D: one grabber at the centre: largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      D: one grabber at (-0.25, 0.25, 0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 17.5375 mm (reported): pass
+      D: four grabbers at (-0.25, +-0.25, +-0.25): largest overlap from tick 120 on 0.0001 mm (limit 5 mm); largest centre x 0.75000 m (limit 1.0); largest overlap in ticks 0 to 119 0.0001 mm (reported): pass
+      -> grid point FAILS: part B
+  Candidate 'sixdof', world end 'kinematic': 0 of 12 grid points pass A, B, C and D together
+  KT-3 RESULT for this engine: FAIL (no candidate passes A, B, C and D together at any grid point)
+
+finished in 48 s
