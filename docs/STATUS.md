@@ -1,69 +1,65 @@
 # Status
 
-- Current phase: 2 (workspace, tools, guardrails, kill tests). **Part A of the build run
-  (scaffold and guardrails) is done. Part B (gate item G2.7: the kill tests on outside
-  engines) has not started.** There is no physics code.
-- Last run: Phase 2 **build run, part A**, on your two orders of 2026-12-08. It ran in two
-  halves. The first half stopped on a guard block, as your order said it must. The second
-  half finished the run after you had installed the C++ build tools, applied the patch for
-  the locked files and locked. Its report is `docs/phases/phase-02/NOTES.md`.
-- **What part A produced:**
-  - The toolchain is pinned: Rust 1.100.1 in `rust-toolchain.toml`, with rustfmt, clippy
-    and the target `wasm32-unknown-unknown`.
-  - A Cargo workspace of eight empty packages: the five core crates (`phys_math`,
-    `phys_collision`, `phys_dynamics`, `phys_world`, `phys_toolkit`), `phys_ffi`,
-    `phys_wasm`, and `acceptance` (package `phys_acceptance`). Every crate is one doc
-    comment that says it is empty. `Cargo.lock` is committed. `tools/comparison` is
-    excluded and does not exist yet.
-  - Each core crate has a copy of the lint list (4 banned types, 74 banned methods) and
-    forbids `unsafe` code.
-  - `.github/workflows/ci.yml`: written, never run.
-  - On this PC, on the final state, all four pass: `cargo fmt --check`,
-    `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
-    (debug and release; there are no tests yet), and the wasm32 build of `phys_wasm`.
-  - Guardrails shown to work: the gate's self-test passes 37 of 37; the guard blocked an
-    edit of the locked brief; a HashMap in a core crate of a throwaway copy fails lint,
-    in each of the five; each of the 70 entries of the list that can be called on the
-    pinned compiler fails lint when used, and all 78 where the 8 unstable methods are
-    forced on.
-- **Gate items of Phase 2, as they stand** (the table with evidence is in NOTES.md):
-  - G2.1 MET. G2.2 MET for my run on this PC (yours is yours). G2.3 MET. G2.4 MET.
-    G2.6 MET.
+- Current phase: 2 (workspace, tools, guardrails, kill tests). **Both parts of the build run
+  are done: part A (scaffold and guardrails) and part B (the guard hole, the `cfg_not_test`
+  lint, gate item G2.7).** There is no physics code.
+- Last run: Phase 2 **build run, part B**, on your order of 2026-12-08. Its report is
+  `docs/phases/phase-02/NOTES.md`. Part A's report is
+  `git show e8c040c:docs/phases/phase-02/NOTES.md`.
+- **What part B produced:**
+  - **G2.7: the kill tests KT-2 and KT-3 were run on Rapier 0.36.1, Jolt Physics v5.7.0 and
+    Box3D v0.1.0. No outside engine passes KT-2, and none passes KT-3.** The numbers are in
+    `docs/DECISIONS.md` D-028; commands, tables and full outputs are in
+    `docs/phases/phase-02/G2.7-RESULTS.md`; the code is in `tools/comparison`.
+    - KT-2: all three fail on the 20-cube half. On the 10-cube half Rapier and Box3D pass at
+      every grid point and Jolt at one.
+    - KT-3: no standard joint passes the force limit (part B) and the energy check (part C)
+      together. Every candidate passes part A.
+    - **This engine's expected result, a model and not a run, stands next to them: KT-2 is
+      expected to FAIL on the 20 cubes, by tipping** (D-023). The model passes KT-3 parts B
+      and C. KT-3 part D and the 10-cube run under corrections are not modelled.
+    - By ROADMAP G2.7 and D-002 no differentiator is removed. Nothing is shown for this
+      engine either.
+  - **The guard hole of part A is measured, and a fix is written and NOT applied.** In a
+    throwaway copy, today's guard blocks 0 of 100 shell commands that write a locked file.
+    The patched guard blocks 100 of 100. The guard is locked, so the fix is
+    `docs/phases/phase-02/P02-guard.patch` for you to apply (D-029, proposed). No guard that
+    reads command text can catch a script that writes later; **the gate's lock check is the
+    backstop.**
+  - The Clippy lint `cfg_not_test = "deny"` is on in the five core crates (D-030). It
+    needed no locked file.
+  - D-027: D-026 approved; licence MIT OR Apache-2.0 in the seven crates, with both licence
+    files; the Phase 1 text-check script retired.
+- **Gate items of Phase 2, as they stand** (the table with evidence is in NOTES.md; all
+  were checked again at the end of part B):
+  - G2.1 MET. G2.2 MET for my run on this PC (37/37; yours is yours). G2.4 MET. G2.6 MET.
+  - G2.3 **MET for the edit tools, NOT MET for shell commands** until you apply
+    `P02-guard.patch`. Some writes stay uncatchable after that too; the lock check finds
+    them.
   - G2.5 **NOT MET: written, not run.** The project has no git remote. Missing: a GitHub
     repository, a push (yours) and a first run.
-  - G2.7 **not started** (part B).
-  - E1: the gate check is **RED** for one reason; see the next point. E9 (the gate review
-    by another model) and E11 (your approval) come after part B.
-- **`gate.py check --phase 2 --type build` is RED: "Locked files were modified"**, for
-  the five files `crates/<name>/clippy.toml`. The cause: your lock of commit 709545e
-  recorded them with the old list (66 methods). They were then brought to the new list by
-  the copy command you gave, which the run executed as you typed it. They are
-  byte-identical to the locked `tools/gate/core-clippy.toml` now. **The RED goes away when
-  you lock again.** Nothing else is red: format, lint and tests pass inside the check.
-  The lock code the check prints: 5912c359291d.
+  - G2.7 **MET as worded** (run, and recorded with numbers in D-028). The run's choices
+    are unreviewed.
+  - E1: `gate.py check --phase 2 --type build` is **GREEN**. Lock code 125ec7d06695. E9
+    (the gate review by another model) and E11 (your approval) are next.
 - Waiting on: you. **What is yours to do now, in the order I suggest:**
-  1. **Lock again** with your outside copy of the gate, so that the lock records the five
-     copies of the lint list as they are now. The lock code changes.
-  2. **Order part B** (G2.7) when you want it. Prompt 2 has no step for it: name it in the
-     order, or point to "In Phase 2, part B" under "Reminders by phase" below.
-  3. **G2.5:** create the GitHub repository and push, if CI is to run. Public or private
-     is yours.
-  4. **Answer D-026** (the scaffold choices) and the open questions in NOTES.md. Three of
-     them concern files you have locked: the proptest features, the CI steps, and the
-     lint that `ACCEPTANCE.md` section 7 expects from Phase 2 and that does not exist.
+  1. **Read `G2.7-RESULTS.md` sections 1 and 9 and decide Path A or Path B** (D-001). The
+     run did not decide and did not recommend.
+  2. **Apply `P02-guard.patch`** if you accept it (the commands are at the top of the
+     file), run the self-test (it must say 81/81), then lock. The lock code changes.
+     Block 3 of the patch is the licence line for `acceptance/Cargo.toml`.
+  3. **Answer the questions in NOTES.md** (11 of them; the copyright holder in
+     `LICENSE-MIT`, my two choices in D-027, the gate marker for D-030, and the lock code
+     your order left as "<PASTE CODE>" are among them).
+  4. **G2.5:** create the GitHub repository and push, if CI is to run.
+  5. **The gate review** (E9), in a new session with another model, when you want it.
   Still yours from before:
   - Post the five developer questions at the end of `docs/DECISIONS.md` and bring back
     the answers, or the fact that nobody answered. (Open since Phase 0.)
-- Open BLOCKED items: **none.** Three came up in part A, and all three are closed:
-  1. The guard refused one shell command of the first half: a read-only command whose
-     search pattern contained the name of your trusted gate folder. My mistake. Nothing
-     ran, and the run stopped. **Your rule since then: that name is never put in any
-     command, not even in a search pattern.**
-  2. This PC had no MSVC linker. Closed by your install of the Visual Studio Build Tools
-     ("Desktop development with C++").
-  3. The five copies of the lint list were locked with their old content, so the run could
-     not copy the new list into them. Closed by the copy command you gave. The lock is
-     still to be renewed (above).
+- Open BLOCKED items: **none.** Part B had none. The three of part A are closed (the guard
+  refused one read-only command that named your trusted gate folder; the missing MSVC
+  linker; the five lint copies locked with old content, closed by your lock of commit
+  822ad00).
   From Phase 1, unchanged: AT-10-08's upper speed bound for a box, a capsule and a hull
   (O-4) is PROVISIONAL by D-021, point 1, and Phase 8 has to set it.
 - **Rules that came out of the runs so far** (they are not in CLAUDE.md):
@@ -72,14 +68,25 @@
   - The guard refuses any shell command that contains the name of your trusted gate
     folder, or the words of the gate's owner-only commands after the gate script's name,
     even inside quoted text. Such a sentence is written with the edit tool, and a commit
-    message goes through a file.
+    message goes through a file. **That folder's name is never put in any command, not
+    even in a search pattern** (your rule).
+  - **A locked file is never written by any means: not by cmd, PowerShell, copy or git.**
+    If a step needs it, the run stops and gives you the exact command (your order of
+    2026-12-08 for part B).
   - A lock records every protected file as it is at that moment. Files named
     `clippy.toml`, everything under `acceptance/` and `.github/workflows/`, and
     `rust-toolchain.toml` are protected. After a lock, Claude Code cannot change them.
+  - Once the guard patch is applied, the guard also refuses some harmless shell commands
+    that name a locked file (for example `sed -n` or `python -c` on one, `git stash`,
+    `git checkout <branch>`). The list is in the patch file. A refused run stops and
+    reports BLOCKED.
+  - `cmake`, `ninja` and `cl` are reached through `vcvars64.bat`, called inside the same
+    command. Your PATH is not changed. `tools/comparison/build_cpp.bat` does it.
 - Approved phases: 0 (tag `phase-00-approved`; git shows the tag at commit 72022f8, and
   this file named 527368d before); 1 (tag `phase-01-approved` at commit fd8a4fb, "P01
   approved: brief patch, ACCEPTANCE.md locked"). Lock codes: 2981a3e5d9a2 at the end of
-  Phase 1 (your order of 2026-12-08); 5912c359291d since the lock of commit 709545e.
+  Phase 1; 5912c359291d since the lock of commit 709545e; 125ec7d06695 since your lock of
+  commit 822ad00 (printed by the check; your order for part B had "<PASTE CODE>").
 - **Phase 1, in short.** Review 5 (`docs/phases/phase-01/P01-fresh-context-REVIEW-5.md`):
   PASS with known limits. Your approvals of 2026-12-05 are in `docs/DECISIONS.md` (D-009
   to D-024; BC-36). You applied the brief patch and locked `docs/spec/ACCEPTANCE.md` on
@@ -92,14 +99,33 @@
   The requirement that you can explain every part is dropped (D-008). Reviews carry that
   job. CLAUDE.md no longer states it (BC-37, applied in commit 709545e).
 - **Where the project stands on them:**
-  - As a product that studios would adopt, the case is **NOT SHOWN** (D-001). It stays that
-    until the kill tests have run (gate G2.7, part B of Phase 2).
-  - **Path A** (own engine) or **Path B** (build on Box3D or Rapier) is **open** until the
-    G2.7 results (D-001, D-006). The Phase 1 specs describe Path A. Each document has a
-    section "Under Path B" that says which parts would be unused.
+  - As a product that studios would adopt, the case is **NOT SHOWN** (D-001). The kill
+    tests have now run (D-028): no outside engine passed, so neither differentiator
+    candidate is removed, and nothing is shown. D-001 said in advance that the kill tests
+    cannot by themselves turn NOT SHOWN into shown. The developer answers are still
+    missing.
+  - **Path A** (own engine) or **Path B** (build on Box3D or Rapier) is **open, and the
+    results it waited for are in** (D-001, D-006, D-028). It is your decision. Phases 1 and
+    2 followed Path A (my reading of D-001 at its approval; you have not confirmed it), so
+    the Phase 1 specs describe Path A. Each document has a section "Under Path B" that says
+    which parts would be unused. **I suggest that a Phase 3 plan run waits for your
+    decision:** under Path B, Phase 3's tests of this project's own code are unused
+    (`ACCEPTANCE.md` section 9).
+  - **Three results of G2.7 that bear on this design** (details in `G2.7-RESULTS.md`,
+    sections 6 and 9):
+    1. Our own model fails KT-2's 20-cube run by falling over. The 20-cube stacks of
+       Box3D and Rapier stand, and fail later, under the corrections. A model against
+       engines proves nothing yet, but it is not in this design's favour.
+    2. For the carry (KT-3) the model of this design passes the two parts that no outside
+       joint passes together. The reason is one rule of `MATH.md` 11.5: at its limit, the
+       grab's force points at the target.
+    3. Rapier and Box3D rest 0.14 to 2.07 mm inside the wall in KT-3 part D, so the 5 mm
+       is reachable. Both use a second, stiffer softness against static bodies (60 Hz
+       against 30 Hz between moving bodies); `MATH.md` has one.
   - **The workspace compiles, and there is still no engine.** Every crate is empty. What
-    has run for real is the toolchain, the lint list, the gate and the guard. Every
-    number in the specs that is not a formula comes from a Python model or from statics.
+    has run for real is the toolchain, the lint list, the gate, the guard, and three
+    outside engines. Every number about this engine comes from a Python model or from
+    statics.
 
 ## PROVISIONAL items and known limits, each with the phase that settles it
 
@@ -125,10 +151,10 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | # | Limit | Where it is written | Phase that settles it |
 |---|---|---|---|
 | K1 | O-5: AT-09-01, the stack of 15 cubes (gate G9.1), is **expected to FAIL** by tipping. A stack of 0.5 m cubes stands up to 12 cubes with contacts at 30 Hz | AT-09-01's note; D-023, point 3 | **Phase 9.** The Phase 8 prototypes show it first (scene 1 of the solver comparison) |
-| K2 | KT-2's run with 20 cubes, and with it AT-14-04 (gate G14.4), is **expected to FAIL** at the settle check, by tipping | KT-2, "Expected result of this engine"; D-015; D-023, point 1 c | **Phase 9.** Phase 2 reports it first: G2.7 states this engine's expected result next to the outside engines' |
+| K2 | KT-2's run with 20 cubes, and with it AT-14-04 (gate G14.4), is **expected to FAIL** at the settle check, by tipping | KT-2, "Expected result of this engine"; D-015; D-023, point 1 c | **Phase 9.** Phase 2 reported it first (D-028): G2.7 states this engine's expected result next to the outside engines'. All three outside engines fail the 20-cube run too; the stacks of Box3D and Rapier stand and fail under the corrections, where the model's stack falls over |
 | K3 | KT-2's settle check with contacts at 20 Hz: the stack is still sinking at tick 60 (0.0117 m/s for 10 cubes, 0.037 m/s for 20), faster than the check's 0.01 m/s. 20 Hz is not a default | KT-2, "Why tick 60"; the start of Phase 9 in ACCEPTANCE.md | **Phase 9** (your order of 2026-12-05) |
-| K4 | KT-2's settle check misses any movement that ends before tick 60: a slide or a lean, not only a deep sink. No kill test judges how deep a stack sinks | KT-2, "What the check still catches, and what it no longer does" | **Phase 2** (G2.7; D-025). KT-2's verdict feeds one decision, Path A or Path B, and that is where a pass that hides an early slide, lean or sink would mislead. G2.7 reports, next to each KT-2 verdict, how far each cube moved between tick 0 and tick 60 (measured, not judged), and you decide with that in view |
-| K5 | KT-2's run with 10 cubes: its margins are one model's (16 mm from the settled pose and 48.8 mm from the start; review 5's model: 24.6 mm and 54.7 mm). With contacts at 60 Hz, not a default, the 10 cubes move near the 0.01 m/s limit (0.0095, 0.0110 and 0.0092 m/s in three models) | KT-2, "Expected result of this engine"; ACCEPTANCE.md section 10, item 21 | **Phase 8** (D-025). The prototypes of gate G8.1 are the first running code of this engine's contacts, and scene 1 of the solver comparison is this stack: they replace the model's margins with measured ones, and G8.1 fixes the contact frequency the margins depend on. Phase 2 (G2.7) shows the run on outside engines first |
+| K4 | KT-2's settle check misses any movement that ends before tick 60: a slide or a lean, not only a deep sink. No kill test judges how deep a stack sinks | KT-2, "What the check still catches, and what it no longer does" | **Phase 2** (G2.7; D-025). KT-2's verdict feeds one decision, Path A or Path B, and that is where a pass that hides an early slide, lean or sink would mislead. G2.7 reports, next to each KT-2 verdict, how far each cube moved between tick 0 and tick 60 (measured, not judged), and you decide with that in view. **Reported** (D-028; `G2.7-RESULTS.md` section 4): no outside engine passed KT-2, so no pass hides anything; the seven 10-cube cells that pass moved 0.5 to 32 mm before tick 60 |
+| K5 | KT-2's run with 10 cubes: its margins are one model's (16 mm from the settled pose and 48.8 mm from the start; review 5's model: 24.6 mm and 54.7 mm). With contacts at 60 Hz, not a default, the 10 cubes move near the 0.01 m/s limit (0.0095, 0.0110 and 0.0092 m/s in three models) | KT-2, "Expected result of this engine"; ACCEPTANCE.md section 10, item 21 | **Phase 8** (D-025). The prototypes of gate G8.1 are the first running code of this engine's contacts, and scene 1 of the solver comparison is this stack: they replace the model's margins with measured ones, and G8.1 fixes the contact frequency the margins depend on. Phase 2 (G2.7) showed the run on outside engines first: Rapier and Box3D pass the 10-cube run at every grid point (rule 1 at most 1.06 mm), Jolt at one of three (D-028) |
 | K6 | D-011, free rotation by a splitting rule: approved "with caution". The literature for the method was not opened | D-011 | **Phase 3:** AT-03-06 checks it (your words) |
 | K7 | D-016: `cbindgen` is under MPL-2.0. A build tool under that licence, or a header written by hand | D-016 | **Phase 5** decides the licence |
 | K8 | D-017, continuous collision: the cost is not measured. At 60 Hz almost every body faster than 1.2 m/s is swept | D-017 | **Phase 10** measures it |
@@ -137,10 +163,10 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | K11 | D-024's gap: the ARCHITECTURE and NETCODE edits of fix runs 1 and 3 had no second read | D-024 | **Phases 2 and 3** test them in code |
 | K12 | A body too slow to be swept is held by its contact rows only. That the rows hold it is INFERENCE; no model has a row and a sweep together | `MATH.md` 10.2 | **Phase 10** |
 | K13 | A swept ball reports an impact speed above the ideal fall's. AT-13-07 has the derived bound, `v + (1 - 1/(2 n_sub)) g h_tick`; the fix you first preferred needs new snapshot state and was not taken | D-019 (approved 2026-12-05); `MATH.md` 9.6 | **Phase 13** (D-025). AT-13-07 is judged at that gate (G13.7) against the derived bound: the engine stays inside it, or you decide there on the fix that needs new snapshot state. Phase 10 builds the sweep and shows the number first |
-| K14 | Soft contacts rest a few millimetres deep under load, and joints sag by the same formula. AT-09-01's 10 mm for 15 boxes (9.73 mm on paper), KT-3 part D's 5 mm and AT-12-02's 100:1 chain (14.9 mm against 20 mm) leave little room | `MATH.md` 8.3; "Results you should know", item 2, below | **Phase 8** (D-025). The depth follows from the contact softness (`MATH.md` 8.3), and the solver comparison of G8.1 decides the softness (K10); the three margins are computed there for each candidate softness. The gates of Phases 9, 12 and 14 then judge AT-09-01, AT-12-02 and KT-3 part D as written. Phase 2 runs KT-3 on outside engines |
+| K14 | Soft contacts rest a few millimetres deep under load, and joints sag by the same formula. AT-09-01's 10 mm for 15 boxes (9.73 mm on paper), KT-3 part D's 5 mm and AT-12-02's 100:1 chain (14.9 mm against 20 mm) leave little room | `MATH.md` 8.3; "Results you should know", item 2, below | **Phase 8** (D-025). The depth follows from the contact softness (`MATH.md` 8.3), and the solver comparison of G8.1 decides the softness (K10); the three margins are computed there for each candidate softness. The gates of Phases 9, 12 and 14 then judge AT-09-01, AT-12-02 and KT-3 part D as written. Phase 2 ran KT-3 on outside engines (D-028): Rapier and Box3D rest 0.14 to 2.07 mm deep in part D, with a stiffer contact (60 Hz) against static bodies; Jolt rests up to 27 mm deep at half of its grid points |
 | K15 | The model script's audit for checks that cannot fail (review 4, m5): 13 found and fixed and 12 partly vacuous fixed, against the review's 34 and 10 with no list. Review 5: fixed for every defect review 4 named; the count of 34 cannot be reconciled | `docs/phases/phase-01/NOTES.md`, "Known limits" | **Phase 3** (D-025). The Phase 3 plan run writes the first oracles of the acceptance tests anew from the formulas (`ACCEPTANCE.md` section 7), which checks the numbers of the script's sections A to D a second time. An oracle that disagrees with a number the script passed is the evidence for a second audit, and you decide there |
 | K16 | Smaller gaps in tests, as fix runs 3 and 4 left them: a body that is turned and pushed by a kinematic plate is in no test; no test restores a snapshot between the two ticks in which a contact point turns kinetic; AT-08-06's ratio rule at one substep; AT-13-09's one kind of pull; AT-07-05's largest mesh | `docs/phases/phase-01/NOTES.md`, "Known limits" | **Phases 7, 8, 10 and 13** (D-025): the plan run of each gap's own phase names the gap in its PLAN.md before you lock that phase's tests. AT-07-05's largest mesh: Phase 7. AT-08-06's ratio rule at one substep, and the snapshot restored between the two ticks: Phase 8. The body turned and pushed by a plate: Phase 10. AT-13-09's one kind of pull: Phase 13. A new case changes the locked `ACCEPTANCE.md`, so it is your decision |
-| K17 | Everything is a model: one box on four corner points, one sphere, one pushed body, one stack of cubes, in Python. There is no engine | every spec; `docs/phases/phase-01/NOTES.md` | **Phase 2** (the toolchain: pinned in part A; G2.7 on outside engines: part B); **Phase 3** on (this engine) |
+| K17 | Everything is a model: one box on four corner points, one sphere, one pushed body, one stack of cubes, in Python. There is no engine | every spec; `docs/phases/phase-01/NOTES.md` | **Phase 2** (the toolchain: pinned in part A; G2.7 on outside engines: run in part B, D-028); **Phase 3** on (this engine) |
 
 ## Reminders by phase
 
@@ -148,40 +174,28 @@ The marks "unreviewed (fix run ...)" that these lists carried are gone from this
 reviews 3 and 4 read fix runs 2 to 5, review 5 read fix run 6, and you approved the
 decisions behind them on 2026-12-05. What the approval run added is unreviewed.
 
-- In Phase 2, part B (gate item G2.7; part A is done):
-  - **G2.7 must report this engine's expected result next to the outside engines'
-    results** (your decision of 2026-12-04, D-023, point 1 c; repeated in your order of
-    2026-12-05).
-    **The engine as `MATH.md` specifies it is expected to FAIL KT-2's run with 20 cubes,
-    by tipping over at the settle check** (review 4's model and statics: a stack of
-    0.5 m cubes stands up to 12 cubes with contacts at 30 Hz and up to 19 at 60 Hz; the
-    project's model, check script V, agrees; in review 5's model the 20 cubes tip at
-    every contact frequency of the list). The run with 10 cubes settles in the model.
-    It is a known limit for Phase 9. **The G2.7 decision between Path A and Path B must
-    take into account that our own design is expected to fail this run too.**
-  - **G2.7 also reports, next to each KT-2 verdict, how far each cube moved between tick
-    0 and tick 60** (D-025, row K4; accepted on 2026-12-08). A measurement; not judged.
-  - Prompt 2 in `docs/prompts/PROMPTS.md` has no step for G2.7. Name it in the order for
-    part B, or point to this line.
-  - **Tools for G2.7.** Rapier needs only Rust. Box3D or Jolt need a C or C++ toolchain
-    ("if a C toolchain is available", ROADMAP G2.7). The Visual Studio Build Tools are
-    installed since 2026-12-08, with the C++ tools, a Windows SDK and the CMake
-    component. `cmake`, `ninja` and `cl` are **not on PATH** in an ordinary shell
-    (checked on 2026-12-08, after the install); they are reached through the Build
-    Tools' own command prompt. Part B has to say how it calls them, or you put them on
-    PATH.
-  - `tools/comparison` does not exist yet. It is a separate Cargo workspace, the only
-    place where other physics engines may appear (BRIEF section 11). The main workspace
-    excludes it already.
-  - **Done in part A:** Rust is installed and pinned (1.100.1). The 8 deferred lint
-    entries (`gamma`, `ln_gamma`, `erf`, `erfc`, for `f32` and `f64`) were tested, put
-    into the locked list by you, and copied into the five core crates (D-004, D-025).
-  - **Not done, and the locked spec expects it from Phase 2:** `ACCEPTANCE.md` section 7
-    says "no `cfg(test)` in core crates outside unit-test modules (lint in Phase 2)".
-    Prompt 2 has no step for it, and no such lint exists. Question in NOTES.md.
+- In Phase 2, after part B (both parts of the build run are done):
+  - **G2.7 is reported** (D-028; `docs/phases/phase-02/G2.7-RESULTS.md`). It has this
+    engine's expected result next to the outside engines' results, as your decision of
+    2026-12-04 asked (D-023, point 1 c): **expected to FAIL KT-2's run with 20 cubes, by
+    tipping.** All three outside engines fail that run too, each in its own way. **The
+    decision between Path A and Path B must take into account that our own design is
+    expected to fail this run as well.**
+  - It also has, next to each KT-2 verdict, how far each cube moved between tick 0 and
+    tick 60 (D-025, row K4): 25 to 32 mm for the top cube of ten in Rapier and Box3D, 105
+    to 106 mm for the top cube of twenty. Measured, not judged.
+  - **To run the kill tests again** (a new release of an engine, or this engine once it
+    exists): `tools/comparison/README.md` has the commands. The pass rules are in
+    `tools/comparison/kt/judge.py`, once, for every engine; a harness for this engine
+    would speak the same line protocol as the three that exist.
+  - **Waiting for you:** `P02-guard.patch` (D-029); the gate review (E9); G2.5.
+  - **`ACCEPTANCE.md` section 7** says "no `cfg(test)` in core crates outside unit-test
+    modules (lint in Phase 2)". Done for the `not(test)` half (D-030). No lint is known for
+    a `#[cfg(test)]` item outside a test module, and the gate does not check that the lint
+    line stays in the manifests: both are questions in NOTES.md.
   - **D-024's gap:** the ARCHITECTURE and NETCODE edits of fix runs 1 and 3 had no
     second read. Phases 2 and 3 test them in code; a plan run that builds on those
-    sections should say so in its PLAN.md. Part A built on `ARCHITECTURE.md` section 1
+    sections should say so in its PLAN.md. Phase 2 built on `ARCHITECTURE.md` section 1
     and tested only this much of it: the crate names exist, and proptest's version and
     license are as its table says. The dependency direction is not tested yet, because
     no crate depends on another.
