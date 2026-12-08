@@ -427,7 +427,9 @@ is about the lab, not the engine.**
     crate of a throwaway copy, and Clippy refused all 70. "NOT TESTED" above is closed.
   - Clippy accepts the 8 deferred entries with no error and no warning, without
     `allow-invalid`. By the user's order of 2026-12-08 they are therefore in
-    `docs/phases/phase-02/P02-locked-files.patch`, for the user to apply. **Not applied.**
+    `docs/phases/phase-02/P02-locked-files.patch`. **Applied by the user on 2026-12-08**
+    (commit 709545e): the locked list has 74 methods, and the five copies in the core
+    crates are identical to it.
   - The INFERENCE above is tested: the pinned stable compiler refuses a call of any of
     the four methods (error E0658).
   - New: Clippy does not report an `f32::` or `f64::` path that does not exist. A misspelt
@@ -2227,8 +2229,36 @@ is about the lab, not the engine.**
   makes one of the four methods stable (the entries then start to matter, and the pin's
   change is the moment to run the test of item 5 again for the whole list); a Clippy
   version that starts to reject a path of the list.
-- Approved by user: points a, b, d and e are the user's own decisions of 2026-12-08. The
-  phases of point c are the run's choice: **not yet approved.**
+- **Added in the continuation of part A (2026-12-08, the same day, on the user's second
+  order). What changed since the text above was written. Where it says "Not applied",
+  "NOT DONE", "NOT TESTED" or "not yet", it is the record of the first half of the run.**
+  - **Points a and e: the patch is applied.** The user applied
+    `docs/phases/phase-02/P02-locked-files.patch` and locked (commit 709545e, "P02
+    locked-file changes: BC-37 and 8 lint entries"). CLAUDE.md and
+    `tools/gate/core-clippy.toml` have the two hashes the patch's header predicted
+    (`2b631580…339a1` and `e292579f…ecdf`). The locked list has 74 methods.
+  - **Point c: accepted.** The user's words: "The D-025 phase assignments are accepted as
+    you wrote them." The six rows of the table in `docs/STATUS.md` now name these phases.
+    The two that ask something of a later run are therefore ordered: G2.7's report gives,
+    next to each KT-2 verdict, how far each cube moved between tick 0 and tick 60 (K4);
+    and the plan runs of Phases 7, 8, 10 and 13 name their test gap in PLAN.md (K16).
+  - **The five copies of the lint list.** The user's lock of 709545e recorded the five
+    files `crates/<name>/clippy.toml` with the old list (66 methods), so they were locked,
+    and the run could not copy as ordered. The user then gave the copy command itself
+    (`for %c in (...) do copy /Y tools\gate\core-clippy.toml crates\%c\clippy.toml`), and
+    the run executed it as typed. The six files are byte-identical (`e292579f…ecdf`).
+    **The lock still holds the old hashes of the five copies**, so `gate.py check` is RED
+    with "Locked files were modified" for exactly these five until the user locks again.
+  - **The test that was missing is done.** The MSVC linker is installed (the user,
+    2026-12-08). With the list of 74 methods in all five core crates,
+    `cargo clippy --workspace --all-targets -- -D warnings` passes on the whole workspace,
+    `phys_acceptance` and proptest included: exit code 0, no warning. A HashMap in a core
+    crate of a throwaway copy fails that same command (exit code 101), in each of the
+    five core crates. The list that the 78-of-78 test of item 4 used is byte-identical to
+    the list that is locked now.
+- Approved by user: points a, b, d and e are the user's own decisions of 2026-12-08.
+  Point c: **yes, 2026-12-08** (the user's second order of that day: "accepted as you
+  wrote them").
 
 ### D-026: Scaffold choices of Phase 2, part A (proposed)
 - Phase: 2 (build run, part A; 2026-12-08). Prompt 2 of `docs/prompts/PROMPTS.md` and
@@ -2298,6 +2328,14 @@ is about the lab, not the engine.**
   `cfg!(test)` only, and only warns. Question in NOTES.md.
 - What would make us change it: the user; a later Cargo that drops the lint of item 3; a
   test that needs a proptest feature the choice of item 7 lacks.
+- Added in the continuation of part A (2026-12-08):
+  - The user locked `rust-toolchain.toml`, `acceptance/Cargo.toml`, `acceptance/src/lib.rs`
+    and `.github/workflows/ci.yml` as this entry describes them (commit 709545e). **The
+    lock is not written down here as a yes to this entry:** the user has not answered it,
+    and items 2, 7 and 9 are questions in NOTES.md. Changing the proptest features
+    (item 7) or the CI file (item 9) now means a change of a locked file.
+  - With the MSVC linker installed, proptest 1.12.0 with its default features compiles on
+    this PC, and the whole workspace passes lint and tests, in debug and in release.
 - Approved by user: not yet.
 
 ---

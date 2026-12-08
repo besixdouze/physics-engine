@@ -1,8 +1,14 @@
 P02 locked-file changes: BC-37 (CLAUDE.md line 4) and the 8 deferred lint entries
 ==================================================================================
 
-STATUS: NOT APPLIED. Written by Claude Code on 2026-12-08, in the Phase 2 build run, part A,
-for you to apply by hand. Both files are locked, and Claude Code did not touch either.
+STATUS: APPLIED AND LOCKED by the user on 2026-12-08 (commit 709545e). Both files have the
+"after" hashes given below. The five copies crates/<name>/clippy.toml were brought to the
+new list later the same day, by the copy command the user gave (option A below, in cmd
+form), and are byte-identical to it. This file is kept as the record; "git apply --check"
+now fails on it and "git apply --check --reverse" passes. The text below is as it was
+written before the patch was applied.
+Written by Claude Code on 2026-12-08, in the Phase 2 build run, part A, for you to apply by
+hand. Both files are locked, and Claude Code did not touch either.
 Git ignores everything above the first "diff" line.
 
 What it changes
