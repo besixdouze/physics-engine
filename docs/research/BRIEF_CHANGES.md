@@ -561,3 +561,10 @@ until the user applies the patch.
   brief and D-027 differ in these two marks only, and D-027 is the later statement. The two
   files exist, and the manifests carry the field (`acceptance/Cargo.toml` after the user
   applies block 3 of `docs/phases/phase-02/P02-guard.patch`).
+- Added in the Phase 2 wrap-up run (2026-12-08): the user applied block 3 (commit
+  b974d15), so all eight manifests carry the field, and named the copyright holder
+  (`docs/DECISIONS.md` D-031, point 3). **No patch for the brief is written now** (the
+  run's answer to its own question; the user can ask for one at any time): nothing reads
+  the two marks, D-027 is the statement that counts, and a patch of the brief costs the
+  user an unlock, an apply and a new lock. The two marks join the next patch of the
+  brief.
