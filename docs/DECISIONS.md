@@ -187,6 +187,8 @@ Newest last. A decision is final only when "Approved" has a date.
   - **Path A** (this project's own engine) or **Path B** (build on Box3D or Rapier) is decided
     by the user after the BC-32 results.
   - The user's priorities are in D-006.
+  - **Decided on 2026-12-08: Path A** (D-031, point 1), after the BC-32 results (D-028).
+    This line was added in the Phase 2 wrap-up run; the text above it is unchanged.
 - Notes at approval. These are Claude Code's reading on 2026-12-02. They are not part of what
   the user accepted, and the user has not confirmed them:
   - Until that decision the work follows Path A: "from scratch" is a requirement, and the next
@@ -2405,6 +2407,10 @@ is about the lab, not the engine.**
 - Approved by user: points 1 to 3 are the user's own decisions of 2026-12-08. Point 4
   and the copyright line of point 2 are choices the order left to the run: **not yet**
   seen by the user.
+  Added in the wrap-up run (2026-12-08): the user set the copyright line the same day
+  (D-031, point 3), and applied block 3 of the patch, so `acceptance/Cargo.toml` has the
+  licence field (commit b974d15). The two choices of point 4 stand as recorded: the order
+  left them to the run ("your choice, recorded").
 
 ### D-028: G2.7 results: the kill tests KT-2 and KT-3 on Rapier, Jolt Physics and Box3D (recorded 2026-12-08; Path A or Path B is NOT decided here)
 - Phase: 2 (build run, part B; 2026-12-08). The order's item 3 ("G2.7"). Gate item G2.7 of
@@ -2508,6 +2514,9 @@ is about the lab, not the engine.**
 - Approved by user: this entry is a record, made on the user's order of 2026-12-08. The
   choices of the run named above are **not yet** seen by the user. **The decision that these
   results feed, Path A or Path B, is open and is the user's.**
+  Added in the wrap-up run (2026-12-08): **the user decided Path A the same day** (D-031,
+  point 1), with two conditions that come from these results. The kill tests were run a
+  third time in the wrap-up run, with the same recorded numbers.
 
 ### D-029: The guard reads shell commands (proposed; it takes effect when the user applies `P02-guard.patch`)
 - Phase: 2 (build run, part B; 2026-12-08). The order's item 1 ("GUARD HOLE"). The number
@@ -2579,7 +2588,14 @@ is about the lab, not the engine.**
   misses (add a case to the selftest, then fix); a refused command that a run needs
   often (add it to the read list, with a check); the lock check ever missing a change
   (that would be a gate fault, far worse than any guard gap).
-- Approved by user: **not yet.** Applying blocks 1 and 2 and locking is the approval.
+- Approved by user: **yes, 2026-12-08.** "Guard patch applied by me; selftest 81/81;
+  locked." (D-031, point 2; the user's commit b974d15.) The heading above is the record of
+  the day the entry was written. Checked in the wrap-up run: the three files have the
+  patch's "after" hashes, the self-test gives 81/81 in the run as well, and **one live
+  shell write to a locked file was refused by the hook** (`cmd` copying a blank file over
+  `docs/BRIEF.md`; the file's hash did not change). That closes the line "NOT RUN: the
+  patched guard as a live hook" for Windows and for this one command; Linux and macOS are
+  still not run.
 
 ### D-030: The Clippy lint `cfg_not_test` is on in the five core crates (2026-12-08)
 - Phase: 2 (build run, part B; 2026-12-08). The order's item 2: "add cfg_not_test = "deny"
@@ -2636,6 +2652,129 @@ is about the lab, not the engine.**
   is known; it would be a decision of its own); the user's answer on point 2 or 3.
 - Approved by user: the lint is the user's order of 2026-12-08. Its place (each crate's
   own manifest, five crates) is the run's choice: **not yet** seen by the user.
+
+### D-031: The user's decisions that close the build run of Phase 2: Path A with two conditions, the guard patch, the copyright holder, the layout of `tools/comparison`, G2.5 waived (2026-12-08)
+- Phase: 2 (wrap-up run of the build run; 2026-12-08). The order says "Record as D-029
+  (2026-12-08), my decisions". **The numbers D-029 and D-030 were already taken** in part B
+  (the guard patch and the lint), so this entry has the next free number. No entry was
+  renumbered. Words in quotation marks are the user's.
+- Decision:
+  1. **"PATH A: this project builds its own engine (from scratch, as D-006 requires)."**
+     This is the decision D-001 left to the user "after the BC-32 results"; the results
+     are D-028. "Conditions:"
+     - a) "Before the Phase 8 plan run, investigate why the Phase 1 model's 20-cube stack
+       tips over, and whether a second, stiffer contact softness for contacts with static
+       bodies (as Rapier and Box3D use, G2.7-RESULTS section 9) fixes it. Add this as a
+       required item in STATUS.md for the Phase 8 plan run, with Box3D v0.1.0's measured
+       20-cube numbers as the minimum to reach."
+     - b) "The KT-3 grab-force rule (MATH 11.5) is the toolkit's headline feature; note it
+       in STATUS.md for Phases 12 to 14."
+  2. **"Guard patch applied by me; selftest 81/81; locked."** This approves D-029.
+  3. **"LICENSE-MIT copyright line: "Andrés Moreau Sierra". Add it to both licence files
+     where a name belongs."**
+  4. **"tools/comparison layout accepted."**
+  5. **G2.5: "waived for Phase 2; CI runs when I publish the repo".** The order's point 5
+     arrived with both of its alternatives and none chosen. Asked in the run, the user
+     chose this one.
+- What point 1 changes, and what it leaves alone:
+  - The open question of D-001 and D-006 is closed: priority 2 ("from scratch") stands,
+    and the Phase 1 specifications are the ones that get built. The sections "Under Path
+    B" in the Phase 1 documents are unused from now on. They were not edited: they are
+    the record, and `ACCEPTANCE.md` is locked.
+  - A Phase 3 plan run no longer waits for this decision. It waits for the Phase 2 gate.
+  - **D-001's verdict for adoption stays NOT SHOWN.** Choosing a path is a decision, not
+    evidence. What could change the verdict is unchanged: a pre-registered comparison
+    that this engine wins, or developers' answers (D-001). The five developer questions
+    are still not posted.
+  - No number and no rule of KT-2, KT-3, AT-09-01, AT-14-04 or `MATH.md` is changed by
+    this entry. The known limits K1 and K2 of `docs/STATUS.md` stand as written.
+- Condition a, carried out as a **required item in `docs/STATUS.md`** ("Reminders by
+  phase", before Phase 8). Nothing was investigated in this run. What the item holds:
+  - The two questions, in the user's words.
+  - **Box3D v0.1.0's measured 20-cube numbers** (KT-2 as locked; 20 cubes of 125 kg;
+    `docs/phases/phase-02/G2.7-RESULTS.md`, section 4; measured three times with the same
+    values, the third time in the wrap-up run):
+
+    | Grid point (`subStepCount`) | Settle | At the end of the settle: largest speed; distance from the settled pose | Rule 1, K = 1 / K = 6 (KT-2's limit: 2.0 mm) | Rule 2, E_first to E_last, K = 1 / K = 6 | Rule 3, largest speed, K = 1 / K = 6 (limit 0.05 m/s) | Rules broken, K = 1 / K = 6 |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | G0 (4, the default) | first try, 300 ticks | 0.0082 m/s; 6.28 mm | 14.87 mm / 409.14 mm | 12.22 to 7.85 mm / 8.82 to 409.14 mm | 0.0090 / 0.1106 m/s | 1 / 1, 2, 3 |
+    | G1 (8) | first try, 300 ticks | 0.0033 m/s; 3.03 mm | 6.95 mm / 6.28 mm | 5.29 to 2.58 mm / 4.38 to 3.38 mm | 0.0053 / 0.0043 m/s | 1 / 1 |
+    | G2 (16) | first try, 300 ticks | 0.0044 m/s; 2.70 mm | 9.55 mm / 8.76 mm | 6.99 to 2.77 mm / 6.02 to 3.57 mm | 0.0058 / 0.0052 m/s | 1 / 1 |
+
+    Reported and not judged: the top cube moves 106.1, 105.6 and 105.2 mm between tick 0
+    and tick 60 (the sink into soft contacts).
+    Against it, this design's model (check script V; a model, not a run): the 20 cubes
+    tip and "did not settle", 5.6 m from the settled pose at tick 300.
+  - **Box3D fails KT-2 with these numbers** (rule 1 at every grid point). Reaching them
+    is not passing KT-2. KT-2's own limits stay what they are.
+  - What the order leaves open. These three readings are **mine and not confirmed**:
+    1. Which grid point is "the minimum". The item lists all three. My reading: G0 is the
+       floor (Box3D at its defaults against this engine at its defaults), and G1, Box3D's
+       best, is reported next to it.
+    2. What can be compared before the Phase 8 plan run. No solver code of this engine
+       exists before Phase 8, so the investigation works on a model. Today's model has the
+       settle and no corrections ("rules 1 to 4 under corrections are not modelled",
+       D-028). So the settle columns can be compared with the model as it is; rules 1 to
+       3 need the model extended by KT-2's correction procedure, or they wait for the
+       Phase 8 prototypes. The investigation must say which it did.
+    3. A second contact softness is **not decided here**. It would change `MATH.md`
+       sections 1 and 8.3 and perhaps the fixed value lists of 8.7 (D-014): a change of
+       the solver's design, which needs its own decision (CLAUDE.md "Never" 13) once the
+       investigation has reported.
+  - One thing the investigation should not assume (INFERENCE from `G2.7-RESULTS.md`
+    section 9; nothing was run for it): in a stack only the lowest cube touches a static
+    body. A stiffer contact against static bodies changes one interface of twenty. Box3D
+    and Rapier report 30 Hz between moving bodies, the value `MATH.md` has, and their
+    stacks stand. So the cause may be the model itself, or a part of the solver other
+    than the softness.
+- Condition b, carried out as a note in `docs/STATUS.md` ("Reminders by phase", Phases 12
+  to 14). The rule is one sentence of `MATH.md` 11.5: when the grab's force is over its
+  limit, the joint applies exactly `F_max` along the direction of the spring and damper
+  force, not along the solved impulse. What stands behind "headline" today: the Phase 1
+  model passes KT-3 part B (0.9997 to 1.0000 of n x 400 N) and part C (at most 2.5e-3 J
+  against 0.1 J), and no standard joint of Rapier, Jolt or Box3D passes B and C together
+  (D-028). What does not: part D is not modelled, and there is no engine. **`README.md`
+  is not changed:** it lists a capability only with a passing test (CLAUDE.md "Never"
+  18), and the tests are AT-13-01 to AT-13-03 at the Phase 13 gate.
+- Point 2, checked in the run (the patch is the user's commit b974d15, "P02: guard reads
+  shell commands, licence line"): the sha256 of `tools/guard/protect_files.py`,
+  `tools/gate/selftest.py` and `acceptance/Cargo.toml` are the patch file's three "after"
+  hashes; the self-test gives 81/81 in the run too; the gate check is GREEN with lock code
+  9c3e12b8346d; and the one live shell write the order asked for was refused by the hook
+  (D-029's approval line has the detail).
+- Point 3, carried out:
+  - `LICENSE-MIT`, line 1: "Copyright (c) 2026 Andrés Moreau Sierra".
+  - `LICENSE-APACHE`: the one place in it where a name belongs is the notice in its
+    appendix, after "END OF TERMS AND CONDITIONS": "Copyright [yyyy] [name of copyright
+    owner]" is now "Copyright 2026 Andrés Moreau Sierra", as the appendix itself asks
+    ("replaced with your own identifying information"). The licence terms are untouched.
+    **The file is therefore no longer the unchanged copy that D-027 describes:** it
+    differs from it in that one line.
+  - The year 2026 is the run's: it is the year `LICENSE-MIT` already had.
+  - Not added: an `authors` field in the manifests. The order names the licence files.
+- Point 4: Deviation 1 of part B is closed. `tools/comparison` stays as it is: the Rapier
+  harness as a Cargo workspace of its own in `tools/comparison/rapier`, next to the C and
+  C++ harnesses and the Python driver.
+- Point 5: **G2.5 is not met and is waived by the user for Phase 2.**
+  `.github/workflows/ci.yml` is written and locked and has never run; the project has no
+  git remote. "CI runs when I publish the repo": the first push is the user's, and the
+  first run is reported then. Until then every platform but this PC is unmeasured. From
+  Phase 3, gate item E5 asks that state hashes match on every CI platform and that
+  missing platforms are listed: without CI, all of them are listed as missing.
+- Options considered: Path B (build on Box3D or Rapier; `G2.7-RESULTS.md` section 9 lists
+  it next to Path A): not taken by the user. For this entry's number, renumbering part
+  B's D-029 and D-030: not taken, because NOTES, STATUS, the patch file and two commit
+  messages (b7e05cf, a7cd07a) name them. For `LICENSE-APACHE`, leaving it an unchanged copy: not taken,
+  because the order says both files.
+- Why: the user's order of 2026-12-08.
+- Evidence (2026-12-08): `docs/phases/phase-02/NOTES.md` of the wrap-up run; full outputs
+  in `docs/phases/phase-02/logs/wrap-up/` (not committed, by the layout).
+- What would make us change it: the user. For Path A, D-001's own line for the other
+  option ("you decide "from scratch" matters less than helping developers soon"). For
+  condition a, what the investigation finds.
+- Approved by user: yes, 2026-12-08: the five points are the user's own decisions. **Not
+  yet** seen by the user: the three readings under condition a, the INFERENCE below them,
+  the year in the Apache notice, and the choice of the number D-031.
 
 ---
 
