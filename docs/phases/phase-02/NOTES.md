@@ -295,9 +295,13 @@ The 27 that fail on the unpatched gate are new checks:
   build-dependency, a dev-dependency; a path dependency that is not a core crate; a
   library not built from `src/lib.rs`; dependencies that cannot be read; a crate that
   cargo does not list; and the four forms of `not(... test ...)`.
-  **Three of the eight forbid cases are not holes of the old gate:** below an attribute
-  with a string, below a block comment and below a `#!` line are valid Rust, which the
-  new reader refuses on purpose (Known limit 4).
+  **Four of the eight forbid cases are real holes of the old text search:** the words
+  inside a string, a nested block comment, another attribute's string, or a raw string.
+  **The other four are not.** Below an attribute with a string, below a block comment
+  and below a `#!` line are valid Rust, which the new reader refuses on purpose (Known
+  limit 4). Below the first item does not compile in Rust at all, so the old gate's own
+  Clippy step would have stopped it (INFERENCE: I did not run that case with cargo; the
+  self-test imitates cargo).
 - 7 where the old gate is RED with its old wording ("must contain"): missing; only in a
   line comment; only in a block comment; a blank inside the lint's name; under
   `cfg_attr`; on one item; in one list with a second lint. These fail on the wording
@@ -599,9 +603,11 @@ run's first commit. What that covers: the project as it is, with the unpatched g
 its 81 checks, and no tests. It does not cover the patch: a patch file is not applied by
 CI. `tools/comparison` is outside the workspace, so CI did not run the judge either.
 
-The second commit holds this section and the matching lines of `docs/STATUS.md`, and
-nothing else. Its push starts one more CI run; that result is in my closing message, not
-in this file.
+The run's second commit (b0c1806) holds this section and the matching lines of
+`docs/STATUS.md`. A third commit corrects one paragraph of Evidence 3 (which of the
+forbid cases are real holes of the old gate) and this paragraph. Neither changes anything
+else. Each push starts one more CI run; those results are in my closing message, not in
+this file.
 
 ## Files changed in this run
 
