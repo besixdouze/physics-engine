@@ -304,13 +304,112 @@ def forbidden_crates(root, cfg):
     return sorted({n for n in names if any(r.match(n) for r in rules)})
 
 
-def core_rules(root, cfg):
+# What top_attributes() reads: a crate attribute made only of names, blanks and ( ) : , =
+# and, before it, blank lines and "//" comments. An attribute with a quote, a bracket or a
+# slash in it is not read: text could hide there.
+PLAIN_ATTRIBUTE = re.compile(r"#\s*!\s*\[([\w\s:(),=]*)\]")
+BLANKS_AND_LINE_COMMENTS = re.compile(r"(?:[ \t\r\n]+|//[^\n]*)*")
+LIBRARY_KINDS = {"lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"}
+
+
+def top_attributes(source):
+    """The crate attributes at the top of a Rust source file, each as the text between
+    "#![" and "]" without blanks: "forbid(unsafe_code)".
+
+    Only blank lines, "//" comments and plain attributes are read. Reading stops at the
+    first thing that is none of these: an item, a block comment, an attribute with a
+    string in it. Rust allows no crate attribute after the first item, and what is read
+    here cannot hold a string or a comment, so text is never taken for an attribute. The
+    price: a required attribute must stand above any attribute that has a string in it.
+    """
+    found = []
+    at = 1 if source.startswith(chr(0xFEFF)) else 0  # a byte-order mark
+    while True:
+        at = BLANKS_AND_LINE_COMMENTS.match(source, at).end()
+        attribute = PLAIN_ATTRIBUTE.match(source, at)
+        if not attribute:
+            return found
+        text = re.sub(r"\s+", " ", attribute.group(1)).strip()
+        found.append(re.sub(r" ?([:(),=]) ?", r"\1", text))
+        at = attribute.end()
+
+
+def path_key(path):
+    # One spelling for one folder, so that cargo's paths and the gate's compare.
+    return os.path.normcase(os.path.realpath(str(path)))
+
+
+def cargo_packages(root, cfg):
+    """The packages of the workspace as cargo itself reads the manifests, by folder.
+    Returns (packages, None), or (None, why they could not be read)."""
+    argv = cfg.get("core_metadata_command")
+    if not argv:
+        return None, f"{CONFIG_REL} has no core_metadata_command"
+    print(f"  running core-metadata: {' '.join(argv)}", flush=True)
+    try:
+        proc = subprocess.run(argv, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              timeout=600)
+    except FileNotFoundError:
+        return None, f"command not found: {argv[0]}"
+    except subprocess.TimeoutExpired:
+        return None, "the command did not end in 600 seconds"
+    if proc.returncode != 0:
+        last = proc.stderr.decode("utf-8", "replace").strip().splitlines()[-1:]
+        return None, f"exit code {proc.returncode}" + (f" ({last[0].strip()})" if last else "")
+    try:
+        packages = json.loads(proc.stdout.decode("utf-8", "replace"))["packages"]
+        return {path_key(Path(p["manifest_path"]).parent): p for p in packages}, None
+    except (ValueError, KeyError, TypeError):
+        return None, "the command did not print cargo metadata"
+
+
+def core_dependencies(root, cfg, crates):
+    """Problems with what the core crates depend on and are built from.
+
+    DECISIONS.md D-016: no third-party crates in the five core crates, and the test tools
+    stay outside them. So a dependency of a core crate, of any kind (normal, build or dev),
+    must be another core crate of this workspace, given by its path. The list is cargo's
+    own, so a table for one target, a renamed crate and one taken from the workspace are
+    all seen.
+    """
+    packages, why = cargo_packages(root, cfg)
+    if packages is None:
+        return [f"The dependencies of the core crates could not be read: {why}"]
     problems = []
+    core = {path_key(root / crate) for crate in cfg["core_crates"]}
+    try:
+        for crate in crates:
+            package = packages.get(path_key(root / crate))
+            if package is None:
+                problems.append(f"{crate}: cargo does not list it as a package of the workspace")
+                continue
+            lib = path_key(root / crate / "src" / "lib.rs")
+            for target in package["targets"]:
+                if LIBRARY_KINDS & set(target["kind"]) and path_key(target["src_path"]) != lib:
+                    problems.append(f"{crate}: its library must be built from src/lib.rs, "
+                                    "the file whose attributes the gate reads")
+            for dep in package["dependencies"]:
+                path = dep.get("path")
+                if path and dep.get("source") is None and path_key(path) in core:
+                    continue
+                kind = dep.get("kind") or "normal"
+                label = "dependency" if kind == "normal" else f"{kind}-dependency"
+                problems.append(f"{crate}: {label} '{dep['name']}' is not a core crate of "
+                                "this workspace. The core takes no outside code (D-016).")
+    except (KeyError, TypeError, AttributeError):
+        problems.append("The dependencies of the core crates could not be read: "
+                        "the command did not print cargo metadata")
+    return problems
+
+
+def core_rules(root, cfg):
+    problems, crates = [], []
     template = root / cfg["core_clippy_template"]
     for crate in cfg["core_crates"]:
         folder = root / crate
         if not folder.is_dir():
             continue
+        crates.append(crate)
         local = folder / "clippy.toml"
         if not local.is_file():
             problems.append(f"{crate}: clippy.toml is missing")
@@ -319,10 +418,15 @@ def core_rules(root, cfg):
         if (folder / ".clippy.toml").exists():
             problems.append(f"{crate}: .clippy.toml is not allowed")
         lib = folder / "src" / "lib.rs"
-        text = strip_comments(read_text(lib)) if lib.is_file() else ""
+        have = top_attributes(read_text(lib)) if lib.is_file() else []
         for needed in cfg["required_in_core_lib"]:
-            if needed not in text:
-                problems.append(f"{crate}: src/lib.rs must contain {needed}")
+            wanted = top_attributes(needed)
+            if not wanted or any(one not in have for one in wanted):
+                problems.append(f"{crate}: src/lib.rs must have {needed} as a crate attribute "
+                                "at its top: above the first item, and above any attribute "
+                                "with a string in it")
+    if crates:
+        problems += core_dependencies(root, cfg, crates)
     return problems
 
 

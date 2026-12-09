@@ -3,6 +3,13 @@
 disallowed-types = [
   { path = "std::collections::HashMap", reason = "iteration order is not deterministic; use an ordered or index-based structure" },
   { path = "std::collections::HashSet", reason = "iteration order is not deterministic; use an ordered or index-based structure" },
+  { path = "std::hash::RandomState", reason = "seeds a hasher differently in every run, so a hash table's order changes from run to run; use an ordered or index-based structure" },
+  { path = "std::collections::hash_map::RandomState", reason = "seeds a hasher differently in every run, so a hash table's order changes from run to run; use an ordered or index-based structure" },
+  { path = "std::hash::DefaultHasher", reason = "its algorithm is not specified and may change with the Rust version; use the hash that docs/spec/DETERMINISM.md defines" },
+  { path = "std::collections::hash_map::DefaultHasher", reason = "its algorithm is not specified and may change with the Rust version; use the hash that docs/spec/DETERMINISM.md defines" },
+  { path = "hashbrown::HashMap", reason = "iteration order is not deterministic; use an ordered or index-based structure" },
+  { path = "hashbrown::HashSet", reason = "iteration order is not deterministic; use an ordered or index-based structure" },
+  { path = "hashbrown::DefaultHashBuilder", reason = "seeds a hasher differently in every run, so a hash table's order changes from run to run; use an ordered or index-based structure" },
   { path = "std::time::Instant", reason = "simulation must not read the clock" },
   { path = "std::time::SystemTime", reason = "simulation must not read the clock" },
 ]
