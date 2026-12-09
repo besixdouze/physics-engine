@@ -243,6 +243,23 @@ world.debug_contacts() / debug_islands() / debug_aabbs() / debug_joint_errors() 
   input.
 - Setters validate: finite numbers, unit-length rotations (within 1e-3, then normalised),
   positive mass, `mu_k <= mu_s`.
+- **Origin and centre of mass** (added in the Phase 3 plan run of 2026-12-09 on the
+  user's decision, D-033; unreviewed). `BodyDesc.position` and `BodyState.position` are
+  the world position of the body's **origin**: the point that the local poses of its
+  shapes are measured from, and what Unity's `Rigidbody.position` means.
+  `linear_velocity` is the velocity of the **centre of mass**, as in Unity. Inside, the
+  engine stores the centre of mass, as `MATH.md` 1 defines the pose; so do both snapshot
+  kinds (`SNAPSHOT.md` 4). The conversion happens at this API and nowhere else, in
+  `create_body`, `body_state` and `set_body_state`: `x_com = x_origin + R(q) c`, with `c`
+  the centre-of-mass offset in the body's frame, and `x_origin = x_com - R(q) c` back.
+  A shape that is attached or removed changes `c`. The origin stays where it is, and the
+  body keeps moving as it did: the velocity of the new centre of mass is
+  `v + w x (x_com_new - x_com_old)` [PROPOSED; no Phase 3 test pins this line].
+- **Where the Phase 3 plan's API differs from the block above** (`state_hash` and
+  `save_rollback` return a `Result`; `substep_seconds`, `body_mass_properties`,
+  `set_asleep`, a density on `ShapeDesc`, `image_schema`): the table in
+  `docs/phases/phase-03/PLAN.md` section 3. The block above is not edited until the plan
+  is approved.
 - `StepReport` carries counters: pairs, manifolds, awake bodies, sweeps, iteration-limit
   hits, retired slots.
 - The host's fixed-step loop (accumulate frame time, run whole ticks, at most `N` per

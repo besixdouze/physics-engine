@@ -2964,6 +2964,124 @@ is about the lab, not the engine.**
   new line of KT-3; the marker's pattern; the reasons printed with the seven lint
   entries. The gate changes take effect when the user applies the patch and locks.
 
+### D-033: Phase 3 plan: hashes are compared run against run with no stored file; the sleep flag, shape density and the body's origin in the API; the snapshot schema as a proposed spec (2026-12-09)
+- Phase: 3 (plan run). The user's answers of 2026-12-09 to the questions of the stopped
+  plan run. Words in quotation marks are the user's.
+- Decision:
+  1. **Hashes: "my order was wrong and the locked spec wins. NO committed reference file
+     of hashes anywhere."** `ACCEPTANCE.md` AT-03-09 and `DETERMINISM.md` 6 are followed:
+     "compare run against run. In CI: each platform job (Windows, Linux, macOS; debug and
+     release) writes its hash lines to a file and uploads it as an artifact; one final job
+     downloads all of them and fails unless every line is identical across platforms."
+     The change to the locked CI file is a patch for the user to apply. "List wasm32 as a
+     platform CI does not run. Each hashed scene also runs its physical check in the same
+     test."
+  2. **"set_asleep as a stored flag only; sleeping logic is Phase 9."**
+  3. **"Shape density stored on each shape; mass properties derived from it."**
+  4. **"BodyState.position is the body's origin (what Unity's Rigidbody.position means)
+     and linear_velocity is the velocity of the centre of mass (as in Unity). The
+     conversion to MATH.md's centre-of-mass pose happens at the API boundary; document it
+     in ARCHITECTURE.md."**
+  5. **The snapshot schema** is written as a proposed spec section before the tests that
+     read it, and "list it at the top of PLAN.md as the thing the review must check
+     hardest": `docs/spec/SNAPSHOT.md`.
+  6. **B1 of the stopped run: option A.** The capture experiment was run in a scratch
+     folder with no project path in the command and one `cd`.
+  7. **The two UNVERIFIED items** (the source of the deterministic math routines; the
+     literature for the splitting rule of `MATH.md` 3.3): "open real sources this run and
+     cite them; if you cannot, say so plainly."
+- How each is carried out:
+  - Point 1: the test `at_03_09_same_hashes_run_against_run`
+    (`acceptance/tests/p03_determinism.rs`) runs every scene twice in one process,
+    compares the two runs, runs each scene's physical check, and writes
+    `target/tmp/p03-hashes-<os>-<arch>-<debug|release>.txt`. The CI change is
+    `docs/phases/phase-03/P03-ci.patch`. **It is NOT APPLIED** (BLOCKED B2 of the plan
+    run): until it is, nothing compares the systems with each other.
+  - Point 2: `World::set_asleep(body, bool)`. A body whose flag is set is not
+    integrated. The flag is in the image (`flags`, bit 3) and the hash.
+  - Point 3: `ShapeDesc.density`, stored per shape (`SNAPSHOT.md` 4, section 6 of the
+    image). It is not in the field list of `NETCODE.md` 3, row 6; `SNAPSHOT.md` 6 says so.
+  - Point 4: `ARCHITECTURE.md` 6 has the paragraph. The image and the hash hold the
+    centre of mass.
+  - Point 6: on rustc 1.100.1 (the pinned compiler, by `rustc --version` in the scratch
+    folder), Windows: a passing test's `std::io::stdout().write_all(..)` appears in the
+    output of `cargo test`; its `println!` does not. So every system's hashes show in its
+    CI log with the locked CI file as it is. VERIFIED for Windows; INFERENCE for Linux and
+    macOS (the same test harness).
+  - Point 7: `docs/phases/phase-03/PLAN.md` section 11. Opened: twelve files of FreeBSD's
+    `msun` with Sun's notice; six papers on splitting the free rigid body. Said plainly:
+    musl's `COPYRIGHT` could not be opened; **the rational turn of `MATH.md` 3.3 is in
+    none of the papers** and is this project's own variant; two further sources were not
+    opened in full.
+- **Choices the run made inside these, which the user has not seen:**
+  - a) The substep is `h = (tick_nanos as f64 / (1e9 * substeps as f64)) as f32`, read by
+    tests through `World::substep_seconds()`. A tick is whole nanoseconds (60 Hz is
+    16,666,667 ns).
+  - b) `state_hash()` and `save_rollback()` return a `Result`, so that a poisoned world
+    gives `WorldPoisoned` and no hash. `ARCHITECTURE.md` 6 has them without a result.
+  - c) New calls that `ARCHITECTURE.md` 6 does not have: `substep_seconds`,
+    `body_mass_properties`, `image_schema`; one `Capacities` struct for the configuration
+    and for the loader's limits.
+  - d) **Sums of products are computed in `f64` and rounded once** (quaternion and matrix
+    products, `dot`, `cross`, `rotate`). Reason: a plain `f32` Hamilton product is up to
+    5.5 ulp of its largest term off in this run's measurements, and AT-03-03 allows 4. In
+    `f64` it is at most 2.0. The other way is to reword the limit in the locked
+    `ACCEPTANCE.md`.
+  - e) Negative damping is refused with `InvalidArgument`. No document says so.
+  - f) A force lasts one tick and acts in every substep of it; an impulse changes the
+    velocities in the call. Forces and setters on a static, kinematic, disabled or
+    sleeping body return `Ok`.
+  - g) In the CI patch a system whose hash files are missing **fails** the job `hashes`
+    (also when GitHub cancels macOS for capacity), and the upload step fails when it
+    finds no file.
+  - h) AT-03-04's cases come from the part of its ranges that a solid body can have
+    (`I3/I2 <= 1 + I1/I2`); the corner (2.5, 2.5) is not reachable by any shape.
+  - i) The image stores a free slot as zeros and is canonical: one state, one image
+    (`SNAPSHOT.md` 1).
+- Options considered: for point 1, a committed reference file (the user's first order;
+  dropped by the user); the test alone with no CI job (shows nothing across systems). For
+  d: plain `f32` and a reworded limit; a compensated `f32` sum (more operations than the
+  `f64` sum, and harder to read). For g: a missing system passes with a note.
+- Why: point 1, `ACCEPTANCE.md` line 795, "Hashes are compared run against run and never
+  against a stored value." Points 2 to 4: the tests of Phase 3 need a sleep flag, a mass
+  and a position before the phases that own sleeping and collision exist, and Unity is
+  the first host (D-006).
+- Evidence: `docs/phases/phase-03/NOTES.md` (commands and outputs of the plan run);
+  `PLAN.md` sections 8, 10, 11 and 12.
+- **NOT RUN:** the patched CI workflow; any engine code (none exists).
+- What would make us change it: a difference between systems that the job `hashes` shows
+  (then the operation is found and fixed; no reference file comes back); a measured cost
+  of d that matters in the Phase 8 or Phase 15 benchmarks; Phase 9's sleeping rules
+  needing more than a flag; Phase 14 finding the zeroed free slots too large.
+- **The user's second answers of 2026-12-09**, to the eight questions the plan run
+  asked when it stopped at B3 (`docs/phases/phase-03/NOTES.md`). Words in quotation marks
+  are the user's.
+  - 8. **B3:** "go on. Your NOTES.md fixes with the edit tool are fine; keep them."
+  - 9. **`SNAPSHOT.md`:** "it will be reviewed with the tests by a separate session
+    before I lock anything. Leave it as proposed." It stays [PROPOSED].
+  - 10. **Products (choice d):** "Keep AT-03-03's 4 ulp limit. Sum the products in f64
+    and round once, as planned. Measure the cost in the build run." **Decided.** The cost
+    measurement is step 13 of PLAN.md.
+  - 11. **AT-03-04 (choice h):** "Accept the buildable part of AT-03-04's ranges (no
+    solid body can be outside it); write why in the test. No new mass-properties call."
+    **Decided.** The reason is written above the test
+    `at_03_04_intermediate_axis_flip` in `acceptance/tests/p03_motion.rs`.
+  - 12. **Negative damping (choice e):** "is refused: yes." **Decided.**
+  - 13. **A system with no hash file (choice g):** "A platform with no hash file fails
+    the comparison job, including a GitHub-cancelled macOS. Agreeing platforms must
+    actually have run. I rerun cancelled jobs." **Decided.** The patch already does this.
+  - 14. **When the CI patch is applied:** "Apply P03-ci.patch when AT-03-09 first passes
+    on this PC in the build run; say so in STATUS.md." Until then nothing compares the
+    systems, and E5 and G3.7 stay open.
+  - 15. **`tools/bench`:** "agreed." A workspace member with no third-party crate
+    (PLAN.md, step 13).
+- Approved by user: points 1 to 7 and 8 to 15 are the user's answers of 2026-12-09. With
+  them, the choices d, e, g and h are decided. **Not yet** seen or decided by the user:
+  the choices a, b, c, f and i; `docs/spec/SNAPSHOT.md` (to be reviewed with the tests by
+  a separate session before any lock); the text of the patch itself; the paragraph in
+  `ARCHITECTURE.md` 6, above all its [PROPOSED] line about a shape attached to a moving
+  body.
+
 ---
 
 ## Questions to post to developers of co-op games

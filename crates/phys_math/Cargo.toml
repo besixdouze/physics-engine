@@ -1,6 +1,6 @@
 [package]
 name = "phys_math"
-description = "Vectors, quaternions, matrices, AABB, mass properties and the deterministic math module. Empty scaffold."
+description = "Vectors, quaternions, matrices, AABB, mass properties and the deterministic math module. Phase 3 plan: signatures only, no implementation."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

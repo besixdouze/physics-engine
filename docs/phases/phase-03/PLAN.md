@@ -1,0 +1,505 @@
+# Phase 3 plan: math, mass properties, bodies, integration, state
+
+- Run type: plan. Date: 2026-12-09. Lock code of the order: 42a011a2a90b. HEAD at the
+  start: 7316e64.
+- **Status: proposed. The plan as a whole is not approved, and nothing is locked.** The
+  tests in `acceptance/tests/p03_*.rs` are written and fail at the engine's
+  `unimplemented!()` stubs. No engine code exists.
+- **Decided by you on 2026-12-09** (D-033, points 8 to 15), and marked "Decided" where
+  they stand below: products are summed in `f64` and AT-03-03's 4 ulp stays (C3, 10.2);
+  AT-03-04 uses the buildable part of its ranges, with no new mass-properties call
+  (10.1); negative damping is refused (C10, 10.14); a system with no hash file fails the
+  comparison job (section 8); `P03-ci.patch` is applied when AT-03-09 first passes on
+  this PC in the build run (section 8); `tools/bench` is agreed (step 13).
+  `docs/spec/SNAPSHOT.md` stays proposed: a separate session reviews it with the tests
+  before you lock anything.
+- Words in quotation marks after a file name and line are copied from that file.
+
+## 0. What the review must check hardest
+
+1. **`docs/spec/SNAPSHOT.md`** (new, [PROPOSED], 193 lines). `ACCEPTANCE.md` line 782 says
+   "The list of fields is read from the snapshot schema", and no document defined a schema
+   or a byte layout. I wrote one: the frame, the eleven sections, every field of format
+   version 1 with its offset, the rule that an image is canonical, and the five checks of
+   AT-03-08 with their stated limit. `acceptance/tests/p03_state.rs` and
+   `acceptance/tests/support/p03_image.rs` read it and get locked. A mistake there is
+   locked with them. Its own section 7 says what I am least sure about.
+2. **My readings of spec text that is unclear** (section 10 below, 22 items). Each one
+   decided how a locked test is written. Three of them are more than a reading:
+   - 10.1: AT-03-04's ranges cannot all be built from a solid body. The test draws from
+     the part that can.
+   - 10.2: a plain `f32` quaternion product does not meet AT-03-03's "4 ulp of the largest
+     term". The test keeps 4 ulp, and the design sums products in `f64` (section 4, C3).
+   - 10.3: AT-03-11's "8 ulp of the largest term" cannot hold for a force applied over
+     many steps. The test runs it for at most 8 substeps.
+3. **D-033** in `docs/DECISIONS.md`: your answers of 2026-12-09 and the choices I made
+   inside them.
+
+## 1. What Phase 3 builds, and what it does not
+
+Builds: `Vec3`, `Quat`, `Mat3`; the deterministic math module; mass properties of a
+sphere, a box, a capsule, a convex hull and a compound; bodies and shapes with handles;
+the integrator of `MATH.md` 3 (velocity, position, free rotation, damping); the fixed
+step and the host's accumulator; the portable image, the in-process snapshot, the state
+hash; validation of every input; the poisoned world.
+
+Does not build: broad-phase, queries, the viewer (Phase 4); the C ABI (Phase 5); any
+contact, any solver (Phases 6 to 8); sleeping rules (Phase 9: `set_asleep` only stores a
+flag, D-033); joints, events. Sections 8 to 10 of the image exist and are empty.
+
+## 2. Steps of the build run, in order
+
+Each step is one commit, keeps the workspace building and Clippy clean, and ends with the
+named tests passing in debug and in release. A step adds its own unit tests inside the
+crate. "Passes" below always means the acceptance test named, unchanged.
+
+| # | Step | Crate | Passes after it |
+|---|---|---|---|
+| 1 | `Vec3`, `Quat`, `Mat3`: `dot`, `cross`, `length`, `conjugate`, `normalized`, `rotate`, `to_mat3`, `turned`, the two products (C3) | `phys_math::types` | `at_03_03_quaternion_and_matrix_helpers`, `at_03_03_body_point_moves_at_w_cross_r` |
+| 2 | `min`, `max`, `clamp` by the one rule; `sqrt` | `phys_math::det` | `at_03_03_min_max_clamp_follow_the_one_rule` |
+| 3 | `sin`, `cos`, `sin_cos`, `tan`: argument reduction and kernels, ported (C4) | `phys_math::det` | `at_03_03_sin_cos_tan_within_2_ulp` |
+| 4 | `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, ported (C4) | `phys_math::det` | `at_03_03_inverse_exp_ln_sqrt_within_their_ulp` |
+| 5 | Mass properties: signed tetrahedra in `f64`, closed forms, the parallel-axis sum for compounds, the principal frame by a fixed-count Jacobi (`MATH.md` 4.1 to 4.6) | `phys_math::mass` | `at_03_02_inward_winding_is_refused` |
+| 6 | Shape data; the convex hull of 4 to 64 points by fixed rules; the hull asset and its content hash. **The first dependency between crates** | `phys_collision` | unit tests only (the hull is reached through step 8) |
+| 7 | Body arrays; the integrator: forces and gravity, damping, position, free rotation by five rational turns or one (`MATH.md` 3.1 to 3.5) | `phys_dynamics` | unit tests only |
+| 8 | `PhysError`, `WorldConfig`, handles with generations and free lists, `World::new`, create and destroy, mass recomputed from the shapes, `body_state` and `set_body_state` with the origin and centre-of-mass conversion (C7), every validation | `phys_world` | `at_03_02_sphere_box_capsule_closed_forms`, `at_03_02_hull_and_compound_against_two_oracles`, `at_03_12_bad_numbers_are_refused` |
+| 9 | `World::step`: stages 0, 5 (integration only) and 8 of `ARCHITECTURE.md` 5; forces, impulses, torques; the setters | `phys_world` | `at_03_01_free_fall_matches_the_integrator`, `at_03_04_intermediate_axis_flip`, `at_03_05_free_rotation_keeps_energy_and_momentum`, `at_03_06_orientation_update_accuracy`, `at_03_11_forces_and_impulses`, `at_03_13_damping_is_what_the_document_says` |
+| 10 | The schema as one list; `write_image`, `read_image`, `state_hash`, `save_rollback`, `restore_rollback` written from it; `AssetTable`; the loader's validation (`NETCODE.md` 6); `NonFinite` and the poisoned world | `phys_world::snapshot` | `at_03_08_replay_after_restore_gives_the_same_hashes`, `at_03_08_hash_covers_every_field_of_the_schema`, `at_03_12_non_finite_state_poisons_the_world` |
+| 11 | `FixedStep`: whole nanoseconds, at most `N` ticks per frame, the rest of a backlog dropped | `phys_world::host` | `at_03_07_fixed_step_accumulator` |
+| 12 | Whatever the two whole-engine tests find. No new feature. **When `at_03_09_same_hashes_run_against_run` first passes on this PC, the run says so to you at once: that is when you apply `P03-ci.patch`** (D-033, point 14) | all | `at_03_10_no_heap_allocation_in_step`, `at_03_09_same_hashes_run_against_run` |
+| 13 | `tools/bench` (agreed by you, D-033, point 15): a plain runner (BRIEF section 12 has the folder) for rows B5 and B6 of `BENCHMARKS.md`, for the step time of the AT-03-07 scene, and for **the cost of summing products in `f64` against plain `f32`** (D-033, point 10: "Measure the cost in the build run"). Raw output under `docs/benchmarks/raw/` | `tools/bench` | E7 (section 6) |
+| 14 | README "What exists today", each item with its test; NOTES, STATUS | docs | E8 |
+
+Order between steps: 1 to 5 depend only on each other in that order; 6 and 7 need 5; 8
+needs 6 and 7; 9 to 11 need 8; 12 needs all.
+
+Step 13 adds a package. If the guard or the gate refuses the change to the root
+`Cargo.toml`, the run stops and asks.
+
+## 3. The signatures this run added
+
+All bodies are `unimplemented!()`. 67 of them: 27 in `phys_math`, 40 in `phys_world`.
+`phys_collision` and `phys_dynamics` are untouched; the build run fills them (steps 6
+and 7) behind this API.
+
+- `phys_math`: `Vec3`, `Quat`, `Mat3` (`types.rs`); `det::{sin, cos, sin_cos, tan, asin,
+  acos, atan, atan2, exp, ln, sqrt, min, max, clamp}`; `mass::{MassProperties, MassError,
+  closed_mesh}`.
+- `phys_world`: `PhysError`; `WorldConfig`, `Capacities`; `BodyHandle`, `ShapeHandle`,
+  `BodyType`, `WakeMode`, `BodyDesc`, `BodyState`, `ShapeKind`, `Material`, `ShapeDesc`;
+  `FixedStep`, `FrameTicks`; `AssetTable`, `RollbackSnapshot`, `FieldKind`, `FieldSchema`,
+  `PartSchema`, `SectionSchema`, `image_schema()`; `StepReport`; `World` with the calls of
+  `ARCHITECTURE.md` 6 that Phase 3 needs.
+
+**Where the API differs from `ARCHITECTURE.md` 6** (lines 188 to 250; its heading says
+"names may change in the Phase 3 plan"):
+
+| `ARCHITECTURE.md` 6 | This plan | Why |
+|---|---|---|
+| `world.state_hash() -> u64` | `-> Result<u64, PhysError>` | A poisoned world must not give a hash: `ACCEPTANCE.md` line 831, "No NaN ever reaches the hash." |
+| `world.save_rollback(into)` with no result | `-> Result<(), PhysError>` | The same reason: a poisoned world is not saved |
+| `World::read_image(bytes, assets, config_limits)` | `config_limits` is `&Capacities` | One struct for the configuration's capacities and the loader's limits |
+| no such call | `world.substep_seconds() -> f32` | `ACCEPTANCE.md` line 649: "`h` is the `f32` value the engine steps with". A test must read it, not work it out (C1) |
+| no such call | `world.body_mass_properties(body)` | AT-03-02 compares "values at creation" (line 675); AT-03-11 needs the mass the engine uses |
+| no such call | `world.set_asleep(body, bool)` | AT-03-08 asks for "sleeping flags" (line 776); the rules that set them are Phase 9 (D-033) |
+| no such field | `ShapeDesc.density` | D-033: mass properties are derived from the shapes |
+| no such call | `phys_world::image_schema()` | `SNAPSHOT.md` 3 |
+| `reserve`, `capacity`, `in_use`, `shift_origin`, `rebuild_broadphase`, `register_mesh`, `set_bullet`, `set_shape_filter`, joints, batches, events, queries, debug | not in Phase 3 | Their phases add them. No Phase 3 test needs one |
+
+## 4. Design choices, each tied to its section
+
+- **C1. The substep.** `h = (tick_nanos as f64 / (1e9 * substeps as f64)) as f32`: two
+  `f64` operations and one rounding, the same bits everywhere (`DETERMINISM.md` line 75).
+  Follows `ARCHITECTURE.md` 5 ("advances exactly one fixed tick"), `NETCODE.md` 3, row 2
+  ("tick length (whole nanoseconds), substeps"), and `MATH.md` 3.1. The tick is whole
+  nanoseconds, so 60 Hz is 16,666,667 ns, and `h` at 60 Hz with 4 substeps is the `f32`
+  nearest to 0.00416666675 s. The tests take `h` from `substep_seconds()` and check that
+  it has these bits.
+- **C2. Integration order** (`MATH.md` 3.1, 3.2, 3.5; `ARCHITECTURE.md` 5, stage 5). Per
+  substep: `v += h (g s + F / m)`; `w` by the torque; damping `v <- v / (1 + h c)`, the
+  same for `w`; `x += h v`; the free rotation. A force lasts one tick: it acts in every
+  substep of the next tick and stage 8 clears it. An impulse changes the velocities in
+  the call itself.
+- **C3. Products are summed in `f64` and rounded once.** `Quat * Quat`, `Mat3 * Mat3`,
+  `Mat3 * Vec3`, `dot`, `cross`, `rotate`. Follows `DETERMINISM.md` 4 ("written with
+  `+ - * /` only, each in one fixed order of operations") and line 75. Reason: section
+  10.2. Measured in this run: worst error 2.0 ulp of the largest term, against 5.5 ulp for
+  the plain `f32` product. Cost: not measured (no engine); step 13 times it. **Decided
+  by you on 2026-12-09** (D-033, point 10): "Keep AT-03-03's 4 ulp limit. Sum the
+  products in f64 and round once, as planned. Measure the cost in the build run."
+- **C4. The deterministic math module is a port** of the single-precision routines of
+  FreeBSD's `msun` (section 11), in plain Rust, with their order of operations kept.
+  Follows `DETERMINISM.md` lines 93 to 98, option 1. No dependency. Each ported file
+  carries Sun's notice and names the file and the commit it came from (CLAUDE.md
+  "Never" 14). `sqrt` is `f32::sqrt`: it is not in the lint list, and it is correctly
+  rounded (`DETERMINISM.md` line 87).
+- **C5. Free rotation** as `MATH.md` 3.3 writes it: five rational turns in the principal
+  frame (half, half, whole, half, half), carried on `q_w = q * q_p`; one turn about the
+  world `w` when the three stored moments are equal. Nothing is added to it. "Equal" is
+  bit equality of the three stored inverse moments (my reading; `MATH.md` line 129 says
+  "If the three stored moments are equal").
+- **C6. Mass properties** (`MATH.md` 4). Sphere, box and capsule by closed form; a hull by
+  signed tetrahedra over its faces; a compound by the parallel-axis sum; everything summed
+  in `f64` and stored as `f32`. The principal frame by Jacobi sweeps of a fixed count
+  (`DETERMINISM.md` row 26). An inward mesh has negative volume and is refused with
+  `MassError::NotPositiveVolume`, which `phys_world` turns into `InvalidArgument`.
+- **C7. Origin and centre of mass** (D-033, your answer 3). `BodyState.position` and
+  `BodyDesc.position` are the body's origin; `linear_velocity` is the velocity of the
+  centre of mass. The world stores the centre of mass, as `MATH.md` 1 defines the pose.
+  The conversion `x_com = x_origin + R(q) c` happens in `create_body`, `body_state` and
+  `set_body_state` only. `ARCHITECTURE.md` 6 now says so. A shape attached to or removed from
+  a moving body changes `c`; the origin stays, and the new centre of mass gets the
+  velocity `v + w x (x_com_new - x_com_old)` [PROPOSED; no Phase 3 test pins it].
+- **C8. One schema list** (`SNAPSHOT.md` 3). `write_image`, `read_image`, both snapshot
+  kinds and the hash are written from one list of fields. Follows `DETERMINISM.md` row 13
+  ("written field by field") and section 5 (FNV-1a over sections 2 to 10).
+- **C9. Handles and capacities** (`ARCHITECTURE.md` 3 and 8). `generation << 32 | index`;
+  free lists in stack order, which are state (`DETERMINISM.md` row 16). Every array is
+  sized in `World::new` from `Capacities { bodies, shapes, assets }`, so no call inside
+  `step()` can grow one (E6). A create call beyond a capacity returns `CapacityExceeded`.
+- **C10. Validation** (`ARCHITECTURE.md` lines 242 to 245 and section 7). Every setter and
+  create call checks all its arguments before it writes anything. Out of range, as the
+  tests pin it: a non-finite number anywhere; a rotation whose length is not within 1e-3
+  of 1; density, sphere radius, box half extent or capsule radius not above 0; capsule
+  half height below 0; negative friction; `mu_k > mu_s`; **negative damping** (no
+  document says it; decided by you on 2026-12-09, D-033, point 12; section 10.14); a zero
+  tick or substep count.
+- **C11. Poison** (`ARCHITECTURE.md` lines 181 to 183 and 274 to 277). Stage 8 checks
+  every awake body. A non-finite value returns `NonFinite` and poisons the world. A
+  poisoned world answers `WorldPoisoned` to `step`, `state_hash`, every setter and every
+  create call, and accepts `restore_rollback`.
+- **C12. The host loop** (`ARCHITECTURE.md` lines 248 to 250; `DETERMINISM.md` row 24).
+  `FixedStep::advance(frame_nanos)` returns how many ticks to run (at most the limit, 4
+  by default) and how many nanoseconds of backlog it dropped. Integer arithmetic only.
+
+**Built on sections that had no second read** (D-024's gap, row K11): `ARCHITECTURE.md` 5
+to 8 and `NETCODE.md` 2 to 6 carry edits of fix runs 1 and 3. This plan builds on them.
+The tests that exercise them are AT-03-08 and AT-03-12.
+
+## 5. Dependencies
+
+- **Core crates: none new, and none allowed** (D-016; the gate's rule of D-032). The
+  build run adds `phys_collision -> phys_math`, `phys_dynamics -> phys_math,
+  phys_collision` and `phys_world -> phys_dynamics, phys_collision`: core crates only, in
+  the direction of `ARCHITECTURE.md` 1. This run added `phys_world -> phys_math`.
+- **The acceptance crate: none new.** `proptest = "=1.12.0"` is already there (MIT OR
+  Apache-2.0, `ARCHITECTURE.md` 1) and **is not used by any Phase 3 test**:
+  `ACCEPTANCE.md` line 107 asks for "the acceptance crate's own generator, not the
+  engine's". The generator is `acceptance/tests/support/p03_rng.rs`: SplitMix64, three
+  fixed seeds, one more from `PHYS_ACCEPT_SEED`, corner values first. Every test prints
+  its seed.
+- **How proptest is seeded** (the reminder in STATUS): **UNVERIFIED.** I did not open
+  proptest's documentation in this run, because nothing uses it. A later plan that uses
+  it must open it and fix the seed and the place of the failure files.
+- `tools/bench` (step 13): `phys_world` only. No `criterion` in Phase 3; rows B5 and B6
+  are whole-call timings, which `BENCHMARKS.md` line 32 gives to the plain runner.
+- The CI patch names two GitHub actions (section 8).
+
+## 6. Gate items and what proves each
+
+Commands: `cargo test --workspace --locked --no-fail-fast` and the same with `--release`
+(the gate's and CI's). A test name below is a function in the file named.
+
+| Item | What proves it |
+|---|---|
+| G3.1 math against an independent oracle | `p03_math.rs`: `at_03_03_sin_cos_tan_within_2_ulp`, `at_03_03_inverse_exp_ln_sqrt_within_their_ulp`, `at_03_03_min_max_clamp_follow_the_one_rule`, `at_03_03_quaternion_and_matrix_helpers`, `at_03_03_body_point_moves_at_w_cross_r`. `p03_motion.rs`: `at_03_06_orientation_update_accuracy`, `at_03_11_forces_and_impulses`. Oracle: `support/p03_trig.rs`, the platform's `f64` functions (29 bits finer than an `f32` gap), with its own exact argument reduction for `sin`, `cos` and `tan` (pi to about 300 bits by Machin's formula, in 384-bit fixed point). It calls no engine code |
+| G3.2 mass properties | `p03_mass.rs`: `at_03_02_sphere_box_capsule_closed_forms`, `at_03_02_hull_and_compound_against_two_oracles`, `at_03_02_inward_winding_is_refused` |
+| G3.3 free fall; convergence | `p03_motion.rs`: `at_03_01_free_fall_matches_the_integrator` (four tick rates; explicit Euler rejected in every resolving case); `at_03_06_orientation_update_accuracy` (ten step sizes, error bound in `(w h)^2`) |
+| G3.4 flip; momentum and energy | `p03_motion.rs`: `at_03_04_intermediate_axis_flip`, `at_03_05_free_rotation_keeps_energy_and_momentum`. Both also require the error to shrink when the step is halved (`ACCEPTANCE.md` line 161) |
+| G3.5 accumulator | `p03_state.rs`: `at_03_07_fixed_step_accumulator` |
+| G3.6 hash and first snapshot | `p03_state.rs`: `at_03_08_replay_after_restore_gives_the_same_hashes`, `at_03_08_hash_covers_every_field_of_the_schema` |
+| G3.7 one math module; hashes equal across CI platforms | `p03_determinism.rs`: `at_03_09_same_hashes_run_against_run`, **and** the CI job `hashes` of `P03-ci.patch` (section 8). Lint: `cargo clippy --workspace --all-targets --locked -- -D warnings` refuses `std` math in core crates (G2.4) |
+| E2 earlier tests still pass in debug and release | The two `cargo test` commands above; `python tools/gate/gate.py check --phase 3 --type build`. No acceptance test existed before Phase 3; "earlier" is the gate's self-test (`python tools/gate/selftest.py`, 113 checks) and, from step 2 on, the tests of the steps before |
+| E4 save, restore and replay covers every new piece of state | `at_03_08_hash_covers_every_field_of_the_schema` (every field of every record, through the loader) and `at_03_08_replay_after_restore_gives_the_same_hashes` (both snapshot kinds). Limit: `SNAPSHOT.md` 5, last paragraph |
+| E5 hashes match on every CI platform; missing ones listed | The CI job `hashes` (section 8). It names wasm32 as not run. **Open until you apply the patch** |
+| E6 no heap allocation in `World::step()` | `p03_alloc.rs`: `at_03_10_no_heap_allocation_in_step` (section 7) |
+| E7 hot-path changes have benchmarks | Step 13: `cargo run --release -p phys_bench -- snapshots`, `-- hash`, `-- step` [names PROPOSED], with machine, command and raw output in `docs/benchmarks/raw/`, rows B5 and B6 of `BENCHMARKS.md` filled in. NOT RUN in a plan run: there is nothing to time |
+| AT-03-12 and AT-03-13 (no gate number: "found missing") | `p03_state.rs`: `at_03_12_bad_numbers_are_refused`, `at_03_12_non_finite_state_poisons_the_world`. `p03_motion.rs`: `at_03_13_damping_is_what_the_document_says` |
+
+**N-mutation checks** (`ACCEPTANCE.md` lines 153 to 155) are the gate review's, in a
+throwaway copy. The ones Phase 3 names: swap the two updates (AT-03-01); drop one field
+from the snapshot writer (AT-03-08); call `f32::sin` once (AT-03-09; the lint must refuse
+it too); remove the validation from one setter (AT-03-12). The build run tries each once
+in a copy outside the project and records what failed, so the review does not start cold.
+
+## 7. E6: how "no heap allocation in step" is proven by a test
+
+`acceptance/tests/p03_alloc.rs` is a test binary of its own with one test in it.
+
+- It installs a `#[global_allocator]` that passes every call to the system allocator and
+  counts allocations, frees and reallocations while a flag is set. The counters are
+  process-wide atomics, so an allocation by any thread is counted.
+- The flag is set only around the call `world.step()`. The result is looked at after the
+  flag is cleared, because a panic message allocates.
+- **The counter is tested first** (the N-oracle of AT-03-10): a wrapper that allocates
+  once must show `[1, 0, 0]`; an allocation and its free `[1, 1, 0]`; a growing `Vec`
+  `[0, 0, 1]`; arithmetic alone `[0, 0, 0]`. This part passes today:
+  `AT-03-10 N-oracle: one allocation, one free and one reallocation inside a wrapper are
+  each counted`.
+- Then, for every seed and at 60 and 120 Hz, each of seven scenes (free fall, flip,
+  symmetric top, equal moments, the 50-body flight with forces, a 50-body AT-03-08 world
+  with creates, destroys and setters between ticks, the pushed body): 10 warm-up ticks,
+  1,000 measured, and the three counts must be `[0, 0, 0]`.
+- What it cannot show: wasm32 (not run; the test says so), and a scene that no phase has
+  yet. `ACCEPTANCE.md` line 805: "Each later phase adds its scenes."
+- The acceptance crate has no lint against `unsafe`; the allocator needs one
+  `unsafe impl`. No core crate changes.
+
+## 8. G3.7 and E5: the same hashes on Windows, Linux and macOS
+
+By your answer 2 (D-033): **run against run, and no reference file of hashes anywhere.**
+
+- **The test** `at_03_09_same_hashes_run_against_run` runs 16 scenes for each seed at
+  60 Hz for 600 ticks: 4 free falls (AT-03-01), 4 flips (AT-03-04), 4 free rotations
+  (AT-03-05: two flip bodies and two tops or spheres) and 4 AT-03-08 worlds of 1, 10, 50
+  and 200 bodies, saved at tick 300 and replayed.
+  - Each scene runs **twice in the same process** and the 601 hashes must be equal.
+  - Each scene runs **its physical check in the same test** (`DETERMINISM.md` line 127):
+    the free-fall rule, the flip rule at 60 Hz, the conservation rule, the replay rule.
+  - It writes `target/tmp/p03-hashes-<os>-<arch>-<debug|release>.txt`: a first line
+    `p03-hashes format 1`, then per scene one line for every 60th tick and one line with
+    the FNV-1a of all 601 hashes. No platform name is inside the file.
+  - It writes the same lines to standard output with `std::io::stdout().write_all`, which
+    the test harness does not capture, so the CI log of every system shows its hashes
+    without any change to the locked CI file. VERIFIED on rustc 1.100.1, Windows, in a
+    scratch crate: a passing test's `write_all` shows, its `println!` does not.
+- **The CI change: `docs/phases/phase-03/P03-ci.patch`. BLOCKED B2: the file is locked,
+  and the patch is NOT APPLIED.**
+  - Job `checks`, each of the three systems: one new step after "Tests (release)" uploads
+    `target/tmp/p03-hashes-*.txt` (two files: debug and release) as an artifact.
+  - A new job `hashes` downloads the artifacts and runs a script that is written inside
+    the workflow file, so it is locked with it. It fails unless all six files are there
+    and identical line by line. It prints each missing file by name, prints wasm32 as NOT
+    RUN, and prints the agreed lines in full.
+  - Tested here: the script on seven made-up sets of files (six identical: exit 0; one
+    hash different, one system missing, no files, files with no hash lines, one file with
+    CRLF, one file a line short: exit 1 each). In a clone outside the project the patch
+    applies (`git apply --check`), and the patched file is byte for byte the one I meant
+    (same git blob, 360ab38c).
+  - **NOT RUN: the patched workflow itself.** GitHub runs it only once it is applied and
+    pushed. I had no YAML parser on this PC and installed none; the file was read by eye.
+  - Two actions are new, both pinned to a full commit hash that I looked up on 2026-12-09
+    with `gh api`: `actions/upload-artifact` v7.0.2 (cf430e03...) and
+    `actions/download-artifact` v8.0.2 (9000827c...). Licence of both: MIT (UNVERIFIED: I
+    read their `action.yml`, not their licence files).
+- **Platforms.** Windows x86_64, Linux x86_64, macOS arm64, each in debug and release: 6
+  files. **wasm32 is not run by CI** (it is built). AT-03-09 says "all four"; the job
+  lists wasm32 by name, as E5 asks. `ACCEPTANCE.md` AT-17-01 is where wasm32 first runs.
+- **What a missing system does.** If macOS is cancelled for capacity, its two files are
+  missing and the job `hashes` fails, naming them. **Decided by you on 2026-12-09**
+  (D-033, point 13): "A platform with no hash file fails the comparison job, including a
+  GitHub-cancelled macOS. Agreeing platforms must actually have run. I rerun cancelled
+  jobs."
+- **When the patch is applied** (D-033, point 14): "when AT-03-09 first passes on this
+  PC in the build run". The build run tells you the moment it does (step 12). Until
+  then nothing compares the systems, and G3.7 and E5 are open.
+
+## 9. Risks, and what happens if a test cannot pass honestly
+
+**The rule.** If a test cannot pass with honest code, the build run stops on that test,
+writes BLOCKED in NOTES.md with the measured numbers, the test stays as it is, and you
+decide. No tolerance is touched, no case is skipped, no input is detected. A RED gate
+that is reported is an acceptable end of a run.
+
+| # | Risk | What I would do |
+|---|---|---|
+| R1 | AT-03-03's 2 ulp "over its whole domain": `tan` near its poles, `sin` and `cos` of arguments near `1e38`, `exp` near overflow, `ln` of subnormals. The ported kernels work in `f64` inside, so I expect under 1 ulp. Not measured: there is no code | Measure per function in step 3 and 4. A miss: report the function, the input and the error; then a better reduction, never a wider limit |
+| R2 | The hull builder of step 6 exists only for mass in Phase 3. Phase 7 builds faces for collision and may replace it, which changes the content hash of every hull asset | State it in step 6's commit and in `NETCODE.md` 4 when Phase 7 plans. No Phase 3 test depends on a hash value |
+| R3 | AT-03-11's 8 ulp: the reference models in `support/p03_push.rs` are plain `f32` and meet it. An engine with another order of operations (for example `h * inv_m` folded into one constant) may not | Use the order of the documents: `v += h (F / m)`. If the limit still fails: BLOCKED with the numbers |
+| R4 | AT-03-04 at 60 Hz with one substep: the model's worst error is 0.34% against 2%. The engine works in `f32`; the model in `f64` | I expect room of five times. If it fails: report; the fallback of `MATH.md` line 187 (the implicit rule) is your decision, and AT-03-05 cannot pass with it |
+| R5 | AT-03-10: something allocates in `step()` that I did not foresee (a `Vec` in a scratch path, a formatted error) | Fix the code. The test names the scene and the first tick |
+| R6 | AT-03-09 across systems: a difference shows only in CI, after the patch is applied | The test's lines name scene, seed, case and tick of the first difference. Then find the operation; a difference is a bug, never a tolerance |
+| R7 | AT-03-12's poison case needs a state that turns non-finite in one tick. The image sets position and velocity to `f32::MAX`, so `x + h v` overflows in the first substep. If the loader's rules ever refuse huge finite values, the case cannot be built | `NETCODE.md` line 171 says validation does not judge "whether the state is sensible", so the loader accepts it. A change there is a spec change and yours |
+| R8 | Test time. Debug run of all Phase 3 tests today, with every engine part missing: 34 s (mass sampling 25 s). With an engine the 200-body replay cases and 1,000-tick allocation scenes are added | Measure in the build run. If CI's 30 minutes are at risk, report it; cases are not cut |
+| R9 | The CI patch has never run | The first push after you apply it is its test. A failure of the job itself (not of the comparison) is reported with the log |
+| R10 | The tests get locked with my readings of section 10 in them. A wrong reading locks a wrong test | That is why section 10 quotes each one. Change any of them before you lock |
+| R11 | **The engine-facing half of every test has never run.** Each test stops at its first engine call, a stub. What comes after that call compiles and is linted, and nothing more. A mistake there (a wrong argument, a wrong expectation of mine) shows only in the build run, when the file is locked | If the build run finds a test that is wrong, it stops, shows the evidence that the fault is the test's and not the engine's, and gives you the exact change as a patch. It does not edit the test and does not bend the engine to it |
+
+## 10. Unclear or contradictory text in the specs
+
+Line numbers are of the files as they are at HEAD 7316e64.
+
+1. **AT-03-04's ranges cannot all be built.** `ACCEPTANCE.md` line 711: "Ranges: `I2/I1`
+   and `I3/I2` 1.3 to 2.5". A solid body's principal moments obey `I1 + I2 >= I3`, so
+   `I3/I2 <= 1 + I1/I2`: at `I2/I1 = 2.5` the largest `I3/I2` is 1.4, and at 1.3 it is
+   1.77. The corner (2.5, 2.5) has `I3 = 6.25 I1` against a limit of `3.5 I1`. The check
+   script's model takes three numbers as inertias and never builds a body, so it did not
+   meet this. **The test** draws `I2/I1` from 1.3 to 2.5 and `I3/I2` from 1.3 to the
+   limit (a box whose thinnest side is at least 1/50 of its longest;
+   `support/p03_scenes.rs`, `flip_ratio_limit`). No tolerance changed. To cover the whole
+   square the API would need a call that sets mass properties directly. **Decided by you
+   on 2026-12-09** (D-033, point 11): the buildable part is accepted, "no solid body can
+   be outside it", and there is no such call. The reason is written above the test.
+2. **AT-03-03, quaternion products.** `ACCEPTANCE.md` line 701: "Quaternion products: 4
+   ulp of the largest term." A Hamilton product in plain `f32` has four rounded products
+   and three rounded additions per component. Measured over the three seeds (50,000
+   pairs of each kind per seed): worst 5.0, 5.5 and 5.5 ulp of the largest term for unit quaternions, 4.7,
+   3.9 and 4.2 for general ones. Summed in `f64` and rounded once: at most 2.0 ulp. **The
+   test** keeps 4 ulp. Its reference model is the `f64` sum; the plain `f32` numbers are
+   printed and not asserted. The design follows (C3). The other way was to reword the
+   limit (for example "4 ulp of the sum of the terms' sizes"), which changes the locked
+   file. **Decided by you on 2026-12-09** (D-033, point 10): the limit stays.
+3. **AT-03-11, a force over N steps.** `ACCEPTANCE.md` lines 816 to 819: "a force `F` for
+   `N` steps gives `v0 + N h F / m`" and "Tolerance: 8 ulp of the largest term. Reason: a
+   handful of multiplications and one matrix product per result." Each step rounds once,
+   so the error grows with `N`; 8 ulp cannot hold for hundreds of steps. No `N` is given.
+   **The test** applies the force for as many ticks as hold at most 8 substeps in all
+   (`PUSH_MAX_STEPS`; 1 or 2 ticks at 4 substeps, and one tick if a tick has more than
+   8), which is my reading of "a handful". "The largest
+   term" is not defined; the test uses, per component, the largest of `|v0|`, `|N h F/m|`
+   and the result, and for `dw` the largest of that component of `w` and `|P| L / I_min`.
+4. **AT-03-04, "the first four intervals".** Line 718. Four intervals between sign
+   changes need five sign changes; the test runs 5.2 intervals.
+5. **AT-03-04, the flip time.** Line 719: "a timing error of 2% of a 1.5 to 4 s flip is
+   under 0.1 s". Over the test's cases the closed form gives intervals from 0.70 s to
+   13.0 s. The limit (2%, 1%, 0.5%) is unchanged; only its stated reason does not cover
+   the range.
+6. **AT-03-04 and 05, the model's numbers.** Line 720: "at most 0.46%, 0.11% and 0.023%".
+   My reference model over buildable bodies: 0.34%, 0.084% and 0.021%. Lower, as a smaller
+   set must be. No disagreement.
+7. **AT-03-02, sizes.** Line 676: "sizes 0.02 to 5 m; aspect ratios up to 50". I read
+   "size" as a full dimension (diameter, full side, full length), so a radius is 0.01 to
+   2.5 m. Line 684: "Principal axes compared only when the moments differ by more than
+   1%": no tolerance is given for the axes; the test uses 1e-2 rad [PROPOSED]. The centre
+   has no scale for "1e-4 relative"; the test uses the larger of the centre's distance
+   from the body's origin and the body's radius about its centre.
+8. **AT-03-02, compounds.** Line 680 gives hull and compound to the tetrahedron oracle.
+   A compound may hold spheres and capsules, which have no faces. The test's oracle uses
+   each child's closed form and the parallel-axis sum in `f64`, and tetrahedra for hull
+   children; the sampling oracle checks all of it a second time.
+9. **AT-03-03, "its whole domain".** Line 694. I read it as every finite `f32` the
+   function is defined for: `sin` up to `3.4e38`, `exp` over all inputs (the result may
+   be 0 or infinity, as the rounded true value is), `ln` down to the smallest subnormal.
+   "The correctly rounded value, computed in the support folder with `f64`" (line 696):
+   the oracle is the platform's `f64` function, whose error is far below one `f32` gap.
+   For `sin`, `cos` and `tan` of a large argument an `f64` reduction is not enough (at
+   `3e38` the multiple of pi/2 has 128 bits), so the oracle reduces the argument itself,
+   exactly, with pi to about 300 bits, and uses the platform's `f64` functions only on
+   `[-pi/4, pi/4]`. Checked against the platform alone: equal to 1.1e-16 below `1e6`.
+10. **AT-03-03, the helpers.** No tolerance is given for "the quaternion and matrix
+    helpers" except the product. The test uses 4 ulp for a length, and 8 ulp for results
+    that hold two products (a rotated vector, `R(q) v`) [PROPOSED].
+11. **AT-03-06, the angle.** Line 749: "angle error at most `(w h)^2 / 10` of the angle
+    turned, plus 1e-4 rad". After 1 s at 50 rad/s the angle is past many turns; the test
+    compares the rotation with `exp(w t)` and reads the error as the angle of the
+    difference. Line 746: "`h` from 1/60 to 1/480": the test uses ten pairs of tick rate
+    and substeps from (60 Hz, 1) to (480 Hz, 1).
+12. **AT-03-08, "defaults".** Line 777 with line 97 ("Tests run at 60 Hz and 120 Hz
+    ticks"): cases alternate between 60 and 120 Hz. "Sleeping flags" (line 776) before
+    sleeping exists: `set_asleep` (D-033). "Changed properties": gravity scale, damping,
+    enabled, material, body type, a body state set from outside, and bodies destroyed
+    and created again between ticks.
+13. **AT-03-08, density.** `NETCODE.md` line 69 (row 6) lists a shape's fields and has no
+    density. `SNAPSHOT.md` 6 adds it, because a destroyed shape changes the body's mass.
+14. **AT-03-12, out-of-range values.** Line 827: "negative mass, zero quaternion,
+    negative friction, `mu_k > mu_s`". There is no mass argument (density stands for it).
+    Not in any document: negative damping is refused (proposed by me; **decided by you
+    on 2026-12-09**, D-033, point 12). Not tested:
+    a restitution outside 0 to 1, because no document gives its range before Phase 8.
+15. **AT-03-12, the poisoned world.** Line 830: "refuses further steps until restored".
+    `ARCHITECTURE.md` line 274: "refuses everything except restore, read-only state
+    copies and destroy." Is `write_image` a read-only state copy? Unspecified; the test
+    asserts nothing about it. The test restores from a snapshot the same world saved
+    before the bad step.
+16. **AT-03-13, angular damping.** Line 842 has `v_N`; `MATH.md` line 205 says "same form
+    for angular". The test checks both. "8 ulp of `v0` per step taken" is read as
+    `8 N ulp(|v0|)`.
+17. **AT-03-09, 600 ticks.** Line 789 runs "the scenes of AT-03-01, 04, 05 and 08" for 600
+    ticks. AT-03-01's own cases last up to 4 s (240 ticks at 60 Hz) and AT-03-04's need
+    5.2 flip intervals (up to 68 s). The physical check in AT-03-09 is therefore: the
+    free-fall rule over all 600 ticks; the flip rule over as many intervals as fit in the
+    first 9 s (at least one, at most four), on bodies chosen to flip at least twice in
+    that time; conservation over 600 ticks.
+18. **AT-03-09, "each platform writes its hashes to a file".** How many lines is not
+    said. `DETERMINISM.md` line 122: "one line per scene and tick interval". The test
+    writes every 60th tick and a digest of all 601.
+19. **AT-03-10, "worlds from every scene of this phase".** Line 805. Seven scenes
+    (section 7). AT-03-12's worlds are left out: a step that returns `NonFinite` is not a
+    normal step.
+20. **Stale statements.** `ACCEPTANCE.md` lines 78 to 79: "No engine code exists. ...
+    Rust is not installed on this PC." `ARCHITECTURE.md` line 6: "Path A or Path B is not
+    decided". Both were true when written. The first file is locked; I changed neither.
+21. **`ARCHITECTURE.md` 1 and the body data.** Line 27 gives "body data" to
+    `phys_dynamics` and line 28 gives `World` and handles to `phys_world`. The public
+    types (`BodyDesc`, `BodyState`, the handles) are in `phys_world`, where the API is;
+    the arrays and the integrator go to `phys_dynamics` (step 7). I read that as what the
+    table means.
+22. **`MATH.md` line 181**, "UNVERIFIED: I did not open these in this run", and
+    **`DETERMINISM.md` line 93**, "to be fixed in the Phase 3 plan": both are answered in
+    section 11. Neither file was edited for it; the build run updates the two paragraphs
+    when it ports the code.
+
+## 11. Sources opened in this run
+
+**The deterministic math routines (C4).**
+- VERIFIED: I opened twelve files of FreeBSD's `lib/msun/src` on GitHub
+  (`raw.githubusercontent.com/freebsd/freebsd-src/main/lib/msun/src/`): `k_sinf.c`,
+  `k_cosf.c`, `k_tanf.c`, `s_sinf.c`, `e_rem_pio2f.c`, `k_rem_pio2.c`, `e_expf.c`,
+  `e_logf.c`, `e_asinf.c`, `e_acosf.c`, `s_atanf.c`, `e_atan2f.c`. Each carries the notice
+  "Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved." and "Permission to
+  use, copy, modify, and distribute this software is freely granted, provided that this
+  notice is preserved." That is compatible with MIT OR Apache-2.0 as long as the notice
+  stays in each ported file.
+- The sine, cosine and tangent kernels and the reduction take and return `double`: the
+  `f64` inside is the source's own design.
+- **Not done:** the branch `main` moves. The build run pins the commit it ports from and
+  writes it in each file's header.
+- **Could not open:** musl's `COPYRIGHT` file (two timeouts). musl's float routines come
+  from the same Sun code; I make no claim about musl and do not port from it.
+- INFERENCE: that the ported routines meet 2 ulp over the whole domain. The files'
+  comments claim under 1 ulp for several; nothing is measured until step 3.
+
+**The splitting rule of `MATH.md` 3.3 (D-011, row K6).**
+- VERIFIED, opened and read: Laskar and Vaillant, "Dedicated symplectic integrators for
+  rotation motions" (arXiv:1809.04546, 2019); Celledoni, Fassò, Säfström and Zanna, "The
+  exact computation of the free rigid body motion and its use in splitting methods"
+  (preprint of SIAM J. Sci. Comput. 30, 2008); Reich, "Momentum conserving symplectic
+  integrators" (Physica D 76, 1994) and his report TR-93-20; Touma and Wisdom, "Lie-Poisson
+  integrators for rigid body dynamics in the solar system" (Astron. J. 107, 1994);
+  McLachlan, "Explicit Lie-Poisson integration and the Euler equations" (Phys. Rev. Lett.
+  71, 1993).
+- What they support: splitting the free rigid body's kinetic energy into three one-axis
+  parts, each solved exactly by a turn about a principal axis, composed symmetrically
+  (half, half, whole, half, half), is a known second-order method that keeps the world
+  angular momentum and has a bounded energy error. That is the structure of `MATH.md` 3.3.
+- **What they do not support:** the **rational** turn, `(t e_i, 1) / sqrt(1 + t^2)` with
+  `t = h w_i / 2`, in place of the exact turn by `h w_i`. I found it in none of them. It
+  is this project's own variant. That the properties carry over is INFERENCE, from the
+  derivation in `MATH.md` lines 136 to 142 (each rational turn is still a rotation about
+  the same axis, by another angle) and from the models. **AT-03-04, 05 and 06 are what
+  tests it**, and their wrong models are rejected in every case (section 12).
+- Not opened in full: Dullweber, Leimkuhler and McLachlan (J. Chem. Phys. 107, 1997);
+  Hairer, Lubich and Wanner, "Geometric Numerical Integration". UNVERIFIED for both.
+
+## 12. What the oracles and wrong models showed (row K15)
+
+Every number is from the support folder's own models, in this run, over the three fixed
+seeds. None is from an engine. The command: `cargo test -p phys_acceptance --release
+--no-fail-fast`; every test fails at an engine stub and so prints what its models
+measured before that.
+
+| Test | Oracle against oracle | Wrong models rejected |
+|---|---|---|
+| AT-03-01 | Share of resolving cases in the first 100 per seed, with 4 substeps: 100% at 30, 60 and 120 Hz, 97 to 99% at 240 Hz. `ACCEPTANCE.md` line 663 quotes 100%, 100%, 100% and 99.0% | Explicit Euler in every resolving case |
+| AT-03-02 | Capsule closed form against 20,000 slices: 1.2e-7. Tetrahedra against the box formula: 7.6e-13. Exact against 1e6 sampled points: at most 0.36% (limit 1%) | The bounding-box tensor for all 50 hulls per seed |
+| AT-03-03 | Fixed-point oracle against `f64` library math: 1.1e-16 below `1e6`; identities to 3.3e-16 up to `1e38` | The right-multiplied derivative in 100.0% of 1,000 cases (limit 90%) |
+| AT-03-04 | Closed form against RK4 at 1 ms steps: 2.6e-9 (limit 1e-6). Reference model's worst interval error per seed: 0.18%, 0.34%, 0.29% at 60 Hz; 0.045%, 0.084%, 0.072% at 120 Hz; 0.011%, 0.021%, 0.018% at 240 Hz | Constant angular velocity: 0 flips |
+| AT-03-05 | The reference model passes flip bodies, tops and spheres | Explicit Euler, the implicit rule and the body-axis update: each in 100 of 100 flip cases at 60, 120 and 240 Hz, every seed |
+| AT-03-06 | The reference model passes all 102 cases per seed | No normalisation (by the length rule) and half the angle (by the angle rule), in every case |
+| AT-03-07 | The fixed-tick model agrees on all four host loops | The variable-`dt` loop differs on the three loops that are not 1/60 s |
+| AT-03-11 | `f32` reference models of impulse, force and gravity meet 8 ulp | Scalar inertia in all 85, 86 and 88 cases with moments more than 1% apart; the impulse at the centre in 100 of 100 |
+| AT-03-13 | The `f32` reference meets `8 N ulp` | `v0 (1 - h c)^N` in every case with `c h >= 0.01` |
+
+**K15, the second look at the model script's sections A to D:** no oracle of this run
+disagrees with a number the script passed. Two statements of `ACCEPTANCE.md` do not match
+what the oracles show, and neither is a number the script checked: the ranges of AT-03-04
+(10.1) and the "1.5 to 4 s flip" (10.5). I see no evidence for a second audit of the
+script in this. That decision is yours.
+
+## 13. What this run did not do
+
+- No engine code. No benchmark. No scene to open.
+- The CI patch is not applied and has not run.
+- `PHYS_ACCEPT_SEED` was not set in any run here; the gate review sets it.
+- The tests were not compiled or run on Linux or macOS by me. CI does that on the push;
+  its result is in NOTES.md, Evidence 5.

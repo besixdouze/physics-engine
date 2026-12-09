@@ -230,6 +230,9 @@ version = "0.0.0"
 [[package]]
 name = "phys_world"
 version = "0.0.0"
+dependencies = [
+ "phys_math",
+]
 
 [[package]]
 name = "proc-macro-crate"
