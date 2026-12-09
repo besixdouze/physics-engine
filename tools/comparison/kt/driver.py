@@ -180,7 +180,8 @@ def kt2_case(h, mult, n, extra=()):
     out["runs"] = {}
     for every in (1, 6):
         run = kt2_run(h, mult, n, out["settle_ticks"], every, extra)
-        rule = judge.kt2_rule(ref["centres"], run["centres"], run["speeds"], run["values"])
+        # rule 4 reads both reference runs too (gate review of Phase 2, finding F4)
+        rule = judge.kt2_rule(ref["centres"], run["centres"], run["speeds"], run["values"], ref["values"] + second["values"])
         rule["same_settle_as_reference"] = run["settle_raw"] == ref["settle_raw"]
         rule["settle_ok"] = run["settle"]["ok"]
         if 4 not in rule["broken"]:

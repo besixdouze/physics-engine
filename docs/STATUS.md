@@ -1,13 +1,52 @@
 # Status
 
-- Current phase: 2 (workspace, tools, guardrails, kill tests). **The build run is done:
-  part A (scaffold and guardrails), part B (the guard hole, the `cfg_not_test` lint, gate
-  item G2.7) and the wrap-up run that recorded your decisions.** There is no physics code.
-  What is left of Phase 2 is yours: the gate review (E9) and your approval (E11).
-- Last run: Phase 2 **wrap-up run**, on your order of 2026-12-08. Its report is
-  `docs/phases/phase-02/NOTES.md`. Part B's report is
-  `git show edbe620:docs/phases/phase-02/NOTES.md`; part A's is
+- Current phase: 2 (workspace, tools, guardrails, kill tests). **The build run, the gate
+  review (PASS) and the fix run on its findings are done.** There is no physics code.
+  **What is left of Phase 2 is yours: apply and lock
+  `docs/phases/phase-02/P02-fix.patch`, then your approval (E11).**
+- Last run: Phase 2 **fix run** on `docs/phases/phase-02/P02-gate-REVIEW.md`, on your
+  order of 2026-12-08, made on 2026-12-09. Its report is `docs/phases/phase-02/NOTES.md`.
+  Earlier reports: the wrap-up run, `git show 962fa63:docs/phases/phase-02/NOTES.md`;
+  part B, `git show edbe620:docs/phases/phase-02/NOTES.md`; part A,
   `git show e8c040c:docs/phases/phase-02/NOTES.md`.
+- **The gate review** (`P02-gate-REVIEW.md`, commit 802351c) says **PASS**, with one major
+  finding (F1) and three minor ones (F2 to F4). It read commit 962fa63. It did not see
+  the fix run or its patch.
+- **What the fix run did** (D-032; the evidence is in NOTES.md):
+  - **One patch for five locked files: `docs/phases/phase-02/P02-fix.patch`. It is NOT
+    APPLIED.** Until you apply it and lock, the gate has its old rules, and F1, F2 and
+    the marker are open. What it holds:
+    - F1 (a): a gate rule. Every dependency of a core crate must be another core crate
+      of the workspace, as cargo itself lists them. Anything else is RED (D-016).
+    - F1 (b): seven new banned types in the lint list (`RandomState` and `DefaultHasher`
+      under both `std` paths; hashbrown's `HashMap`, `HashSet`, `DefaultHashBuilder`).
+    - F2: the gate reads `#![forbid(unsafe_code)]` as a crate attribute at the top of
+      `src/lib.rs`, not as text anywhere, and checks that the library is built from
+      that file.
+    - F3: one line in KT-3 of `ACCEPTANCE.md`: "Sleeping is **disabled**, as in KT-2".
+      A clarification, not a tuning: the record is D-032, point 3, and BC-39.
+    - The marker you ordered (question 5a of the wrap-up run): the gate itself now sees
+      `not(test)` in the core crates' source.
+    - The self-test grows from 81 to 113 checks.
+  - **It was tested in clones outside the project.** `git apply --check` passes. The
+    patched self-test gives 113/113. The review's hashbrown and RandomState case, GREEN
+    before, now fails Clippy and the gate. The review's string-constant trick, GREEN
+    before, is now RED. The project as it is raises nothing new.
+  - **Not shown: a GREEN check of the patched project.** A lock is yours alone, and you
+    chose "No lock in the clone". In the patched clone the check is RED with two lines,
+    both about the missing lock: the gate script, and exactly the ten changed locked
+    files. The first GREEN is step 7 of the patch, on your PC.
+  - **F4 is fixed directly** (`tools/comparison/kt/judge.py`): rule 4 of KT-2 reads the
+    reference runs too. All three engines were run again; the three `results/*.json`
+    files are byte for byte the same.
+  - **G2.5 is MET** (your statement, read back in the run with `gh`): CI run 48210162422
+    passed on Windows, Linux and macOS, on commit 802351c. It replaces the waiver.
+  - New limits found: the Clippy lint of D-030 does not see
+    `#[cfg(not(any(test, ...)))]` (the new marker does); the new forbid check refuses
+    four shapes of `lib.rs` that Rust accepts (NOTES.md, "Known limits").
+  - **The guard refused four of my commands.** None was aimed at a locked file. Three
+    were my mistake: a second `cd` in one command. Each time the run stopped and asked
+    you. The rule is below.
 - **Your decisions of 2026-12-08, recorded as D-031.** (Your order said "D-029". That
   number and D-030 were taken in part B, so the entry has the next free one.)
   1. **Path A: this project builds its own engine, from scratch** (D-001, D-006). Two
@@ -21,8 +60,8 @@
      D-029.
   3. The copyright holder in both licence files is Andrés Moreau Sierra.
   4. The layout of `tools/comparison` is accepted as it is.
-  5. **G2.5 is waived for Phase 2; CI runs when you publish the repository.** (Point 5 of
-     your order had both alternatives and none chosen; asked in the run, you chose this.)
+  5. G2.5 was waived for Phase 2 until you published the repository. **Replaced on
+     2026-12-08 by D-032, point 6: G2.5 is MET.**
 - **What the wrap-up run did besides:**
   - **The live guard test: one shell write to a locked file was tried, and the guard
     BLOCKED it.** The command was `cmd` copying a blank file over `docs/BRIEF.md`. The
@@ -54,38 +93,48 @@
   - D-027: D-026 approved; licence MIT OR Apache-2.0 in all eight packages (the acceptance
     package since your commit b974d15), with both licence files; the Phase 1 text-check
     script retired.
-- **Gate items of Phase 2, as they stand** (the table with evidence is in NOTES.md; all
-  were checked again in the wrap-up run):
-  - G2.1 MET (the layout of `tools/comparison` is accepted, D-031). G2.2 MET: 81/81 in my
-    run on this PC, and 81/81 in yours. G2.4 MET. G2.6 MET.
+- **Gate items of Phase 2, as they stand** (the table with evidence is in NOTES.md):
+  - G2.1 MET (the layout of `tools/comparison` is accepted, D-031). G2.6 MET.
+  - G2.2 MET: 81/81 on this PC, 81/81 in your run, and the self-test passed in CI on all
+    three systems. With the patch it has 113 checks (113/113 in a clone, on Windows).
   - G2.3 **MET**: the edit tool was refused in part A, and a live shell write was refused
     in the wrap-up run. The limit stays: some writes cannot be caught by any guard that
     reads command text, and the lock check finds those.
-  - G2.5 **NOT MET: written, never run. Waived by you for Phase 2** (D-031, point 5). The
-    project has no git remote.
-  - G2.7 **MET as worded** (run, and recorded with numbers in D-028). The run's choices
-    are unreviewed.
-  - E1: `gate.py check --phase 2 --type build` is **GREEN**. Lock code 9c3e12b8346d. E9
-    (the gate review by another model) and E11 (your approval) are next.
+  - G2.4 **MET as worded.** The gaps beyond the wording that the review found (F1, F2)
+    are closed by the patch, **which is not applied yet**.
+  - G2.5 **MET** (D-032, point 6): CI run 48210162422, three systems, format, lint,
+    tests in debug and release, the wasm32 build and the gate's self-test. There are no
+    tests yet, and CI does not run `gate.py check`.
+  - G2.7 **MET** (D-028). The review reproduced Box3D byte for byte. What it found (F3,
+    F4) is handled: `G2.7-RESULTS.md` section 8, item 7, and the judge.
+  - E1: `gate.py check --phase 2 --type fix` is **GREEN** on the project as it is. Lock
+    code 9c3e12b8346d. **After you apply the patch, your outside copy of the gate script
+    must be the patched one**, or its check and report are RED.
+  - E9: **PASS** (the gate review). E11 (your approval) is next.
 - Waiting on: you. **What is yours to do now, in the order I suggest:**
-  1. **The gate review** (E9), in a new session with another model. It should see G2.5 as
-     waived, not as met.
-  2. **Your approval** (E11): tag and lock, following PROMPTS.md.
-  3. **Three questions that only you can decide** (NOTES.md, "Questions for the user"):
-     whether the gate itself should watch for `cfg(not(test))` (a marker in `gate.json`);
-     whether 9c3e12b8346d is the code your last lock printed (your order had
-     "<PASTE CODE>" again); and the five developer questions.
-  4. **Two readings of mine to confirm or correct** (D-031): which of Box3D's three grid
-     points is "the minimum to reach", and the name in the appendix of `LICENSE-APACHE`.
+  1. **Read `docs/phases/phase-02/P02-fix.patch`**, above all block 4: it changes the
+     gate script itself, and nobody but me has read it. Five questions about it are in
+     NOTES.md (Q1 to Q5): dev- and build-dependencies RED; the four refused shapes of
+     `lib.rs`; the marker's pattern; the words in brackets on the new line of KT-3;
+     whether another model reads the patch first.
+  2. **Apply it.** The steps are at the top of the patch file:
+     `git apply --check`, `git apply`, the one-line copy of the lint list to the five
+     crates, `python tools/gate/selftest.py` ("113/113 checks passed"), the patched
+     `tools/gate/gate.py` in the place of your outside copy, the lock (ten CHANGED
+     lines, "Locked 21 files and 0 acceptance tests"; the code I worked out is
+     42a011a2a90b), `gate.py check --phase 2 --type fix` (GREEN), commit, push.
+  3. **Your approval** (E11): tag and lock, following PROMPTS.md.
+  4. **Still open from the wrap-up run** (D-031): which of Box3D's three grid points is
+     "the minimum to reach"; the name in the appendix of `LICENSE-APACHE`; the number
+     D-031.
   5. **Order the investigation of the 20-cube stack** when you want it. It must be done
-     before the Phase 8 plan run. Nothing of it was done in the wrap-up run.
-  6. **When you publish the repository:** the first CI run (G2.5). Report its result
-     then, or ask a run to read it.
+     before the Phase 8 plan run. Nothing of it is done.
   Still yours from before:
   - Post the five developer questions at the end of `docs/DECISIONS.md` and bring back
     the answers, or the fact that nobody answered. (Open since Phase 0.)
-- Open BLOCKED items: **none.** The guard's refusal in the wrap-up run was the result
-  your order asked for, not a block of the run. Parts A and B have none open.
+- Open BLOCKED items: **none.** The fix run was stopped four times by the guard and went
+  on each time on your answer (NOTES.md, "BLOCKED"). Parts A and B and the wrap-up run
+  have none open.
   From Phase 1, unchanged: AT-10-08's upper speed bound for a box, a capsule and a hull
   (O-4) is PROVISIONAL by D-021, point 1, and Phase 8 has to set it.
 - **Rules that came out of the runs so far** (they are not in CLAUDE.md):
@@ -111,6 +160,20 @@
     `sha256sum`, `grep` and `wc` on locked files; the cargo commands; `git archive HEAD`
     piped to `tar` into a folder outside the project; `git checkout -- <paths>` with
     paths that are not locked.
+  - **A shell command has at most one `cd`, and it is the first thing in the command**
+    (the fix run; three of its four refusals). With a second `cd` the guard cannot know
+    the folder, takes every name as the project's, and refuses: a clone's
+    `tools/gate/selftest.py`, or `git apply` in a clone. The folder after `cd` is
+    written out in full. Rust or C text with `/*` in it does not go into a command: it
+    goes into a file, written with the Write tool.
+  - **Work on locked files is done in a clone outside the project and comes back as a
+    patch.** What the fix run used there without a refusal, each command with one
+    `cd` into the clone: the clone's gate check and self-test; `git apply --check` and
+    `git apply` with the patch's full path; `cp` of the lint list to the five crates;
+    `git checkout -- <paths>`. The gate's owner-only commands are refused in every
+    folder, a clone included: a lock in a clone is yours too.
+  - **A patch that changes `tools/gate/gate.py` needs one more step from you:** the
+    patched script goes in the place of your outside copy before you lock.
   - `cmake`, `ninja` and `cl` are reached through `vcvars64.bat`, called inside the same
     command. Your PATH is not changed. `tools/comparison/build_cpp.bat` does it.
 - Approved phases: 0 (tag `phase-00-approved`; git shows the tag at commit 72022f8, and
@@ -118,7 +181,9 @@
   approved: brief patch, ACCEPTANCE.md locked"). Lock codes: 2981a3e5d9a2 at the end of
   Phase 1; 5912c359291d since the lock of commit 709545e; 125ec7d06695 since your lock of
   commit 822ad00; **9c3e12b8346d since your lock of commit b974d15** (printed by the
-  check; your orders for part B and for the wrap-up run had "<PASTE CODE>").
+  check, and named in your order for the fix run). The lock after `P02-fix.patch` should
+  print 42a011a2a90b: worked out with the gate's formula in the fix run, not printed by
+  a lock.
 - **Phase 1, in short.** Review 5 (`docs/phases/phase-01/P01-fresh-context-REVIEW-5.md`):
   PASS with known limits. Your approvals of 2026-12-05 are in `docs/DECISIONS.md` (D-009
   to D-024; BC-36). You applied the brief patch and locked `docs/spec/ACCEPTANCE.md` on
@@ -206,7 +271,7 @@ The marks "unreviewed (fix run ...)" that these lists carried are gone from this
 reviews 3 and 4 read fix runs 2 to 5, review 5 read fix run 6, and you approved the
 decisions behind them on 2026-12-05. What the approval run added is unreviewed.
 
-- In Phase 2, after the wrap-up run (the build run is done):
+- In Phase 2, after the fix run (the build run and the gate review are done):
   - **G2.7 is reported** (D-028; `docs/phases/phase-02/G2.7-RESULTS.md`). It has this
     engine's expected result next to the outside engines' results, as your decision of
     2026-12-04 asked (D-023, point 1 c): **expected to FAIL KT-2's run with 20 cubes, by
@@ -221,17 +286,27 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     exists): `tools/comparison/README.md` has the commands. The pass rules are in
     `tools/comparison/kt/judge.py`, once, for every engine; a harness for this engine
     would speak the same line protocol as the three that exist.
-  - **Waiting for you:** the gate review (E9) and your approval (E11). The guard patch is
-    in (D-029, approved).
-  - **G2.5 is waived for Phase 2** (D-031, point 5). `.github/workflows/ci.yml` is locked
-    and has never run. When you publish the repository, CI runs for the first time, and
-    its result is reported then. Until then every platform but this PC is unmeasured.
-    From Phase 3, gate item E5 asks that state hashes match on every CI platform and that
-    missing platforms are listed: without CI, all of them are listed as missing.
+  - **Waiting for you:** the fix patch (apply and lock) and your approval (E11). The
+    guard patch is in (D-029, approved). The gate review said PASS.
+  - **KT-3 runs with sleeping disabled** on every engine, as KT-2 does. The three
+    harnesses always did; the text says so once you apply block 1 of the fix patch
+    (D-032, point 3; BC-39). AT-13-01 to AT-13-03 are KT-3 on this engine: the Phase 13
+    plan run reads the new line with them.
+  - **G2.5 is MET** (D-032, point 6). The repository is published privately on GitHub,
+    and CI runs on every push: format, lint, tests in debug and release, the wasm32
+    build and the gate's self-test, on Windows, Linux and macOS. **CI does not run
+    `gate.py check`.** From Phase 3, gate item E5 asks that state hashes match on every
+    CI platform; the platforms are there now.
   - **`ACCEPTANCE.md` section 7** says "no `cfg(test)` in core crates outside unit-test
-    modules (lint in Phase 2)". Done for the `not(test)` half (D-030). No lint is known for
-    a `#[cfg(test)]` item outside a test module, and the gate does not check that the lint
-    line stays in the manifests: both are questions in NOTES.md.
+    modules (lint in Phase 2)". Done for the `not(test)` half (D-030), and the gate gets
+    its own marker for it with the fix patch (D-032, point 5). Two limits stay: no lint
+    is known for a `#[cfg(test)]` item outside a test module, and the lint of D-030 does
+    not see `#[cfg(not(any(test, ...)))]` (measured in the fix run; the marker does).
+  - **From Phase 3, with the fix patch locked: a core crate may depend on core crates
+    only, of any kind of dependency** (D-032, point 1 a). A plan run that wants proptest
+    or another tool inside a core crate needs your decision first; `acceptance` is where
+    proptest lives (D-016). **Each core `lib.rs` keeps its shape:** `//!` lines, a blank
+    line, `#![forbid(unsafe_code)]`, and no block comment or `#![doc = "..."]` above it.
   - **D-024's gap:** the ARCHITECTURE and NETCODE edits of fix runs 1 and 3 had no
     second read. Phases 2 and 3 test them in code; a plan run that builds on those
     sections should say so in its PLAN.md. Phase 2 built on `ARCHITECTURE.md` section 1
@@ -517,8 +592,10 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   results. **D-029** (the guard reads shell commands) is approved: you applied the patch.
   **D-030** is the lint `cfg_not_test`. **D-031** records the decisions that close the
   build run: Path A with two conditions, the guard patch, the copyright holder, the
-  layout of `tools/comparison`, G2.5 waived. Choices that the runs made inside D-027 to
-  D-031 and that you have not seen are named in each entry's approval line.
+  layout of `tools/comparison`, G2.5 waived. **D-032** (the fix run) records your order on
+  the gate review's findings F1 to F4, the gate marker for `cfg(not(test))`, and G2.5
+  MET in place of the waiver. Choices that the runs made inside D-027 to D-032 and that
+  you have not seen are named in each entry's approval line.
 - **Locked files.** No Phase 1 run touched one. The two changes that waited for you are
   made: the brief patch (commit fd8a4fb), and CLAUDE.md line 4 together with the 8 lint
   entries (`docs/phases/phase-02/P02-locked-files.patch`, commit 709545e). The lock of
@@ -529,7 +606,9 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   commit 822ad00 took them in. **Your lock of commit b974d15 is the current one:** the
   same 21 files and no tests, with the patched guard, the self-test with 81 checks and
   the licence line of `acceptance/Cargo.toml` (lock code 9c3e12b8346d). No run wrote a
-  locked file since.
+  locked file since. **One change waits for you:** `docs/phases/phase-02/P02-fix.patch`
+  (the fix run, D-032) changes five locked files, and its copy step changes the five
+  `crates/<name>/clippy.toml`: ten CHANGED lines at the next lock, and the same 21 files.
 - The Phase 0 patch (`docs/phases/phase-00/P00-locked-files.patch`) is **applied and
   locked** (commit ae58d3d). Its header says so. The lint list in the locked file had
   66 methods then. It has 74 since commit 709545e.
@@ -540,15 +619,18 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   Applied: BC-01 to BC-04 and BC-36 (commit fd8a4fb), BC-37 and the 8 entries of BC-35
   (commit 709545e). **BC-38** (the brief still marks the licence [PROPOSED] in sections
   11 and 12) is decided by D-027 and not applied: no patch is written for it now, and it
-  joins the next patch of the brief (the wrap-up run's answer; NOTES.md).
+  joins the next patch of the brief (the wrap-up run's answer). **BC-39** (KT-3:
+  "Sleeping is disabled"; a change of `ACCEPTANCE.md`, ordered by you, D-032) is block 1
+  of `P02-fix.patch` and not applied yet.
 - Evidence that is not in the project: the first Phase 0 run's saved page copies and its
   reviewer's full report are in Windows temp folders (paths in
   `docs/phases/phase-00/P00-run-03-REVIEW.md`). The throwaway clones used to check
   `P01-brief.patch` are in a temp folder too; the scripts that made them are in
   `docs/phases/phase-01/logs/`, which git ignores. The throwaway copies and clones of
   Phase 2, part A, are in the session's temp folder; the scripts that made them and the
-  saved outputs are in `docs/phases/phase-02/logs/`, which git ignores too. Copy what you
-  want to keep.
+  saved outputs are in `docs/phases/phase-02/logs/`, which git ignores too. The clones of
+  the fix run are in its session's temp folder; the probe files, the two scripts and the
+  saved outputs are in `docs/phases/phase-02/logs/fix/`. Copy what you want to keep.
 
 ## The record of the fix runs, in short
 

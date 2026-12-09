@@ -7,6 +7,7 @@ Negative checks of the pass rules (ACCEPTANCE 2, 'Negative check'), before any e
   ok   KT-2 one cube drifting 0.002 mm per tick: rejected by rule 2: must be rejected by rule 2 alone
   ok   KT-2 one cube at 0.06 m/s for one tick: rejected by rule 3: must be rejected by rule 3 alone
   ok   KT-2 one NaN: rejected by rule 4: must be rejected by rule 4 alone
+  ok   KT-2 one NaN in the reference run: rejected by rule 4: must be rejected by rule 4 alone
  KT-3: made-up traces from the scene models of docs/spec/check_spec_math.py (sections O and P)
   ok   part A accepts five identical runs
   ok   part A rejects a run that differs in one bit at one tick: found at tick 417
@@ -42,7 +43,7 @@ Negative checks of the pass rules (ACCEPTANCE 2, 'Negative check'), before any e
   ok   part D accepts a trace that rests 4 mm inside the wall: overlap 4.0 mm
   ok   part D rejects a trace whose centre crosses the plane x = 1.0: centre at x = 1.001
   ok   part D's checker measures a turned cube by its corners: 103.55 mm
- 39 of 39 negative checks hold
+ 40 of 40 negative checks hold
 
 harness: info engine=JoltPhysics version=5.7.0 real=f32 default_collision_steps=1 default_mNumVelocitySteps=10 default_mNumPositionSteps=2 default_mPenetrationSlop=0.0199999996 body_mLinearDamping=0.0500000007 body_mAngularDamping=0.0500000007 body_mMaxLinearVelocity=500 body_mMaxAngularVelocity=47.1238899 body_mApplyGyroscopicForce=0 body_mMotionQuality_default=Discrete box_convex_radius=0.0500000007 friction_combine=sqrt(f1*f2) restitution_combine=max grab_spring_form=frequency_and_damping_ratio grab_hertz=5 grab_ratio=1 grab_max_force=400 joint_force_unit=N(motor_lambda/substep) threads=11 job_system=JobSystemThreadPool
 
@@ -606,4 +607,4 @@ KT-3. Several players carrying one object
   Candidate 'sixdof', world end 'kinematic': 0 of 12 grid points pass A, B, C and D together
   KT-3 RESULT for this engine: FAIL (no candidate passes A, B, C and D together at any grid point)
 
-finished in 49 s
+finished in 38 s
