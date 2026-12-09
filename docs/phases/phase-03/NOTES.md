@@ -76,10 +76,11 @@ The table of PLAN.md section 6 maps every item to its exact test names.
 
 (The approval line is one line in the real output; it is wrapped here.)
 
-The check was run three times: twice before the stop at B3, and once more after the last
+The check was run four times: twice before the stop at B3; once more after the last
 change to a test file (the comment above `at_03_04_intermediate_axis_flip` that your
-answer 3 asked for), together with `cargo fmt --all --check` ("fmt clean"). The output
-was the same each time, exit code 0.
+answer 3 asked for), together with `cargo fmt --all --check` ("fmt clean"); and a last
+time after the push, on the files as this commit holds them. The output was the same
+each time, exit code 0.
 
 The warnings, explained:
 - The three test commands fail because the 21 new tests fail at the stubs. Format and
@@ -371,7 +372,10 @@ a plan run, and it stays red until the build run.
   and no further.
 - musl's `COPYRIGHT` could not be opened (two timeouts). Nothing is ported from musl.
 - The FreeBSD files were read on the moving branch `main`. No commit is pinned yet.
-- wasm32: no Phase 3 test runs on it. AT-03-09 and AT-03-10 name it as not run.
+- wasm32: no Phase 3 test runs on it. AT-03-09 and AT-03-10 name it as not run. **CI's
+  wasm32 step does not even compile the Phase 3 code**: it builds `phys_wasm`, which
+  depends on no other crate. By hand on this PC the two crates compile for wasm32
+  (Evidence 5).
 - The CI patch has not run on GitHub, and its YAML was not parsed by a tool.
 - AT-03-08's coverage check cannot find state that the engine keeps and declares
   nowhere, unless the replay inputs make it matter (`SNAPSHOT.md` 5, last paragraph).
@@ -437,6 +441,14 @@ None. There is no viewer before Phase 4.
    you decided.
 4. Whether the build run may start from this plan after the review and your lock, or
    whether you want to approve PLAN.md as a whole first.
+5. **CI's step "Build for wasm32" builds `phys_wasm` alone, and that crate depends on
+   nothing** (found after the push; Evidence 5). So no CI step compiles the Phase 3
+   code for wasm32. Two honest ways: the build run compiles `phys_math` and
+   `phys_world` for wasm32 by hand and shows the output in its NOTES (no locked file
+   changes); or the CI step gets a second line that builds the core crates for wasm32,
+   which is a change of the locked CI file and could ride in `P03-ci.patch`. I have
+   not put it in the patch: your order for the patch was the hash comparison, and this
+   is new. Which do you want?
 
 Still open from before and not touched by this run: the items listed in STATUS.md under
 "Waiting on".
@@ -466,4 +478,80 @@ Three questions to check your understanding:
 
 ## Evidence 5: CI on the pushed commit
 
-NOT RUN at the time of this commit. The result is added in the next commit.
+Commit eb5cbc3 ("P03 plan: PLAN.md, 21 acceptance tests ...") was pushed to `origin/main`
+on 2026-12-09. CI run **48403507497**, conclusion **failure, as a plan run must give**:
+on each of the three systems the step "Tests (debug)" fails on the 21 new tests, and
+nothing else fails. macOS was **not** cancelled this time; all three jobs ran.
+
+    $ gh run view 48403507497 --json conclusion,status,headSha,createdAt,updatedAt,jobs
+    conclusion: failure   status: completed   headSha: eb5cbc317a4e6a12b57c7c2022d84395f1e3240a
+    created 2026-12-09T20:57:07Z   updated 2026-12-09T20:58:46Z
+
+| Step | ubuntu-latest | macos-latest | windows-latest |
+|---|---|---|---|
+| Install the pinned toolchain | success | success | success |
+| Format | success | success | success |
+| Lint | success | success | success |
+| Tests (debug) | **failure** | **failure** | **failure** |
+| Tests (release) | skipped | skipped | skipped |
+| Build for wasm32 | skipped | skipped | skipped |
+| Set up Python | skipped | skipped | skipped |
+| Gate self-test | skipped | skipped | skipped |
+
+What the failing step holds, counted from the saved log of the failed steps
+(`gh run view 48403507497 --log-failed`, 1,489 lines), the same on each system:
+
+    checks (macos-latest) / checks (ubuntu-latest) / checks (windows-latest)
+      tests failed: 21      tests passed: 0
+      panics: 21            panics in crates/: 21      panics elsewhere: 0
+      'not implemented' lines: 21
+      panics at crates/phys_world/src/config.rs: 14
+      panics at crates/phys_math/src/det.rs: 3
+      panics at crates/phys_math/src/types.rs: 2
+      panics at crates/phys_math/src/mass.rs: 1
+      panics at crates/phys_world/src/body.rs: 1
+    21 tests on each system; the same file, line and column for every test on all three
+
+(The counts are from a small script of mine over the log, not printed by cargo or by
+GitHub.) The 21 places are the list of Evidence 2, line for line.
+
+**What this shows.**
+- The new test code compiles and passes Clippy with `-D warnings` on Linux and macOS, not
+  only on this PC.
+- Every test reaches its first engine call on all three systems. So every check that
+  stands before that call holds there too: the oracles against each other, the wrong
+  models rejected, the counter of AT-03-10. That includes the trig oracle, which uses
+  each system's own `f64` math library.
+
+**What it does not show.**
+- Nothing after a test's first engine call has run, on any system.
+- The release tests did not run in CI: the job stops at the first failing step. On this
+  PC they ran (Evidence 2).
+- For the same reason the wasm32 build and the gate's self-test did not run in CI on
+  this commit. Both passed in CI on the commit before (run 48375813157, commit 7316e64).
+  - The wasm32 build I ran on this PC after the push, with CI's own command:
+
+        $ cargo build -p phys_wasm --target wasm32-unknown-unknown --locked
+            Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+        exit 0
+
+    **That step proves less than its name says:** `phys_wasm` depends on no other crate
+    (`cargo tree -p phys_wasm` prints one line), so CI's wasm32 step compiles none of
+    the Phase 3 code. I compiled the two crates that hold it for wasm32 by hand:
+
+        $ cargo build -p phys_math -p phys_world --target wasm32-unknown-unknown --locked
+           Compiling phys_math v0.0.0 (D:\dev\physics-engine\crates\phys_math)
+           Compiling phys_world v0.0.0 (D:\dev\physics-engine\crates\phys_world)
+            Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.33s
+        exit 0
+
+    So the 67 signatures compile for wasm32 on this PC. No CI step checks that, and
+    none will until `phys_wasm` depends on the engine (PLAN.md has no step for it;
+    a question for you is below).
+  - The gate's self-test: NOT RUN by me. Its command names a locked file, and my rule
+    for this run is that a shell command names none except in the gate check. This run
+    changed no locked file, so that it still passes is INFERENCE.
+- The hash comparison across systems: `P03-ci.patch` is not applied (B2).
+
+CI stays red at "Tests (debug)" until the build run makes the tests pass. Until then the
+three later steps are not run by CI on any push.

@@ -25,7 +25,18 @@
     Until then nothing compares the systems, and gate items G3.7 and E5 are open.
   - The gate check: `VERDICT: PLAN: REVIEW THE TESTS`, exit code 0, lock code
     42a011a2a90b, 16 new protected files for your review.
-  - **CI on the plan's push:** NOT RUN at this commit; the result is added in the next.
+  - **CI on the plan's push** (commit eb5cbc3, run 48403507497): **failure, as a plan
+    run must give.** On Windows, Linux and macOS alike: Format and Lint pass; "Tests
+    (debug)" fails on the 21 new tests, each at the same stub as on this PC, and on
+    nothing else; the later steps (release tests, wasm32 build, the gate's self-test)
+    are skipped. macOS was not cancelled. So the test code compiles and lints on all
+    three systems, and every test's own oracle checks hold on all three. **CI stays red
+    until the build run makes the tests pass**, and until then it runs none of the
+    later steps (NOTES.md, Evidence 5).
+  - **Found after the push: CI's step "Build for wasm32" builds `phys_wasm` alone, and
+    that crate depends on nothing.** No CI step compiles the Phase 3 code for wasm32.
+    By hand on this PC `phys_math` and `phys_world` compile for it (exit 0). A question
+    for you is in NOTES.md ("Still open", point 5).
   - The guard stopped the run twice (B1, B3). Both were my mistakes, no locked file was
     written, and each time the run went on only on your answer.
 - **What you decided for Phase 3 on 2026-12-09** (D-033):
@@ -120,6 +131,12 @@
      `docs/phases/phase-03/P03-ci.patch`**, lock (one CHANGED line), push. The steps are
      at the top of the patch file. From then on rerun any job that GitHub cancels: a
      system with no hash file fails the comparison.
+  5. **Five open points of the plan run**, none of which blocks the review
+     (`docs/phases/phase-03/NOTES.md`, "Still open"): the five undecided choices of
+     D-033 (a, b, c, f, i); the [PROPOSED] rule for a shape attached to a moving body;
+     four tolerances I proposed and the readings of PLAN.md section 10; whether PLAN.md
+     needs your approval as a whole; and how the Phase 3 code gets compiled for wasm32
+     in CI.
   Still yours from Phase 2 (D-031):
   - Which of Box3D's three grid points is "the minimum to reach"; the name in the
     appendix of `LICENSE-APACHE`; the number D-031.
@@ -344,8 +361,9 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     of `ARCHITECTURE.md` section 1 is still checked by nothing** (D-032, point 1 a).
   - D-024's gap (row K11): the plan builds on `ARCHITECTURE.md` 5 to 8 and `NETCODE.md`
     2 to 6 and says so.
-  - **wasm32:** no Phase 3 test runs on it. CI builds it and has no runner for it.
-    AT-03-09 and AT-03-10 name it as not run. `ACCEPTANCE.md` says "all four" platforms
+  - **wasm32:** no Phase 3 test runs on it, and CI has no runner for it. CI's wasm32
+    step builds `phys_wasm` only, which depends on no other crate, so it compiles no
+    engine code (see "Last run" above). AT-03-09 and AT-03-10 name it as not run. `ACCEPTANCE.md` says "all four" platforms
     for most Phase 3 tests; three are what CI can show before Phase 17.
 - In Phase 7: the plan run names, in its PLAN.md, the gap of row K16 for AT-07-05's
   largest mesh (D-025).
