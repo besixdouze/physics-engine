@@ -41,6 +41,9 @@
     files are byte for byte the same.
   - **G2.5 is MET** (your statement, read back in the run with `gh`): CI run 48210162422
     passed on Windows, Linux and macOS, on commit 802351c. It replaces the waiver.
+  - **The fix run's commit was pushed, as you ordered, and CI passed on it:** run
+    48327205335, commit 7a45d03, all three systems, every step. That is the project
+    with the unpatched gate; CI does not apply a patch file.
   - New limits found: the Clippy lint of D-030 does not see
     `#[cfg(not(any(test, ...)))]` (the new marker does); the new forbid check refuses
     four shapes of `lib.rs` that Rust accepts (NOTES.md, "Known limits").
