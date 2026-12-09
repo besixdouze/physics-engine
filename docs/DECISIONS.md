@@ -2517,6 +2517,11 @@ is about the lab, not the engine.**
   Added in the wrap-up run (2026-12-08): **the user decided Path A the same day** (D-031,
   point 1), with two conditions that come from these results. The kill tests were run a
   third time in the wrap-up run, with the same recorded numbers.
+  Added in the fix run (2026-12-09; D-032, points 3 and 4): **all three harnesses ran KT-3
+  with sleeping disabled.** This entry and `G2.7-RESULTS.md` did not say so (the gate
+  review's finding F3); section 8 of that file does now, in item 7. The kill tests were
+  run a fourth time, with rule 4 of KT-2 also reading the reference runs (finding F4):
+  the three `results/*.json` files are byte for byte the same.
 
 ### D-029: The guard reads shell commands (proposed; it takes effect when the user applies `P02-guard.patch`)
 - Phase: 2 (build run, part B; 2026-12-08). The order's item 1 ("GUARD HOLE"). The number
@@ -2652,6 +2657,11 @@ is about the lab, not the engine.**
   is known; it would be a decision of its own); the user's answer on point 2 or 3.
 - Approved by user: the lint is the user's order of 2026-12-08. Its place (each crate's
   own manifest, five crates) is the run's choice: **not yet** seen by the user.
+  Added in the fix run (2026-12-09): point 2 is answered by D-032, point 5: a gate marker,
+  in `docs/phases/phase-02/P02-fix.patch`, not applied yet. **A fourth limit, measured in
+  that run:** the lint does not see `#[cfg(not(any(test, debug_assertions)))]`. With the
+  lint line in the manifest, Clippy gives exit code 0 for a function under it. The marker
+  of D-032 matches that form.
 
 ### D-031: The user's decisions that close the build run of Phase 2: Path A with two conditions, the guard patch, the copyright holder, the layout of `tools/comparison`, G2.5 waived (2026-12-08)
 - Phase: 2 (wrap-up run of the build run; 2026-12-08). The order says "Record as D-029
@@ -2775,6 +2785,184 @@ is about the lab, not the engine.**
 - Approved by user: yes, 2026-12-08: the five points are the user's own decisions. **Not
   yet** seen by the user: the three readings under condition a, the INFERENCE below them,
   the year in the Apache notice, and the choice of the number D-031.
+  Added in the fix run (2026-12-09): **point 5 is replaced by D-032, point 6: G2.5 is
+  MET.** The user published the repository and CI passed on all three systems.
+
+### D-032: The gate review's findings F1 to F4, a gate marker for `cfg(not(test))`, and G2.5 MET (2026-12-08; the gate changes take effect when the user applies `P02-fix.patch`)
+- Phase: 2 (fix run on `docs/phases/phase-02/P02-gate-REVIEW.md`). The order is dated
+  2026-12-08 ("Record as D-032 (2026-12-08)"); the run was made on 2026-12-09. Words in
+  quotation marks are the user's.
+- Decision:
+  1. **F1 (major): "close it two ways."**
+     - a) "The gate checks that every core crate's [dependencies] lists only workspace
+       core crates (D-016: no outside code in the core); any other dependency is RED."
+     - b) "Add to the lint list: std::hash::RandomState,
+       std::collections::hash_map::RandomState, std::hash::DefaultHasher,
+       std::collections::hash_map::DefaultHasher, and hashbrown's HashMap, HashSet and
+       DefaultHashBuilder (types)."
+  2. **F2:** "the gate finds #![forbid(unsafe_code)] as a real crate attribute at the top
+     of lib.rs, not as text anywhere."
+  3. **F3:** "add one line to KT-3 in ACCEPTANCE.md: sleeping is off, as in KT-2. Record
+     that the results were already seen, that the harness already ran with sleeping off,
+     and that the review measured the Box3D and Rapier verdicts unchanged with sleeping
+     on. This is a clarification, not a tuning."
+  4. **F4:** "the KT-2 judge checks the reference run for NaN (tools/comparison, not
+     locked: edit directly)."
+  5. **"5a from D-031: the gate marker for cfg(not(test)) in gate.json."** (Question 5a of
+     the wrap-up run's NOTES; D-030, point 2.)
+  6. **"G2.5 is now MET.** The repo is published privately at
+     github.com/besixdouze/physics-engine and CI run 48210162422 passed on Windows, Linux
+     and macOS (no tests exist yet)." **This replaces the waiver of D-031, point 5.**
+- **How points 1, 2, 3 and 5 are carried out: one patch, for the user to apply.** All five
+  files are locked: `tools/gate/gate.py`, `tools/gate/gate.json`,
+  `tools/gate/core-clippy.toml`, `tools/gate/selftest.py` and `docs/spec/ACCEPTANCE.md`.
+  The patch is `docs/phases/phase-02/P02-fix.patch` (sha256 of the five files before and
+  after are at its top, with the apply steps). **It is NOT APPLIED.** Until the user
+  applies it, copies the lint list to the five crates, replaces the outside copy of the
+  gate script and locks, the gate has the old rules, and F1, F2 and 5a are open. No run
+  wrote a locked file: the patch was written and tested in clones outside the project.
+- Point 1 a, as built (the rule is in `gate.py`, function `core_dependencies`):
+  - The gate asks cargo itself: `cargo metadata --format-version 1 --no-deps` (the command
+    is a new line of `gate.json`). So a table for one target, a renamed crate and a crate
+    taken from `[workspace.dependencies]` are all seen. A command that fails, or prints
+    something else, is RED.
+  - A dependency passes only if it is given by its path and that path is one of the five
+    core crates. Everything else is RED, with the crate's name:
+    `crates/phys_math: dependency 'hashbrown' is not a core crate of this workspace. The
+    core takes no outside code (D-016).`
+  - **The run's reading, not the order's words:** the order names `[dependencies]`. The
+    rule also refuses build-dependencies and dev-dependencies. Reason: D-016 says "No
+    third-party crates in the five core crates" and keeps proptest and the other tools
+    "outside the core crates". A test tool inside a core crate would be a new decision,
+    and the rule would change with it.
+  - Not checked: the order among the core crates (`ARCHITECTURE.md` section 1). A core
+    crate may depend on any other core crate as far as this rule goes.
+- Point 1 b, as built: the seven paths are new entries of `disallowed-types` in
+  `core-clippy.toml` (4 entries become 11), each with a reason. The five
+  `crates/<name>/clippy.toml` are copies of that file and change with it, by the user's
+  copy command (step 3 of the patch). The two `std` spellings of each type are one type;
+  for a use written `std::hash::RandomState` Clippy's message names
+  `std::collections::hash_map::RandomState`.
+- Point 2, as built (function `top_attributes`): the gate reads the top of `src/lib.rs`:
+  blank lines, `//` comments, and attributes made only of names, blanks and `( ) : , =`.
+  It stops at the first thing that is none of these. The required attribute must be among
+  what was read.
+  - So the words do not count inside a string, a comment, another attribute, a raw
+    string, under `cfg_attr`, below the first item, or as an attribute of one item.
+  - **The price, chosen by the run:** the check refuses four shapes that Rust accepts: the
+    attribute below a block comment, below an attribute with a string in it (such as
+    `#![doc = "..."]`), below a first line that starts with `#!`, and in one list with
+    another lint. The five `lib.rs` files of today pass.
+  - Added for the same finding: the crate's library must be built from `src/lib.rs`
+    (read from the same cargo metadata). Without that, `[lib] path = "..."` in a
+    manifest would move the crate's root to a file the gate does not read.
+  - Not taken: the review's other suggestion, a `[lints.rust] unsafe_code = "forbid"` line
+    in each manifest. It would be a second place for the rule, in unlocked files.
+- Point 3, the record the order asks for:
+  - The line, in KT-3 at the end of its first paragraph:
+    `Sleeping is **disabled**, as in KT-2 (added after the G2.7 runs, which ran this way; D-032).`
+    The words in brackets are the run's. `docs/research/BRIEF_CHANGES.md` BC-39 explains
+    the change.
+  - **The G2.7 results were already seen** when the line was ordered (D-028 is of
+    2026-12-08, and the gate review read it).
+  - **All three harnesses already ran KT-3 with sleeping disabled:**
+    `bodyDef.enableSleep = false` (`box3d/main.c`), `can_sleep(false)`
+    (`rapier/src/main.rs`), `mAllowSleeping = false` (`jolt/main.cpp`), for every dynamic
+    cube whatever the test. `G2.7-RESULTS.md` did not say so; its section 8 does now
+    (item 7).
+  - **The gate review measured the verdicts with sleeping on** (its section 6.3, in a
+    copy): Box3D and Rapier still FAIL KT-3, with 0 passing grid points as before. **Jolt
+    was not run that way.** Several part C cases then read exactly 0 J; that the cube is
+    asleep there is the review's INFERENCE.
+  - **A clarification, not a tuning.** D-015 fixed the kill tests' numbers and rules
+    before any engine result existed. This line comes after the results. It changes no
+    number and no rule, it describes the runs as they were made, and no result of
+    `G2.7-RESULTS.md` or D-028 changes with it.
+  - Also done, in unlocked files: the wrong comment in `rapier/src/main.rs` ("KT-3 never
+    rests long enough to matter") is corrected. A comment only; no harness was rebuilt.
+- Point 4, carried out in the run (`tools/comparison/kt/judge.py`, `driver.py`): rule 4 of
+  KT-2 ("No value is NaN or infinite") now reads the centres of the reference run and
+  every other value of both reference runs, next to the corrected run's. A new negative
+  check puts one NaN into the reference: the unfixed rule accepted that run (39 of 40
+  checks held), the fixed rule rejects it by rule 4 alone (40 of 40). All three engines
+  were run again: `results/box3d.json`, `rapier.json` and `jolt.json` are byte for byte
+  the same (sha256 5960cff6..., aa4ded42..., 1555f901...). The three `.txt` files differ
+  in the new check's line, the count "40 of 40" and the run time. So the reference runs
+  hold no NaN, which the review could only infer.
+- Point 5, as built: a FAIL marker "code left out of test builds" in `gate.json`, on the
+  five core `src` folders, with the pattern `\bnot\s*\([^)]*\btest\b`: the word `test`
+  inside `not(`, before the first closing bracket.
+  - **Wider than the example in D-030, by the run's choice.** It also matches
+    `cfg_attr`, `cfg!` and `not(any(test, ...))`.
+  - **A limit of D-030 found on the way, measured:** the Clippy lint `cfg_not_test` does
+    not see `#[cfg(not(any(test, debug_assertions)))]` (exit code 0 with the lint line in
+    the manifest). The marker does.
+  - It misses: `test` after an inner closing bracket, as in
+    `not(any(all(a, b), test))`; a cfg alias or a feature that stands for "not test"; and
+    `not(` at the end of one line with `test` on the next. It also matches a comment or
+    a string that quotes such a form.
+- Point 6, G2.5, read in the run with `gh run view 48210162422`: workflow `ci`, event
+  push, branch main, commit 802351c (the gate review's commit), created
+  2026-12-09T02:05:09Z, conclusion **success**. Three jobs, `checks (windows-latest)`,
+  `checks (ubuntu-latest)` and `checks (macos-latest)`, each with the steps Format, Lint,
+  Tests (debug), Tests (release), Build for wasm32 and Gate self-test, every step
+  success. What that does and does not show:
+  - It is the first measurement on Linux and macOS: the workspace builds and lints there,
+    wasm32 builds, and the gate's self-test (81 checks) passes on all three systems.
+  - "Tests pass" says nothing about physics: there are no tests yet.
+  - CI does not run `gate.py check`. A change that only the gate catches is not caught
+    by CI.
+  - From Phase 3, gate item E5 (state hashes equal on every CI platform) has its
+    platforms.
+  - The fix run's own commits were pushed at the end of the run, as ordered; the result
+    of their CI run is in `docs/phases/phase-02/NOTES.md`.
+- Options considered:
+  - For F1, the review's "approved list" of dependencies per crate: not taken. The
+    order's rule needs no list: the five core crates are already named in `gate.json`.
+  - For F1 a, reading the manifests' text: not taken. cargo's own answer covers the
+    forms a text search would miss.
+  - For F2, parsing Rust in full: not taken. A reader that refuses anything it cannot
+    be sure about is shorter and cannot be fooled by text; its price is named above.
+  - For the dev-dependency: a warning in place of RED. First built that way, then
+    changed in the run: D-016's words leave no room for it.
+- Why: the user's order of 2026-12-08; `P02-gate-REVIEW.md`, findings F1 to F4; CLAUDE.md
+  "Never" 10 and 15.
+- Evidence (2026-12-09; Windows 11, rustc 1.100.1, clippy 0.1.100, Python 3.15.2; clones
+  of commit 802351c outside the project; `docs/phases/phase-02/NOTES.md` has the
+  outputs):
+  - The final patch file in a fresh clone: `git apply --check` exit code 0; after the
+    copy step the ten files have the hashes the patch names; the self-test gives 113/113
+    (81 old checks and 32 new ones).
+  - The new self-test against the unpatched gate: 86/113. Of the 27 new checks that
+    fail, 19 show the old gate not RED where the new one is.
+  - The patched gate's check in that clone, with no new lock: RED with two lines only,
+    "The gate script that ran is not the locked version." and "Locked files were
+    modified:" with exactly the ten files. Format, Clippy, the tests and the new rules
+    raised nothing on the project as it is.
+  - F1, the review's probe D: unpatched, Clippy exit code 0 and gate GREEN, with three
+    different key orders in three runs; patched, Clippy exit code 101 naming both types,
+    and the gate adds "dependency 'hashbrown' is not a core crate".
+  - F2, the review's probe C2: unpatched, GREEN with one warning; patched, the gate adds
+    "src/lib.rs must have #![forbid(unsafe_code)] as a crate attribute at its top".
+  - Each of the seven new lint entries, alone in the list, refuses one use of its type
+    (exit code 101, the message names that path). A misspelt path gives the warning
+    "does not refer to a reachable type"; none of the seven gives it.
+- **NOT RUN:** a GREEN check of the patched project, and the lock. The lock is the
+  user's alone, and the user chose "No lock in the clone" when asked in the run. The
+  ten CHANGED lines and the new lock code in the patch's header (42a011a2a90b) are worked
+  out with the gate's own formula, not printed by a lock. Linux and macOS for the patched
+  gate and self-test: NOT RUN; CI runs the self-test there once the applied patch is
+  pushed.
+- What would make us change it: a real need for a test tool or another outside crate in
+  a core crate (a decision of its own; point 1 a changes with it); a `lib.rs` that needs
+  one of the four refused shapes; a false RED of the new marker on a comment that cannot
+  be reworded; a later Clippy that warns about the three `hashbrown` entries (today it
+  does not, although no core crate depends on hashbrown; I did not find out why).
+- Approved by user: points 1 to 6 are the user's order of 2026-12-08. **Not yet** seen by
+  the user: the patch itself; build- and dev-dependencies under point 1 a; the four
+  refused shapes and the library-file check under point 2; the words in brackets on the
+  new line of KT-3; the marker's pattern; the reasons printed with the seven lint
+  entries. The gate changes take effect when the user applies the patch and locks.
 
 ---
 

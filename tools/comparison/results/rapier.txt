@@ -7,6 +7,7 @@ Negative checks of the pass rules (ACCEPTANCE 2, 'Negative check'), before any e
   ok   KT-2 one cube drifting 0.002 mm per tick: rejected by rule 2: must be rejected by rule 2 alone
   ok   KT-2 one cube at 0.06 m/s for one tick: rejected by rule 3: must be rejected by rule 3 alone
   ok   KT-2 one NaN: rejected by rule 4: must be rejected by rule 4 alone
+  ok   KT-2 one NaN in the reference run: rejected by rule 4: must be rejected by rule 4 alone
  KT-3: made-up traces from the scene models of docs/spec/check_spec_math.py (sections O and P)
   ok   part A accepts five identical runs
   ok   part A rejects a run that differs in one bit at one tick: found at tick 417
@@ -42,7 +43,7 @@ Negative checks of the pass rules (ACCEPTANCE 2, 'Negative check'), before any e
   ok   part D accepts a trace that rests 4 mm inside the wall: overlap 4.0 mm
   ok   part D rejects a trace whose centre crosses the plane x = 1.0: centre at x = 1.001
   ok   part D's checker measures a turned cube by its corners: 103.55 mm
- 39 of 39 negative checks hold
+ 40 of 40 negative checks hold
 
 harness: info engine=rapier3d version=0.36.1 features=default(dim3,f32,std) real=f32 default_num_solver_iterations=4 default_num_internal_pgs_iterations=1 default_num_internal_stabilization_iterations=1 default_normalized_allowed_linear_error=0.005 default_max_ccd_substeps=1 body_linear_damping=0 body_angular_damping=0 body_gyroscopic_forces_enabled=true body_ccd_enabled_default=false body_additional_solver_iterations=0 friction_combine_rule=Average restitution_combine_rule=Average grab_spring_form=stiffness_and_damping grab_stiffness=19739.209 grab_damping=1256.6371 grab_max_force=400 grab_motor_model=ForceBased joint_force_unit=impulse_as_stored threads=1
 
@@ -1090,4 +1091,4 @@ KT-3. Several players carrying one object
   Candidate 'motors', world end 'kinematic': 0 of 12 grid points pass A, B, C and D together
   KT-3 RESULT for this engine: FAIL (no candidate passes A, B, C and D together at any grid point)
 
-finished in 49 s
+finished in 33 s

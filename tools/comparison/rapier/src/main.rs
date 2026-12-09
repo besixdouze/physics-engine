@@ -191,7 +191,9 @@ impl Sim {
         let half = (num(words, 2) / 2.0) as f32;
         let mut body = RigidBodyBuilder::dynamic()
             .translation(vec3(words, 4))
-            // "sleeping disabled" (KT-2). KT-3 never rests long enough to matter; same setting.
+            // "sleeping disabled": KT-2's text, and KT-3's since D-032. It matters in KT-3 too:
+            // with sleeping allowed the cube falls asleep in several of its cases (gate review
+            // of Phase 2, section 6.3).
             .can_sleep(false);
         if let Some(flag) = self.body_ccd {
             body = body.ccd_enabled(flag);

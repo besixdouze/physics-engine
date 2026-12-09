@@ -568,3 +568,36 @@ until the user applies the patch.
   the two marks, D-027 is the statement that counts, and a patch of the brief costs the
   user an unlock, an apply and a new lock. The two marks join the next patch of the
   brief.
+
+### BC-39. `docs/spec/ACCEPTANCE.md`, KT-3: "Sleeping is disabled" (the user's order of 2026-12-08; in a patch, not applied)
+- **Ordered by the user** (`docs/DECISIONS.md` D-032, finding F3 of
+  `docs/phases/phase-02/P02-gate-REVIEW.md`): "add one line to KT-3 in ACCEPTANCE.md:
+  sleeping is off, as in KT-2." This is a change of the acceptance document, not of the
+  brief; it is listed here because this file is where changes to locked documents are
+  explained (CLAUDE.md). Written in the Phase 2 fix run (2026-12-09).
+- What is wrong: KT-2 says "Sleeping is **disabled**". KT-3 names sleeping nowhere and
+  says "Body settings not named here (linear and angular damping, speed limits) stay at
+  the engine's defaults". All three harnesses of `tools/comparison` ran KT-3 with
+  sleeping disabled, and `G2.7-RESULTS.md` did not say so. Read literally, KT-3 lets a
+  cube fall asleep: an engine at its defaults could then pass part C with a cube that
+  does not move (the review's section 6.3: several part C cases read exactly 0 J on
+  Box3D and Rapier with sleeping allowed).
+- Change, exact text. In KT-3, at the end of its first paragraph ("Common to all four
+  parts"), after the line that ends "from their standard joints. 60 Hz ticks.", one new
+  line:
+  `Sleeping is **disabled**, as in KT-2 (added after the G2.7 runs, which ran this way; D-032).`
+  Nothing else: no number, no rule and no other word of KT-3.
+- **A clarification, not a tuning.** The kill tests' numbers and rules were fixed before
+  any engine result existed (D-015). This line is added after the results were seen, so
+  the record says what it could and could not have changed:
+  - The G2.7 results (D-028) were already seen when the line was ordered.
+  - The runs behind those results already had sleeping disabled in KT-3. The line
+    describes them. No result of `G2.7-RESULTS.md` changes.
+  - The gate review ran KT-3 on Box3D and Rapier with sleeping at the engine's default:
+    both still FAIL. Jolt was not run that way.
+  - The words in brackets on the new line say when it was added and why.
+- For this engine: AT-13-01 to AT-13-03 are KT-3 on this engine (G13.1 to G13.3). I did
+  not check how each of them takes KT-3's setup over; the Phase 13 plan run reads the new
+  line with them (INFERENCE that it applies to them).
+- In a patch: block 1 of `docs/phases/phase-02/P02-fix.patch`. `ACCEPTANCE.md` is locked;
+  the user applies the patch and locks. **Not applied yet.**

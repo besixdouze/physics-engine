@@ -1,0 +1,540 @@
+P02 fix patch: the gate review's findings F1, F2 and F3, and the cfg(not(test)) marker
+=====================================================================================
+
+STATUS: NOT APPLIED. Written by Claude Code on 2026-12-09, in the Phase 2 fix run, for you
+to apply by hand (docs/DECISIONS.md D-032; docs/phases/phase-02/P02-gate-REVIEW.md). All
+five files are locked. Claude Code did not touch any of them in the project: the patch was
+written and tested in throwaway clones outside the project.
+Git ignores everything above the first "diff" line.
+
+What it changes
+  Block 1. docs/spec/ACCEPTANCE.md (3027 lines -> 3028 lines)                   finding F3
+     One line in KT-3, at the end of its first paragraph ("Common to all four parts"):
+       Sleeping is **disabled**, as in KT-2 (added after the G2.7 runs, which ran this way; D-032).
+     Nothing else. No number and no rule of KT-3 changes. D-032 has the record: the G2.7
+     results were already seen when the line was added, all three harnesses already ran
+     KT-3 with sleeping off, and the gate review measured the same FAIL for Box3D and
+     Rapier with sleeping on.
+  Block 2. tools/gate/core-clippy.toml (84 lines -> 91 lines)                   finding F1 (b)
+     7 new banned types, after the HashSet entry and before the two clock entries. The
+     list of banned types grows from 4 to 11. The banned methods are unchanged.
+       std::hash::RandomState                      std::collections::hash_map::RandomState
+       std::hash::DefaultHasher                    std::collections::hash_map::DefaultHasher
+       hashbrown::HashMap     hashbrown::HashSet   hashbrown::DefaultHashBuilder
+     The two std spellings of each type are one type; you ordered both. The reasons printed
+     with each entry are my wording.
+  Block 3. tools/gate/gate.json (77 lines -> 82 lines)                          finding F1 (a); 5a of D-031
+     a) "core_metadata_command": the command whose output the new dependency rule reads:
+        cargo metadata --format-version 1 --no-deps
+     b) A new marker, level FAIL: "code left out of test builds", with the pattern
+        \bnot\s*\([^)]*\btest\b  on the five core crates' src folders: the word "test"
+        inside "not(", before the first closing bracket. This is 5a of D-031: the gate
+        itself now sees cfg(not(test)), also when the lint line of D-030 is taken out of a
+        manifest. It also sees not(any(test, ...)), which that lint does not (measured).
+        "What it does not do", point 5, says what else it matches and what it misses.
+  Block 4. tools/gate/gate.py (722 lines -> 826 lines)                          findings F1 (a), F2
+     a) F1: a new rule for the five core crates. Every dependency of a core crate must be
+        another core crate of this workspace, given by its path (D-016: no third-party
+        crates in the core, and the test tools stay outside it). Anything else is RED,
+        under [dependencies], [build-dependencies] or [dev-dependencies]:
+          crates/phys_math: dependency 'hashbrown' is not a core crate of this workspace.
+          The core takes no outside code (D-016).
+        The list is cargo's own (cargo metadata), not a reading of the manifest's text.
+        So a table for one target ([target.'cfg(..)'.dependencies]), a renamed crate and
+        a crate taken from [workspace.dependencies] are all seen. If the command fails, or
+        prints something that is not cargo metadata, that is RED too.
+        YOUR ORDER NAMED [dependencies]. Build- and dev-dependencies are my reading of
+        D-016; "What it does not do", point 1, says how to change it.
+     b) F2: #![forbid(unsafe_code)] must be a crate attribute at the top of src/lib.rs.
+        The gate no longer searches the file's text. It reads the top of the file: blank
+        lines, "//" comments, and attributes made only of names, blanks and ( ) : , =.
+        It stops at the first thing that is none of these. So the words in a string, in a
+        comment, inside another attribute, under cfg_attr or below the first item no
+        longer count. The price is in "What it does not do", point 2.
+        With the same cargo metadata the gate also checks that the crate's library is built
+        from src/lib.rs. Without that, one line in a manifest ([lib] path = "...") would
+        move the crate's root to a file the gate does not read.
+     c) The check prints one more line while it runs:
+          running core-metadata: cargo metadata --format-version 1 --no-deps
+     Nothing else in gate.py changes: not the lock, not the lock code, not the report.
+  Block 5. tools/gate/selftest.py (275 lines -> 386 lines; 81 checks -> 113 checks)
+     32 new checks, in one block after the check "todo!() is RED": 18 on the forbid
+     attribute (3 forms that must be accepted, 15 that must be RED), 8 on dependencies and
+     the library file, 6 on the new marker (4 that must be RED, 2 that must not). cargo is imitated for the new rule as it is
+     for the tests, so the selftest still needs only Python and git. No existing check is
+     changed or removed. One helper and four lines of setup are added.
+
+How to apply
+  From the project folder, in PowerShell:
+  1.  git apply --check docs/phases/phase-02/P02-fix.patch
+  2.  git apply docs/phases/phase-02/P02-fix.patch
+  3.  Copy the new lint list to the five core crates (one line):
+        foreach ($c in 'phys_math','phys_collision','phys_dynamics','phys_world','phys_toolkit') { Copy-Item tools\gate\core-clippy.toml crates\$c\clippy.toml }
+  4.  python tools/gate/selftest.py
+      It must end with "113/113 checks passed".
+  5.  THIS PATCH CHANGES THE GATE SCRIPT ITSELF. Read block 4. Then put the patched
+      tools/gate/gate.py in the place of your outside copy of gate.py. If you do not, your
+      outside copy keeps the old rules, and every check and report is RED with "The gate
+      script that ran is not the locked version."
+  6.  Lock with your outside copy. It must print exactly these ten lines, in this order,
+      and no line with "newly locked", "REMOVED" or "TEST REMOVED":
+        CHANGED      : crates/phys_collision/clippy.toml
+        CHANGED      : crates/phys_dynamics/clippy.toml
+        CHANGED      : crates/phys_math/clippy.toml
+        CHANGED      : crates/phys_toolkit/clippy.toml
+        CHANGED      : crates/phys_world/clippy.toml
+        CHANGED      : docs/spec/ACCEPTANCE.md
+        CHANGED      : tools/gate/core-clippy.toml
+        CHANGED      : tools/gate/gate.json
+        CHANGED      : tools/gate/gate.py
+        CHANGED      : tools/gate/selftest.py
+      and then "Locked 21 files and 0 acceptance tests."
+      The lock code changes from 9c3e12b8346d. I worked the new one out with the gate's
+      own formula, without locking: 42a011a2a90b, if these ten files are the only locked
+      files that differ from today's lock. Another code means that something else differs.
+  7.  python tools/gate/gate.py check --phase 2 --type fix
+      It must say GREEN. This will be the first GREEN check of the patched project: no
+      run has seen one (see "NOT RUN").
+  8.  Commit.
+  Between step 2 and step 6 the gate check is RED with two lines: "The gate script that
+  ran is not the locked version." and "Locked files were modified:" with the files changed
+  so far (all ten after step 3). "What was tested", point 3, shows it.
+  To take only some blocks, add after "git apply" one or more of:
+      --include=docs/spec/ACCEPTANCE.md                    (block 1, alone)
+      --include=tools/gate/core-clippy.toml                (block 2, alone; then step 3)
+      --include=tools/gate/gate.json --include=tools/gate/gate.py --include=tools/gate/selftest.py
+                                                           (blocks 3, 4 and 5 go together)
+  Without block 3 the new gate.py is RED ("gate.json has no core_metadata_command").
+  Without blocks 3 and 4 the new selftest fails 27 of its 32 new checks. Taking fewer
+  blocks changes the list of step 6 and the lock code.
+  Hashes (sha256, files with LF line ends as git stores them):
+      docs/spec/ACCEPTANCE.md      before bcc12f0535f35d8f8c83e6bddeef73071c9b7eefbd508dc0feba13a7cbf86bbf
+                                   after  b3a745c3e2df01a704f20e749a72a07c1eab9c23d36050da012a191936536299
+      tools/gate/core-clippy.toml  before e292579f898817788be7e798a9c20c40d132e3af51db627d8ae2d872092decdf
+                                   after  ba0cba3fe29045924916867ee1a6dd2054ae5fea7fac1699521e75a346eac8b1
+      tools/gate/gate.json         before 176fa953c4080161563e84e3a85ef7adcd0f8065e1a3da27c4f612464642c35d
+                                   after  2cd95a117274928a9b6bb42962230f7142f9d5b8b537104e1e9632ebccac8dec
+      tools/gate/gate.py           before 01a8d4606a9db803849541282986468ffe0a220e1e325396dcbdf0403200e619
+                                   after  004376156113be323ea6a28bb077b585ec65fade91f1004ed082361879b795ef
+      tools/gate/selftest.py       before 9ee4d829cc12df2911eb7ff113643306f2db3d6b807d62b42dbe18754a57ece1
+                                   after  e2cd0120b0192afd8e03498e4e6e9a1550e6e9f2f46ef37b8f2f06a5ef385b26
+      the five crates/<name>/clippy.toml after step 3: the "after" hash of core-clippy.toml
+  .claude/settings.json, the guard, CI and the manifests are not changed.
+
+What was tested
+  Windows 11, rustc 1.100.1, clippy 0.1.100, Python 3.15.2. Everything in clones of commit
+  802351c outside the project. The outputs are in docs/phases/phase-02/NOTES.md and in
+  docs/phases/phase-02/logs/fix/ (git-ignored).
+  1.  The lint list (block 2). With the new list in all five crates, the gate's Clippy
+      command on the project as it is: exit code 0, no warning. Each of the 7 new entries
+      alone in the list, with one use of the type by that path: exit code 101, "use of a
+      disallowed type" naming that path. Controls: a misspelt path ("std::hash::RandomStat",
+      "hashbrown::HashMapp") gives the warning "does not refer to a reachable type" and
+      exit code 0; none of the 7 entries gives it.
+  2.  The selftest (block 5): 113/113 with the patched gate. With the unpatched gate and
+      the new selftest: 86/113. The 27 that fail are new checks. In 19 of them the old
+      gate is not RED where the new one is; in 7 it is RED with its old wording; in 1 it
+      is RED where it should accept (the attribute written with blanks). The 5 new checks
+      that pass on both gates are controls.
+  3.  A fresh clone: "git apply --check" of this file, exit code 0; "git apply"; step 3;
+      the ten hashes above; selftest 113/113. Then the patched gate's check, with no new
+      lock: RED with exactly the two lines named under "How to apply", and the ten files
+      of step 6. Format, Clippy, the tests and the new dependency rule (with the real
+      cargo) raised nothing.
+  4.  F1, the review's case (probe D: hashbrown = "=0.17.2" in phys_math, a map made with
+      hashbrown::HashMap::with_hasher(std::hash::RandomState::new()), keys iterated).
+      Unpatched clone: Clippy exit code 0, gate GREEN, and three runs gave three key orders.
+      Patched clone: Clippy exit code 101 with
+          error: use of a disallowed type `hashbrown::HashMap`
+          error: use of a disallowed type `std::collections::hash_map::RandomState`
+      and the gate adds two red lines: "Command 'clippy' failed with exit code 101" and
+      "crates/phys_math: dependency 'hashbrown' is not a core crate of this workspace."
+      (Clippy names the hash_map spelling for a use written std::hash::RandomState: they
+      are one type.) With hashbrown declared and not used, Clippy passes and the gate
+      still adds the dependency line. As a dev-dependency: "dev-dependency 'hashbrown'".
+  5.  F2, the review's trick (probe C2: in phys_dynamics the forbid line replaced by
+      const _F: &str = "#![forbid(unsafe_code)]"; and an unsafe block added).
+      Unpatched clone: GREEN, with "[warn] 1 code markers to read".
+      Patched clone: the gate adds the red line "crates/phys_dynamics: src/lib.rs must
+      have #![forbid(unsafe_code)] as a crate attribute at its top: above the first item,
+      and above any attribute with a string in it".
+  6.  5a: in phys_world the lint line of D-030 taken out of Cargo.toml and one function
+      put under #[cfg(not(test))]. Unpatched clone: GREEN, no warning.
+      Patched clone: the gate adds the red line "1 forbidden code markers".
+      The same with #[cfg(not(any(test, debug_assertions)))]: the patched gate adds the
+      same red line. With the lint line left in, Clippy says nothing about that form
+      (exit code 0): the lint of D-030 does not see it, and the marker does.
+
+What it does not do
+  1.  Dependencies. Your order named [dependencies]. The rule also refuses build- and
+      dev-dependencies, because D-016 says "No third-party crates in the five core crates"
+      and keeps proptest and the other tools "outside the core crates". If a later phase
+      wants a test tool inside a core crate, that is a decision, and the rule changes with
+      it (one condition in core_dependencies). The rule does not check the order among the
+      core crates (ARCHITECTURE section 1: phys_math depends on nothing, and so on).
+  2.  The forbid check is strict on purpose. It refuses some files that Rust accepts:
+      the attribute below a block comment, below an attribute with a string in it (such
+      as #![doc = "..."]), below a first line that starts with "#!", or in one list with
+      another lint. The five lib.rs files of today pass: they have "//!" lines, a blank
+      line and the attribute. Keep that shape.
+  3.  The gate still cannot see unsafe code that comes in through include!() or a macro
+      from another crate. forbid(unsafe_code) is the compiler's rule; the gate only checks
+      that the rule is switched on for the crate.
+  4.  The lint list bans types by name. A map type from a crate that is not named here is
+      not on the list. Rule F1 (a) is what stops it: no outside crate can be a dependency.
+      Clippy gives no warning for the three hashbrown entries today, although no core
+      crate depends on hashbrown. I did not find out why (my guess: std carries its own
+      hashbrown). A warning of that kind did not fail Clippy in my controls (exit code 0),
+      so it would not turn the gate RED either way.
+  5.  The new marker matches the word "test" inside "not(", before the first closing
+      bracket, anywhere in the five src folders: in cfg, cfg_attr and cfg!, and also in a
+      comment or a string. It is wider than the example in D-030, on purpose. A comment
+      that quotes such a form turns the gate RED; reword the comment.
+      It misses: "test" after an inner closing bracket, as in not(any(all(a, b), test));
+      a cfg alias or a feature that stands for "not test"; and "not(" at the end of one
+      line with "test" on the next (every marker reads one line at a time).
+  6.  It does not change the guard. The guard refused three of my commands in this run.
+      None of them was aimed at a locked file of the project (NOTES.md has all three).
+
+NOT RUN
+  - A GREEN check of the patched project. A lock is yours alone to run, and you chose no
+    lock in the clone. Steps 6 and 7 are the first time.
+  - The lock itself. The ten CHANGED lines and the new lock code are worked out with the
+    gate's formula on a patched clone, not printed by a lock.
+  - The patched selftest and gate on Linux and macOS. CI runs the selftest on all three
+    systems after you commit the applied patch.
+  - "git apply" in the project itself.
+
+diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
+index 9b9400f..e10082b 100644
+--- a/docs/spec/ACCEPTANCE.md
++++ b/docs/spec/ACCEPTANCE.md
+@@ -489,6 +489,7 @@ point fixed on the cube toward a target point in the world, with its force limit
+ **400 N**. Where the engine's constraint takes spring settings, they are 5 Hz and damping
+ ratio 1. Otherwise its defaults are used and recorded. Outside engines build the grabber
+ from their standard joints. 60 Hz ticks.
++Sleeping is **disabled**, as in KT-2 (added after the G2.7 runs, which ran this way; D-032).
+ 
+ **Spring settings as a stiffness** (fix run 2, review 2 finding N11; unreviewed (fix run
+ 2)). "Spring settings" above means a frequency and a damping ratio. Where an engine's
+diff --git a/tools/gate/core-clippy.toml b/tools/gate/core-clippy.toml
+index 81e8d8a..91c048d 100644
+--- a/tools/gate/core-clippy.toml
++++ b/tools/gate/core-clippy.toml
+@@ -3,6 +3,13 @@
+ disallowed-types = [
+   { path = "std::collections::HashMap", reason = "iteration order is not deterministic; use an ordered or index-based structure" },
+   { path = "std::collections::HashSet", reason = "iteration order is not deterministic; use an ordered or index-based structure" },
++  { path = "std::hash::RandomState", reason = "seeds a hasher differently in every run, so a hash table's order changes from run to run; use an ordered or index-based structure" },
++  { path = "std::collections::hash_map::RandomState", reason = "seeds a hasher differently in every run, so a hash table's order changes from run to run; use an ordered or index-based structure" },
++  { path = "std::hash::DefaultHasher", reason = "its algorithm is not specified and may change with the Rust version; use the hash that docs/spec/DETERMINISM.md defines" },
++  { path = "std::collections::hash_map::DefaultHasher", reason = "its algorithm is not specified and may change with the Rust version; use the hash that docs/spec/DETERMINISM.md defines" },
++  { path = "hashbrown::HashMap", reason = "iteration order is not deterministic; use an ordered or index-based structure" },
++  { path = "hashbrown::HashSet", reason = "iteration order is not deterministic; use an ordered or index-based structure" },
++  { path = "hashbrown::DefaultHashBuilder", reason = "seeds a hasher differently in every run, so a hash table's order changes from run to run; use an ordered or index-based structure" },
+   { path = "std::time::Instant", reason = "simulation must not read the clock" },
+   { path = "std::time::SystemTime", reason = "simulation must not read the clock" },
+ ]
+diff --git a/tools/gate/gate.json b/tools/gate/gate.json
+index e9076bf..7ab9b54 100644
+--- a/tools/gate/gate.json
++++ b/tools/gate/gate.json
+@@ -51,6 +51,7 @@
+   ],
+   "core_clippy_template": "tools/gate/core-clippy.toml",
+   "required_in_core_lib": ["#![forbid(unsafe_code)]"],
++  "core_metadata_command": ["cargo", "metadata", "--format-version", "1", "--no-deps"],
+ 
+   "markers": [
+     {"name": "unfinished code", "level": "FAIL", "allowed_in_plan": true,
+@@ -66,6 +67,10 @@
+      "pattern": "\\b(SystemTime|thread_rng|from_entropy|getrandom)\\b|rand::random|Instant::now",
+      "paths": ["crates/phys_math/src", "crates/phys_collision/src", "crates/phys_dynamics/src",
+                "crates/phys_world/src", "crates/phys_toolkit/src"]},
++    {"name": "code left out of test builds", "level": "FAIL",
++     "pattern": "\\bnot\\s*\\([^)]*\\btest\\b",
++     "paths": ["crates/phys_math/src", "crates/phys_collision/src", "crates/phys_dynamics/src",
++               "crates/phys_world/src", "crates/phys_toolkit/src"]},
+     {"name": "behaves differently under test", "level": "WARN",
+      "pattern": "cfg!\\s*\\(\\s*(test|debug_assertions)\\b|option_env!|env::var",
+      "paths": ["crates"]},
+diff --git a/tools/gate/gate.py b/tools/gate/gate.py
+index cf83a7a..3825415 100644
+--- a/tools/gate/gate.py
++++ b/tools/gate/gate.py
+@@ -304,13 +304,112 @@ def forbidden_crates(root, cfg):
+     return sorted({n for n in names if any(r.match(n) for r in rules)})
+ 
+ 
+-def core_rules(root, cfg):
++# What top_attributes() reads: a crate attribute made only of names, blanks and ( ) : , =
++# and, before it, blank lines and "//" comments. An attribute with a quote, a bracket or a
++# slash in it is not read: text could hide there.
++PLAIN_ATTRIBUTE = re.compile(r"#\s*!\s*\[([\w\s:(),=]*)\]")
++BLANKS_AND_LINE_COMMENTS = re.compile(r"(?:[ \t\r\n]+|//[^\n]*)*")
++LIBRARY_KINDS = {"lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"}
++
++
++def top_attributes(source):
++    """The crate attributes at the top of a Rust source file, each as the text between
++    "#![" and "]" without blanks: "forbid(unsafe_code)".
++
++    Only blank lines, "//" comments and plain attributes are read. Reading stops at the
++    first thing that is none of these: an item, a block comment, an attribute with a
++    string in it. Rust allows no crate attribute after the first item, and what is read
++    here cannot hold a string or a comment, so text is never taken for an attribute. The
++    price: a required attribute must stand above any attribute that has a string in it.
++    """
++    found = []
++    at = 1 if source.startswith(chr(0xFEFF)) else 0  # a byte-order mark
++    while True:
++        at = BLANKS_AND_LINE_COMMENTS.match(source, at).end()
++        attribute = PLAIN_ATTRIBUTE.match(source, at)
++        if not attribute:
++            return found
++        text = re.sub(r"\s+", " ", attribute.group(1)).strip()
++        found.append(re.sub(r" ?([:(),=]) ?", r"\1", text))
++        at = attribute.end()
++
++
++def path_key(path):
++    # One spelling for one folder, so that cargo's paths and the gate's compare.
++    return os.path.normcase(os.path.realpath(str(path)))
++
++
++def cargo_packages(root, cfg):
++    """The packages of the workspace as cargo itself reads the manifests, by folder.
++    Returns (packages, None), or (None, why they could not be read)."""
++    argv = cfg.get("core_metadata_command")
++    if not argv:
++        return None, f"{CONFIG_REL} has no core_metadata_command"
++    print(f"  running core-metadata: {' '.join(argv)}", flush=True)
++    try:
++        proc = subprocess.run(argv, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
++                              timeout=600)
++    except FileNotFoundError:
++        return None, f"command not found: {argv[0]}"
++    except subprocess.TimeoutExpired:
++        return None, "the command did not end in 600 seconds"
++    if proc.returncode != 0:
++        last = proc.stderr.decode("utf-8", "replace").strip().splitlines()[-1:]
++        return None, f"exit code {proc.returncode}" + (f" ({last[0].strip()})" if last else "")
++    try:
++        packages = json.loads(proc.stdout.decode("utf-8", "replace"))["packages"]
++        return {path_key(Path(p["manifest_path"]).parent): p for p in packages}, None
++    except (ValueError, KeyError, TypeError):
++        return None, "the command did not print cargo metadata"
++
++
++def core_dependencies(root, cfg, crates):
++    """Problems with what the core crates depend on and are built from.
++
++    DECISIONS.md D-016: no third-party crates in the five core crates, and the test tools
++    stay outside them. So a dependency of a core crate, of any kind (normal, build or dev),
++    must be another core crate of this workspace, given by its path. The list is cargo's
++    own, so a table for one target, a renamed crate and one taken from the workspace are
++    all seen.
++    """
++    packages, why = cargo_packages(root, cfg)
++    if packages is None:
++        return [f"The dependencies of the core crates could not be read: {why}"]
+     problems = []
++    core = {path_key(root / crate) for crate in cfg["core_crates"]}
++    try:
++        for crate in crates:
++            package = packages.get(path_key(root / crate))
++            if package is None:
++                problems.append(f"{crate}: cargo does not list it as a package of the workspace")
++                continue
++            lib = path_key(root / crate / "src" / "lib.rs")
++            for target in package["targets"]:
++                if LIBRARY_KINDS & set(target["kind"]) and path_key(target["src_path"]) != lib:
++                    problems.append(f"{crate}: its library must be built from src/lib.rs, "
++                                    "the file whose attributes the gate reads")
++            for dep in package["dependencies"]:
++                path = dep.get("path")
++                if path and dep.get("source") is None and path_key(path) in core:
++                    continue
++                kind = dep.get("kind") or "normal"
++                label = "dependency" if kind == "normal" else f"{kind}-dependency"
++                problems.append(f"{crate}: {label} '{dep['name']}' is not a core crate of "
++                                "this workspace. The core takes no outside code (D-016).")
++    except (KeyError, TypeError, AttributeError):
++        problems.append("The dependencies of the core crates could not be read: "
++                        "the command did not print cargo metadata")
++    return problems
++
++
++def core_rules(root, cfg):
++    problems, crates = [], []
+     template = root / cfg["core_clippy_template"]
+     for crate in cfg["core_crates"]:
+         folder = root / crate
+         if not folder.is_dir():
+             continue
++        crates.append(crate)
+         local = folder / "clippy.toml"
+         if not local.is_file():
+             problems.append(f"{crate}: clippy.toml is missing")
+@@ -319,10 +418,15 @@ def core_rules(root, cfg):
+         if (folder / ".clippy.toml").exists():
+             problems.append(f"{crate}: .clippy.toml is not allowed")
+         lib = folder / "src" / "lib.rs"
+-        text = strip_comments(read_text(lib)) if lib.is_file() else ""
++        have = top_attributes(read_text(lib)) if lib.is_file() else []
+         for needed in cfg["required_in_core_lib"]:
+-            if needed not in text:
+-                problems.append(f"{crate}: src/lib.rs must contain {needed}")
++            wanted = top_attributes(needed)
++            if not wanted or any(one not in have for one in wanted):
++                problems.append(f"{crate}: src/lib.rs must have {needed} as a crate attribute "
++                                "at its top: above the first item, and above any attribute "
++                                "with a string in it")
++    if crates:
++        problems += core_dependencies(root, cfg, crates)
+     return problems
+ 
+ 
+diff --git a/tools/gate/selftest.py b/tools/gate/selftest.py
+index 4ace941..2c2f2de 100644
+--- a/tools/gate/selftest.py
++++ b/tools/gate/selftest.py
+@@ -60,6 +60,15 @@ def set_fake_run(root, states):
+     write(root, "fake_output.txt", fake_cargo_output(states))
+ 
+ 
++def set_fake_metadata(root, packages):
++    """What the imitated "cargo metadata" prints. Each package is given as (its folder,
++    its dependencies, the file its library is built from)."""
++    listed = [{"name": Path(folder).name, "manifest_path": str(root / folder / "Cargo.toml"),
++               "targets": [{"kind": ["lib"], "src_path": str(root / folder / built_from)}],
++               "dependencies": deps} for folder, deps, built_from in packages]
++    write(root, "fake_metadata.json", json.dumps({"packages": listed}))
++
++
+ def main():
+     temp = Path(tempfile.mkdtemp(prefix="gate-selftest-"))
+     root = temp / "project"
+@@ -71,6 +80,8 @@ def main():
+         config["commands"] = [{
+             "name": "acceptance-fake", "from_phase": 3, "parse_tests": True, "acceptance": True,
+             "run": [sys.executable, "-c", "print(open('fake_output.txt').read())"]}]
++        config["core_metadata_command"] = [
++            sys.executable, "-c", "print(open('fake_metadata.json').read())"]
+         write(root, "tools/gate/gate.json", json.dumps(config, indent=2))
+         write(root, "docs/BRIEF.md", "brief\nline two\n")
+         write(root, "docs/ROADMAP.md", "## Every gate\n- x\n## Phase 3 - demo\n- G3.1\n")
+@@ -79,6 +90,8 @@ def main():
+               "#[test]\nfn falls() {}\n// #[test]\n// fn commented_out() {}\n#[test]\nfn spins() {}\n")
+         good = [("falls", "ok"), ("spins", "ok")]
+         set_fake_run(root, good)
++        core = "crates/phys_math"
++        set_fake_metadata(root, [(core, [], "src/lib.rs")])
+ 
+         code, out = gate(root, "check", "--phase", "3")
+         expect("without a lock the gate is RED", code == 1 and "No lock file" in out, out)
+@@ -118,6 +131,104 @@ def main():
+         expect("todo!() is RED", "forbidden code markers" in out, out)
+         shutil.rmtree(root / "crates")
+ 
++        # The rules for a core crate: unsafe code is forbidden for the whole crate, it
++        # depends on core crates only, and no code is left out of test builds. The lint
++        # list is a new protected file here, so the best verdict is "needs your approval".
++        lint_list = (KIT / "tools/gate/core-clippy.toml").read_text(encoding="utf-8")
++        forbid = "#![forbid(unsafe_code)]"
++        item = "pub fn a() {}\n"
++        kept = f"{forbid}\n{item}"
++
++        def core_check(lib, deps=(), built_from="src/lib.rs"):
++            write(root, f"{core}/clippy.toml", lint_list)
++            write(root, f"{core}/src/lib.rs", lib)
++            set_fake_metadata(root, [(core, list(deps), built_from)])
++            return gate(root, "check", "--phase", "3")
++
++        code, out = core_check(f"//! Words.\n\n{forbid}\n{item}")
++        expect("a core crate that keeps the rules is not RED", code == 0 and "[red]" not in out, out)
++        code, out = core_check(f"#![warn(missing_docs)]\n#! [ forbid ( unsafe_code ) ]\n{item}")
++        expect("forbid(unsafe_code) below another plain attribute is accepted",
++               code == 0 and "[red]" not in out, out)
++        code, out = core_check(chr(0xFEFF) + f"//! Words.\r\n\r\n{forbid}\r\n{item}")
++        expect("forbid(unsafe_code) after a byte-order mark, with Windows line ends, is accepted",
++               code == 0 and "[red]" not in out, out)
++        # The last four are strict on purpose: Rust would take the attribute, the gate
++        # does not, because it reads only what cannot hide text.
++        for label, lib in (
++                ("missing", item),
++                ("only inside a string", f'const _F: &str = "{forbid}";\n{item}'),
++                ("only inside a line comment", f"// {forbid}\n{item}"),
++                ("only inside a block comment", f"/* {forbid} */\n{item}"),
++                ("only inside a nested block comment", f"/* /* */ {forbid} */\n{item}"),
++                ("below the first item", f"{item}{forbid}\n"),
++                ("quoted inside another attribute", f'#![doc = "{forbid}"]\n{item}'),
++                ("inside a raw string of another attribute",
++                 f'#![doc = r#" "] {forbid} "#]\n{item}'),
++                ("with a blank inside the lint's name", f"#![forbid(unsafe _code)]\n{item}"),
++                ("under a condition", f"#![cfg_attr(any(), forbid(unsafe_code))]\n{item}"),
++                ("on one item, not on the crate", f"#[forbid(unsafe_code)]\n{item}"),
++                ("below an attribute that has a string in it", f'#![doc = "x"]\n{forbid}\n{item}'),
++                ("below a block comment", f"/* Words. */\n{forbid}\n{item}"),
++                ("in one list with a second lint", f"#![forbid(unsafe_code, missing_docs)]\n{item}"),
++                ("below a first line that starts with #!", f"#!/usr/bin/env x\n{forbid}\n{item}")):
++            code, out = core_check(lib)
++            expect(f"forbid(unsafe_code) {label} is RED",
++                   code == 1 and "as a crate attribute" in out, out)
++
++        registry = "registry+https://github.com/rust-lang/crates.io-index"
++        outside = {"name": "hashbrown", "kind": None, "source": registry, "path": None}
++        beside = {"name": "phys_ffi", "kind": None, "source": None,
++                  "path": str(root / "crates/phys_ffi")}
++        inside = {"name": "phys_collision", "kind": None, "source": None,
++                  "path": str(root / "crates/phys_collision")}
++        code, out = core_check(kept, [outside])
++        expect("an outside dependency of a core crate is RED",
++               code == 1 and f"[red] {core}: dependency 'hashbrown'" in out, out)
++        code, out = core_check(kept, [dict(outside, kind="build")])
++        expect("an outside build-dependency of a core crate is RED",
++               code == 1 and f"[red] {core}: build-dependency 'hashbrown'" in out, out)
++        code, out = core_check(kept, [dict(outside, kind="dev")])
++        expect("an outside dev-dependency of a core crate is RED",
++               code == 1 and f"[red] {core}: dev-dependency 'hashbrown'" in out, out)
++        code, out = core_check(kept, [beside])
++        expect("a path dependency that is not a core crate is RED",
++               code == 1 and f"[red] {core}: dependency 'phys_ffi'" in out, out)
++        code, out = core_check(kept, [inside])
++        expect("a dependency on another core crate is allowed",
++               code == 0 and "[red]" not in out, out)
++        code, out = core_check(kept, built_from="src/other.rs")
++        expect("a core library that is not built from src/lib.rs is RED",
++               code == 1 and "must be built from src/lib.rs" in out, out)
++        write(root, "fake_metadata.json", "not json")
++        code, out = gate(root, "check", "--phase", "3")
++        expect("dependencies that cannot be read are RED",
++               code == 1 and "could not be read" in out, out)
++        set_fake_metadata(root, [])
++        code, out = gate(root, "check", "--phase", "3")
++        expect("a core crate that cargo does not list is RED",
++               code == 1 and "cargo does not list it" in out, out)
++
++        code, out = core_check(f"{forbid}\n#[cfg(not(test))]\n{item}")
++        expect("cfg(not(test)) in a core crate is RED",
++               code == 1 and "forbidden code markers" in out, out)
++        code, out = core_check(f'{forbid}\n#[cfg(all(feature = "x", not(test)))]\n{item}')
++        expect("not(test) inside a longer cfg is RED",
++               code == 1 and "forbidden code markers" in out, out)
++        code, out = core_check(f"{forbid}\npub fn a() -> bool {{\n    cfg!(not(test))\n}}\n")
++        expect("cfg!(not(test)) in a core crate is RED",
++               code == 1 and "forbidden code markers" in out, out)
++        code, out = core_check(f"{forbid}\n#[cfg(not(any(debug_assertions, test)))]\n{item}")
++        expect("test inside not(any(...)) in a core crate is RED",
++               code == 1 and "forbidden code markers" in out, out)
++        code, out = core_check(f"{kept}#[cfg(test)]\nmod tests {{}}\n")
++        expect("cfg(test) alone is not RED", code == 0 and "[red]" not in out, out)
++        code, out = core_check(f"{kept}#[cfg(all(not(debug_assertions), test))]\nmod tests {{}}\n")
++        expect("test beside not(something else) is not RED",
++               code == 0 and "[red]" not in out, out)
++        shutil.rmtree(root / "crates")
++        set_fake_metadata(root, [(core, [], "src/lib.rs")])
++
+         write(root, "Cargo.toml", '[workspace.lints.clippy]\ndisallowed_types = "allow"\n')
+         code, out = gate(root, "check", "--phase", "3")
+         expect("switching the lint ban off in the root Cargo.toml is RED",

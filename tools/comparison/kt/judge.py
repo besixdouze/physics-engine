@@ -89,14 +89,20 @@ def kt2_settle(end_states, settled_centres):
     return {"ok": ok, "speed": speed, "spin": spin, "dist": dist, "nonfinite": bad}
 
 
-def kt2_rule(ref, run, speed, values=()):
+def kt2_rule(ref, run, speed, values=(), ref_values=()):
     """KT-2's pass rule for one corrected run.
     ref, run: centres [tick 1..600][cube] of the reference and the corrected run.
     speed:    linear speed [tick 1..600][cube] of the corrected run, read after the step and
               before the correction.
     values:   every other number the run produced (rotations, velocities), for rule 4.
-    Returns the rules broken and the numbers each rule names."""
-    flat = [c for tick in run for p in tick for c in p] + [s for tick in speed for s in tick] + list(values)
+    ref_values: every other number the reference runs produced, for rule 4.
+    Returns the rules broken and the numbers each rule names.
+
+    Rule 4 reads the reference as well as the corrected run (gate review of Phase 2, finding
+    F4). Without that a NaN in the reference passed: Python's max() skips a NaN that is not
+    its first value, and "NaN > limit" is false, so rules 1 and 2 did not fire."""
+    flat = ([c for tick in run for p in tick for c in p] + [s for tick in speed for s in tick] + list(values)
+            + [c for tick in ref for p in tick for c in p] + list(ref_values))
     out = {"broken": [], "max_dist": None, "e_first": None, "e_last": None, "max_speed": None}
     if any(is_bad(c) for c in flat):
         out["broken"] = [4]
@@ -273,6 +279,13 @@ def negative_checks(out=print):
         got = kt2_rule(ref, run, speed)["broken"]
         check(f"KT-2 {name}: {'accepted' if not got else 'rejected by rule ' + ', '.join(map(str, got))}", got == want,
               f"must be {'accepted' if not want else 'rejected by rule ' + str(want[0]) + ' alone'}")
+    # Gate review of Phase 2, finding F4: rule 4 ("No value is NaN or infinite") holds for the
+    # reference run too. A NaN there must not pass as a small distance.
+    nan_ref = [list(tick) for tick in ref]
+    nan_ref[300][2] = (float("nan"), 1.25, 0.0)
+    got = kt2_rule(nan_ref, rounded, still)["broken"]
+    check(f"KT-2 one NaN in the reference run: {'accepted' if not got else 'rejected by rule ' + ', '.join(map(str, got))}", got == [4],
+          "must be rejected by rule 4 alone")
 
     out(" KT-3: made-up traces from the scene models of docs/spec/check_spec_math.py (sections O and P)")
     m = load_models()
