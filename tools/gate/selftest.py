@@ -60,6 +60,15 @@ def set_fake_run(root, states):
     write(root, "fake_output.txt", fake_cargo_output(states))
 
 
+def set_fake_metadata(root, packages):
+    """What the imitated "cargo metadata" prints. Each package is given as (its folder,
+    its dependencies, the file its library is built from)."""
+    listed = [{"name": Path(folder).name, "manifest_path": str(root / folder / "Cargo.toml"),
+               "targets": [{"kind": ["lib"], "src_path": str(root / folder / built_from)}],
+               "dependencies": deps} for folder, deps, built_from in packages]
+    write(root, "fake_metadata.json", json.dumps({"packages": listed}))
+
+
 def main():
     temp = Path(tempfile.mkdtemp(prefix="gate-selftest-"))
     root = temp / "project"
@@ -71,6 +80,8 @@ def main():
         config["commands"] = [{
             "name": "acceptance-fake", "from_phase": 3, "parse_tests": True, "acceptance": True,
             "run": [sys.executable, "-c", "print(open('fake_output.txt').read())"]}]
+        config["core_metadata_command"] = [
+            sys.executable, "-c", "print(open('fake_metadata.json').read())"]
         write(root, "tools/gate/gate.json", json.dumps(config, indent=2))
         write(root, "docs/BRIEF.md", "brief\nline two\n")
         write(root, "docs/ROADMAP.md", "## Every gate\n- x\n## Phase 3 - demo\n- G3.1\n")
@@ -79,6 +90,8 @@ def main():
               "#[test]\nfn falls() {}\n// #[test]\n// fn commented_out() {}\n#[test]\nfn spins() {}\n")
         good = [("falls", "ok"), ("spins", "ok")]
         set_fake_run(root, good)
+        core = "crates/phys_math"
+        set_fake_metadata(root, [(core, [], "src/lib.rs")])
 
         code, out = gate(root, "check", "--phase", "3")
         expect("without a lock the gate is RED", code == 1 and "No lock file" in out, out)
@@ -117,6 +130,104 @@ def main():
         expect("a weakened core clippy.toml is RED", "clippy.toml differs" in out, out)
         expect("todo!() is RED", "forbidden code markers" in out, out)
         shutil.rmtree(root / "crates")
+
+        # The rules for a core crate: unsafe code is forbidden for the whole crate, it
+        # depends on core crates only, and no code is left out of test builds. The lint
+        # list is a new protected file here, so the best verdict is "needs your approval".
+        lint_list = (KIT / "tools/gate/core-clippy.toml").read_text(encoding="utf-8")
+        forbid = "#![forbid(unsafe_code)]"
+        item = "pub fn a() {}\n"
+        kept = f"{forbid}\n{item}"
+
+        def core_check(lib, deps=(), built_from="src/lib.rs"):
+            write(root, f"{core}/clippy.toml", lint_list)
+            write(root, f"{core}/src/lib.rs", lib)
+            set_fake_metadata(root, [(core, list(deps), built_from)])
+            return gate(root, "check", "--phase", "3")
+
+        code, out = core_check(f"//! Words.\n\n{forbid}\n{item}")
+        expect("a core crate that keeps the rules is not RED", code == 0 and "[red]" not in out, out)
+        code, out = core_check(f"#![warn(missing_docs)]\n#! [ forbid ( unsafe_code ) ]\n{item}")
+        expect("forbid(unsafe_code) below another plain attribute is accepted",
+               code == 0 and "[red]" not in out, out)
+        code, out = core_check(chr(0xFEFF) + f"//! Words.\r\n\r\n{forbid}\r\n{item}")
+        expect("forbid(unsafe_code) after a byte-order mark, with Windows line ends, is accepted",
+               code == 0 and "[red]" not in out, out)
+        # The last four are strict on purpose: Rust would take the attribute, the gate
+        # does not, because it reads only what cannot hide text.
+        for label, lib in (
+                ("missing", item),
+                ("only inside a string", f'const _F: &str = "{forbid}";\n{item}'),
+                ("only inside a line comment", f"// {forbid}\n{item}"),
+                ("only inside a block comment", f"/* {forbid} */\n{item}"),
+                ("only inside a nested block comment", f"/* /* */ {forbid} */\n{item}"),
+                ("below the first item", f"{item}{forbid}\n"),
+                ("quoted inside another attribute", f'#![doc = "{forbid}"]\n{item}'),
+                ("inside a raw string of another attribute",
+                 f'#![doc = r#" "] {forbid} "#]\n{item}'),
+                ("with a blank inside the lint's name", f"#![forbid(unsafe _code)]\n{item}"),
+                ("under a condition", f"#![cfg_attr(any(), forbid(unsafe_code))]\n{item}"),
+                ("on one item, not on the crate", f"#[forbid(unsafe_code)]\n{item}"),
+                ("below an attribute that has a string in it", f'#![doc = "x"]\n{forbid}\n{item}'),
+                ("below a block comment", f"/* Words. */\n{forbid}\n{item}"),
+                ("in one list with a second lint", f"#![forbid(unsafe_code, missing_docs)]\n{item}"),
+                ("below a first line that starts with #!", f"#!/usr/bin/env x\n{forbid}\n{item}")):
+            code, out = core_check(lib)
+            expect(f"forbid(unsafe_code) {label} is RED",
+                   code == 1 and "as a crate attribute" in out, out)
+
+        registry = "registry+https://github.com/rust-lang/crates.io-index"
+        outside = {"name": "hashbrown", "kind": None, "source": registry, "path": None}
+        beside = {"name": "phys_ffi", "kind": None, "source": None,
+                  "path": str(root / "crates/phys_ffi")}
+        inside = {"name": "phys_collision", "kind": None, "source": None,
+                  "path": str(root / "crates/phys_collision")}
+        code, out = core_check(kept, [outside])
+        expect("an outside dependency of a core crate is RED",
+               code == 1 and f"[red] {core}: dependency 'hashbrown'" in out, out)
+        code, out = core_check(kept, [dict(outside, kind="build")])
+        expect("an outside build-dependency of a core crate is RED",
+               code == 1 and f"[red] {core}: build-dependency 'hashbrown'" in out, out)
+        code, out = core_check(kept, [dict(outside, kind="dev")])
+        expect("an outside dev-dependency of a core crate is RED",
+               code == 1 and f"[red] {core}: dev-dependency 'hashbrown'" in out, out)
+        code, out = core_check(kept, [beside])
+        expect("a path dependency that is not a core crate is RED",
+               code == 1 and f"[red] {core}: dependency 'phys_ffi'" in out, out)
+        code, out = core_check(kept, [inside])
+        expect("a dependency on another core crate is allowed",
+               code == 0 and "[red]" not in out, out)
+        code, out = core_check(kept, built_from="src/other.rs")
+        expect("a core library that is not built from src/lib.rs is RED",
+               code == 1 and "must be built from src/lib.rs" in out, out)
+        write(root, "fake_metadata.json", "not json")
+        code, out = gate(root, "check", "--phase", "3")
+        expect("dependencies that cannot be read are RED",
+               code == 1 and "could not be read" in out, out)
+        set_fake_metadata(root, [])
+        code, out = gate(root, "check", "--phase", "3")
+        expect("a core crate that cargo does not list is RED",
+               code == 1 and "cargo does not list it" in out, out)
+
+        code, out = core_check(f"{forbid}\n#[cfg(not(test))]\n{item}")
+        expect("cfg(not(test)) in a core crate is RED",
+               code == 1 and "forbidden code markers" in out, out)
+        code, out = core_check(f'{forbid}\n#[cfg(all(feature = "x", not(test)))]\n{item}')
+        expect("not(test) inside a longer cfg is RED",
+               code == 1 and "forbidden code markers" in out, out)
+        code, out = core_check(f"{forbid}\npub fn a() -> bool {{\n    cfg!(not(test))\n}}\n")
+        expect("cfg!(not(test)) in a core crate is RED",
+               code == 1 and "forbidden code markers" in out, out)
+        code, out = core_check(f"{forbid}\n#[cfg(not(any(debug_assertions, test)))]\n{item}")
+        expect("test inside not(any(...)) in a core crate is RED",
+               code == 1 and "forbidden code markers" in out, out)
+        code, out = core_check(f"{kept}#[cfg(test)]\nmod tests {{}}\n")
+        expect("cfg(test) alone is not RED", code == 0 and "[red]" not in out, out)
+        code, out = core_check(f"{kept}#[cfg(all(not(debug_assertions), test))]\nmod tests {{}}\n")
+        expect("test beside not(something else) is not RED",
+               code == 0 and "[red]" not in out, out)
+        shutil.rmtree(root / "crates")
+        set_fake_metadata(root, [(core, [], "src/lib.rs")])
 
         write(root, "Cargo.toml", '[workspace.lints.clippy]\ndisallowed_types = "allow"\n')
         code, out = gate(root, "check", "--phase", "3")

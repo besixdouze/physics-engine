@@ -489,6 +489,7 @@ point fixed on the cube toward a target point in the world, with its force limit
 **400 N**. Where the engine's constraint takes spring settings, they are 5 Hz and damping
 ratio 1. Otherwise its defaults are used and recorded. Outside engines build the grabber
 from their standard joints. 60 Hz ticks.
+Sleeping is **disabled**, as in KT-2 (added after the G2.7 runs, which ran this way; D-032).
 
 **Spring settings as a stiffness** (fix run 2, review 2 finding N11; unreviewed (fix run
 2)). "Spring settings" above means a frequency and a damping ratio. Where an engine's

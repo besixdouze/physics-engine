@@ -51,6 +51,7 @@
   ],
   "core_clippy_template": "tools/gate/core-clippy.toml",
   "required_in_core_lib": ["#![forbid(unsafe_code)]"],
+  "core_metadata_command": ["cargo", "metadata", "--format-version", "1", "--no-deps"],
 
   "markers": [
     {"name": "unfinished code", "level": "FAIL", "allowed_in_plan": true,
@@ -64,6 +65,10 @@
      "files": [".rs", "Cargo.toml"], "paths": ["crates", "Cargo.toml"]},
     {"name": "clock or randomness in core", "level": "FAIL",
      "pattern": "\\b(SystemTime|thread_rng|from_entropy|getrandom)\\b|rand::random|Instant::now",
+     "paths": ["crates/phys_math/src", "crates/phys_collision/src", "crates/phys_dynamics/src",
+               "crates/phys_world/src", "crates/phys_toolkit/src"]},
+    {"name": "code left out of test builds", "level": "FAIL",
+     "pattern": "\\bnot\\s*\\([^)]*\\btest\\b",
      "paths": ["crates/phys_math/src", "crates/phys_collision/src", "crates/phys_dynamics/src",
                "crates/phys_world/src", "crates/phys_toolkit/src"]},
     {"name": "behaves differently under test", "level": "WARN",
