@@ -196,7 +196,69 @@ def main():
                guard(root, powershell(r"python ..\gate-trusted\gate.py lock --root .")) == 2)
         expect("guard allows an ordinary PowerShell command",
                guard(root, powershell("cargo test")) == 0)
-        settings = (Path(__file__).resolve().parents[2] / ".claude/settings.json").read_text(
+
+        # Shell commands that would write a locked file. The guard reads only their text;
+        # nothing here is run. docs/BRIEF.md and acceptance/tests/p03_demo.rs are locked.
+        for command in (
+                "cp README.md docs/BRIEF.md",
+                "mv docs/BRIEF.md docs/BRIEF.old.md",
+                "echo x > docs/BRIEF.md",
+                "echo x >> docs/BRIEF.md",
+                'cmd //c "copy /Y README.md docs\\BRIEF.md"',
+                'cmd //c "for %c in (BRIEF ROADMAP) do copy /Y README.md docs\\%c.md"',
+                "git checkout HEAD~1 -- docs/BRIEF.md",
+                "git restore --source=HEAD~1 docs/BRIEF.md",
+                "git checkout HEAD~1 -- .",
+                "git reset --hard HEAD~1",
+                "python -c \"open('docs/BRIEF.md','a').write('x')\"",
+                "sed -i s/a/b/ docs/BRIEF.md",
+                "cd docs && cp ../README.md BRIEF.md",
+                "cd docs && cd .. && cp README.md docs/BRIEF.md",
+                'f=docs/BRIEF.md; cp README.md "$f"',
+                "cp README.md docs/BR*",
+                "rm -rf acceptance",
+                "cp README.md tools/gate/gate.json",
+                "echo x > .claude/settings.local.json"):
+            expect(f"guard blocks a shell write: {command}", guard(root, bash(command)) == 2)
+        for command in (
+                "Copy-Item README.md docs\\BRIEF.md -Force",
+                "Set-Content -Path docs\\BRIEF.md -Value x",
+                "'x' | Out-File docs\\BRIEF.md",
+                "'x' > docs\\BRIEF.md",
+                "Move-Item docs\\BRIEF.md docs\\BRIEF.old.md",
+                "cmd /c move /Y README.md docs\\BRIEF.md",
+                "$p = 'docs\\BRIEF.md'; Set-Content $p x",
+                "Remove-Item -Recurse -Force acceptance"):
+            expect(f"guard blocks a PowerShell write: {command}",
+                   guard(root, powershell(command)) == 2)
+        # Ordinary commands of a run, some of which read a locked file.
+        for command in (
+                "cat docs/BRIEF.md | head -3",
+                "git diff --stat -- docs/BRIEF.md",
+                "sha256sum docs/BRIEF.md acceptance/tests/p03_demo.rs",
+                "cp README.md docs/phases/phase-03/copy.md",
+                "echo 'see docs/BRIEF.md' > docs/phases/phase-03/note.txt",
+                "git checkout -- crates/phys_math/src/lib.rs",
+                "git add -A && git commit -q -F message.txt",
+                "cargo clippy --workspace --all-targets -- -D warnings",
+                "python tools/gate/selftest.py",
+                "python tools/gate/gate.py check --phase 3 | tee check.txt",
+                "rm -rf target"):
+            expect(f"guard still allows: {command}", guard(root, bash(command)) == 0)
+        for command in (
+                "Get-Content docs\\BRIEF.md -TotalCount 3",
+                "(Get-FileHash docs\\BRIEF.md).Hash",
+                "Set-Content -Path docs\\phases\\phase-03\\note.txt -Value x"):
+            expect(f"guard still allows in PowerShell: {command}",
+                   guard(root, powershell(command)) == 0)
+        elsewhere = (temp / "elsewhere").as_posix()
+        expect("guard allows a write to the same name outside the project",
+               guard(root, bash(f"cp README.md {elsewhere}/docs/BRIEF.md")) == 0)
+        other = dict(bash("cp ../README.md BRIEF.md"), cwd=str(root / "docs"))
+        expect("guard reads a relative name against the working folder", guard(root, other) == 2)
+        expect("guard fails closed on a malformed shell call",
+               guard(root, {"tool_name": "Bash", "tool_input": "not an object"}) == 2)
+        settings =(Path(__file__).resolve().parents[2] / ".claude/settings.json").read_text(
             encoding="utf-8")
         expect("guard is wired to both shell tools", "Bash|PowerShell" in settings)
         expect("guard fails closed on missing path",
