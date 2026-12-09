@@ -1,11 +1,11 @@
 {
-  "created": "2026-12-08T11:54:11-04:00",
+  "created": "2026-12-08T21:05:11-04:00",
   "files": {
     ".claude/settings.json": "dc7a776806a110e556d8cd6bfc4684a82b49878fb30db7de543101519dd25006",
     ".gitattributes": "23302dd90b8bb74b44d365fafef8df20f809b61cb347023951ecf60a88a29651",
     ".github/workflows/ci.yml": "f64dd2863103145415281baacd22c3e330124e357caccc19181048a1dc5ec9ec",
     "CLAUDE.md": "2b6315805b257942ebbbc7604c2b71c929d74b3b6eac6592f95391ff528339a1",
-    "acceptance/Cargo.toml": "ce3a450994bcd954983f76607ecfabe8849d9195608161d16b17123f80ba5f02",
+    "acceptance/Cargo.toml": "252d0c3c5ecfa0aa97aa1656b580023f1e06ddf56b6633bf372341ba30363a22",
     "acceptance/README.md": "f2749b2ac9b874820b698356525343142d85655313274924f05d44633c323f94",
     "acceptance/src/lib.rs": "d3d0c70b70321d26751c0018f0596ef8ab1e06eb0085a9799449fc923e664b53",
     "crates/phys_collision/clippy.toml": "e292579f898817788be7e798a9c20c40d132e3af51db627d8ae2d872092decdf",
@@ -20,8 +20,8 @@
     "tools/gate/core-clippy.toml": "e292579f898817788be7e798a9c20c40d132e3af51db627d8ae2d872092decdf",
     "tools/gate/gate.json": "176fa953c4080161563e84e3a85ef7adcd0f8065e1a3da27c4f612464642c35d",
     "tools/gate/gate.py": "01a8d4606a9db803849541282986468ffe0a220e1e325396dcbdf0403200e619",
-    "tools/gate/selftest.py": "02e3123aabef1962f3e60a1b8be3243fb9ec97d4afc7cb86efb3f7338d47f1a6",
-    "tools/guard/protect_files.py": "08fcceb7cd1bbeefdab37c6dd98adf2379771e659698029577d50850bbb387fa"
+    "tools/gate/selftest.py": "9ee4d829cc12df2911eb7ff113643306f2db3d6b807d62b42dbe18754a57ece1",
+    "tools/guard/protect_files.py": "605795be79e061d66451d91e7629289fc4e5674586b34c4485ae14c622e78f71"
   },
   "tests": []
 }

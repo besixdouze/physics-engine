@@ -4,13 +4,15 @@
 # phys_ffi and the property-testing crate from the start, so that later phases can add
 # tests without changing a locked file (ROADMAP G2.6).
 #
-# Version, edition and publish are written out here and are not inherited from the
-# workspace: a locked file must not take its meaning from a file that is not locked.
+# Version, edition, license and publish are written out here and are not inherited from
+# the workspace: a locked file must not take its meaning from a file that is not locked.
 [package]
 name = "phys_acceptance"
 description = "Acceptance tests of the physics engine. There are no tests yet."
 version = "0.0.0"
 edition = "2024"
+# The user's decision of 2026-12-08 (docs/DECISIONS.md D-027); the same as the workspace.
+license = "MIT OR Apache-2.0"
 publish = false
 
 [dev-dependencies]
