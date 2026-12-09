@@ -570,7 +570,38 @@ clones included.
 
 ### 11. The push and its CI run
 
-Added after the push, in the run's second commit.
+Written after the push, in the run's second commit.
+
+```
+$ git push origin main
+To https://github.com/besixdouze/physics-engine.git
+   802351c..7a45d03  main -> main
+push exit code: 0
+
+$ gh run list --branch main --limit 3
+48327205335 ci push 7a45d03 queued  2026-12-09T14:42:48Z
+48210162422 ci push 802351c completed success 2026-12-09T02:05:09Z
+
+$ gh run watch 48327205335 --interval 30 --exit-status
+watch exit code: 0
+$ gh run view 48327205335 --json ...
+workflow ci, event push, branch main, sha 7a45d0342e3883b00cb9237b70f6ec9b161ca8cf
+status completed, conclusion success, created 2026-12-09T14:42:48Z, updated 2026-12-09T14:48:44Z
+checks (windows-latest): success
+checks (macos-latest):   success
+checks (ubuntu-latest):  success
+each job: Format: success, Lint: success, Tests (debug): success,
+          Tests (release): success, Build for wasm32: success, Gate self-test: success
+```
+
+**CI run 48327205335 passed on Windows, Linux and macOS for commit 7a45d03,** the fix
+run's first commit. What that covers: the project as it is, with the unpatched gate and
+its 81 checks, and no tests. It does not cover the patch: a patch file is not applied by
+CI. `tools/comparison` is outside the workspace, so CI did not run the judge either.
+
+The second commit holds this section and the matching lines of `docs/STATUS.md`, and
+nothing else. Its push starts one more CI run; that result is in my closing message, not
+in this file.
 
 ## Files changed in this run
 
