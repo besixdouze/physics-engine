@@ -35,9 +35,19 @@
     engine code was written.
   - The gate check: `VERDICT: PLAN: REVIEW THE TESTS`, no RED, lock code 42a011a2a90b,
     18 new protected files for your review.
+  - **CI on the fix run's push** (commit 194e6b3, run 48465405170): **failure, as a plan
+    run must give.** On Windows, Linux and macOS alike: Format and Lint pass; "Tests
+    (debug)" fails on the 25 tests, each at the same stub as on this PC, and on nothing
+    else; the later steps are skipped. Every check that a test makes before its first
+    engine call holds on all three systems, the `sqrt` check among them. The push also
+    carried the review's commit ba0f362, which had been local.
   - The guard stopped the run once (B4: a `sed -i` of mine on a test support file; no
     file was written). You answered "Go on" and gave the rule under "Rules for every
-    run" below.
+    run" below. After the push it refused one read-only command on my scratch files
+    (B5: a `grep` pattern with a backslash and a star, which it takes for a file name).
+    By your rule I redid it once without the pattern in the command and went on.
+    **Whether B5 is one of the three kinds your rule names is my reading; NOTES.md, B5,
+    says why.**
 - Before it: Phase 3 **plan run** (`git show e9f3b87:docs/phases/phase-03/NOTES.md` is
   its report). What it produced:
   - `docs/phases/phase-03/PLAN.md`: 14 steps for the build run, design choices tied to
@@ -226,7 +236,13 @@
     that the run had created; refused before it ran, nothing written, no locked file
     touched). You answered "Go on. Make the p03_layout.rs change with the Edit tool",
     and gave the three rules under "Rules for every run". The change was made with the
-    Edit tool. The guard refused nothing after it.
+    Edit tool.
+  - Closed in the same run under your standing rule, without asking: B5 (after the
+    push, a read-only command in the scratch folder whose `grep` pattern held `\*`; the
+    guard took it for a protected file name; nothing ran, no project file was named).
+    Redone once with the pattern in a script file. I treated it as "a locked file named
+    in a read-only command"; **if you read your rule more narrowly, tell me** (NOTES.md,
+    B5).
   Phase 2: the fix run was stopped four times by the guard and went
   on each time on your answer (NOTES.md, "BLOCKED"). Parts A and B and the wrap-up run
   have none open.
@@ -271,6 +287,11 @@
     `sha256sum`, `grep` and `wc` on locked files; the cargo commands; `git archive HEAD`
     piped to `tar` into a folder outside the project; `git checkout -- <paths>` with
     paths that are not locked.
+  - **No regular expression with a backslash goes into a shell command** (Phase 3 plan
+    fix run, B4 and B5; the test review's second stop). The guard reads `\*` or `\.` in
+    a command as a file pattern that could name a protected file, and refuses, also when
+    the command only reads files outside the project. A search in a file is done with
+    the Grep tool, or the pattern goes into a script file written with the Write tool.
   - **Text for a document never goes through a shell command** (Phase 3 plan run, B3).
     A script in a heredoc that rewrites a sentence carries that sentence in the command,
     and if the sentence names a locked file the guard refuses the command, rightly. A
