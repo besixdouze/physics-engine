@@ -3225,6 +3225,162 @@ is about the lab, not the engine.**
 - Approved by user: points 1 to 9 are the user's words of 2026-12-09. **Not yet** seen or
   decided by the user: the choices a to k above; the proposals BC-40 to BC-44; the new
   and changed test code itself (the user's lock of the tests is that decision).
+  **Later (D-035, 2026-12-10): the choices a, b and c are accepted; g is changed (a
+  disabled body ignores a force); d, e, f, h, i and j are accepted as written, subject
+  to the second review; k is replaced by a rule of the user's; BC-40 to BC-44 wait for
+  the patch at Phase 3 approval.**
+
+### D-035: Phase 3 plan fix run 2: the choices a to k of D-034 decided; a disabled body ignores a push; a hull's 64 is counted on corners whatever the number of points; AT-03-12 stays as it is and its Phase 4 unlock is planned; the rules for `cargo fmt` and for a refused search (2026-12-10)
+- Phase: 3 (plan fix run 2). The user's answers of 2026-12-10 to the questions that the
+  plan fix run left in `docs/phases/phase-03/NOTES.md`
+  (`git show 9fc8b54:docs/phases/phase-03/NOTES.md`, "Questions for the user"). Words in
+  quotation marks are the user's.
+- Decision:
+  1. **The choices of D-034:**
+     - "a) accepted." Capacities of zero are valid.
+     - "b) accepted: count corners. A game developer passes a mesh's vertices, so
+       counting input points would refuse most real meshes."
+     - "c) accepted: outside its domain, a det:: function gives the same bits
+       everywhere."
+     - "g) a force on a disabled body is ignored, as for static and kinematic; add a
+       test."
+     - "d, e, f, h, i, j, k: accepted as written, subject to the second review."
+  2. **"Yes, a second review before the lock; I will start it in a separate session."**
+  3. **"BC-40 to BC-44: not now; bundle them into the patch at Phase 3 approval."**
+  4. **"cargo fmt MAY write, but only on non-locked packages: run it with -p for each
+     core crate and tool package, never on phys_acceptance; for phys_acceptance use
+     --check only and fix with the Edit tool."** This replaces choice k of D-034.
+  5. **"B5: a refused read-only search must be redone with the Grep or Read tool, NOT
+     with a script file. A script file to get past the guard is a workaround even when
+     harmless. Not a stop; just use the right tool."**
+  6. **"ARCHITECTURE.md 6's [PROPOSED] rule: the review checks it. PLAN.md is approved
+     together with the test lock. wasm32: the existing build-only step stays; running
+     tests on wasm32 is a known limit."**
+  7. **AT-03-12 and the world bound of Phase 4:** "check whether AT-03-12 as
+     ACCEPTANCE.md writes it can be met WITHOUT a body position outside D-016's 4 km
+     working range (for example the huge angular velocity alone reaching non-finite). If
+     yes, change the test now so it stays valid after Phase 4, and show it still fails
+     at the engine stub for the right reason. If the locked text requires an f32::MAX
+     position, leave it and record the planned Phase 4 unlock in STATUS.md."
+  8. "Do not implement the engine."
+- How each is carried out (the tests are in `acceptance/tests/`; none is locked yet):
+  - Point 1 a: nothing to change. The test had it (`at_03_12_bad_numbers_are_refused`).
+  - Point 1 b: the user's reason decides the case that D-034 b left open. **A point set
+    of any size is taken if its hull has 64 corners or fewer**, and the asset is the hull
+    of all of its points. The comment of `register_hull` and `ARCHITECTURE.md` 6 say so.
+    New in `at_03_12_bad_numbers_are_refused`: 133 points whose hull has 8 corners (the
+    corners of a box and 125 points inside it) and 128 points whose hull has 64 corners
+    (the bowl's 64 corners and 64 points inside) must be taken. The points inside come
+    first in both sets.
+  - Point 1 c: nothing to change. The 14 "outside the domain" lines of AT-03-09 stay.
+    `DETERMINISM.md` 4 no longer marks the rule [PROPOSED]. See choice e below.
+  - Point 1 g: new test `at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored`
+    (`p03_motion.rs`), 26 tests where there were 25. The comments of `apply_force`,
+    `apply_impulse`, `apply_torque` and `set_enabled` and `ARCHITECTURE.md` 6 say the
+    rule.
+  - Point 1 d, e, f, h, i, j: nothing to change.
+  - Points 2, 3 and 6: `docs/STATUS.md`. `docs/research/BRIEF_CHANGES.md` says under
+    BC-40 to BC-44 when they are bundled, and BC-41 and BC-43 carry the words for the
+    two rules above.
+  - Points 4 and 5: `docs/STATUS.md`, "Rules for every run". In this run `cargo fmt` was
+    run with `--check` only, on `phys_acceptance`, on `phys_world` and on the whole
+    workspace, and found nothing to change; no search was refused.
+  - Point 7: **the answer is no, and the test is not changed.** Evidence below.
+    `docs/STATUS.md` records the planned unlock in row K19 and under "Reminders by
+    phase", Phase 4.
+- **Why the answer to point 7 is no.** `ACCEPTANCE.md` AT-03-12 has "a test-only snapshot
+  image with a huge velocity ... reports `NonFinite` on the next step", at the default
+  steps. A test may require `NonFinite` only where every honest engine must end the tick
+  with a value that is not finite.
+  - **A linear velocity alone does not.** `x += h v` with `v = f32::MAX` from a start
+    inside 4 km: after one tick the position is 5.67e36 m at 60 Hz, which is finite. The
+    first tick that ends non-finite is tick 31 at 30 Hz, 61 at 60 Hz and 120 at 120 Hz.
+    For one tick to be enough the start must be at 0.9667 of `f32::MAX` or beyond at
+    30 Hz, 0.9833 at 60 Hz, 0.9917 at 120 Hz.
+  - **An angular velocity alone does not either: it depends on how the turn is coded.**
+    The exact result of the rule of `MATH.md` 3.3 for a huge `w` is finite: a turn by
+    nearly half a revolution, and `w` unchanged. An engine reports `NonFinite` only if
+    it lets `|t|^2 = (h |w| / 2)^2` overflow on the way, above `|w|` = 8.85e21 rad/s at
+    `h` = 1/240 s. Four honest codings of the one turn for three equal moments, at
+    `w = (f32::MAX, 0, 0)`: plain `f32` as the document writes it, and `f32` with each
+    sum of products in `f64` and the division kept: `NonFinite` (`|q|^2` = 0). **The
+    tests' own reference model of `Quat::turned`** (`p03_math.rs`, `RoundedOnce`), and
+    `f64` sums with one normalisation: a finite unit quaternion. For unequal moments the
+    tests' own `f64` model of the five turns (`support/p03_rigid.rs`) gives `w' = w`,
+    finite; plain `f32` gives NaN. A test that required `NonFinite` there would fail an
+    engine built like the tests' own reference models, or force the build run to code
+    the turn so that it overflows.
+  - **One kind of velocity-only case has an exact result out of range, and one rounding
+    removes it.** A quarter turn about principal axis 3 (rate `2 / h`) carries the
+    momentum of axis 2 to axis 1, whose moment is smaller: with moments (0.1, 0.2, 0.3)
+    and `w = (0, 0.9 f32::MAX, 2 / h)` the model gives 6.13e38 rad/s, which is `inf` as
+    an `f32`. With the third rate off by 1e-7 of the second (one `f32` rounding of a
+    rotation) or by 1e-16 (one `f64` rounding) the result is finite again. No engine can
+    be required to hit that case.
+  - So, with a velocity and nothing else, "on the next step" needs the body within one
+    tick's travel of the largest `f32`. The locked text requires that position in
+    effect, and the test's `f32::MAX` is the simplest such value.
+- **Choices the run made inside these, which the user has not seen:**
+  - a) **Point 1 g is applied to the three commands** (force, torque, impulse), as
+    D-034's rule for static and kinematic bodies names them. The user's words name "a
+    force".
+  - b) **A body that is disabled and asleep stays asleep:** the command is ignored and
+    does not clear the sleep flag. The test has the case.
+  - c) **What "ignored" is tested as:** the call returns `Ok`; hash and image are
+    unchanged by it; the world equals an untouched twin's while the body stays disabled,
+    when it is enabled again in the same tick, when it is enabled again three ticks
+    later, and in the three ticks after either. Control: the same command on the same
+    body while enabled must change the hash.
+  - d) **Point 1 b's control checks more than `Ok`:** a body with the hull of the 133
+    points must have the box's mass, centre and principal moments within AT-03-02's
+    limit for a hull (1e-4 relative; no new number). With the points inside first, a
+    builder that reads only the first 64 points makes a hull of an eighth of the volume
+    and fails. The 128-point set is checked for `Ok` only: the test's own hull oracle
+    stops on the bowl's flat faces.
+  - e) **Point 1 c and the bits of a NaN.** The user's words are "the same bits". The
+    test compares the bits of every result that is a number and counts every NaN as one
+    value (D-034 c; `DETERMINISM.md` 2, row 10: the sign and payload of a NaN are not
+    fixed in Rust or WebAssembly). Left as it was. If "the same bits" is meant for a NaN
+    too, each function must return one fixed NaN and the test's rule changes: asked in
+    NOTES.md.
+  - f) **For the Phase 4 unlock** the run names one way that keeps the body inside
+    4 km: a pending force of `f32::MAX` on a body lighter than `h` kg (or a torque on a
+    body whose moment is below `h`). `v' = v + h F / m` is then out of range in every
+    order of the operations (measured: `inf` in three `f32` orders and in `f64` rounded
+    once, for 0.001 kg at 60 and at 120 Hz; with 0.01 kg one order of three). It is not
+    "a huge velocity", so it is not AT-03-12 as the locked text writes it, and it was
+    not done now.
+- Options considered: for point 7, (a) the angular velocity of a body with equal moments
+  (coding-dependent, above); (b) the tuned quarter-turn case (ill-conditioned, above);
+  (c) a tick of one second or more, with which a linear velocity alone overflows in one
+  tick (the locked text has "defaults"); (d) "steps until `NonFinite`" in place of "on
+  the next step" (not the locked words either, and a body that leaves the bound in the
+  first substep meets Phase 4's rule first); (e) the pending force of choice f. For
+  point 1 b's control: `Ok` alone (does not catch a builder that reads the first 64
+  points); a case in AT-03-02's test (its locked range is "4 to 64 random points").
+- Why: the user's answers. For point 7: `CLAUDE.md`, "Never" 6 and 2: a test must not
+  require what only one way of rounding gives.
+- Evidence (2026-12-10; Windows 11, rustc 1.100.1; `docs/phases/phase-03/NOTES.md` has
+  the commands and outputs):
+  - Point 7: a scratch crate outside the project that includes the tests' own
+    `support/p03_num.rs` and `support/p03_rigid.rs` by path; its output is in NOTES.md,
+    Evidence 3.
+  - The 26 acceptance tests each stop at an engine stub with "not implemented", in debug
+    and in release; the new test at `crates\phys_world\src\config.rs:18:9`.
+  - The inner points of the 128-point set are 0.238 m or more inside the hull of the 64
+    corners (712 supporting planes, computed in the scratch crate); the inner points of
+    the 133-point set are 0.125 m or more from every face of the box.
+- **NOT RUN:** any engine code (none exists), so everything that the new test and the
+  new control do after their first engine call. The gate's self-test.
+- What would make us change it: the second review finding that a disabled body should
+  store a command after all, or that a body both disabled and asleep should wake; Phase
+  6's hull builder showing that a dense point set needs a limit of its own (time or
+  memory); the user reading "the same bits" for a NaN too; Phase 4's plan choosing what
+  a body that leaves the world bound returns, which decides the new way to poison a
+  world.
+- Approved by user: points 1 to 8 are the user's words of 2026-12-10. **Not yet** seen or
+  decided by the user: the choices a to f above, and the new test code itself. The
+  second review (point 2) reads both before the lock.
 
 ---
 

@@ -19,6 +19,10 @@
 //!   `flags` is changed, not the enabled bit alone;
 //! - in `at_03_12_bad_numbers_are_refused` (m9): restitution outside `[0, 1]`, point sets
 //!   that have no hull, too many hull corners, and capacities.
+//!
+//! Added in the plan fix run 2 of 2026-12-10 (`docs/DECISIONS.md` D-035):
+//! - in `at_03_12_bad_numbers_are_refused`: a point set of more than 64 points whose hull
+//!   has 64 corners or fewer is taken, and the asset is the hull of all of its points.
 
 #[path = "support/p03.rs"]
 mod p03;
@@ -30,7 +34,7 @@ use p03::layout::{
     Wrong,
 };
 use p03::mass::{self, Geom, Part};
-use p03::num::{add, fnv1a, q4_of, qrot, scale, v3_of, v3_to_f32};
+use p03::num::{add, fnv1a, norm, q4_of, qrot, scale, v3_of, v3_to_f32};
 use p03::rng::{Draw, Rng, seeds};
 use p03::scenes::{self, FlightScene, Scene, StateScene};
 use phys_world::{
@@ -57,6 +61,13 @@ const LAYOUT_LIMITS: layout::Limits = layout::Limits {
     mass_rel: 1.0e-4,
     quat_length: 1.0e-3,
 };
+
+/// In `at_03_12_bad_numbers_are_refused`: a hull registered from more than 64 points must
+/// be the hull of all of them (the user's decision of 2026-12-10, D-035). The points hold
+/// the corners of a box, so the body's mass, centre and principal moments are compared
+/// with the box's closed form within AT-03-02's limit for a hull, 1e-4 relative. Reason
+/// (ACCEPTANCE.md, AT-03-02): "`f32` input vertices; about 200 terms". Not a new number.
+const DENSE_HULL_REL: f64 = 1.0e-4;
 
 // ---- Case counts and ranges --------------------------------------------------------------
 
@@ -1689,6 +1700,42 @@ fn bowl_points() -> Vec<Vec3> {
         .collect()
 }
 
+/// 133 points whose hull has 8 corners: 125 points well inside the box of `corners` (a grid
+/// that stays 0.125 m or more from every face), and after them the 8 corners. Every
+/// coordinate is exact in `f32`. The points inside come first, so a builder that reads only
+/// the first 64 points gets a hull of an eighth of the volume.
+fn dense_box_points(corners: &[Vec3]) -> Vec<Vec3> {
+    let mut points: Vec<Vec3> = (0..125)
+        .map(|k| {
+            v(
+                0.25 + 0.125 * (k % 5) as f32,
+                0.25 + 0.125 * ((k / 5) % 5) as f32,
+                0.125 + 0.0625 * (k / 25) as f32,
+            )
+        })
+        .collect();
+    points.extend_from_slice(corners);
+    points
+}
+
+/// 128 points whose hull has 64 corners: the first 64 points of the bowl, each a corner,
+/// and before them 64 points inside their hull, each a corner moved half of the way to
+/// the mean of the 64 corners. The one nearest to the surface is 0.238 m inside the hull
+/// (computed once, outside the tests, from each of the 712 planes through three corners
+/// that have every other corner on one side), so no honest hull builder can take an inner
+/// point for a corner.
+fn bowl_with_inner_points() -> Vec<Vec3> {
+    let corners = &bowl_points()[..64];
+    let mean = |pick: fn(&Vec3) -> f32| corners.iter().map(pick).sum::<f32>() / 64.0;
+    let (cx, cy, cz) = (mean(|p| p.x), mean(|p| p.y), mean(|p| p.z));
+    let mut points: Vec<Vec3> = corners
+        .iter()
+        .map(|p| v(0.5 * (p.x + cx), 0.5 * (p.y + cy), 0.5 * (p.z + cz)))
+        .collect();
+    points.extend_from_slice(corners);
+    points
+}
+
 /// Point sets that have no convex hull with a volume, or too many corners. Review finding
 /// m9; `MATH.md` 4.3 ("Negative or zero volume is an error"), `ARCHITECTURE.md` 8 ("hull
 /// vertices (64)"). The sets in a plane and on a line are tilted against the axes, so a
@@ -1729,7 +1776,9 @@ fn bad_hulls(corners: &[Vec3]) -> Vec<(String, Vec<Vec3>)> {
 // written, a zero or a long quaternion normalised into something, a mass that is not
 // positive, friction that is negative or larger moving than at rest, restitution outside
 // 0 to 1, a hull asset with no volume or with more corners than the format has room for,
-// a capacity above the format's limit, and a call that refuses valid arguments too.
+// a capacity above the format's limit, and a call that refuses valid arguments too: among
+// them a hull builder that counts the points it is given instead of the corners of their
+// hull, or that reads only the first 64 of them.
 #[test]
 fn at_03_12_bad_numbers_are_refused() {
     for seed in seeds() {
@@ -2175,6 +2224,53 @@ fn at_03_12_bad_numbers_are_refused() {
                 hash,
                 "a create call that found no room changed the state"
             );
+
+            // The 64 is counted on the corners of the hull, not on the points given (the
+            // user's decision of 2026-12-10, D-035: "count corners. A game developer passes
+            // a mesh's vertices, so counting input points would refuse most real meshes").
+            // 133 points whose hull has 8 corners and 128 points whose hull has 64 corners
+            // are taken. The scene's own world has room for no more assets, so they go
+            // into a new one.
+            let mut dense = World::new(&WorldConfig {
+                capacities: scenes::capacities(1, 1, 2),
+                ..config
+            })
+            .expect("World::new refuses room for one body, one shape and two assets");
+            dense
+                .register_hull(77, &dense_box_points(&corners))
+                .expect("register_hull with 133 points whose hull has 8 corners");
+            dense
+                .register_hull(78, &bowl_with_inner_points())
+                .expect("register_hull with 128 points whose hull has 64 corners");
+            // And the asset is the hull of all of the points. `corners` are the corners of
+            // the box from the origin to (1, 1, 0.5): its half sides are (0.5, 0.5, 0.25),
+            // and so is its centre.
+            let half = [0.5, 0.5, 0.25];
+            let mut hull_shape = good_shape();
+            hull_shape.kind = ShapeKind::Hull { asset: 77 };
+            hull_shape.local_position = v(0.0, 0.0, 0.0);
+            hull_shape.local_rotation = Quat::IDENTITY;
+            let boxed = dense
+                .create_body(&good_body())
+                .expect("create_body with valid arguments");
+            dense
+                .create_shape(boxed, &hull_shape)
+                .expect("create_shape with the hull of 133 points");
+            let want = mass::principal(&mass::Props {
+                center: half,
+                ..mass::box_props(half, f64::from(hull_shape.density))
+            });
+            if let Err(why) = mass::compare(
+                &scenes::reported(&dense, boxed),
+                &want,
+                DENSE_HULL_REL,
+                norm(half),
+                None,
+            ) {
+                panic!(
+                    "the hull of 133 points, 8 of them the corners of a box, is not that box: {why}; seed {seed:#x}"
+                );
+            }
 
             println!(
                 "AT-03-12: seed {seed:#x}, {rate} Hz: {count} bad calls refused, state and hash unchanged"

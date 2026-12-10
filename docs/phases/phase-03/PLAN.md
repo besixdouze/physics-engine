@@ -21,6 +21,14 @@
   the byte layout of `SNAPSHOT.md` and the wake rule each have a test. You accepted the
   choices a, b, c and i of D-033, and f with the wake rule. HEAD at the start of that
   run: ba0f362.
+- **Changed in the plan fix run 2 of 2026-12-10**, on your answers to the questions of
+  the fix run (D-035). **Section 15 has the list.** In short: 26 tests where there were
+  25; a force, torque or impulse on a disabled body is ignored and has a test; a hull's
+  64 is counted on its corners whatever the number of points, with a control;
+  AT-03-12's poison test is unchanged, because a velocity alone cannot force a
+  non-finite state (section 15 and R12). **This plan is approved together with the lock
+  of the tests** (your answer 6), after the second review. HEAD at the start of that
+  run: 9fc8b54.
 - Words in quotation marks after a file name and line are copied from that file.
 
 ## 0. What the review must check hardest
@@ -46,10 +54,15 @@
 3. **D-033** in `docs/DECISIONS.md`: your answers of 2026-12-09 and the choices I made
    inside them.
 4. **Since the fix run: D-034 and section 14 below.** Eleven choices of mine (a to k)
-   that you have not seen are in the new and changed tests. A lock decides them. The
-   ones with most weight: capacities of zero are valid; the 64 of a hull is counted on
-   its corners; a `det::` function outside its domain must give the same result on every
-   platform; the new 32 ulp term of the stepped body point.
+   were in the new and changed tests. **You decided them on 2026-12-10 (D-035; section
+   15):** a, b and c accepted; g changed; the others accepted as written, subject to
+   this review. The ones with most weight: capacities of zero are valid; the 64 of a
+   hull is counted on its corners; a `det::` function outside its domain must give the
+   same result on every platform; the new 32 ulp term of the stepped body point.
+5. **Since the fix run 2: D-035 and section 15 below.** One test and one control are
+   new and have never run (they have no model): a force, torque or impulse on a
+   disabled body is ignored; more than 64 points with a hull of 64 corners or fewer are
+   taken. Six choices of mine (a to f of D-035) are in them and you have not seen them.
 
 ## 1. What Phase 3 builds, and what it does not
 
@@ -76,10 +89,10 @@ crate. "Passes" below always means the acceptance test named, unchanged.
 | 3 | `sin`, `cos`, `sin_cos`, `tan`: argument reduction and kernels, ported (C4) | `phys_math::det` | `at_03_03_sin_cos_tan_within_2_ulp` |
 | 4 | `asin`, `acos`, `atan`, `atan2`, `exp`, `ln`, ported (C4) | `phys_math::det` | `at_03_03_inverse_exp_ln_sqrt_within_their_ulp` |
 | 5 | Mass properties: signed tetrahedra in `f64`, closed forms, the parallel-axis sum for compounds, the principal frame by a fixed-count Jacobi (`MATH.md` 4.1 to 4.6) | `phys_math::mass` | `at_03_02_inward_winding_is_refused` |
-| 6 | Shape data; the convex hull of a point set by fixed rules, at most 64 corners; fewer than 4 points, a set with no volume and a hull of more than 64 corners are refused (D-034); the hull asset and its content hash. **The first dependency between crates** | `phys_collision` | unit tests only (the hull is reached through step 8) |
+| 6 | Shape data; the convex hull of a point set by fixed rules, at most 64 corners; fewer than 4 points, a set with no volume and a hull of more than 64 corners are refused (D-034); a point set of any size whose hull has 64 corners or fewer is taken, and the asset is the hull of all of its points (D-035); the hull asset and its content hash. **The first dependency between crates** | `phys_collision` | unit tests only (the hull is reached through step 8) |
 | 7 | Body arrays; the integrator: forces and gravity, damping, position, free rotation by five rational turns or one (`MATH.md` 3.1 to 3.5) | `phys_dynamics` | unit tests only |
 | 8 | `PhysError`, `WorldConfig`, handles with generations and free lists, `World::new`, create and destroy, mass recomputed from the shapes, `body_state` and `set_body_state` with the origin and centre-of-mass conversion (C7), every validation | `phys_world` | `at_03_02_sphere_box_capsule_closed_forms`, `at_03_02_hull_and_compound_against_two_oracles`, `at_03_12_bad_numbers_are_refused` |
-| 9 | `World::step`: stages 0, 5 (integration only) and 8 of `ARCHITECTURE.md` 5; forces, impulses, torques, which wake a sleeping dynamic body and are ignored on static and kinematic bodies (D-034); the setters | `phys_world` | `at_03_01_free_fall_matches_the_integrator`, `at_03_03_body_point_of_an_unequal_body_moves_at_w_cross_r`, `at_03_04_intermediate_axis_flip`, `at_03_05_free_rotation_keeps_energy_and_momentum`, `at_03_06_orientation_update_accuracy`, `at_03_11_forces_and_impulses`, `at_03_11_force_torque_and_impulse_wake_a_sleeping_body` (it also needs `state_hash` and `write_image` of step 10), `at_03_13_damping_is_what_the_document_says` |
+| 9 | `World::step`: stages 0, 5 (integration only) and 8 of `ARCHITECTURE.md` 5; forces, impulses, torques, which wake a sleeping dynamic body and are ignored on static and kinematic bodies (D-034) and on disabled bodies (D-035); the setters | `phys_world` | `at_03_01_free_fall_matches_the_integrator`, `at_03_03_body_point_of_an_unequal_body_moves_at_w_cross_r`, `at_03_04_intermediate_axis_flip`, `at_03_05_free_rotation_keeps_energy_and_momentum`, `at_03_06_orientation_update_accuracy`, `at_03_11_forces_and_impulses`, `at_03_11_force_torque_and_impulse_wake_a_sleeping_body` and `at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored` (both also need `state_hash` and `write_image` of step 10), `at_03_13_damping_is_what_the_document_says` |
 | 10 | The schema as one list; `write_image`, `read_image`, `state_hash`, `save_rollback`, `restore_rollback` written from it; `AssetTable`; the loader's validation (`NETCODE.md` 6; no world bound in Phase 3, D-034); `NonFinite` and the poisoned world | `phys_world::snapshot` | `at_03_08_replay_after_restore_gives_the_same_hashes`, `at_03_08_rollback_with_pending_forces_replays_bit_for_bit`, `at_03_08_hash_covers_every_field_of_the_schema`, `at_03_08_image_layout_matches_snapshot_md`, `at_03_12_non_finite_state_poisons_the_world` |
 | 11 | `FixedStep`: whole nanoseconds, at most `N` ticks per frame, the rest of a backlog dropped | `phys_world::host` | `at_03_07_fixed_step_accumulator` |
 | 12 | Whatever the two whole-engine tests find. No new feature. **When `at_03_09_same_hashes_run_against_run` first passes on this PC, the run says so to you at once: that is when you apply `P03-ci.patch`** (D-033, point 14) | all | `at_03_10_no_heap_allocation_in_step`, `at_03_09_same_hashes_run_against_run` |
@@ -98,7 +111,9 @@ All bodies are `unimplemented!()`. 67 of them: 27 in `phys_math`, 40 in `phys_wo
 `phys_collision` and `phys_dynamics` are untouched; the build run fills them (steps 6
 and 7) behind this API. **The fix run added no signature and changed none.** It changed
 comments only, in `phys_math/src/det.rs`, `phys_world/src/world.rs` and
-`phys_world/src/body.rs`, so that they say what D-034 decided.
+`phys_world/src/body.rs`, so that they say what D-034 decided. **The fix run 2 did the
+same** for D-035, in `phys_world/src/world.rs` only (`register_hull`, the three push
+calls, `set_enabled`).
 
 - `phys_math`: `Vec3`, `Quat`, `Mat3` (`types.rs`); `det::{sin, cos, sin_cos, tan, asin,
   acos, atan, atan2, exp, ln, sqrt, min, max, clamp}`; `mass::{MassProperties, MassError,
@@ -220,7 +235,7 @@ Commands: `cargo test --workspace --locked --no-fail-fast` and the same with `--
 
 | Item | What proves it |
 |---|---|
-| G3.1 math against an independent oracle | `p03_math.rs`: `at_03_03_sin_cos_tan_within_2_ulp`, `at_03_03_inverse_exp_ln_sqrt_within_their_ulp`, `at_03_03_min_max_clamp_follow_the_one_rule`, `at_03_03_quaternion_and_matrix_helpers`, `at_03_03_body_point_moves_at_w_cross_r`. `p03_motion.rs`: `at_03_03_body_point_of_an_unequal_body_moves_at_w_cross_r` (fix run, m4), `at_03_06_orientation_update_accuracy`, `at_03_11_forces_and_impulses`, `at_03_11_force_torque_and_impulse_wake_a_sleeping_body` (fix run, D-034). Since the fix run `sqrt` is compared with the root rounded to `f32`, and every other function with the true value and with the rounded value, the larger error counting. Oracle: `support/p03_trig.rs`, the platform's `f64` functions (29 bits finer than an `f32` gap), with its own exact argument reduction for `sin`, `cos` and `tan` (pi to about 300 bits by Machin's formula, in 384-bit fixed point). It calls no engine code |
+| G3.1 math against an independent oracle | `p03_math.rs`: `at_03_03_sin_cos_tan_within_2_ulp`, `at_03_03_inverse_exp_ln_sqrt_within_their_ulp`, `at_03_03_min_max_clamp_follow_the_one_rule`, `at_03_03_quaternion_and_matrix_helpers`, `at_03_03_body_point_moves_at_w_cross_r`. `p03_motion.rs`: `at_03_03_body_point_of_an_unequal_body_moves_at_w_cross_r` (fix run, m4), `at_03_06_orientation_update_accuracy`, `at_03_11_forces_and_impulses`, `at_03_11_force_torque_and_impulse_wake_a_sleeping_body` (fix run, D-034), `at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored` (fix run 2, D-035). Since the fix run `sqrt` is compared with the root rounded to `f32`, and every other function with the true value and with the rounded value, the larger error counting. Oracle: `support/p03_trig.rs`, the platform's `f64` functions (29 bits finer than an `f32` gap), with its own exact argument reduction for `sin`, `cos` and `tan` (pi to about 300 bits by Machin's formula, in 384-bit fixed point). It calls no engine code |
 | G3.2 mass properties | `p03_mass.rs`: `at_03_02_sphere_box_capsule_closed_forms`, `at_03_02_hull_and_compound_against_two_oracles`, `at_03_02_inward_winding_is_refused` |
 | G3.3 free fall; convergence | `p03_motion.rs`: `at_03_01_free_fall_matches_the_integrator` (four tick rates; explicit Euler rejected in every resolving case); `at_03_06_orientation_update_accuracy` (ten step sizes, error bound in `(w h)^2`) |
 | G3.4 flip; momentum and energy | `p03_motion.rs`: `at_03_04_intermediate_axis_flip`, `at_03_05_free_rotation_keeps_energy_and_momentum`. Both also require the error to shrink when the step is halved (`ACCEPTANCE.md` line 161) |
@@ -345,7 +360,7 @@ that is reported is an acceptable end of a run.
 | R5 | AT-03-10: something allocates in `step()` that I did not foresee (a `Vec` in a scratch path, a formatted error) | Fix the code. The test names the scene and the first tick |
 | R6 | AT-03-09 across systems: a difference shows only in CI, after the patch is applied | The test's lines name scene, seed, case and tick of the first difference. Then find the operation; a difference is a bug, never a tolerance |
 | R7 | AT-03-12's poison case needs a state that turns non-finite in one tick. The image sets position and velocity to `f32::MAX`, so `x + h v` overflows in the first substep. If the loader's rules ever refuse huge finite values, the case cannot be built | `NETCODE.md` line 171 says validation does not judge "whether the state is sensible", so the loader accepts it. A change there is a spec change and yours. **Decided by you on 2026-12-09 (D-034, review finding M1): Phase 3 has no world bound; the test stays as written.** See R12 |
-| R12 | **The world bound of Phase 4 against this locked test.** `NETCODE.md` 6 now says that the bound (4 km, D-016) is enforced from Phase 4. A loader that enforces it refuses a body at `f32::MAX`, and `at_03_12_non_finite_state_poisons_the_world` requires that image to load | The Phase 4 plan run proposes another way to poison a world and the change of this test; the unlock is yours (BC-43; STATUS.md, "Reminders by phase") |
+| R12 | **The world bound of Phase 4 against this locked test.** `NETCODE.md` 6 now says that the bound (4 km, D-016) is enforced from Phase 4. A loader that enforces it refuses a body at `f32::MAX`, and `at_03_12_non_finite_state_poisons_the_world` requires that image to load | The Phase 4 plan run proposes another way to poison a world and the change of this test; the unlock is yours (BC-43; STATUS.md, "Reminders by phase"). **Checked in the fix run 2 at your order (D-035, point 7): the test cannot be changed now so that it survives.** A velocity alone, with the body inside 4 km, forces no non-finite state within one tick (section 15). One way for Phase 4 that keeps the body inside 4 km is a pending force of `f32::MAX` on a body lighter than `h` kg; it needs other words than the locked "a huge velocity" |
 | R13 | **`Quat::rotate` and `to_mat3` then `mul_vec3` have little room.** The reference model (sums in `f64`, rounded once, the unit quaternion not normalised again) measures 5.239 and 7.479 ulp against the limit of 8, which you kept (D-034). An engine that orders the operations otherwise may measure more | Measure in step 1. Above 8: BLOCKED with the numbers; the limit is not touched |
 | R14 | **The 14 "outside the domain" lines of AT-03-09** ask that `det::asin(2)` or `det::exp(NaN)` give the same result on every platform [PROPOSED, D-034]. The ported kernels were not written for such inputs | Give every function a first branch for inputs outside its domain, with a fixed result. If a platform still differs: BLOCKED with the line |
 | R8 | Test time. Debug run of all Phase 3 tests today, with every engine part missing: 34 s (mass sampling 25 s). With an engine the 200-body replay cases and 1,000-tick allocation scenes are added | Measure in the build run. If CI's 30 minutes are at risk, report it; cases are not cut |
@@ -572,8 +587,8 @@ findings, a decision before the lock, twelve minor findings. Your order decided 
 | m11 | wasm32 is not run in CI: a known limit in STATUS.md and `DETERMINISM.md` 6 | |
 | m12 | New test: `image_schema()` against the test's own table of `SNAPSHOT.md` 4, and the bytes of a small world read with that table | `p03_state.rs`, `support/p03_layout.rs` (new) |
 
-**What I chose inside your order, and you have not seen** (D-034, a to k). A lock of the
-tests decides each:
+**What I chose inside your order, and you had not seen** (D-034, a to k). **Decided by
+you on 2026-12-10 (D-035; section 15 says what each answer changed):**
 - a) capacities of zero are valid, and the first create call returns `CapacityExceeded`;
 - b) the 64 of a hull is counted on its corners; 65 or more input points with a smaller
   hull are not tested either way;
@@ -593,4 +608,52 @@ tests decides each:
 every changed test has never run: each stops at a stub (R11). The review's world-level
 fakes (a snapshot that drops pending forces, a loader that drops a flag bit) need a
 working `World` and were not built. The math-level fakes were built in a throwaway clone
-and behave as they should (NOTES.md, Evidence 3).
+and behave as they should (the fix run's NOTES.md, Evidence 3:
+`git show 9fc8b54:docs/phases/phase-03/NOTES.md`).
+
+## 15. The plan fix run 2 of 2026-12-10: your answers to the fix run's questions
+
+Your answers are D-035. No tolerance was loosened and no engine code was written.
+
+**The tests: 26, in the same six files; twelve support files (none new, none changed).**
+
+| Your answer | What changed | Where |
+|---|---|---|
+| a) capacities of zero: accepted | Nothing. The test had it | |
+| b) "count corners. A game developer passes a mesh's vertices" | The case that D-034 b left open is decided: a point set of any size is taken if its hull has 64 corners or fewer. New control: 133 points with a hull of 8 corners and 128 points with a hull of 64 corners must be taken; a body with the first hull must have the mass properties of the box, within AT-03-02's 1e-4 | `p03_state.rs`, in `at_03_12_bad_numbers_are_refused`; the comment of `register_hull`; `ARCHITECTURE.md` 6 |
+| c) outside its domain "the same bits everywhere": accepted | Nothing. `DETERMINISM.md` 4 no longer marks the rule [PROPOSED]. The test counts every NaN as one value, as before (an open question of D-035) | |
+| g) "a force on a disabled body is ignored, as for static and kinematic; add a test" | New test `at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored`: 20 bodies for each seed, awake and asleep, the three commands. The call is `Ok`; hash and image do not change; the world equals an untouched twin's while the body stays disabled, when it is enabled again in the same tick or three ticks later, and for three ticks after. Control: the same command on the same body while enabled changes the hash | `p03_motion.rs`; the comments of the three push calls and of `set_enabled`; `ARCHITECTURE.md` 6 |
+| d, e, f, h, i, j: accepted as written | Nothing | |
+| k) and your answer 4: `cargo fmt` may write on packages that are not locked | The rule in STATUS.md. In this run the formatter found nothing to change | |
+| 7) AT-03-12 against the world bound of Phase 4 | **No change of the test.** The check you ordered says no (below) | R12; STATUS.md, row K19 and "Reminders by phase", Phase 4 |
+
+**Why AT-03-12's poison test is not changed.** The locked text asks for "a huge
+velocity" and `NonFinite` "on the next step", at the default steps. Measured in a scratch
+crate with the tests' own models (NOTES.md, Evidence 3):
+- a linear velocity of `f32::MAX` from a start inside 4 km: the position after one tick
+  is finite (5.67e36 m at 60 Hz); the first tick that ends non-finite is tick 31, 61 or
+  120 at 30, 60 or 120 Hz;
+- an angular velocity of `f32::MAX`: the exact result of the rule of `MATH.md` 3.3 is
+  finite. Plain `f32` code reports `NonFinite` because `(h |w| / 2)^2` overflows on the
+  way; the tests' own reference model of `Quat::turned` and their `f64` model of the
+  five turns give a finite state. A test cannot require one of two honest results;
+- the one tuned case whose exact result is out of range (a quarter turn that carries
+  momentum to an axis of smaller moment) is finite again after one rounding.
+So "a huge velocity" with "on the next step" needs the body within one tick's travel of
+the largest `f32`, and the test keeps its `f32::MAX`. **The unlock in Phase 4 is
+planned** (R12).
+
+**What I chose inside your answers, and you have not seen** (D-035, a to f):
+- a) the rule for a disabled body is applied to the three commands; your words name a
+  force;
+- b) a body that is disabled and asleep stays asleep when it gets a command;
+- c) what "ignored" is tested as (the table above);
+- d) the control for the hull compares mass properties, and the points inside come
+  first in both point sets;
+- e) a NaN result outside the domain still counts as one value, where your words are
+  "the same bits";
+- f) the pending force is named as one way for Phase 4, and not done now.
+
+**What this run could not show.** The new test and the new control have no model, so
+nothing of them has run: each stops at `Capacities::default` (R11). The second review
+reads them before the lock.

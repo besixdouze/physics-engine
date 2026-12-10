@@ -249,16 +249,20 @@ world.debug_contacts() / debug_islands() / debug_aabbs() / debug_joint_errors() 
     and acts**, as Unity's `AddForce` does (the user's decision). The result is the same,
     bit for bit, as waking the body first and then giving the command. **On a static or
     a kinematic body the three calls are ignored and return `Ok`**: nothing is stored
-    and the state hash does not change.
+    and the state hash does not change. **The same on a disabled body of any type** (the
+    user's decision of 2026-12-10, D-035): no flag changes, a disabled body that sleeps
+    stays asleep, and nothing of the command is there when the body is enabled again.
   - `restitution` is from 0 to 1, both ends included (the user's decision); outside it,
     `InvalidArgument`.
   - `register_hull` refuses, with `InvalidArgument`, fewer than 4 points, a point set
     whose hull has no volume (`MATH.md` 4.3), and a hull with more than 64 corners
-    (section 8). [PROPOSED:] the 64 are counted on the hull's corners. A hull of exactly
-    64 corners is taken. Whether more than 64 input points with a smaller hull are valid
-    is not decided and not tested.
-  - [PROPOSED:] a capacity of zero in `WorldConfig` is valid. The first create call of
-    that kind returns `CapacityExceeded` with the kind and `needed: 1`.
+    (section 8). **The 64 are counted on the hull's corners, not on the points given**
+    (the user's decision of 2026-12-10, D-035: a game developer passes a mesh's
+    vertices). A hull of exactly 64 corners is taken, and so is a point set of any size
+    whose hull has 64 corners or fewer; the asset is the hull of all of its points.
+  - A capacity of zero in `WorldConfig` is valid (accepted by the user, D-035). The
+    first create call of that kind returns `CapacityExceeded` with the kind and
+    `needed: 1`.
 - **Origin and centre of mass** (added in the Phase 3 plan run of 2026-12-09 on the
   user's decision, D-033; unreviewed). `BodyDesc.position` and `BodyState.position` are
   the world position of the body's **origin**: the point that the local poses of its
