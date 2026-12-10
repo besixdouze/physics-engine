@@ -234,9 +234,34 @@ pub fn walk(bytes: &[u8], schema: &[SectionSchema]) -> Result<Vec<FieldAt>, Stri
     Ok(out)
 }
 
+/// The one-bit changes of a body's `flags`, in the order of `mutate`'s `variant`: the bit
+/// and its name (`SNAPSHOT.md` section 4: bits 0 and 1 are the type, bit 2 enabled, bit 3
+/// asleep). Review finding m8: the first text flipped the enabled bit only.
+pub const FLAG_BITS: [(u32, &str); 4] = [
+    (4, "enabled"),
+    (8, "asleep"),
+    (1, "type, bit 0"),
+    (2, "type, bit 1"),
+];
+/// The flag changes of which at least one must be accepted by the loader: a body that is
+/// enabled or not, and one that is asleep or not, is a valid state on its own. A changed
+/// type bit may be refused (a static body has inverse mass 0, `NETCODE.md` 6; type 3 does
+/// not exist), so it stands with the links: an error or another hash.
+pub const FLAG_BITS_ACCEPTED: usize = 2;
+
+/// How many different one-field changes `mutate` has for this field.
+pub fn variants(field: &FieldAt) -> usize {
+    if field.part == "bodies" && field.name == "flags" {
+        FLAG_BITS.len()
+    } else {
+        1
+    }
+}
+
 /// Changes one field to another value that is valid on its own where one exists
 /// (`SNAPSHOT.md` section 5, check 4). Returns false if this record holds a value for
 /// which the rule has no other valid value (a kinetic friction of zero cannot go lower).
+/// `variant` is below `variants(field)`.
 ///
 /// The rules, by kind and name:
 /// - `F32`: `kinetic_friction` is halved (it must stay at or below the static value);
@@ -246,9 +271,11 @@ pub fn walk(bytes: &[u8], schema: &[SectionSchema]) -> Result<Vec<FieldAt>, Stri
 ///   `(0.125, 0.25, 0.5)` added.
 /// - `Quat`: the conjugate, which has the same length to the last bit; the identity
 ///   becomes a half turn about X.
-/// - `U32`: `flags` has its "enabled" bit flipped; any other gets 1 added.
+/// - `U32`: a body's `flags` has the bit of `FLAG_BITS[variant]` flipped; any other gets 1
+///   added.
 /// - `U64`: 1 is added.
-pub fn mutate(bytes: &mut [u8], field: &FieldAt) -> bool {
+pub fn mutate(bytes: &mut [u8], field: &FieldAt, variant: usize) -> bool {
+    assert!(variant < variants(field), "no such change of this field");
     let at = field.at;
     match field.kind {
         FieldKind::F32 => {
@@ -298,8 +325,8 @@ pub fn mutate(bytes: &mut [u8], field: &FieldAt) -> bool {
             write_u32(
                 bytes,
                 at,
-                if field.name == "flags" {
-                    x ^ 4
+                if field.part == "bodies" && field.name == "flags" {
+                    x ^ FLAG_BITS[variant].0
                 } else {
                     x.wrapping_add(1)
                 },
@@ -316,7 +343,8 @@ pub fn mutate(bytes: &mut [u8], field: &FieldAt) -> bool {
 /// The fields of `SNAPSHOT.md` section 4 that can hold another valid value on their own:
 /// `(part, field)`. For each of them at least one change must be accepted by the loader.
 /// Every other field is a link, a count-like value or an asset reference; a change to one
-/// of those may be refused.
+/// of those may be refused, and a refusal counts (`SNAPSHOT.md` section 5, check 4): the
+/// loader did not drop the field. What never passes is a loaded world with the old hash.
 pub const VALUE_FIELDS: [(&str, &str); 28] = [
     ("world", "tick"),
     ("world", "tick_nanos"),

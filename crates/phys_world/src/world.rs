@@ -25,8 +25,10 @@ pub struct World {
 
 impl World {
     /// Makes an empty world at tick 0. May allocate. A zero tick or substep count, a
-    /// gravity that is not finite, or a capacity above the format's limit is
-    /// `InvalidArgument` (`ARCHITECTURE.md` section 8).
+    /// gravity that is not finite, or a capacity above the format's limit (2^24 bodies,
+    /// 2^24 shapes) is `InvalidArgument` (`ARCHITECTURE.md` section 8). A capacity of
+    /// zero is valid: the first create call of that kind then returns `CapacityExceeded`
+    /// and changes nothing (`docs/DECISIONS.md` D-034).
     pub fn new(_config: &WorldConfig) -> Result<World, PhysError> {
         unimplemented!()
     }
@@ -53,7 +55,11 @@ impl World {
         unimplemented!()
     }
 
-    /// Builds the convex hull of 4 to 64 points and registers it under `id`.
+    /// Builds the convex hull of the points and registers it under `id`. `InvalidArgument`
+    /// and nothing changes if a coordinate is not finite, if there are fewer than 4 points,
+    /// if the hull has no volume (all points in one plane, on one line or at one place;
+    /// `docs/spec/MATH.md` 4.3), or if it has more than 64 corners (`ARCHITECTURE.md`
+    /// section 8). A hull of exactly 64 corners is taken (`docs/DECISIONS.md` D-034).
     pub fn register_hull(
         &mut self,
         _id: AssetId,
@@ -109,7 +115,12 @@ impl World {
     }
 
     /// Adds a force at a world point for the next tick: it acts in every substep of that
-    /// tick and is cleared at its end (`ARCHITECTURE.md` section 5, stage 8). Wakes the body.
+    /// tick and is cleared at its end (`ARCHITECTURE.md` section 5, stage 8).
+    ///
+    /// On a sleeping dynamic body the call clears the sleep flag and the force acts. On a
+    /// static or a kinematic body it is ignored and returns `Ok`: nothing is stored, and
+    /// the state hash does not change (`docs/DECISIONS.md` D-034). The same holds for
+    /// `apply_impulse` and `apply_torque`.
     pub fn apply_force(
         &mut self,
         _body: BodyHandle,
@@ -120,7 +131,8 @@ impl World {
     }
 
     /// Changes the velocities at once: `dv = P / m`, `dw = I_world^-1 (r x P)` with `r`
-    /// from the centre of mass to the world point. Wakes the body.
+    /// from the centre of mass to the world point. Wakes a sleeping dynamic body; ignored
+    /// on a static or a kinematic body, as `apply_force`.
     pub fn apply_impulse(
         &mut self,
         _body: BodyHandle,
@@ -130,7 +142,8 @@ impl World {
         unimplemented!()
     }
 
-    /// Adds a torque for the next tick, as `apply_force`. Wakes the body.
+    /// Adds a torque for the next tick, as `apply_force`. Wakes a sleeping dynamic body;
+    /// ignored on a static or a kinematic body.
     pub fn apply_torque(&mut self, _body: BodyHandle, _torque: Vec3) -> Result<(), PhysError> {
         unimplemented!()
     }

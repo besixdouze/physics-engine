@@ -281,6 +281,9 @@ pub enum Model {
     FirstOrderNoNormalise,
     /// The body turns by half the angle each step.
     HalfAngle,
+    /// `q += h/2 q (w, 0)`, normalised: the body-frame form of the derivative, used with a
+    /// world-frame angular velocity (`MATH.md` 2.3 says why that is wrong).
+    RightMultiplied,
 }
 
 fn solve3(m: M3, b: V3) -> V3 {
@@ -392,6 +395,72 @@ pub fn step(rotor: &Rotor, s: Spin, model: Model) -> Spin {
             q: turn_world(s.q, s.w, h / 2.0),
             w: s.w,
         },
+        Model::RightMultiplied => {
+            let d = qmul(s.q, [s.w[0], s.w[1], s.w[2], 0.0]);
+            let q = qnormalize([
+                s.q[0] + 0.5 * h * d[0],
+                s.q[1] + 0.5 * h * d[1],
+                s.q[2] + 0.5 * h * d[2],
+                s.q[3] + 0.5 * h * d[3],
+            ]);
+            Spin { q, w: s.w }
+        }
+    }
+}
+
+/// The limits of the world-level part of AT-03-03: "a rotation about a non-principal axis
+/// moves a body point at `w x r`".
+#[derive(Clone, Copy, Debug)]
+pub struct PointSpeedLimits {
+    /// The share of `|w x r|` allowed for each unit of `|w| h`: the chord of the turn
+    /// against its tangent.
+    pub share_per_wh: f64,
+    /// The multiple of `h |w_dot| |r|` allowed: the angular velocity of a body with unequal
+    /// moments changes during the step.
+    pub share_per_wdot_h: f64,
+    /// The rounding of the stored orientation: this many ulp of `|r|`, over `h`.
+    pub rounding_ulp: f64,
+}
+
+/// The size of the angular acceleration of a free body: Euler's equations in principal
+/// axes, `I w_dot = (I w) x w` (the same right-hand side as `rk4_flip_times`). A rotation
+/// does not change the size, so this is also its size in world axes.
+pub fn free_angular_acceleration(rotor: &Rotor, s: &Spin) -> f64 {
+    let (r, m) = (rotor.rates(s), rotor.moments);
+    let t = cross([m[0] * r[0], m[1] * r[1], m[2] * r[2]], r);
+    norm([t[0] / m[0], t[1] / m[1], t[2] / m[2]])
+}
+
+/// The pass rule of the world-level part of AT-03-03. Over one substep from the
+/// orientation `before.q` with the world angular velocity `before.w` to the orientation
+/// `after`, the body point `p` (body axes, from the centre of mass) moves at `w x r`:
+///
+/// `|(r1 - r0) / h - w x r0| <= a |w| h |w x r0| + b h |w_dot| |p| + c ulp(|p|) / h`
+///
+/// with `a`, `b` and `c` the three limits. The engine's orientations and every model's go
+/// through this function.
+pub fn body_point_rule(
+    rotor: &Rotor,
+    before: &Spin,
+    after: Q4,
+    p: V3,
+    limits: &PointSpeedLimits,
+) -> Result<(), String> {
+    let h = rotor.h;
+    let r0 = qrot(qnormalize(before.q), p);
+    let r1 = qrot(qnormalize(after), p);
+    let speed = scale(sub(r1, r0), 1.0 / h);
+    let want = cross(before.w, r0);
+    let allowed = limits.share_per_wh * norm(before.w) * h * norm(want)
+        + limits.share_per_wdot_h * h * free_angular_acceleration(rotor, before) * norm(p)
+        + limits.rounding_ulp * ulp32(norm(p)) / h;
+    let error = norm(sub(speed, want));
+    if within(error, allowed) {
+        Ok(())
+    } else {
+        Err(format!(
+            "the body point {p:?} moves at {speed:?}, w x r = {want:?}, off by {error:e} m/s (allowed {allowed:e})"
+        ))
     }
 }
 

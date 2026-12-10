@@ -591,6 +591,15 @@ impl RotorScene {
         self.rotor.h * f64::from(self.rotor.substeps)
     }
 
+    /// The body's orientation and angular velocity as the engine has them now.
+    pub fn spin_now(&self) -> Spin {
+        let state = self.world.body_state(self.body).expect("body_state");
+        Spin {
+            q: q4(state.rotation),
+            w: v3(state.angular_velocity),
+        }
+    }
+
     pub fn check_flip(&self, tol: f64, intervals: usize) -> Result<f64, String> {
         rigid::flip_rule(&self.rotor, &self.start, &self.states, tol, intervals)
     }
@@ -618,11 +627,8 @@ impl Scene for RotorScene {
     }
 
     fn after_tick(&mut self) {
-        let state = self.world.body_state(self.body).expect("body_state");
-        self.states.push(Spin {
-            q: q4(state.rotation),
-            w: v3(state.angular_velocity),
-        });
+        let now = self.spin_now();
+        self.states.push(now);
     }
 }
 

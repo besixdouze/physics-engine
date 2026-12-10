@@ -90,6 +90,24 @@ toolchain. NOT TESTED: whether Clippy accepts the current list (no Rust on this 
   in one fixed order of operations (Horner form, no "the compiler may regroup").
 - **Accuracy:** within 2 ulp of the true value (AT-03-03). It does not have to be
   correctly rounded. It has to be the **same** everywhere.
+  - **Which value the 2 ulp are measured from** (review finding m1 of
+    `docs/phases/phase-03/P03-test-REVIEW.md`; `docs/DECISIONS.md` D-034). This document
+    says "the true value"; `ACCEPTANCE.md` AT-03-03 says "the correctly rounded value,
+    computed in the support folder with `f64` and rounded to `f32`". **One rule for
+    both: a result must be within 2 ulp of the true value and within 2 ulp of the true
+    value rounded to `f32`**, an ulp being the gap between neighbouring `f32` at the
+    rounded value. The first half is the stricter one, by up to half an ulp, and a
+    result that meets it meets the second. The test measures both and the larger error
+    counts. `sqrt` is the exception: its result is the true root rounded to `f32`, 0 ulp.
+  - **The domain** (review finding m2). "Over its whole domain" means every finite `f32`
+    at which the function has a real value: every finite `f32` for `sin, cos, sin_cos,
+    tan, atan, exp`; every pair of finite `f32` for `atan2`, the zeros in every
+    combination included; `|x| <= 1` for `asin, acos`; `x > 0` for `ln`; `x >= 0` for
+    `sqrt`, `-0.0` included; every finite `f32` for `min, max, clamp`, with `lo <= hi`.
+  - **Outside the domain** (a NaN, an infinity, `asin(2)`, `ln(0)`, `sqrt(-1)`, `clamp`
+    with `lo > hi`) no value is prescribed [PROPOSED in the Phase 3 plan fix run, D-034].
+    A function must return and not panic, and it must return the same thing on every
+    platform. Every NaN counts as one value: the bits of a NaN are not compared.
 - **Where the algorithms come from:** to be fixed in the Phase 3 plan. Two options:
   port the single-precision routines of an existing open library with a permissive
   license and attribute them (CLAUDE.md rule 14), or derive polynomials here. Either way
@@ -128,6 +146,21 @@ toolchain. NOT TESTED: whether Clippy accepts the current list (no Rust on this 
   its physical test in the same run, so "identical and wrong" cannot pass.
 - A desync tool (phase 16) finds the first tick and the first field that differ between
   two recordings.
+- **The math module is compared directly** (the user's decision of 2026-12-09, D-034;
+  review finding M2). No scene of Phase 3 calls `sin` or `atan2`, so the scene hashes
+  alone would not show a module that differs between platforms. Each platform therefore
+  also writes, for every function of section 4, one line with the FNV-1a of its result
+  bits over the seeded inputs of AT-03-03, and one line over inputs outside its domain.
+  The inputs are made from integers with `+ - * /` only, so every platform feeds the
+  same bits. The CI job compares these lines with the scene lines. On one computer `std`
+  math inside the module passes; it is the comparison between platforms that finds it
+  (measured in the plan fix run: `std` math on Windows and on wasm32 differ in 36 of
+  the 84 lines).
+- **wasm32 is not run in CI** (review finding m11; a known limit, `docs/STATUS.md`). The
+  sentence above, "wasm32 runs in a headless runtime", is the intent and not yet the
+  fact: CI builds for wasm32 and has no test runner for it. The comparison job names
+  wasm32 as not run. Until a runner exists, "identical on all four platforms" is shown
+  for three.
 
 ## 7. Threads and SIMD (Phase 15)
 

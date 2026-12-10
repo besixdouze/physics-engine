@@ -601,3 +601,108 @@ until the user applies the patch.
   line with them (INFERENCE that it applies to them).
 - In a patch: block 1 of `docs/phases/phase-02/P02-fix.patch`. `ACCEPTANCE.md` is locked;
   the user applies the patch and locks. **Not applied yet.**
+
+### BC-40 to BC-44. `docs/spec/ACCEPTANCE.md`, Phase 3 tests: wording after the test review (proposed in the Phase 3 plan fix run of 2026-12-09; in no patch; not applied)
+
+These five items come from `docs/phases/phase-03/P03-test-REVIEW.md` and the user's order
+of 2026-12-09 (`docs/DECISIONS.md` D-034). `ACCEPTANCE.md` is locked, so nothing in it
+was changed. **No test depends on any of them being applied:** each test already does
+what the proposed words say, and says so in its own comments. The items only make the
+locked text say what is tested. The line numbers are those of the file as it is locked
+today. If the user wants them, the next run writes them as one patch.
+
+### BC-40. AT-03-03: which value "2 ulp" is measured from, what "its whole domain" is, and what the test catches (proposed)
+- What is wrong (review findings m1, m2, m5, m3 and m4):
+  - Line 696 has "Expected: the correctly rounded value, computed in the support folder
+    with `f64` and rounded to `f32`", and line 700 "at most 2 ulp". `DETERMINISM.md` 4
+    says "within 2 ulp of the true value". The two differ by up to half an ulp.
+  - Line 694 has "over its whole domain" and does not say whether a NaN, an infinity or
+    `ln(0)` belong to it.
+  - Line 703 has "Catches: ... std math called directly". It does not, where the
+    platform's library is accurate (RUN in the fix run: a module made of `std` calls
+    passes all five tests of AT-03-03 on this PC, with at most 1.000 ulp).
+  - Line 701 gives 4 ulp for quaternion products and no number for the other helpers,
+    and lines 697 to 699 give none for the body point.
+- Change, exact text.
+  - In "Ranges", after "over its whole domain": ` (every finite `f32` at which the
+    function has a real value; `DETERMINISM.md` 4 has the list)`.
+  - In "Tolerance", in place of "at most 2 ulp. `sqrt`: 0 ulp (IEEE).":
+    `at most 2 ulp from the true value and from the true value rounded to `f32` (the
+    first implies the second). `sqrt`: 0 ulp from the root rounded to `f32` (IEEE).`
+  - In "Catches", in place of "std math called directly":
+    `a `sqrt` that is not the language's. Std math called directly is caught by AT-03-09
+    and by the lint (G2.4), not here: an accurate platform library passes this test.`
+  - Optional, if the user wants the plan's numbers in the spec: after "Quaternion
+    products: 4 ulp of the largest term." the sentence `[PROPOSED] The same for matrix
+    products, `dot` and `cross`; 8 ulp for two products in a row (`rotate`, `to_mat3`
+    then `mul_vec3`, the turn of `MATH.md` 3.3); 4 ulp of the result for `normalized`
+    and `length`. A body point of a body the engine steps: `|w| h` of the speed, plus
+    `h |w_dot| |r|`, plus 32 ulp of `|r|` divided by `h`.`
+- Why these numbers are not a loosening: the 2, 0, 4 and 8 are the plan's and the
+  spec's. What is new is the body-point limit of the stepped body, a check that did not
+  exist before (m4).
+
+### BC-41. AT-03-11: the range of `N`, and the wake rule (proposed)
+- What is wrong (review finding m6; the user's decision on choice f): lines 816 to 819
+  have "a force `F` for `N` steps gives `v0 + N h F / m`" with "Tolerance: 8 ulp of the
+  largest term". No range is given for `N`, and every substep rounds the velocity once
+  more, so 8 ulp cannot hold for any `N`. Nothing says what a force does to a sleeping,
+  a static or a kinematic body.
+- Change, exact text.
+  - In "Ranges", at the end: `; `N` from 1 to 8 substeps`.
+  - In "Expected", at the end: ` A force, a torque or an impulse on a sleeping dynamic
+    body clears its sleep flag and acts as on the same body awake. On a static or a
+    kinematic body each is ignored and returns `Ok` (D-034).`
+- The tests: `PUSH_MAX_STEPS = 8` in `acceptance/tests/p03_motion.rs`, as the plan
+  proposed it; `at_03_11_force_torque_and_impulse_wake_a_sleeping_body`.
+
+### BC-42. AT-03-08: a refusal counts for links; commands pending at the save; the layout (proposed)
+- What is wrong (review findings m8, M3 and m12): lines 780 to 782 have "for every field
+  of the state listed in `NETCODE.md` 3, changing only that field changes the hash". A
+  changed link, count, asset reference or type bit usually makes an image that the
+  loader must refuse, so the hash cannot be asked for. Nothing says that a save may
+  hold commands that have not acted yet, and nothing ties the bytes to `SNAPSHOT.md`.
+- Change, exact text.
+  - After "changing only that field changes the hash": ` (a changed link, count, asset
+    reference or type bit may be refused by the loader instead)`.
+  - In "Expected", after "The same through the portable image and the in-process
+    snapshot.": ` The same when a force and a torque were applied before the save and
+    have not acted yet. The image has the byte layout of `SNAPSHOT.md` 4.`
+- The tests: `at_03_08_rollback_with_pending_forces_replays_bit_for_bit` and
+  `at_03_08_image_layout_matches_snapshot_md` in `acceptance/tests/p03_state.rs`.
+
+### BC-43. AT-03-12: "a huge velocity", and the list of out-of-range values (proposed)
+- What is wrong (review findings M1 and m9; the user's decision on M1):
+  - Lines 828 to 831 have "a test-only snapshot image with a huge velocity ... reports
+    `NonFinite` on the next step". A velocity of `f32::MAX` alone gives a finite position
+    after one step (`h v` is about 1e36). The test therefore puts the body at `f32::MAX`
+    too. That is allowed because Phase 3 has no world bound (`NETCODE.md` 6; D-034).
+  - Lines 826 and 827 list "negative mass, zero quaternion, negative friction,
+    `mu_k > mu_s`". The test now also tries restitution outside 0 to 1, hulls with too
+    few points, no volume or too many corners, and capacities above the format's limit.
+- Change, exact text.
+  - In place of "with a huge velocity": `with a huge velocity and position (Phase 3 has
+    no world bound: `NETCODE.md` 6)`.
+  - In "Ranges", in place of "`mu_k > mu_s`)": ``mu_k > mu_s`, restitution outside 0 to
+    1, a hull with fewer than 4 points, with no volume or with more than 64 corners, a
+    capacity above the format's limit)`.
+- **For the Phase 4 plan run.** When the loader starts to enforce the world bound, the
+  locked test `at_03_12_non_finite_state_poisons_the_world` fails as written: it
+  requires `read_image` to accept a body at `f32::MAX`. That run has to propose the new
+  way to poison a world, and the change of this test is the user's (unlock). It is in
+  STATUS.md under "Reminders by phase".
+
+### BC-44. AT-03-09: the math module's own hash lines; wasm32 (proposed)
+- What is wrong (review findings M2 and m11): line 789 has "Setup: the scenes of
+  AT-03-01, 04, 05 and 08 run for 600 ticks". None of those scenes calls a function of
+  the math module except `sqrt`, so the title's "One deterministic math module" and line
+  797's "Catches: std math" were not tested by anything. Line 793 has "identical on all
+  four platforms"; CI has no runner for wasm32.
+- Change, exact text.
+  - In "Setup", after "run for 600 ticks": `, and every function of the math module over
+    the seeded inputs of AT-03-03 and over inputs outside its domain, one hash line for
+    each`.
+  - In "Expected", at the end: ` wasm32 is built in CI and not run there until a test
+    runner for it exists; it is listed by name.`
+- The test: `at_03_09_same_hashes_run_against_run` in
+  `acceptance/tests/p03_determinism.rs`; the inputs are `support/p03_det_inputs.rs`.

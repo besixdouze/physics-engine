@@ -1,10 +1,13 @@
-//! AT-03-01, 04, 05, 06, 11 and 13: the motion of one free body (gate items G3.1, G3.3,
-//! G3.4). `docs/spec/ACCEPTANCE.md`, section 3, Phase 3. Oracles, pass rules and models are
-//! in `support/p03_rigid.rs` and `support/p03_push.rs`; neither uses the engine.
+//! AT-03-01, 04, 05, 06, 11 and 13, and the world-level part of AT-03-03: the motion of one
+//! free body (gate items G3.1, G3.3, G3.4). `docs/spec/ACCEPTANCE.md`, section 3, Phase 3.
+//! Oracles, pass rules and models are in `support/p03_rigid.rs` and `support/p03_push.rs`;
+//! neither uses the engine.
 //!
 //! Every test runs its reference model (which the pass rule must accept, or the limit
 //! could not be met) and its wrong models (which the pass rule must reject: the N-oracle
-//! checks) **before** it calls the engine for the first time.
+//! checks) **before** it calls the engine for the first time. One test has no model to
+//! run: `at_03_11_force_torque_and_impulse_wake_a_sleeping_body` compares worlds of the
+//! engine with each other, so its negative checks need an engine.
 
 #[path = "support/p03.rs"]
 mod p03;
@@ -12,10 +15,10 @@ mod p03;
 use p03::mass::{self, Geom, Part, Principal};
 use p03::num::*;
 use p03::push::{self, Pose, Stored};
-use p03::rigid::{self, ConservationLimits, Model, OrientationLimits};
+use p03::rigid::{self, ConservationLimits, Model, OrientationLimits, PointSpeedLimits, Spin};
 use p03::rng::{Draw, Rng, seeds};
 use p03::scenes::{self, FallParams, FallScene, RotorScene, RotorSpec, Start};
-use phys_world::{BodyDesc, BodyHandle, World};
+use phys_world::{BodyDesc, BodyHandle, BodyType, PhysError, World};
 
 // ---- Tolerances and case counts, each with its reason ------------------------------------
 
@@ -46,11 +49,54 @@ const FLIP_INTERVALS: usize = 4;
 /// start and four whole intervals follow it. The Phase 1 model script runs as long.
 const FLIP_RUN_INTERVALS: f64 = 5.2;
 const FLIP_CASES_PER_SEED: usize = 100;
-/// The closed form of the flip interval against Runge-Kutta steps of 1 ms: 1e-6
-/// relative. Reason: the step's own error, `(w dt)^4` per unit of time, and the straight
-/// line between two steps at a sign change are both below that for 10 rad/s.
-const RK4_STEP: f64 = 1.0e-3;
-const RK4_REL: f64 = 1.0e-6;
+/// The closed form of the flip interval against Runge-Kutta steps of 0.25 ms: 1e-9
+/// relative. Reason: the step's own error is about `(w dt)^4` per unit of time, which is
+/// `(11 rad/s x 0.25 ms)^4 = 6e-11` at the fastest spin of AT-03-04, over runs of up to
+/// 20 s; the straight line between two steps at a sign change adds less, because the
+/// middle rate has no curvature where it is zero. (Review finding m10: the first text had
+/// steps of 1 ms and 1e-6, a thousand times looser, where ACCEPTANCE.md reports 3e-12 for
+/// the Phase 1 check script. This is the oracle's check of itself, not a limit of the
+/// engine.)
+const RK4_STEP: f64 = 2.5e-4;
+const RK4_REL: f64 = 1.0e-9;
+
+/// The world-level part of AT-03-03 (review finding m4): "a rotation about a non-principal
+/// axis moves a body point at `w x r`", for a body with unequal moments that the engine
+/// steps. ACCEPTANCE.md gives no number for it. [PROPOSED in the Phase 3 plan fix run,
+/// D-034.] The three limits of `rigid::body_point_rule`, with their reasons:
+/// - the chord of the turn against its tangent is `|w| h / 2` of the speed; the limit is
+///   twice that, as in `p03_math.rs`;
+/// - a free body with unequal moments changes its angular velocity by `h w_dot` in a step,
+///   so the mean speed of the point differs from `w x r` by up to `h |w_dot| |r| / 2`; the
+///   limit is twice that;
+/// - the stored orientation is the result of five turns and one normalisation
+///   (`MATH.md` 3.3), each a product rounded once: up to 7 roundings of half an ulp of 1
+///   on each of 4 components, 8.4e-7 as a 4-vector, which moves a point at `|r|` by up to
+///   twice that, 28 ulp of `|r|`. The limit is 32 ulp of `|r|`, divided by `h`.
+const POINT_LIMITS: PointSpeedLimits = PointSpeedLimits {
+    share_per_wh: 1.0,
+    share_per_wdot_h: 1.0,
+    rounding_ulp: 32.0,
+};
+/// Body points for each body, 0.1 to 2 m from the centre of mass.
+const POINT_POINTS_PER_BODY: usize = 10;
+/// The wrong models of the world-level part of AT-03-03, each with the share of checks in
+/// which the rule must reject it. In the other checks the point lies near the axis of
+/// rotation, where every model gives nearly no speed. The shares were measured on the
+/// oracle's own models, never on the engine.
+const WRONG_POINT_MODELS: [(Model, &str, f64); 3] = [
+    (
+        Model::RightMultiplied,
+        "the body-frame derivative q (w, 0)",
+        0.90,
+    ),
+    (
+        Model::SplittingBodyAxes,
+        "turns about the body axes, principal axes tilted",
+        0.90,
+    ),
+    (Model::HalfAngle, "half the angle", 0.90),
+];
 
 /// AT-03-05, [PROPOSED] in ACCEPTANCE.md: energy within 0.5% of its start at every tick,
 /// momentum size within 0.1%, momentum direction within 0.1 degree. Reason
@@ -111,7 +157,9 @@ const ORIENTATION_CASES_PER_SEED: usize = 100;
 const PUSH_ULP: f64 = 8.0;
 /// A force or gravity is followed for at most this many substeps. [PROPOSED in the Phase 3
 /// plan.] Reason: every substep rounds the velocity once more, so 8 ulp in total cannot
-/// hold for any number of steps; it can for 8.
+/// hold for any number of steps; it can for 8. ACCEPTANCE.md says "for `N` steps" and gives
+/// no range for `N` (review finding m6); the range is proposed for it as BC-41 in
+/// `docs/research/BRIEF_CHANGES.md`.
 const PUSH_MAX_STEPS: u32 = 8;
 /// The mass properties the engine reports must be the oracle's within AT-03-02's limit.
 const PUSH_MASS_REL: f64 = 1.0e-4;
@@ -121,6 +169,12 @@ const DISTINCT_MOMENTS: f64 = 0.01;
 /// The unscaled-gravity model must be rejected when the scale is this far from 1.
 const DISTINCT_SCALE: f64 = 1.0e-3;
 const PUSH_CASES_PER_SEED: usize = 100;
+
+/// The wake rule (the user's decision of 2026-12-09, D-034): bodies for each seed, the
+/// ticks a body sleeps before the command, and the ticks compared after it.
+const WAKE_CASES_PER_SEED: usize = 20;
+const WAKE_SLEEP_TICKS: u64 = 2;
+const WAKE_TICKS_AFTER: u64 = 3;
 
 /// AT-03-13: "8 ulp of v0 per step taken". Reason (ACCEPTANCE.md): "one division per step".
 const DAMPING_ULP_PER_STEP: f64 = 8.0;
@@ -365,6 +419,126 @@ fn at_03_04_intermediate_axis_flip() {
             }
         }
         assert_shrinks("engine", worst, seed);
+    }
+}
+
+// ---- AT-03-03, the world-level part ------------------------------------------------------
+
+/// One substep for each tick, of 1 ms (the step of the helper test in `p03_math.rs`) and
+/// of 1/240 s.
+fn point_ticks() -> [u64; 2] {
+    [1_000_000, scenes::tick_nanos(240)]
+}
+
+/// An orientation as an engine stores it: rounded to `f32` and normalised again.
+fn stored_orientation(q: Q4) -> Q4 {
+    q4_of(q4_to_f32(q))
+}
+
+// Catches: the body-frame derivative used with a world-frame angular velocity on the path
+// that bodies with unequal moments take (MATH.md 3.3, the five turns), turns about the body
+// axes where the principal axes are tilted, a turn by half the angle, and an inertia
+// tensor that turns the body the wrong way round.
+// Negative checks (N-oracle): the three wrong models of `WRONG_POINT_MODELS` must be
+// rejected in the share of checks given there.
+//
+// Review finding m4. `at_03_03_body_point_moves_at_w_cross_r` in `p03_math.rs` turns
+// through `Quat::turned`, which is the path of a body with three equal moments only. Here
+// the bodies are those of AT-03-04: unequal moments, principal axes tilted against the
+// body's axes, an angular velocity along no principal axis.
+#[test]
+fn at_03_03_body_point_of_an_unequal_body_moves_at_w_cross_r() {
+    let mut all = Vec::new();
+    for seed in seeds() {
+        let cases = flip_cases(seed, 0x0303_0008);
+        let mut rng = Rng::new(seed, 0x0303_0009);
+        let points: Vec<Vec<V3>> = cases
+            .iter()
+            .map(|_| {
+                (0..POINT_POINTS_PER_BODY)
+                    .map(|_| rounded(scale(rng.unit_vec(), rng.range(0.1, 2.0))))
+                    .collect()
+            })
+            .collect();
+        let mut rejected = [0usize; WRONG_POINT_MODELS.len()];
+        let mut checks = 0usize;
+        for (index, spec) in cases.iter().enumerate() {
+            for nanos in point_ticks() {
+                let h = f64::from(scenes::expected_h(nanos, 1));
+                let (rotor, start) = scenes::rotor_of(spec, h, 1);
+                let reference = stored_orientation(rigid::step(&rotor, start, Model::Splitting).q);
+                let wrong: Vec<Q4> = WRONG_POINT_MODELS
+                    .iter()
+                    .map(|(model, _, _)| stored_orientation(rigid::step(&rotor, start, *model).q))
+                    .collect();
+                for p in &points[index] {
+                    checks += 1;
+                    if let Err(why) =
+                        rigid::body_point_rule(&rotor, &start, reference, *p, &POINT_LIMITS)
+                    {
+                        panic!(
+                            "the reference model fails the rule, case {index} with a tick of {nanos} ns, seed \
+                             {seed:#x}: {why}"
+                        );
+                    }
+                    for (k, after) in wrong.iter().enumerate() {
+                        if rigid::body_point_rule(&rotor, &start, *after, *p, &POINT_LIMITS)
+                            .is_err()
+                        {
+                            rejected[k] += 1;
+                        }
+                    }
+                }
+            }
+        }
+        println!(
+            "AT-03-03 body point of an unequal body: seed {seed:#x}, {} bodies, {checks} checks; the reference \
+             model passes all",
+            cases.len()
+        );
+        for (k, (_, name, share)) in WRONG_POINT_MODELS.iter().enumerate() {
+            let got = rejected[k] as f64 / checks as f64;
+            println!(
+                "  N-oracle: {name}: rejected in {:.1}% of the checks (at least {:.0}% needed)",
+                100.0 * got,
+                100.0 * share
+            );
+            assert!(
+                got >= *share,
+                "N-oracle: the rule rejects the wrong model \"{name}\" in too few checks; seed {seed:#x}"
+            );
+        }
+        all.push((seed, cases, points));
+    }
+
+    for (seed, cases, points) in all {
+        for (index, spec) in cases.iter().enumerate() {
+            for nanos in point_ticks() {
+                let mut scene = RotorScene::new(spec, nanos, Some(1));
+                assert_eq!(
+                    scene.rotor.substeps, 1,
+                    "a world asked for one substep has another count"
+                );
+                // The orientation as the engine stores it, and the angular velocity as it
+                // was given: an engine that keeps another velocity is not excused.
+                let before = Spin {
+                    q: scene.spin_now().q,
+                    w: scene.start.w,
+                };
+                run_scene(&mut scene, 1);
+                let after = scene.states[0].q;
+                for p in &points[index] {
+                    if let Err(why) =
+                        rigid::body_point_rule(&scene.rotor, &before, after, *p, &POINT_LIMITS)
+                    {
+                        panic!(
+                            "case {index} with a tick of {nanos} ns, {:?}, seed {seed:#x}: {why}",
+                            cases[index]
+                        );
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -803,6 +977,14 @@ fn at_03_11_forces_and_impulses() {
             distinct * 2 > cases.len(),
             "too few cases with distinct moments for the negative check to mean anything"
         );
+        // Review finding m7: this model was counted and printed, and nothing was asked of
+        // the count. The impulses act at random points up to twice the body's reach from
+        // its centre, so the rule must tell the centre from the point in most cases.
+        assert!(
+            at_centre_rejected * 2 > cases.len(),
+            "N-oracle: an impulse moved to the centre of mass passes the rule in half of the cases or more; \
+             seed {seed:#x}"
+        );
         all.push((seed, cases));
     }
 
@@ -925,6 +1107,248 @@ fn at_03_11_forces_and_impulses() {
                 }
             }
         }
+    }
+}
+
+// ---- AT-03-11: commands on bodies that sleep or cannot be pushed -------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Command {
+    Force,
+    Torque,
+    Impulse,
+}
+
+const COMMANDS: [Command; 3] = [Command::Force, Command::Torque, Command::Impulse];
+
+/// The case's force at its point, the same vector as a torque, or the case's impulse at
+/// its point.
+fn give(
+    world: &mut World,
+    body: BodyHandle,
+    case: &PushCase,
+    command: Command,
+) -> Result<(), PhysError> {
+    let (force, point) = (scenes::vec3(case.force), scenes::vec3(case.point));
+    match command {
+        Command::Force => world.apply_force(body, force, point),
+        Command::Torque => world.apply_torque(body, force),
+        Command::Impulse => world.apply_impulse(body, scenes::vec3(case.impulse), point),
+    }
+}
+
+/// A world with no gravity and the case's body in it, of the given type.
+fn pushed_world(case: &PushCase, rate: u32, body_type: BodyType) -> (World, BodyHandle) {
+    let mut world = scenes::new_world(&scenes::config(
+        scenes::tick_nanos(rate),
+        None,
+        [0.0; 3],
+        scenes::capacities(2, 8, 8),
+    ));
+    let desc = BodyDesc {
+        body_type,
+        ..BodyDesc::default()
+    };
+    // A static body does not move, so it is given no velocity.
+    let start = if body_type == BodyType::Static {
+        Start {
+            linear_velocity: [0.0; 3],
+            angular_velocity: [0.0; 3],
+            ..case.start
+        }
+    } else {
+        case.start
+    };
+    let body = scenes::spawn_from(&mut world, desc, &case.parts, &start, &mut 1);
+    (world, body)
+}
+
+/// The case's dynamic body, put to sleep and stepped while it sleeps. A sleeping body is
+/// not integrated (`docs/DECISIONS.md` D-033, point 2): it has a velocity here, and it
+/// must be where it was.
+fn slept_world(case: &PushCase, rate: u32, at: &str) -> (World, BodyHandle) {
+    let (mut world, body) = pushed_world(case, rate, BodyType::Dynamic);
+    world.set_asleep(body, true).expect("set_asleep");
+    let asleep = world.body_state(body).expect("body_state");
+    assert!(asleep.asleep, "{at}: set_asleep(true) did not set the flag");
+    for _ in 0..WAKE_SLEEP_TICKS {
+        scenes::plain_step(&mut world);
+    }
+    assert!(
+        world.body_state(body).expect("body_state") == asleep,
+        "{at}: a sleeping body moved, changed its velocity or woke in {WAKE_SLEEP_TICKS} ticks without a command"
+    );
+    (world, body)
+}
+
+// Catches: a force, torque or impulse that a sleeping body swallows; one that clears the
+// flag and is then dropped; a flag that only the next step clears; a command on a sleeping
+// body that acts differently from the same command on the same body awake; and a force,
+// torque or impulse that moves or marks a static or kinematic body, or is refused there.
+// Negative checks: they compare worlds of the engine with each other (a body woken by
+// hand, with and without the command), so they need an engine; no model runs first.
+//
+// The user's decision of 2026-12-09 (`docs/DECISIONS.md` D-034): "a force, torque or
+// impulse on a SLEEPING dynamic body clears its sleep flag and acts (as Unity's AddForce
+// does). On static and kinematic bodies they are ignored and return Ok."
+#[test]
+fn at_03_11_force_torque_and_impulse_wake_a_sleeping_body() {
+    let substeps = scenes::default_substeps();
+    for seed in seeds() {
+        let mut rng = Rng::new(seed, 0x0311_0003);
+        let cases: Vec<PushCase> = (0..WAKE_CASES_PER_SEED)
+            .map(|case| push_case(&mut rng, case))
+            .collect();
+        for (index, case) in cases.iter().enumerate() {
+            let rate = scenes::DEFAULT_RATES_HZ[index % 2];
+            for command in COMMANDS {
+                let at = format!("case {index} at {rate} Hz, {command:?}, seed {seed:#x}");
+
+                // The sleeper: asleep, then the command.
+                let (mut sleeper, body) = slept_world(case, rate, &at);
+                let reported = scenes::reported(&sleeper, body);
+                let scale_c = norm(case.oracle.center)
+                    .max(mass::body_radius(&case.parts, case.oracle.center));
+                if let Err(why) =
+                    mass::compare(&reported, &case.oracle, PUSH_MASS_REL, scale_c, None)
+                {
+                    panic!(
+                        "{at}: the mass properties the engine reports are not the oracle's: {why}"
+                    );
+                }
+                let stored = stored_of(&reported);
+                let before = pose_of(&sleeper, body);
+                assert_eq!(
+                    give(&mut sleeper, body, case, command),
+                    Ok(()),
+                    "{at}: the command on a sleeping body is not Ok"
+                );
+                assert!(
+                    !sleeper.body_state(body).expect("body_state").asleep,
+                    "{at}: the command did not clear the sleep flag at once"
+                );
+
+                // The twin: woken by hand, then the same command. The same state, bit for
+                // bit, at once and after every tick.
+                let (mut twin, twin_body) = slept_world(case, rate, &at);
+                twin.set_asleep(twin_body, false).expect("set_asleep");
+                // The control: woken by hand, no command. It must not be the same.
+                let (mut control, control_body) = slept_world(case, rate, &at);
+                control.set_asleep(control_body, false).expect("set_asleep");
+                assert_eq!(
+                    give(&mut twin, twin_body, case, command),
+                    Ok(()),
+                    "{at}: the command on an awake body is not Ok"
+                );
+                assert_eq!(
+                    scenes::hash_of(&sleeper),
+                    scenes::hash_of(&twin),
+                    "{at}: right after the command the sleeper is not the body that was woken by hand and given \
+                     the same command"
+                );
+                assert_ne!(
+                    scenes::hash_of(&sleeper),
+                    scenes::hash_of(&control),
+                    "{at}: right after the command the sleeper is the body that got no command: the command is \
+                     not in the state"
+                );
+
+                // An impulse acts in the call: the rule of AT-03-11.
+                let after = pose_of(&sleeper, body);
+                assert!(
+                    before.origin == after.origin && before.q == after.q,
+                    "{at}: the command moved the body before any step"
+                );
+                if command == Command::Impulse {
+                    if let Err(why) = push::impulse_rule(
+                        &stored,
+                        &before,
+                        case.impulse,
+                        case.point,
+                        (after.v, after.w),
+                        PUSH_ULP,
+                    ) {
+                        panic!("{at}: the impulse on the sleeping body: {why}");
+                    }
+                } else {
+                    assert!(
+                        before.v == after.v && before.w == after.w,
+                        "{at}: a force or torque changed a velocity before any step"
+                    );
+                }
+
+                for tick in 1..=WAKE_TICKS_AFTER {
+                    scenes::plain_step(&mut sleeper);
+                    scenes::plain_step(&mut twin);
+                    scenes::plain_step(&mut control);
+                    assert_eq!(
+                        scenes::hash_of(&sleeper),
+                        scenes::hash_of(&twin),
+                        "{at}: {tick} ticks after the command the sleeper differs from the body woken by hand"
+                    );
+                    assert_ne!(
+                        scenes::hash_of(&sleeper),
+                        scenes::hash_of(&control),
+                        "{at}: {tick} ticks after the command the sleeper is where the body with no command is"
+                    );
+                    if tick == 1 && command == Command::Force {
+                        // A force acts in every substep of the next tick: the rule of
+                        // AT-03-11, from the velocity the body slept with.
+                        let h = scenes::h_of(&sleeper);
+                        let speeds = [pose_of(&sleeper, body).v];
+                        if let Err(why) = push::push_rule(
+                            before.v,
+                            scale(case.force, 1.0 / stored.mass),
+                            h,
+                            substeps,
+                            &speeds,
+                            PUSH_ULP,
+                        ) {
+                            panic!("{at}: the force on the sleeping body: {why}");
+                        }
+                    }
+                }
+            }
+
+            // Static and kinematic bodies: every command is Ok and changes nothing, in the
+            // call and in the ticks after it.
+            for body_type in [BodyType::Static, BodyType::Kinematic] {
+                let at = format!("case {index} at {rate} Hz, a {body_type:?} body, seed {seed:#x}");
+                let (mut pushed, body) = pushed_world(case, rate, body_type);
+                let (mut left_alone, _) = pushed_world(case, rate, body_type);
+                assert_eq!(
+                    scenes::hash_of(&pushed),
+                    scenes::hash_of(&left_alone),
+                    "{at}: the same calls made two different worlds"
+                );
+                for command in COMMANDS {
+                    let (hash, bytes) = (scenes::hash_of(&pushed), scenes::image_of(&pushed));
+                    assert_eq!(
+                        give(&mut pushed, body, case, command),
+                        Ok(()),
+                        "{at}: {command:?} is not Ok"
+                    );
+                    assert!(
+                        scenes::hash_of(&pushed) == hash && scenes::image_of(&pushed) == bytes,
+                        "{at}: {command:?} changed the state; it must be ignored"
+                    );
+                }
+                for tick in 1..=WAKE_TICKS_AFTER {
+                    scenes::plain_step(&mut pushed);
+                    scenes::plain_step(&mut left_alone);
+                    assert_eq!(
+                        scenes::hash_of(&pushed),
+                        scenes::hash_of(&left_alone),
+                        "{at}: {tick} ticks later the body differs from one that got no command"
+                    );
+                }
+            }
+        }
+        println!(
+            "AT-03-11 wake: seed {seed:#x}: {} bodies; force, torque and impulse wake a sleeping body and act as \
+             on the same body awake; on static and kinematic bodies they are ignored",
+            cases.len()
+        );
     }
 }
 

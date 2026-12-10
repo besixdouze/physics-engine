@@ -2,12 +2,18 @@
 //!
 //! **Phase 3 plan run: signatures only.** Every function body is `unimplemented!()`.
 //!
-//! What the build run has to deliver: each function within 2 ulp of the true value over
-//! its whole domain (AT-03-03), written with `+ - * /` only, in one fixed order of
-//! operations, so that the bits are the same on every platform (AT-03-09). `sqrt` is the
-//! language's, which is correctly rounded. `min`, `max` and `clamp` follow the one rule of
-//! `DETERMINISM.md` row 9. No function here may call a `std` math method: the gate's lint
-//! list refuses them in this crate.
+//! What the build run has to deliver: each function within 2 ulp of the true value, and
+//! within 2 ulp of the true value rounded to `f32`, over its whole domain (AT-03-03;
+//! `DETERMINISM.md` 4 says which inputs are the domain), written with `+ - * /` only, in
+//! one fixed order of operations, so that the bits are the same on every platform
+//! (AT-03-09 hashes the results of every function here and CI compares the hashes).
+//! `sqrt` is the language's, which is correctly rounded. `min`, `max` and `clamp` follow
+//! the one rule of `DETERMINISM.md` row 9. No function here may call a `std` math method:
+//! the gate's lint list refuses them in this crate.
+//!
+//! Outside its domain (a NaN, an infinity, `asin(2)`, `ln(0)`, `sqrt(-1)`) no value is
+//! prescribed, but a function must return and not panic, and it must return the same
+//! thing on every platform; every NaN counts as one value (`docs/DECISIONS.md` D-034).
 
 /// The sine of `x` (radians).
 pub fn sin(_x: f32) -> f32 {

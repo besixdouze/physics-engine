@@ -6,20 +6,57 @@
 //! None of the three has a tolerance. AT-03-07: "Bit equality. Reason: the tick is fixed, so
 //! nothing may depend on the frame length." AT-03-08: "restore must give the same bits, or
 //! replay diverges." AT-03-12: "an invalid value is either refused or it is not."
+//!
+//! Added in the plan fix run of 2026-12-09 for the findings of
+//! `docs/phases/phase-03/P03-test-REVIEW.md` (`docs/DECISIONS.md` D-034):
+//! - `at_03_08_rollback_with_pending_forces_replays_bit_for_bit` (M3): a save taken while
+//!   a force and a torque wait for the next tick;
+//! - `at_03_08_image_layout_matches_snapshot_md` (m12): offsets, sizes, byte order and
+//!   the meaning of the fields of `SNAPSHOT.md` section 4. Its two tolerances are named
+//!   below (`LAYOUT_LIMITS`): AT-03-02's 1e-4 on the mass properties, which the image
+//!   stores, and the loader's 1e-3 on the length of a quaternion;
+//! - in `at_03_08_hash_covers_every_field_of_the_schema` (m8): every bit of a body's
+//!   `flags` is changed, not the enabled bit alone;
+//! - in `at_03_12_bad_numbers_are_refused` (m9): restitution outside `[0, 1]`, point sets
+//!   that have no hull, too many hull corners, and capacities.
 
 #[path = "support/p03.rs"]
 mod p03;
 
 use p03::host::{self, HostLoop};
 use p03::image;
-use p03::num::fnv1a;
+use p03::layout::{
+    self, ExpectBody, ExpectImage, ExpectMass, ExpectShape, ModelBody, ModelImage, ModelShape,
+    Wrong,
+};
+use p03::mass::{self, Geom, Part};
+use p03::num::{add, fnv1a, q4_of, qrot, scale, v3_of, v3_to_f32};
 use p03::rng::{Draw, Rng, seeds};
 use p03::scenes::{self, FlightScene, Scene, StateScene};
 use phys_world::{
-    BodyDesc, BodyState, BodyType, FixedStep, Material, PhysError, Quat, RollbackSnapshot,
-    ShapeDesc, ShapeKind, Vec3, WakeMode, World, WorldConfig,
+    BodyDesc, BodyHandle, BodyState, BodyType, Capacities, CapacityKind, FieldKind, FixedStep,
+    Material, PhysError, Quat, RollbackSnapshot, ShapeDesc, ShapeKind, Vec3, WakeMode, World,
+    WorldConfig,
 };
 use std::collections::BTreeSet;
+
+// ---- Tolerances --------------------------------------------------------------------------
+
+/// The only tolerances of this file, both in `at_03_08_image_layout_matches_snapshot_md`,
+/// and neither is new:
+/// - `mass_rel`: the image stores what `create_shape` computed (inverse mass, inverse
+///   principal moments, the centre of mass in two fields). The limit is AT-03-02's for
+///   shapes with a closed form, 1e-4 relative; for the centre it is taken relative to the
+///   size of the body, as AT-03-02 takes it. A body of the layout world is a sphere, a box
+///   or a capsule, or a sphere and a capsule: all closed forms.
+/// - `quat_length`: the stored principal rotation is a unit quaternion "within 1e-3"
+///   (`NETCODE.md` 6, the loader's rule for every quaternion of an image).
+///
+/// Every other value of the image is compared to the bit.
+const LAYOUT_LIMITS: layout::Limits = layout::Limits {
+    mass_rel: 1.0e-4,
+    quat_length: 1.0e-3,
+};
 
 // ---- Case counts and ranges --------------------------------------------------------------
 
@@ -167,9 +204,477 @@ fn at_03_08_replay_after_restore_gives_the_same_hashes() {
     }
 }
 
+// ---- AT-03-08 with commands pending (review finding M3) ----------------------------------
+
+/// The tag of the body that is pushed right before the save. The host's own inputs never
+/// touch it, so it is dynamic, awake and enabled when it is pushed.
+const PENDING_TAG: u64 = 0x0308_F0CE_0000_0001;
+const PENDING_CASES_PER_SEED: usize = 12;
+const PENDING_MAX_BODIES: i64 = 60;
+const PENDING_MAX_SAVE_TICK: i64 = 40;
+const PENDING_MAX_TICKS: i64 = 40;
+
+/// What the procedure of the pending-command test needs from a world: the engine's, or a
+/// model's.
+trait Pending {
+    /// The host's commands of the coming tick, a function of the seed and the tick.
+    fn inputs(&mut self);
+    /// A force at a point and a torque on the pushed body, for the coming tick.
+    fn push(&mut self);
+    fn save(&mut self);
+    fn restore(&mut self);
+    fn step(&mut self);
+    fn hash(&self) -> u64;
+}
+
+/// The expected result of the pending-command test (`NETCODE.md` 2; `SNAPSHOT.md` 4, the
+/// fields `force` and `torque`): run to the save tick; give that tick's commands and the
+/// push; save; run `ticks` ticks; restore; run the same ticks; every hash equal, bit for
+/// bit. The commands of the first tick after the save are given before the save and not
+/// again: they are part of what was saved. Returns the hashes of the uninterrupted run.
+fn pending_rule(world: &mut dyn Pending, save_tick: u64, ticks: u64) -> Result<Vec<u64>, String> {
+    fn run(world: &mut dyn Pending, ticks: u64) -> Vec<u64> {
+        let mut hashes = Vec::new();
+        for tick in 0..ticks {
+            if tick > 0 {
+                world.inputs();
+            }
+            world.step();
+            hashes.push(world.hash());
+        }
+        hashes
+    }
+    for _ in 0..save_tick {
+        world.inputs();
+        world.step();
+    }
+    world.inputs();
+    world.push();
+    let saved = world.hash();
+    world.save();
+    let first = run(world, ticks);
+    world.restore();
+    if world.hash() != saved {
+        return Err("right after the restore the hash is not the saved one".into());
+    }
+    let second = run(world, ticks);
+    match (0..first.len()).find(|&t| first[t] != second[t]) {
+        Some(t) => Err(format!(
+            "the run after the restore differs from the uninterrupted run {} ticks after the save",
+            t + 1
+        )),
+        None => Ok(first),
+    }
+}
+
+/// What a model's snapshot leaves out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Dropped {
+    Nothing,
+    Force,
+    Torque,
+}
+
+/// A model of the part of a world that the pending-command test is about: bodies on a
+/// line, each with a position, a speed, an angle, a turning rate, and the force and torque
+/// that wait for the next tick (in this order). It is not the engine and it is not an
+/// oracle. It exists so that the procedure can be shown to accept a snapshot that keeps
+/// everything and to reject one that drops the waiting sums, before any engine is asked.
+struct PendingModel {
+    seed: u64,
+    tick: u64,
+    bodies: Vec<[f32; 6]>,
+    saved: Option<(u64, Vec<[f32; 6]>)>,
+    dropped: Dropped,
+    /// Whether the model's hash covers the waiting sums. With `false` the hash right after
+    /// a restore cannot tell that they are gone; only the ticks after it can.
+    hash_sees_pending: bool,
+}
+
+impl PendingModel {
+    const H: f32 = 1.0 / 60.0;
+
+    fn new(seed: u64, bodies: usize, dropped: Dropped, hash_sees_pending: bool) -> PendingModel {
+        let mut rng = Rng::new(seed, 0x0308_0004);
+        PendingModel {
+            seed,
+            tick: 0,
+            bodies: (0..bodies)
+                .map(|_| {
+                    [
+                        rng.range(-5.0, 5.0) as f32,
+                        rng.range(-5.0, 5.0) as f32,
+                        rng.range(-3.0, 3.0) as f32,
+                        rng.range(-5.0, 5.0) as f32,
+                        0.0,
+                        0.0,
+                    ]
+                })
+                .collect(),
+            saved: None,
+            dropped,
+            hash_sees_pending,
+        }
+    }
+}
+
+impl Pending for PendingModel {
+    fn inputs(&mut self) {
+        let mut rng = Rng::new(self.seed, 0x0308_2000_0000 + self.tick);
+        for _ in 0..rng.int(0, 3) {
+            let i = rng.int(0, self.bodies.len() as i64 - 1) as usize;
+            if rng.int(0, 1) == 0 {
+                self.bodies[i][4] += rng.range(-10.0, 10.0) as f32;
+            } else {
+                self.bodies[i][5] += rng.range(-1.0, 1.0) as f32;
+            }
+        }
+    }
+
+    fn push(&mut self) {
+        // Larger than everything the inputs of one tick can add, so the sums are not zero.
+        self.bodies[0][4] += 100.0;
+        self.bodies[0][5] += 10.0;
+    }
+
+    fn save(&mut self) {
+        let mut copy = self.bodies.clone();
+        for body in &mut copy {
+            match self.dropped {
+                Dropped::Nothing => {}
+                Dropped::Force => body[4] = 0.0,
+                Dropped::Torque => body[5] = 0.0,
+            }
+        }
+        self.saved = Some((self.tick, copy));
+    }
+
+    fn restore(&mut self) {
+        let (tick, bodies) = self.saved.clone().expect("restore before save");
+        self.tick = tick;
+        self.bodies = bodies;
+    }
+
+    fn step(&mut self) {
+        for b in &mut self.bodies {
+            b[1] += Self::H * b[4];
+            b[0] += Self::H * b[1];
+            b[3] += Self::H * b[5];
+            b[2] += Self::H * b[3];
+            b[4] = 0.0;
+            b[5] = 0.0;
+        }
+        self.tick += 1;
+    }
+
+    fn hash(&self) -> u64 {
+        let mut bytes = self.tick.to_le_bytes().to_vec();
+        let hashed = if self.hash_sees_pending { 6 } else { 4 };
+        for body in &self.bodies {
+            for x in &body[..hashed] {
+                bytes.extend(x.to_bits().to_le_bytes());
+            }
+        }
+        fnv1a(&bytes)
+    }
+}
+
+/// How the engine's world is brought back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Way {
+    Rollback,
+    Image,
+}
+
+/// The engine's world in the pending-command test.
+struct PendingEngine {
+    scene: StateScene,
+    pushed: BodyHandle,
+    force: Vec3,
+    /// From the pushed body's origin to the point the force acts at, world axes.
+    offset: [f64; 3],
+    torque: Vec3,
+    way: Way,
+    snapshot: RollbackSnapshot,
+    saved: Option<(scenes::Host, Vec<u8>)>,
+}
+
+/// Where the force and torque sums of the pushed body are in an image, by the test's own
+/// table of `SNAPSHOT.md` section 4.
+fn pending_at(bytes: &[u8]) -> (usize, usize) {
+    let fields = image::walk(bytes, &layout::SECTIONS)
+        .unwrap_or_else(|why| panic!("the layout of SNAPSHOT.md does not fit the image: {why}"));
+    let record = fields
+        .iter()
+        .find(|f| {
+            f.part == "bodies"
+                && f.name == "user_tag"
+                && image::read_u64(bytes, f.at) == PENDING_TAG
+        })
+        .expect("the pushed body is not in the image")
+        .record;
+    let at = |name: &str| {
+        fields
+            .iter()
+            .find(|f| f.part == "bodies" && f.record == record && f.name == name)
+            .unwrap_or_else(|| panic!("no field bodies.{name}"))
+            .at
+    };
+    (at("force"), at("torque"))
+}
+
+fn three(bytes: &[u8], at: usize) -> [f32; 3] {
+    [
+        image::read_f32(bytes, at),
+        image::read_f32(bytes, at + 4),
+        image::read_f32(bytes, at + 8),
+    ]
+}
+
+impl PendingEngine {
+    fn new(seed: u64, bodies: usize, rate: u32, way: Way, push: &PendingPush) -> PendingEngine {
+        let mut scene = StateScene::new(seed, bodies, rate);
+        let desc = BodyDesc {
+            body_type: BodyType::Dynamic,
+            position: v(0.0, 30.0, 0.0),
+            user_tag: PENDING_TAG,
+            ..BodyDesc::default()
+        };
+        let pushed = scene.world.create_body(&desc).expect("create_body");
+        scene
+            .world
+            .create_shape(pushed, &good_shape())
+            .expect("create_shape");
+        PendingEngine {
+            scene,
+            pushed,
+            force: scenes::vec3(push.force),
+            offset: push.offset,
+            torque: scenes::vec3(push.torque),
+            way,
+            snapshot: RollbackSnapshot::new(),
+            saved: None,
+        }
+    }
+}
+
+impl Pending for PendingEngine {
+    fn inputs(&mut self) {
+        self.scene.inputs();
+    }
+
+    fn push(&mut self) {
+        let world = &mut self.scene.world;
+        let state = world.body_state(self.pushed).expect("body_state");
+        assert!(!state.asleep, "the pushed body sleeps before the push");
+        let point = scenes::vec3(add(scenes::v3(state.position), self.offset));
+        world
+            .apply_force(self.pushed, self.force, point)
+            .expect("apply_force");
+        world
+            .apply_torque(self.pushed, self.torque)
+            .expect("apply_torque");
+    }
+
+    fn save(&mut self) {
+        let world = &self.scene.world;
+        let bytes = scenes::image_of(world);
+        assert_eq!(
+            image::independent_hash(&bytes),
+            Ok(scenes::hash_of(world)),
+            "with commands pending, state_hash() is not FNV-1a over sections 2 to 10 of the image"
+        );
+        let (at_force, at_torque) = pending_at(&bytes);
+        let (force, torque) = (three(&bytes, at_force), three(&bytes, at_torque));
+        assert!(
+            force.iter().any(|x| *x != 0.0) && torque.iter().any(|x| *x != 0.0),
+            "the image written with commands pending holds force {force:?} and torque {torque:?} for the pushed \
+             body: nothing waits for the next tick"
+        );
+        world
+            .save_rollback(&mut self.snapshot)
+            .expect("save_rollback");
+        self.saved = Some((self.scene.host.clone(), bytes));
+    }
+
+    fn restore(&mut self) {
+        let (host, bytes) = self.saved.clone().expect("restore before save");
+        match self.way {
+            Way::Rollback => self
+                .scene
+                .world
+                .restore_rollback(&self.snapshot)
+                .expect("restore_rollback"),
+            Way::Image => {
+                self.scene.world = World::read_image(&bytes, &self.scene.assets, &self.scene.caps)
+                    .expect("read_image of the saved image");
+            }
+        }
+        self.scene.host = host;
+        assert!(
+            scenes::image_of(&self.scene.world) == bytes,
+            "after the restore ({:?}) the image of the world is not the saved image",
+            self.way
+        );
+    }
+
+    fn step(&mut self) {
+        scenes::plain_step(&mut self.scene.world);
+    }
+
+    fn hash(&self) -> u64 {
+        scenes::hash_of(&self.scene.world)
+    }
+}
+
+/// The push of one case: 50 to 500 N at a point up to 1 m from the body's origin, and 5 to
+/// 50 N m. The pushed body is a sphere of about 524 kg and 52 kg m^2, so one substep of
+/// either changes a velocity by 2e-4 or more: thousands of `f32` gaps.
+struct PendingPush {
+    force: [f64; 3],
+    offset: [f64; 3],
+    torque: [f64; 3],
+}
+
+struct PendingCase {
+    bodies: usize,
+    save_tick: u64,
+    ticks: u64,
+    world_seed: u64,
+    rate: u32,
+    push: PendingPush,
+}
+
+fn pending_cases(seed: u64) -> Vec<PendingCase> {
+    let mut rng = Rng::new(seed, 0x0308_0003);
+    (0..PENDING_CASES_PER_SEED)
+        .map(|case| {
+            let mut d = Draw::new(&mut rng, case);
+            let bodies = d.log_int(1, PENDING_MAX_BODIES) as usize;
+            let save_tick = d.log_int(0, PENDING_MAX_SAVE_TICK) as u64;
+            let ticks = d.log_int(1, PENDING_MAX_TICKS) as u64;
+            let force = d.range(50.0, 500.0);
+            let torque = d.range(5.0, 50.0);
+            let reach = d.range(0.0, 1.0);
+            let rng = d.rng();
+            PendingCase {
+                bodies,
+                save_tick,
+                ticks,
+                world_seed: rng.next_u64(),
+                rate: scenes::DEFAULT_RATES_HZ[case % 2],
+                push: PendingPush {
+                    force: scale(rng.unit_vec(), force),
+                    offset: scale(rng.unit_vec(), reach),
+                    torque: scale(rng.unit_vec(), torque),
+                },
+            }
+        })
+        .collect()
+}
+
+// Catches: a rollback snapshot or an image that leaves out the force and torque sums, or
+// any other command that waits for the next tick; a restore that clears them; a hash that
+// does not cover them. A host that applies its forces and then saves (a Unity
+// `FixedUpdate` does) would lose them on every rollback.
+// Negative checks (N-oracle): the same procedure rejects a model whose snapshot drops the
+// force sum or the torque sum, also when the model's hash is blind to them. With the
+// engine: the saved image with the pushed body's force, or torque, set to zero gives
+// another hash after one tick, so the comparison would see the loss.
+//
+// Review finding M3: no test saved while a command was pending. Under choice f of D-033 a
+// force lasts one tick, so `force` and `torque` were zero at every save.
+#[test]
+fn at_03_08_rollback_with_pending_forces_replays_bit_for_bit() {
+    let mut all = Vec::new();
+    for seed in seeds() {
+        let cases = pending_cases(seed);
+        let mut rejected = 0usize;
+        for (index, case) in cases.iter().enumerate() {
+            for sees in [true, false] {
+                let mut right =
+                    PendingModel::new(case.world_seed, case.bodies, Dropped::Nothing, sees);
+                if let Err(why) = pending_rule(&mut right, case.save_tick, case.ticks) {
+                    panic!(
+                        "a model whose snapshot keeps everything fails the rule, case {index}, seed {seed:#x}: {why}"
+                    );
+                }
+                for dropped in [Dropped::Force, Dropped::Torque] {
+                    let mut wrong = PendingModel::new(case.world_seed, case.bodies, dropped, sees);
+                    let result = pending_rule(&mut wrong, case.save_tick, case.ticks);
+                    assert!(
+                        result.is_err(),
+                        "N-oracle: a model whose snapshot drops {dropped:?} passes the rule (hash sees the sums: \
+                         {sees}), case {index}, seed {seed:#x}"
+                    );
+                    rejected += 1;
+                }
+            }
+        }
+        println!(
+            "AT-03-08 pending commands: seed {seed:#x}, {} cases: a model snapshot that keeps the sums passes; \
+             N-oracle: one that drops the force or the torque sum is rejected in all {rejected} runs, also with a \
+             hash that does not cover them",
+            cases.len()
+        );
+        all.push((seed, cases));
+    }
+
+    for (seed, cases) in all {
+        for (index, case) in cases.iter().enumerate() {
+            let at = format!(
+                "case {index}: {} bodies at {} Hz, saved at tick {} with a force and a torque pending, {} ticks \
+                 after it, seed {seed:#x}",
+                case.bodies, case.rate, case.save_tick, case.ticks
+            );
+            for way in [Way::Rollback, Way::Image] {
+                let mut engine =
+                    PendingEngine::new(case.world_seed, case.bodies, case.rate, way, &case.push);
+                let first = pending_rule(&mut engine, case.save_tick, case.ticks)
+                    .unwrap_or_else(|why| panic!("{at}, restored through {way:?}: {why}"));
+                if way == Way::Image {
+                    continue;
+                }
+                // The control: what the comparison sees when a restore loses a sum.
+                let (_, saved) = engine.saved.clone().expect("the rule saved");
+                let (at_force, at_torque) = pending_at(&saved);
+                for (name, field) in [("force", at_force), ("torque", at_torque)] {
+                    let mut bytes = saved.clone();
+                    for i in 0..3 {
+                        image::write_f32(&mut bytes, field + 4 * i, 0.0);
+                    }
+                    let mut world = World::read_image(
+                        &bytes,
+                        &engine.scene.assets,
+                        &engine.scene.caps,
+                    )
+                    .unwrap_or_else(|e| {
+                        panic!(
+                            "{at}: the saved image with a {name} sum of zero is refused with {e:?}"
+                        )
+                    });
+                    scenes::plain_step(&mut world);
+                    assert_ne!(
+                        scenes::hash_of(&world),
+                        first[0],
+                        "{at}: without the pending {name} the next tick ends in the same state: the {name} does \
+                         not act, or the comparison cannot see its loss"
+                    );
+                }
+            }
+        }
+        println!(
+            "AT-03-08 pending commands: seed {seed:#x}: {} cases replay bit for bit through restore_rollback and \
+             through read_image; without the pending force or torque the first tick differs",
+            cases.len()
+        );
+    }
+}
+
 // Catches: a field that is saved and not hashed, or hashed and not restored; raw memory
 // hashed with padding (the hash would not be the FNV-1a of the image's state bytes); a
-// schema that leaves bytes of the image unnamed; a field of SNAPSHOT.md that is missing.
+// schema that leaves bytes of the image unnamed; a field of SNAPSHOT.md that is missing; a
+// loader that drops a bit of a body's flags (its type, enabled, asleep).
 // A new field that the schema names and the loader or the hash forgets fails here too.
 #[test]
 fn at_03_08_hash_covers_every_field_of_the_schema() {
@@ -188,6 +693,8 @@ fn at_03_08_hash_covers_every_field_of_the_schema() {
     for seed in seeds() {
         let mut accepted: BTreeSet<(&str, &str)> = BTreeSet::new();
         let (mut changes, mut refused) = (0usize, 0usize);
+        // The changes of a body's flags, as (which bit, accepted or not).
+        let mut flag_changes: Vec<(usize, bool)> = Vec::new();
         for (n, &bodies) in COVERAGE_BODIES.iter().enumerate() {
             let rate = scenes::DEFAULT_RATES_HZ[n % 2];
             let mut scene = StateScene::new(seed.wrapping_add(n as u64), bodies, rate);
@@ -224,26 +731,48 @@ fn at_03_08_hash_covers_every_field_of_the_schema() {
             });
 
             for field in &fields {
-                let mut changed = original.clone();
-                if !image::mutate(&mut changed, field) {
-                    continue;
-                }
-                changes += 1;
-                let what = format!("{}.{} of record {}", field.part, field.name, field.record);
-                match World::read_image(&changed, &scene.assets, &scene.caps) {
-                    Err(_) => refused += 1,
-                    Ok(world) => {
-                        assert_ne!(
-                            scenes::hash_of(&world),
-                            hash,
-                            "{what} was changed in the image and the loaded world has the old hash: the field is \
-                             not restored or not hashed; seed {seed:#x}"
-                        );
-                        assert!(
-                            scenes::image_of(&world) == changed,
-                            "{what}: the loader did not keep the bytes it read; seed {seed:#x}"
-                        );
-                        accepted.insert((field.part, field.name));
+                let is_flags = field.part == "bodies" && field.name == "flags";
+                for variant in 0..image::variants(field) {
+                    let mut changed = original.clone();
+                    if !image::mutate(&mut changed, field, variant) {
+                        continue;
+                    }
+                    changes += 1;
+                    let what = if is_flags {
+                        format!(
+                            "bodies.flags of record {} (the bit \"{}\")",
+                            field.record,
+                            image::FLAG_BITS[variant].1
+                        )
+                    } else {
+                        format!("{}.{} of record {}", field.part, field.name, field.record)
+                    };
+                    match World::read_image(&changed, &scene.assets, &scene.caps) {
+                        Err(_) => {
+                            refused += 1;
+                            if is_flags {
+                                flag_changes.push((variant, false));
+                            }
+                        }
+                        Ok(world) => {
+                            assert_ne!(
+                                scenes::hash_of(&world),
+                                hash,
+                                "{what} was changed in the image and the loaded world has the old hash: the field \
+                                 is not restored or not hashed; seed {seed:#x}"
+                            );
+                            assert!(
+                                scenes::image_of(&world) == changed,
+                                "{what}: the loader did not keep the bytes it read; seed {seed:#x}"
+                            );
+                            if is_flags {
+                                flag_changes.push((variant, true));
+                            }
+                            // For the flags, only a bit that is valid on its own counts.
+                            if !is_flags || variant < image::FLAG_BITS_ACCEPTED {
+                                accepted.insert((field.part, field.name));
+                            }
+                        }
                     }
                 }
             }
@@ -252,6 +781,29 @@ fn at_03_08_hash_covers_every_field_of_the_schema() {
             "AT-03-08 coverage: seed {seed:#x}: {changes} one-field changes, {refused} refused by the loader, {} accepted",
             changes - refused
         );
+        for (variant, (bit, name)) in image::FLAG_BITS.iter().enumerate() {
+            let count = |accepted: bool| {
+                flag_changes
+                    .iter()
+                    .filter(|c| **c == (variant, accepted))
+                    .count()
+            };
+            let (taken, turned_down) = (count(true), count(false));
+            println!(
+                "  bodies.flags, bit {bit:#x} ({name}): {taken} changes accepted with another hash, {turned_down} refused"
+            );
+            assert!(
+                taken + turned_down > 0,
+                "no body's flag bit \"{name}\" was changed; seed {seed:#x}"
+            );
+            if variant < image::FLAG_BITS_ACCEPTED {
+                assert!(
+                    taken > 0,
+                    "no change of the flag bit \"{name}\" was accepted by the loader in any of the worlds; seed \
+                     {seed:#x}"
+                );
+            }
+        }
         for field in image::VALUE_FIELDS {
             assert!(
                 accepted.contains(&field),
@@ -260,6 +812,641 @@ fn at_03_08_hash_covers_every_field_of_the_schema() {
                 field.1
             );
         }
+    }
+}
+
+// ---- AT-03-08: the layout of the image (review finding m12) ------------------------------
+
+const LAYOUT_HULL_ID: u64 = 0x0A55_E700_0000_0001;
+/// A tick of 16,666,667 ns as the image must hold it: little-endian (`SNAPSHOT.md` 1).
+const TICK_60_HZ_BYTES: [u8; 8] = [0x2B, 0x50, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x00];
+/// The substep count of the layout worlds. Not the engine's default: the test knows it.
+const LAYOUT_SUBSTEPS: u32 = 3;
+
+#[derive(Clone, Debug)]
+struct LayoutShape {
+    /// `None`: the hull asset.
+    geom: Option<Geom>,
+    local_position: [f32; 3],
+    local_rotation: [f32; 4],
+    density: f32,
+    /// Static friction, kinetic friction, restitution.
+    material: [f32; 3],
+}
+
+#[derive(Clone, Debug)]
+struct LayoutBody {
+    tag: u64,
+    body_type: BodyType,
+    origin: [f32; 3],
+    rotation: [f32; 4],
+    linear_velocity: [f32; 3],
+    angular_velocity: [f32; 3],
+    gravity_scale: f32,
+    linear_damping: f32,
+    angular_damping: f32,
+    asleep: bool,
+    enabled: bool,
+    /// A force and the world point it acts at, given before the image is written.
+    force: Option<([f32; 3], [f32; 3])>,
+    torque: Option<[f32; 3]>,
+    shapes: Vec<LayoutShape>,
+    /// Made and destroyed again: its slot and its shapes' slots are free in the image.
+    destroyed: bool,
+}
+
+/// A world in which every field of `SNAPSHOT.md` section 4 holds a value the test chose.
+struct LayoutWorld {
+    tick_nanos: u64,
+    gravity: [f32; 3],
+    hull_points: Vec<[f32; 3]>,
+    /// In the order they are made.
+    bodies: Vec<LayoutBody>,
+}
+
+/// One of the 24 quaternions whose components are 0 and one ±1, or four ±1/2. Their
+/// length is exactly 1, so "unit length within 1e-3, then normalised" (`ARCHITECTURE.md`
+/// 6) leaves every bit, and the image can be compared to the bit.
+fn exact_rotation(rng: &mut Rng) -> [f32; 4] {
+    if rng.int(0, 2) == 0 {
+        let mut q = [0.0f32; 4];
+        q[rng.int(0, 3) as usize] = rng.sign() as f32;
+        q
+    } else {
+        [
+            0.5 * rng.sign() as f32,
+            0.5 * rng.sign() as f32,
+            0.5 * rng.sign() as f32,
+            0.5 * rng.sign() as f32,
+        ]
+    }
+}
+
+fn three_in(rng: &mut Rng, size: f64) -> [f32; 3] {
+    [
+        rng.range(-size, size) as f32,
+        rng.range(-size, size) as f32,
+        rng.range(-size, size) as f32,
+    ]
+}
+
+/// A shape of kind 0 (sphere), 1 (box), 2 (capsule) or 3 (the hull asset), 0.25 to 0.75 m
+/// from the body's origin, so that the centre of mass is not at the origin.
+fn layout_shape(rng: &mut Rng, kind: u32) -> LayoutShape {
+    let size = rng.range(0.1, 0.6) as f32;
+    let (a, b, c) = (
+        f64::from(size),
+        f64::from(size * 0.5),
+        f64::from(size * 0.75),
+    );
+    let geom = match kind {
+        0 => Some(Geom::Sphere { radius: a }),
+        1 => Some(Geom::Box { half: [a, b, c] }),
+        2 => Some(Geom::Capsule {
+            half_height: a,
+            radius: b,
+        }),
+        _ => None,
+    };
+    let static_friction = rng.range(0.25, 1.0) as f32;
+    let away = scale(rng.unit_vec(), rng.range(0.25, 0.75));
+    LayoutShape {
+        geom,
+        local_position: v3_to_f32(away),
+        local_rotation: exact_rotation(rng),
+        density: rng.range(200.0, 4000.0) as f32,
+        material: [
+            static_friction,
+            static_friction * 0.5,
+            rng.range(0.0, 1.0) as f32,
+        ],
+    }
+}
+
+fn layout_body(rng: &mut Rng, body_type: BodyType, moving: bool, kinds: &[u32]) -> LayoutBody {
+    LayoutBody {
+        tag: rng.next_u64() | 1,
+        body_type,
+        origin: three_in(rng, 20.0),
+        rotation: exact_rotation(rng),
+        linear_velocity: if moving { three_in(rng, 5.0) } else { [0.0; 3] },
+        angular_velocity: if moving { three_in(rng, 3.0) } else { [0.0; 3] },
+        gravity_scale: rng.range(-2.0, 2.0) as f32,
+        linear_damping: rng.range(0.0, 2.0) as f32,
+        angular_damping: rng.range(0.0, 2.0) as f32,
+        asleep: false,
+        enabled: true,
+        force: None,
+        torque: None,
+        shapes: kinds.iter().map(|&kind| layout_shape(rng, kind)).collect(),
+        destroyed: false,
+    }
+}
+
+/// Seven bodies, one of them destroyed again: a dynamic body with a torque pending; the
+/// destroyed one; a dynamic body of two shapes with a force pending; a static body with
+/// the hull; a kinematic body; a sleeping body; a disabled body.
+fn layout_world(seed: u64, rate_hz: u32) -> LayoutWorld {
+    let mut rng = Rng::new(seed, 0x0308_0005 + u64::from(rate_hz));
+    let rng = &mut rng;
+    let mut with_torque = layout_body(rng, BodyType::Dynamic, true, &[1]);
+    with_torque.torque = Some(three_in(rng, 30.0));
+    let mut destroyed = layout_body(rng, BodyType::Dynamic, true, &[0, 2]);
+    destroyed.destroyed = true;
+    let mut with_force = layout_body(rng, BodyType::Dynamic, true, &[0, 2]);
+    with_force.force = Some((three_in(rng, 50.0), three_in(rng, 20.0)));
+    let fixed = layout_body(rng, BodyType::Static, false, &[3]);
+    let moved = layout_body(rng, BodyType::Kinematic, true, &[0]);
+    let mut asleep = layout_body(rng, BodyType::Dynamic, true, &[2]);
+    asleep.asleep = true;
+    let mut disabled = layout_body(rng, BodyType::Dynamic, false, &[1]);
+    disabled.enabled = false;
+    LayoutWorld {
+        tick_nanos: scenes::tick_nanos(rate_hz),
+        gravity: [
+            rng.range(-1.0, 1.0) as f32,
+            rng.range(-20.0, -1.0) as f32,
+            rng.range(-1.0, 1.0) as f32,
+        ],
+        hull_points: (0..10)
+            .map(|_| {
+                [
+                    rng.range(-0.5, 0.5) as f32,
+                    rng.range(-0.4, 0.4) as f32,
+                    rng.range(-0.3, 0.3) as f32,
+                ]
+            })
+            .collect(),
+        bodies: vec![
+            with_torque,
+            destroyed,
+            with_force,
+            fixed,
+            moved,
+            asleep,
+            disabled,
+        ],
+    }
+}
+
+fn expect_shape(s: &LayoutShape) -> ExpectShape {
+    let (kind, size) = match &s.geom {
+        Some(Geom::Sphere { radius }) => (0, [*radius as f32, 0.0, 0.0]),
+        Some(Geom::Box { half }) => (1, v3_to_f32(*half)),
+        Some(Geom::Capsule {
+            half_height,
+            radius,
+        }) => (2, [*half_height as f32, *radius as f32, 0.0]),
+        Some(Geom::Hull { .. }) => unreachable!("the layout world names its hull by the asset"),
+        None => (3, [0.0; 3]),
+    };
+    ExpectShape {
+        kind,
+        hull_asset: s.geom.is_none().then_some(LAYOUT_HULL_ID),
+        size,
+        local_position: s.local_position,
+        local_rotation: s.local_rotation,
+        density: s.density,
+        static_friction: s.material[0],
+        kinetic_friction: s.material[1],
+        restitution: s.material[2],
+    }
+}
+
+/// What the image of the layout world must hold, from what the test gave and from the
+/// mass oracle of AT-03-02. Nothing here comes from the engine but the asset's content
+/// hash, which the test cannot know and only looks for at the place the document names.
+fn layout_expect(w: &LayoutWorld, hull_hash: u64, tick: u64) -> ExpectImage {
+    let bodies = w
+        .bodies
+        .iter()
+        .filter(|b| !b.destroyed)
+        .map(|b| {
+            let type_bits = match b.body_type {
+                BodyType::Static => 0,
+                BodyType::Kinematic => 1,
+                BodyType::Dynamic => 2,
+            };
+            let mass = (b.body_type == BodyType::Dynamic).then(|| {
+                let parts: Vec<Part> = b
+                    .shapes
+                    .iter()
+                    .map(|s| Part {
+                        geom: s
+                            .geom
+                            .clone()
+                            .expect("a dynamic body of the layout world has no hull"),
+                        pos: v3_of(s.local_position),
+                        rot: q4_of(s.local_rotation),
+                        density: f64::from(s.density),
+                    })
+                    .collect();
+                let p = mass::principal(&mass::body_props(&parts));
+                ExpectMass {
+                    // ARCHITECTURE.md 6: x_com = x_origin + R(q) c.
+                    position: add(v3_of(b.origin), qrot(q4_of(b.rotation), p.center)),
+                    center: p.center,
+                    mass: p.mass,
+                    moments: p.moments,
+                    size: mass::body_radius(&parts, p.center),
+                }
+            });
+            ExpectBody {
+                user_tag: b.tag,
+                flags: type_bits | if b.enabled { 4 } else { 0 } | if b.asleep { 8 } else { 0 },
+                orientation: b.rotation,
+                linear_velocity: b.linear_velocity,
+                angular_velocity: b.angular_velocity,
+                force: Some(b.force.map_or([0.0; 3], |f| f.0)),
+                // A force at a point adds r x F to the torque sum; not compared then.
+                torque: if b.force.is_some() {
+                    None
+                } else {
+                    Some(b.torque.unwrap_or([0.0; 3]))
+                },
+                gravity_scale: b.gravity_scale,
+                linear_damping: b.linear_damping,
+                angular_damping: b.angular_damping,
+                mass,
+                shapes: b.shapes.iter().map(expect_shape).collect(),
+            }
+        })
+        .collect();
+    ExpectImage {
+        tick,
+        tick_nanos: w.tick_nanos,
+        substeps: LAYOUT_SUBSTEPS,
+        gravity: w.gravity,
+        assets: vec![(LAYOUT_HULL_ID, hull_hash)],
+        bodies,
+        free_bodies: w.bodies.iter().filter(|b| b.destroyed).count(),
+        free_shapes: w
+            .bodies
+            .iter()
+            .filter(|b| b.destroyed)
+            .map(|b| b.shapes.len())
+            .sum(),
+    }
+}
+
+/// The layout world as an image that the test writes itself: slots in the order the
+/// bodies and shapes are made, a body's shapes linked in that order. Values that only an
+/// engine computes are filled from the oracle (inverse mass and moments, the centre of
+/// mass) or with any valid value (generations, the principal rotation).
+fn layout_model(w: &LayoutWorld, expect: &ExpectImage) -> ModelImage {
+    let (mut bodies, mut shapes) = (Vec::new(), Vec::new());
+    let (mut body_free, mut shape_free) = (Vec::new(), Vec::new());
+    let mut live = expect.bodies.iter();
+    for (slot, b) in w.bodies.iter().enumerate() {
+        let first = shapes.len() as u32;
+        if b.destroyed {
+            for k in 0..b.shapes.len() as u32 {
+                shape_free.push(first + k);
+                shapes.push(ModelShape::free(2));
+            }
+            body_free.push(slot as u32);
+            bodies.push(ModelBody::free(2));
+            continue;
+        }
+        let e = live.next().expect("one expected body for each live body");
+        for (k, s) in e.shapes.iter().enumerate() {
+            shapes.push(ModelShape {
+                generation: 1,
+                in_use: true,
+                kind: s.kind,
+                asset_slot: if s.hull_asset.is_some() {
+                    0
+                } else {
+                    layout::NONE
+                },
+                size: s.size,
+                local_position: s.local_position,
+                local_rotation: s.local_rotation,
+                density: s.density,
+                static_friction: s.static_friction,
+                kinetic_friction: s.kinetic_friction,
+                restitution: s.restitution,
+                body: slot as u32,
+                next_shape: if k + 1 < e.shapes.len() {
+                    first + k as u32 + 1
+                } else {
+                    layout::NONE
+                },
+            });
+        }
+        let (inverse_mass, inverse_inertia, position, center_of_mass) = match &e.mass {
+            Some(m) => (
+                (1.0 / m.mass) as f32,
+                [
+                    (1.0 / m.moments[0]) as f32,
+                    (1.0 / m.moments[1]) as f32,
+                    (1.0 / m.moments[2]) as f32,
+                ],
+                v3_to_f32(m.position),
+                v3_to_f32(m.center),
+            ),
+            None => (0.0, [0.0; 3], b.origin, [0.0; 3]),
+        };
+        bodies.push(ModelBody {
+            generation: 1,
+            in_use: true,
+            flags: e.flags,
+            first_shape: first,
+            user_tag: e.user_tag,
+            position,
+            orientation: e.orientation,
+            linear_velocity: e.linear_velocity,
+            angular_velocity: e.angular_velocity,
+            force: e.force.unwrap_or([0.0; 3]),
+            torque: e.torque.unwrap_or([1.0, 2.0, 3.0]),
+            inverse_mass,
+            inverse_inertia,
+            principal_rotation: [0.0, 0.0, 0.0, 1.0],
+            center_of_mass,
+            gravity_scale: e.gravity_scale,
+            linear_damping: e.linear_damping,
+            angular_damping: e.angular_damping,
+        });
+    }
+    ModelImage {
+        tick: expect.tick,
+        tick_nanos: expect.tick_nanos,
+        substeps: expect.substeps,
+        gravity: expect.gravity,
+        assets: expect.assets.clone(),
+        bodies,
+        body_free,
+        shapes,
+        shape_free,
+    }
+}
+
+fn quat_of(q: [f32; 4]) -> Quat {
+    Quat {
+        x: q[0],
+        y: q[1],
+        z: q[2],
+        w: q[3],
+    }
+}
+
+fn vec_of(a: [f32; 3]) -> Vec3 {
+    v(a[0], a[1], a[2])
+}
+
+/// The layout world in the engine, through the public API. Returns the hull's content
+/// hash as `register_hull` gave it.
+fn build_layout_world(w: &LayoutWorld) -> (World, u64) {
+    let mut world = scenes::new_world(&scenes::config(
+        w.tick_nanos,
+        Some(LAYOUT_SUBSTEPS),
+        v3_of(w.gravity),
+        scenes::capacities(8, 12, 2),
+    ));
+    let points: Vec<Vec3> = w.hull_points.iter().map(|p| vec_of(*p)).collect();
+    let hull_hash = world
+        .register_hull(LAYOUT_HULL_ID, &points)
+        .expect("register_hull");
+    let mut doomed = Vec::new();
+    for b in &w.bodies {
+        let desc = BodyDesc {
+            body_type: b.body_type,
+            position: vec_of(b.origin),
+            rotation: quat_of(b.rotation),
+            gravity_scale: b.gravity_scale,
+            linear_damping: b.linear_damping,
+            angular_damping: b.angular_damping,
+            user_tag: b.tag,
+            ..BodyDesc::default()
+        };
+        let body = world.create_body(&desc).expect("create_body");
+        for s in &b.shapes {
+            let mut desc = scenes::default_shape();
+            desc.kind = match &s.geom {
+                Some(Geom::Sphere { radius }) => ShapeKind::Sphere {
+                    radius: *radius as f32,
+                },
+                Some(Geom::Box { half }) => ShapeKind::Box {
+                    half_extents: scenes::vec3(*half),
+                },
+                Some(Geom::Capsule {
+                    half_height,
+                    radius,
+                }) => ShapeKind::Capsule {
+                    half_height: *half_height as f32,
+                    radius: *radius as f32,
+                },
+                Some(Geom::Hull { .. }) | None => ShapeKind::Hull {
+                    asset: LAYOUT_HULL_ID,
+                },
+            };
+            desc.local_position = vec_of(s.local_position);
+            desc.local_rotation = quat_of(s.local_rotation);
+            desc.density = s.density;
+            desc.material = scenes::material(s.material[0], s.material[1], s.material[2]);
+            world.create_shape(body, &desc).expect("create_shape");
+        }
+        // The velocities last, when the centre of mass is known (as `scenes::spawn_from`).
+        let mut state = world.body_state(body).expect("body_state");
+        state.linear_velocity = vec_of(b.linear_velocity);
+        state.angular_velocity = vec_of(b.angular_velocity);
+        world
+            .set_body_state(body, &state, WakeMode::Wake)
+            .expect("set_body_state");
+        if let Some((force, point)) = b.force {
+            world
+                .apply_force(body, vec_of(force), vec_of(point))
+                .expect("apply_force");
+        }
+        if let Some(torque) = b.torque {
+            world
+                .apply_torque(body, vec_of(torque))
+                .expect("apply_torque");
+        }
+        if b.asleep {
+            world.set_asleep(body, true).expect("set_asleep");
+        }
+        if !b.enabled {
+            world.set_enabled(body, false).expect("set_enabled");
+        }
+        if b.destroyed {
+            doomed.push(body);
+        }
+    }
+    for body in doomed {
+        world.destroy_body(body).expect("destroy_body");
+    }
+    (world, hull_hash)
+}
+
+// Catches: another layout under format version 1 (a body record in another order, a
+// record with a filler, big-endian numbers); `image_schema()` describing something other
+// than `SNAPSHOT.md` section 4; the body's origin stored where the document says "the
+// centre of mass"; force and torque sums in each other's place; a free slot that is not
+// zeros; links that are not slot numbers.
+// Negative checks (N-oracle): images that the test writes itself, wrong in each of those
+// ways, and wrong copies of the table, must all be rejected by the same two rules.
+//
+// Review finding m12. Before it, every test read the image through the engine's own
+// schema, so the bytes only had to agree with themselves.
+#[test]
+fn at_03_08_image_layout_matches_snapshot_md() {
+    // The test's own table: it tiles, and wrong copies of it are told apart.
+    let own = layout::describe(&layout::SECTIONS);
+    layout::tiles(&own).unwrap_or_else(|why| panic!("the test's table of SNAPSHOT.md: {why}"));
+    layout::compare(&own, &own).expect("the table against itself");
+    let body_part = own
+        .iter()
+        .position(|p| p.name == "bodies")
+        .expect("the part bodies");
+    let mut reordered = own.clone();
+    for f in &mut reordered[body_part].fields {
+        match f.0.as_str() {
+            "orientation" => f.2 = 24,
+            "position" => f.2 = 40,
+            _ => {}
+        }
+    }
+    reordered[body_part].fields.sort_by_key(|f| f.2);
+    let mut padded = own.clone();
+    padded[body_part].record_len = 160;
+    padded[body_part]
+        .fields
+        .push(("reserved".to_string(), FieldKind::U32, 156));
+    for (name, wrong) in [
+        ("orientation before position", &reordered),
+        ("a 160-byte body record with a filler", &padded),
+    ] {
+        layout::tiles(wrong).unwrap_or_else(|why| panic!("{name} should still tile: {why}"));
+        assert!(
+            layout::compare(&own, wrong).is_err(),
+            "N-oracle: a schema with {name} is taken for the layout of SNAPSHOT.md"
+        );
+    }
+    println!(
+        "AT-03-08 layout: the test's table tiles every record; N-oracle: a schema with the body record reordered, \
+         and one with a 160-byte body record, are rejected"
+    );
+
+    let mut all = Vec::new();
+    for seed in seeds() {
+        for rate in scenes::DEFAULT_RATES_HZ {
+            let w = layout_world(seed, rate);
+            // A hash and a tick that no engine gave: the model image is the test's own.
+            let expect = layout_expect(&w, 0x1122_3344_5566_7788, 0x0102_0304);
+            let model = layout_model(&w, &expect);
+            let right = layout::write_model(&model, Wrong::Nothing);
+            if let Err(why) = layout::check(&right, &expect, &LAYOUT_LIMITS) {
+                panic!(
+                    "an image written as SNAPSHOT.md says fails the rule, seed {seed:#x}: {why}"
+                );
+            }
+            assert!(
+                image::independent_hash(&right).is_ok(),
+                "the frame of the test's own image"
+            );
+            let mut wrong_images: Vec<(&str, Vec<u8>)> = vec![
+                (
+                    "big-endian numbers",
+                    layout::write_model(&model, Wrong::BigEndian),
+                ),
+                (
+                    "orientation before position",
+                    layout::write_model(&model, Wrong::OrientationBeforePosition),
+                ),
+                (
+                    "a 160-byte body record",
+                    layout::write_model(&model, Wrong::PaddedBodyRecord),
+                ),
+            ];
+            let mut origin = model.clone();
+            for (m, b) in origin.bodies.iter_mut().zip(&w.bodies) {
+                if m.in_use {
+                    m.position = b.origin;
+                }
+            }
+            wrong_images.push((
+                "the body's origin in place of the centre of mass",
+                layout::write_model(&origin, Wrong::Nothing),
+            ));
+            let mut swapped = model.clone();
+            for m in &mut swapped.bodies {
+                std::mem::swap(&mut m.force, &mut m.torque);
+            }
+            wrong_images.push((
+                "force and torque in each other's place",
+                layout::write_model(&swapped, Wrong::Nothing),
+            ));
+            let mut dirty = model.clone();
+            let free = dirty
+                .bodies
+                .iter_mut()
+                .find(|m| !m.in_use)
+                .expect("a free slot");
+            free.user_tag = 7;
+            wrong_images.push((
+                "a free slot that is not zeros",
+                layout::write_model(&dirty, Wrong::Nothing),
+            ));
+            let mut handles = model.clone();
+            for m in &mut handles.shapes {
+                if m.in_use {
+                    m.body += 1;
+                }
+            }
+            wrong_images.push((
+                "shape-to-body links that are not the slot numbers",
+                layout::write_model(&handles, Wrong::Nothing),
+            ));
+            for (name, bytes) in &wrong_images {
+                assert!(
+                    layout::check(bytes, &expect, &LAYOUT_LIMITS).is_err(),
+                    "N-oracle: an image with {name} passes the rule; seed {seed:#x}, {rate} Hz"
+                );
+            }
+            if rate == scenes::DEFAULT_RATES_HZ[0] {
+                println!(
+                    "AT-03-08 layout: seed {seed:#x}: the test's own image passes; N-oracle: {} wrong images are \
+                     rejected ({})",
+                    wrong_images.len(),
+                    wrong_images
+                        .iter()
+                        .map(|w| w.0)
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                );
+            }
+            all.push((seed, rate, w));
+        }
+    }
+
+    // The engine's schema is the document's table.
+    if let Err(why) = layout::compare(&own, &layout::describe(phys_world::image_schema())) {
+        panic!("image_schema() is not the layout of SNAPSHOT.md section 4: {why}");
+    }
+    for (seed, rate, w) in all {
+        let (mut world, hull_hash) = build_layout_world(&w);
+        let bytes = scenes::image_of(&world);
+        let expect = layout_expect(&w, hull_hash, 0);
+        if let Err(why) = layout::check(&bytes, &expect, &LAYOUT_LIMITS) {
+            panic!("the image of the layout world, seed {seed:#x}, {rate} Hz: {why}");
+        }
+        if rate == 60 {
+            assert!(
+                bytes[image::HEADER_LEN + 8..image::HEADER_LEN + 16] == TICK_60_HZ_BYTES,
+                "tick_nanos of a 60 Hz world is not the bytes 2B 50 FE 00 00 00 00 00 at offset 8 of section 2"
+            );
+        }
+        // The tick counter is the first field of section 2, which starts at byte 304.
+        for _ in 0..3 {
+            scenes::plain_step(&mut world);
+        }
+        let after = scenes::image_of(&world);
+        assert_eq!(
+            after[image::HEADER_LEN..image::HEADER_LEN + 8],
+            3u64.to_le_bytes(),
+            "after 3 ticks the first 8 bytes of section 2 are not the tick 3, little-endian; seed {seed:#x}"
+        );
     }
 }
 
@@ -482,13 +1669,67 @@ fn bad_materials() -> Vec<(&'static str, Material)> {
             "kinetic friction above static friction",
             scenes::material(0.5, 0.75, 0.25),
         ),
+        // Restitution is a number from 0 to 1 (the user's order of 2026-12-09, D-034;
+        // ACCEPTANCE.md AT-08-07 has "restitution at most 1"). Review finding m9.
+        ("restitution below 0", scenes::material(0.75, 0.5, -0.25)),
+        ("restitution above 1", scenes::material(0.75, 0.5, 1.25)),
     ]
+}
+
+/// 65 points of which each one is a corner of their convex hull: they lie on the bowl
+/// `z = (x^2 + y^2) / 2`, 13 by 5 of them, 0.25 m apart. Every coordinate is exact in
+/// `f32`. Between two neighbours the bowl is 7.8 mm below the straight line, so no honest
+/// hull builder can take a point for part of a face.
+fn bowl_points() -> Vec<Vec3> {
+    (0..65)
+        .map(|k| {
+            let (x, y) = (0.25 * (k % 13) as f32 - 1.5, 0.25 * (k / 13) as f32 - 0.5);
+            v(x, y, 0.5 * (x * x + y * y))
+        })
+        .collect()
+}
+
+/// Point sets that have no convex hull with a volume, or too many corners. Review finding
+/// m9; `MATH.md` 4.3 ("Negative or zero volume is an error"), `ARCHITECTURE.md` 8 ("hull
+/// vertices (64)"). The sets in a plane and on a line are tilted against the axes, so a
+/// check of the bounding box alone does not find them; their coordinates are small
+/// multiples of 1/8, so the volume is zero exactly and not by rounding.
+fn bad_hulls(corners: &[Vec3]) -> Vec<(String, Vec<Vec3>)> {
+    let mut out: Vec<(String, Vec<Vec3>)> = (0..4)
+        .map(|n| (format!("{n} points"), corners[..n].to_vec()))
+        .collect();
+    out.push((
+        "65 points, each a corner of their hull".into(),
+        bowl_points(),
+    ));
+    out.push((
+        "8 different points in one plane".into(),
+        (0..8)
+            .map(|k| {
+                let (x, y) = (0.25 * k as f32, 0.125 * (k * k) as f32);
+                v(x, y, x + 2.0 * y)
+            })
+            .collect(),
+    ));
+    out.push((
+        "5 different points on one line".into(),
+        (0..5)
+            .map(|k| v(0.25 * k as f32, 0.5 * k as f32, -0.25 * k as f32))
+            .collect(),
+    ));
+    out.push(("8 points at one place".into(), vec![v(0.5, 0.25, -1.0); 8]));
+    out.push((
+        "3 different points, each of them twice".into(),
+        (0..6).map(|k| corners[k % 3]).collect(),
+    ));
+    out
 }
 
 // Catches: a NaN or an infinity stored silently, a setter that validates after it has
 // written, a zero or a long quaternion normalised into something, a mass that is not
-// positive, friction that is negative or larger moving than at rest, and a call that
-// refuses valid arguments too.
+// positive, friction that is negative or larger moving than at rest, restitution outside
+// 0 to 1, a hull asset with no volume or with more corners than the format has room for,
+// a capacity above the format's limit, and a call that refuses valid arguments too.
 #[test]
 fn at_03_12_bad_numbers_are_refused() {
     for seed in seeds() {
@@ -750,6 +1991,14 @@ fn at_03_12_bad_numbers_are_refused() {
                 &bad_materials(),
                 &|w, m| w.set_shape_material(shape, m),
             );
+            // The two ends of the range of restitution are inside it.
+            for end in [0.0, 1.0] {
+                assert_eq!(
+                    world.set_shape_material(shape, &scenes::material(0.75, 0.5, end)),
+                    Ok(()),
+                    "set_shape_material refuses a restitution of {end}"
+                );
+            }
 
             // register_hull: one coordinate of one point in turn.
             let corners: Vec<Vec3> = (0..8)
@@ -777,9 +2026,20 @@ fn at_03_12_bad_numbers_are_refused() {
                     count += 1;
                 }
             }
+            // register_hull: point sets with no hull, and one corner too many.
+            for (label, points) in bad_hulls(&corners) {
+                refused(world, &format!("register_hull with {label}"), &|w| {
+                    w.register_hull(77, &points).map(|_| ())
+                });
+                count += 1;
+            }
             world
                 .register_hull(77, &corners)
                 .expect("register_hull with valid points");
+            // 64 corners are the most a hull can have, and they are taken.
+            world
+                .register_hull(78, &bowl_points()[..64])
+                .expect("register_hull with 64 points, each a corner of their hull");
 
             // World::new: there is no world whose state could change.
             let config = scenes::config(
@@ -789,6 +2049,31 @@ fn at_03_12_bad_numbers_are_refused() {
                 scene.caps,
             );
             let mut bad_configs: Vec<(String, WorldConfig)> = Vec::new();
+            // More bodies or shapes than the formats have room for (ARCHITECTURE.md 8:
+            // 2^24 of each; "InvalidArgument; nothing changes and nothing is allocated").
+            // 2^24 itself is not tried: such a world would take gigabytes.
+            for over in [(1u32 << 24) + 1, u32::MAX] {
+                bad_configs.push((
+                    format!("room for {over} bodies"),
+                    WorldConfig {
+                        capacities: Capacities {
+                            bodies: over,
+                            ..scene.caps
+                        },
+                        ..config
+                    },
+                ));
+                bad_configs.push((
+                    format!("room for {over} shapes"),
+                    WorldConfig {
+                        capacities: Capacities {
+                            shapes: over,
+                            ..scene.caps
+                        },
+                        ..config
+                    },
+                ));
+            }
             for (label, bad) in NON_FINITE {
                 for (axis, gravity) in [v(bad, -9.81, 0.0), v(0.0, bad, 0.0), v(0.0, -9.81, bad)]
                     .into_iter()
@@ -825,6 +2110,70 @@ fn at_03_12_bad_numbers_are_refused() {
             assert!(
                 World::new(&config).is_ok(),
                 "World::new refuses a valid configuration"
+            );
+
+            // Capacities of zero are valid: a world with no hull assets needs no room for
+            // them, and the same holds for bodies and shapes. [PROPOSED in the plan fix
+            // run, D-034: no document said.] The first create call then says what is
+            // missing, and nothing changes (ARCHITECTURE.md 8, first row).
+            let mut empty = World::new(&WorldConfig {
+                capacities: scenes::capacities(0, 0, 0),
+                ..config
+            })
+            .expect("World::new refuses capacities of zero");
+            let hash = scenes::hash_of(&empty);
+            assert_eq!(
+                empty.create_body(&good_body()).err(),
+                Some(PhysError::CapacityExceeded {
+                    kind: CapacityKind::Bodies,
+                    needed: 1
+                }),
+                "create_body in a world with room for no body"
+            );
+            assert_eq!(
+                empty.register_hull(77, &corners).err(),
+                Some(PhysError::CapacityExceeded {
+                    kind: CapacityKind::Assets,
+                    needed: 1
+                }),
+                "register_hull in a world with room for no asset"
+            );
+            assert_eq!(
+                scenes::hash_of(&empty),
+                hash,
+                "a create call that found no room changed the state"
+            );
+            let mut one = World::new(&WorldConfig {
+                capacities: scenes::capacities(1, 0, 0),
+                ..config
+            })
+            .expect("World::new refuses room for one body and no shape");
+            let lone = one
+                .create_body(&good_body())
+                .expect("create_body in a world with room for one body");
+            let hash = scenes::hash_of(&one);
+            assert_eq!(
+                one.create_shape(lone, &good_shape()).err(),
+                Some(PhysError::CapacityExceeded {
+                    kind: CapacityKind::Shapes,
+                    needed: 1
+                }),
+                "create_shape in a world with room for no shape"
+            );
+            assert!(
+                matches!(
+                    one.create_body(&good_body()),
+                    Err(PhysError::CapacityExceeded {
+                        kind: CapacityKind::Bodies,
+                        ..
+                    })
+                ),
+                "a second body in a world with room for one"
+            );
+            assert_eq!(
+                scenes::hash_of(&one),
+                hash,
+                "a create call that found no room changed the state"
             );
 
             println!(

@@ -157,6 +157,13 @@ loop or an unbounded allocation (BRIEF section 6; PROBLEMS.md P11).
    are in range. Every index is in range and points at a slot that is in use. Generations
    are not zero. Flag combinations are possible ones (a static body has inverse mass 0).
    Positions lie within a stated world bound.
+   **Phase 3 has no world bound** (the user's decision of 2026-12-09,
+   `docs/DECISIONS.md` D-034). The loader of image format version 1 requires a position
+   to be finite and checks nothing else about it. The bound is the documented working
+   range, 4 km from the origin (D-016; `ARCHITECTURE.md` 4), and it is enforced from
+   Phase 4, the phase that adds the broad-phase. Until then an image with a body at
+   `f32::MAX` is loaded, and the step that makes its state non-finite reports
+   `NonFinite` (AT-03-12).
 4. **Structure.** Each free list contains exactly the free slots, each once (checked with
    a bit set, so a cycle cannot loop). Each body's shape list is acyclic and every shape
    on it names that body. Manifold keys are strictly ascending, name two live shapes on
