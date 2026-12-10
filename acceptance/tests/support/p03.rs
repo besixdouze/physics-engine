@@ -9,15 +9,24 @@
 //! **Oracles** (`num`, `trig`, `mass`, `rigid`, `push`, `host`) are written from the
 //! mathematics and import nothing from the engine. **Helpers** (`image`, `scenes`) build worlds through
 //! the engine's public API and read the bytes it wrote; they compute no expected value.
+//! `det_inputs` makes the input sets of the math functions and `layout` holds the byte
+//! layout of `docs/spec/SNAPSHOT.md` as the test's own table; neither computes a physical
+//! value.
 //!
 //! Each test binary uses only part of this folder, so unused items are allowed here.
 
+#[allow(dead_code)]
+#[path = "p03_det_inputs.rs"]
+pub mod det_inputs;
 #[allow(dead_code)]
 #[path = "p03_host.rs"]
 pub mod host;
 #[allow(dead_code)]
 #[path = "p03_image.rs"]
 pub mod image;
+#[allow(dead_code)]
+#[path = "p03_layout.rs"]
+pub mod layout;
 #[allow(dead_code)]
 #[path = "p03_mass.rs"]
 pub mod mass;

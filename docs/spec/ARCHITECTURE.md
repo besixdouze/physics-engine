@@ -243,6 +243,22 @@ world.debug_contacts() / debug_islands() / debug_aabbs() / debug_joint_errors() 
   input.
 - Setters validate: finite numbers, unit-length rotations (within 1e-3, then normalised),
   positive mass, `mu_k <= mu_s`.
+- **Added in the Phase 3 plan fix run of 2026-12-09** (`docs/DECISIONS.md` D-034; the
+  tests of AT-03-11 and AT-03-12 pin each line):
+  - **A force, a torque or an impulse on a sleeping dynamic body clears its sleep flag
+    and acts**, as Unity's `AddForce` does (the user's decision). The result is the same,
+    bit for bit, as waking the body first and then giving the command. **On a static or
+    a kinematic body the three calls are ignored and return `Ok`**: nothing is stored
+    and the state hash does not change.
+  - `restitution` is from 0 to 1, both ends included (the user's decision); outside it,
+    `InvalidArgument`.
+  - `register_hull` refuses, with `InvalidArgument`, fewer than 4 points, a point set
+    whose hull has no volume (`MATH.md` 4.3), and a hull with more than 64 corners
+    (section 8). [PROPOSED:] the 64 are counted on the hull's corners. A hull of exactly
+    64 corners is taken. Whether more than 64 input points with a smaller hull are valid
+    is not decided and not tested.
+  - [PROPOSED:] a capacity of zero in `WorldConfig` is valid. The first create call of
+    that kind returns `CapacityExceeded` with the kind and `needed: 1`.
 - **Origin and centre of mass** (added in the Phase 3 plan run of 2026-12-09 on the
   user's decision, D-033; unreviewed). `BodyDesc.position` and `BodyState.position` are
   the world position of the body's **origin**: the point that the local poses of its

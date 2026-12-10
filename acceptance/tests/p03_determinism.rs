@@ -2,28 +2,47 @@
 //! E5). `docs/spec/ACCEPTANCE.md`, section 3, Phase 3; `docs/DECISIONS.md` D-033.
 //!
 //! What this test does on one platform, in one build profile:
-//! 1. runs the scenes of AT-03-01, 04, 05 and 08 for 600 ticks at 60 Hz, three seeds each,
+//! 1. gives every function of the deterministic math module the seeded inputs of AT-03-03
+//!    (`support/p03_det_inputs.rs`) and inputs outside its domain, twice in the same
+//!    process, and makes one hash line per function from the bits of its results. No scene
+//!    of Phase 3 calls `sin` or `atan2`, so without these lines the module would not be
+//!    compared between platforms at all (review finding M2 of
+//!    `docs/phases/phase-03/P03-test-REVIEW.md`; `docs/DECISIONS.md` D-034);
+//! 2. runs the scenes of AT-03-01, 04, 05 and 08 for 600 ticks at 60 Hz, three seeds each,
 //!    twice in the same process, and compares the two runs hash by hash;
-//! 2. runs each scene's own physical check, so that a wrong and repeatable result is not
-//!    called deterministic and left at that;
-//! 3. writes the hashes as text lines to `target/tmp/p03-hashes-<os>-<arch>-<profile>.txt`
+//! 3. runs each scene's own physical check, so that a wrong and repeatable result is not
+//!    called deterministic and left at that. For the math lines that check is AT-03-03,
+//!    which measures the same functions on the same inputs against the oracle;
+//! 4. writes the hashes as text lines to `target/tmp/p03-hashes-<os>-<arch>-<profile>.txt`
 //!    and, uncaptured, to standard output, so that the job's log shows them.
 //!
-//! What it cannot do alone: compare platforms. The CI job `p03-hashes` takes the file of
+//! What it cannot do alone: compare platforms. The CI job `hashes` takes the file of
 //! every platform and profile and fails unless they are the same, line by line. Nothing is
 //! compared with a stored value: there is no reference file, here or in CI ("Hashes are
-//! compared run against run and never against a stored value").
+//! compared run against run and never against a stored value"). So `std` math inside the
+//! module passes this test on one computer; it is the job that catches it, and only once
+//! `docs/phases/phase-03/P03-ci.patch` is applied.
 //!
 //! wasm32 is one of the four platforms of AT-03-09 and CI has no test runner for it. The
 //! test and the CI job both say so in their output.
+//!
+//! A limit, stated: the generators of the scenes draw some of their numbers with
+//! `Rng::log_range`, which uses the platform's `f64` `ln` and `exp`. If two platforms
+//! rounded one of those differently, a scene would start from different numbers and its
+//! lines would differ for a reason that is the test's and not the engine's (INFERENCE; no
+//! such difference has been seen, since no two platforms have been compared yet). The
+//! inputs of the math lines use no library function at all.
 
 #[path = "support/p03.rs"]
 mod p03;
 
+use p03::det_inputs::{DET_LINES_PER_SEED, DetFns, det_lines};
 use p03::num::fnv1a;
 use p03::rigid::{self, ConservationLimits, Model};
 use p03::rng::{Draw, Rng, seeds};
 use p03::scenes::{self, FallParams, FallScene, RotorScene, RotorSpec, Scene, StateScene};
+use p03::trig;
+use phys_math::det;
 use std::io::Write;
 
 // ---- Limits ------------------------------------------------------------------------------
@@ -250,16 +269,173 @@ fn hash_lines(case: &Case, hashes: &[u64]) -> Vec<String> {
     lines
 }
 
+// ---- The math module, function by function (review finding M2) ---------------------------
+
+// `DetFns` and `det_lines` are in `support/p03_det_inputs.rs`, next to the inputs they hash.
+
+const ENGINE: DetFns = DetFns {
+    sin: det::sin,
+    cos: det::cos,
+    sin_cos: det::sin_cos,
+    tan: det::tan,
+    asin: det::asin,
+    acos: det::acos,
+    atan: det::atan,
+    atan2: det::atan2,
+    exp: det::exp,
+    ln: det::ln,
+    sqrt: det::sqrt,
+    min: det::min,
+    max: det::max,
+    clamp: det::clamp,
+};
+
+fn model_sin(x: f32) -> f32 {
+    if x.is_finite() {
+        trig::sin(x) as f32
+    } else {
+        f32::NAN
+    }
+}
+
+fn model_cos(x: f32) -> f32 {
+    if x.is_finite() {
+        trig::cos(x) as f32
+    } else {
+        f32::NAN
+    }
+}
+
+fn model_tan(x: f32) -> f32 {
+    if x.is_finite() {
+        trig::tan(x) as f32
+    } else {
+        f32::NAN
+    }
+}
+
+/// A model of the module: the oracle's values rounded to `f32`. It exists only to show
+/// that the lines tell two modules apart (the N-oracle below). Its lines are never written
+/// to the file and never compared between platforms: the oracle uses the platform's `f64`
+/// library.
+const MODEL: DetFns = DetFns {
+    sin: model_sin,
+    cos: model_cos,
+    sin_cos: |x| (model_sin(x), model_cos(x)),
+    tan: model_tan,
+    asin: |x| trig::asin(x) as f32,
+    acos: |x| trig::acos(x) as f32,
+    atan: |x| trig::atan(x) as f32,
+    atan2: |y, x| trig::atan2(y, x) as f32,
+    exp: |x| trig::exp(x) as f32,
+    ln: |x| trig::ln(x) as f32,
+    sqrt: trig::sqrt_rounded,
+    min: trig::min,
+    max: trig::max,
+    clamp: trig::clamp,
+};
+
+/// The model with one result of `sin` moved to the next `f32`. `1.0` is a special point of
+/// the input set.
+fn model_sin_one_off(x: f32) -> f32 {
+    let y = model_sin(x);
+    if x == 1.0 {
+        f32::from_bits(y.to_bits() + 1)
+    } else {
+        y
+    }
+}
+
+/// The model with another NaN: the sign bit set and a payload.
+fn model_asin_other_nan(x: f32) -> f32 {
+    let y = trig::asin(x) as f32;
+    if y.is_nan() {
+        f32::from_bits(0xFFC0_0001)
+    } else {
+        y
+    }
+}
+
+/// Negative checks (N-oracle) of the math lines, on models only: a module that differs in
+/// one result by one `f32` gap gets another line for that function and for no other; a
+/// module that gives another NaN gets the same lines.
+fn check_det_lines_tell_modules_apart(seed: u64) {
+    let model = det_lines(seed, &MODEL);
+    assert_eq!(model.len(), DET_LINES_PER_SEED);
+    for line in &model {
+        assert!(
+            line.starts_with("at-03-03-det") && line.contains(" hash="),
+            "a math line is not in the form the CI job reads: {line}"
+        );
+    }
+    assert_eq!(
+        model,
+        det_lines(seed, &MODEL),
+        "the same module gives other lines the second time"
+    );
+    let one_off = det_lines(
+        seed,
+        &DetFns {
+            sin: model_sin_one_off,
+            ..MODEL
+        },
+    );
+    let changed: Vec<&String> = model
+        .iter()
+        .zip(&one_off)
+        .filter(|(a, b)| a != b)
+        .map(|(a, _)| a)
+        .collect();
+    assert!(
+        changed.len() == 1 && changed[0].contains(" fn=sin ") && !changed[0].contains("-outside"),
+        "N-oracle: one result of sin moved by one gap changes these lines: {changed:?}"
+    );
+    let other_nan = det_lines(
+        seed,
+        &DetFns {
+            asin: model_asin_other_nan,
+            ..MODEL
+        },
+    );
+    assert_eq!(
+        model, other_nan,
+        "a NaN with another sign and payload changes a line"
+    );
+    println!(
+        "AT-03-09 N-oracle, seed {seed:#x}: one result of sin moved to the next f32 changes the line of sin and no \
+         other of the {DET_LINES_PER_SEED}; another NaN changes none"
+    );
+}
+
 // Catches: unseeded randomness, HashMap or address order, anything left over from an
 // earlier run in the same process (the two runs differ); with the CI job `p03-hashes`: std
-// math, fused multiply-add, and differences between platforms and between debug and
-// release. The physical checks catch a result that repeats and is wrong.
+// math (the math lines differ where two platforms' libraries differ), fused multiply-add,
+// and differences between platforms and between debug and release. The physical checks
+// catch a result that repeats and is wrong.
+// Negative check (N-oracle): a math module with one result one gap off gets another line.
 #[test]
 fn at_03_09_same_hashes_run_against_run() {
     let all: Vec<Case> = seeds().into_iter().flat_map(cases).collect();
+    check_det_lines_tell_modules_apart(seeds()[0]);
+
+    let mut text = String::from("p03-hashes format 1\n");
+    // The math module first: it is the first thing every later phase's scenes stand on.
+    for seed in seeds() {
+        let first = det_lines(seed, &ENGINE);
+        let second = det_lines(seed, &ENGINE);
+        assert_eq!(
+            first, second,
+            "the math module gave other results the second time in one process; seed {seed:#x}"
+        );
+        for line in first {
+            // Printed at once as well: a run that stops later still shows these lines.
+            println!("{line}");
+            text.push_str(&line);
+            text.push('\n');
+        }
+    }
 
     let default_substeps = scenes::default_substeps();
-    let mut text = String::from("p03-hashes format 1\n");
     for case in &all {
         let at = format!("{} case {}, seed {:#x}", case.name, case.index, case.seed);
         let (first, verdict) = run_once(case, default_substeps);

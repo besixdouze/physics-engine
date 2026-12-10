@@ -25,6 +25,14 @@ at_03_09_same_hashes_run_against_run first passes on the user's PC in the Phase 
 Applied earlier, the job `hashes` is red on every push, because no system writes a hash
 file while the tests stop at stubs.
 
+Phase 3 plan fix run of 2026-12-09 (D-034, review finding M2): the test now also writes, for
+each seed, 28 lines with the hashes of the math module's results (they start with
+"at-03-03-det"). The comparing script below needs no change for them: every such line holds
+" hash=", and the files are compared line by line as before. The diff below and both sha256
+values are as they were. Checked without GitHub in that run: the script, taken out of this
+patch, exits 0 on six equal files of such lines, and 1 when one of the six was made with
+another math library or lacks the lines of one function.
+
 To apply, in the project folder:
   git apply --check docs/phases/phase-03/P03-ci.patch
   git apply docs/phases/phase-03/P03-ci.patch

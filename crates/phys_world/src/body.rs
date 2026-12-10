@@ -108,6 +108,7 @@ pub enum ShapeKind {
 
 /// Surface values of a shape. Stored, validated, saved and hashed from Phase 3; first used
 /// by the solver in Phase 8. `kinetic_friction <= static_friction`, neither negative.
+/// `restitution` is from 0 to 1, both ends included (`docs/DECISIONS.md` D-034).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Material {
     pub static_friction: f32,

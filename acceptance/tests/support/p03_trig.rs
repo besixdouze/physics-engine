@@ -323,6 +323,38 @@ pub fn sqrt(x: f32) -> f64 {
     f64::from(x).sqrt()
 }
 
+/// The square root **rounded to `f32`**: what AT-03-03 compares `det::sqrt` with
+/// (`ACCEPTANCE.md`: "the correctly rounded value, computed in the support folder with
+/// `f64` and rounded to `f32`"; "`sqrt`: 0 ulp (IEEE)").
+///
+/// The `f64` root is rounded a second time here. That this gives the correctly rounded
+/// `f32` root is a known result for formats of 53 and 24 bits (53 >= 2 * 24 + 2); it is
+/// INFERENCE in this project, since no source for it was opened. The test does not rely on
+/// it: `sqrt_is_nearest` checks every value this function gives with exact arithmetic.
+pub fn sqrt_rounded(x: f32) -> f32 {
+    f64::from(x).sqrt() as f32
+}
+
+/// True if `root` is the `f32` nearest to the true square root of `x` (`x >= 0`, finite).
+/// Exact, with no trust in any library: the true root lies between the two midpoints from
+/// `root` to its neighbours exactly when `x` lies between their squares. A midpoint of two
+/// neighbouring `f32` has at most 25 significant bits, so its square has at most 50 and is
+/// exact in `f64`; so are both comparisons.
+pub fn sqrt_is_nearest(x: f32, root: f32) -> bool {
+    if x == 0.0 {
+        // IEEE 754: the root of a zero is that zero, with its sign.
+        return root.to_bits() == x.to_bits();
+    }
+    if !(root > 0.0 && root.is_finite()) {
+        return false;
+    }
+    let up = f64::from(f32::from_bits(root.to_bits() + 1));
+    let down = f64::from(f32::from_bits(root.to_bits() - 1));
+    let (r, x) = (f64::from(root), f64::from(x));
+    let (low, high) = ((r + down) / 2.0, (r + up) / 2.0);
+    low * low <= x && x <= high * high
+}
+
 /// The rule of `docs/spec/DETERMINISM.md` row 9, written out: `b` if `b < a`, else `a`.
 pub fn min(a: f32, b: f32) -> f32 {
     if b < a { b } else { a }

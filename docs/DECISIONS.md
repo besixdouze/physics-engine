@@ -3080,7 +3080,151 @@ is about the lab, not the engine.**
   the choices a, b, c, f and i; `docs/spec/SNAPSHOT.md` (to be reviewed with the tests by
   a separate session before any lock); the text of the patch itself; the paragraph in
   `ARCHITECTURE.md` 6, above all its [PROPOSED] line about a shape attached to a moving
-  body.
+  body. **Later, the same day (D-034): the choices a, b, c and i are accepted, and f is
+  accepted with one change.** `SNAPSHOT.md`, the patch's text and the paragraph are as
+  they were: not decided.
+
+### D-034: Phase 3 test review: choices a, b, c, i accepted; a push wakes a sleeping body; no world bound in Phase 3; the math module joins the hash comparison; the rule for a guard refusal (2026-12-09)
+- Phase: 3 (plan fix run on `docs/phases/phase-03/P03-test-REVIEW.md`). The user's order
+  of 2026-12-09 for that run, and the user's answer of the same day when the run stood
+  at B4. Words in quotation marks are the user's.
+- Decision:
+  1. **"D-033 choices a, b, c, i: accepted."**
+  2. **"Choice f: accepted with one change: a force, torque or impulse on a SLEEPING
+     dynamic body clears its sleep flag and acts (as Unity's AddForce does). On static
+     and kinematic bodies they are ignored and return Ok. Add a test for the wake."**
+  3. **M1: "Phase 3 has no world bound. State it in NETCODE.md and STATUS.md; the bound
+     (D-016's working range) is enforced from the phase that adds the broad-phase; add it
+     to that phase's reminder list. AT-03-12 stays as written."**
+  4. **M2: "AT-03-09 also hashes the outputs of every det:: function over a fixed seeded
+     input set, and those hash lines join the cross-platform comparison (update
+     P03-ci.patch if needed)."**
+  5. **M3: "add a test that saves a rollback with forces and torques pending, restores
+     it, steps, and must equal the uninterrupted run bit for bit."**
+  6. **The blocker: "fix AT-03-03's sqrt comparison to compare with the root rounded to
+     f32, as ACCEPTANCE.md line 696 says. Show f32::sqrt passing and a wrong root
+     failing."**
+  7. **The minor findings: "fix all twelve as the review describes, including a test of
+     SNAPSHOT.md's byte layout (offsets, sizes, endianness), and the tests for restitution
+     outside [0,1] and hulls with too few or too many points. Keep the 8 ulp limit on
+     rotate. wasm32 not run in CI: a known limit in STATUS.md."**
+  8. **The rule for every run** (given when the run stood at B4):
+     - "Never edit or write files through the shell (no sed -i, echo >, cp, printf > on
+       project files). Use the Edit and Write tools for every file change."
+     - "If the guard refuses a command only because of your own slip (a shell edit of a
+       file that is NOT locked, a second cd, or a locked file named in a read-only
+       command), redo it the correct way once, record it in NOTES.md, and continue without
+       asking me."
+     - "Any other refusal, or any refusal involving a locked file being written, still
+       stops the run."
+  9. "Do not loosen any tolerance. Do not implement the engine."
+- How each is carried out (the tests are in `acceptance/tests/`; none is locked yet):
+  - Point 2: `at_03_11_force_torque_and_impulse_wake_a_sleeping_body`
+    (`p03_motion.rs`). A sleeping body that gets the command must be, bit for bit, the
+    same body woken by hand and given the same command, at once and for three ticks, and
+    must differ from the body woken by hand with no command; the flag is clear right
+    after the call; an impulse and a force meet AT-03-11's own rule from the velocity the
+    body slept with. On a static and on a kinematic body each command returns `Ok`, the
+    hash and the image do not change, and later ticks equal an untouched twin's. The
+    comments of `apply_force`, `apply_impulse` and `apply_torque` say the same.
+  - Point 3: `NETCODE.md` 6 has the paragraph; the bound comes with **Phase 4**
+    (`docs/ROADMAP.md`: "Phase 4 — Broad-phase, queries and a debug viewer"); STATUS.md
+    has it under "Reminders by phase". The test of AT-03-12 is not changed. The wording
+    of the locked `ACCEPTANCE.md` ("a huge velocity") is proposed as BC-43.
+  - Point 4: `at_03_09_same_hashes_run_against_run` writes 28 lines for each seed before
+    the scene lines: for each of the 14 functions one line over its AT-03-03 inputs
+    (`support/p03_det_inputs.rs`; about 100,000 inputs each) and one over inputs outside
+    its domain. A line is the FNV-1a of the result bits. The inputs are made with the
+    generator's integers and `+ - * /` only, so they are the same bits everywhere. The
+    comparing script of `P03-ci.patch` needs no change (every line holds ` hash=`); the
+    patch's head says so, and its diff and both sha256 values are as they were.
+  - Point 5: `at_03_08_rollback_with_pending_forces_replays_bit_for_bit`
+    (`p03_state.rs`), through `restore_rollback` and through `read_image`. Its controls:
+    the saved image with the pushed body's force or torque sum set to zero must lead to
+    another hash after one tick, so the pushes of every case are shown to matter.
+  - Point 6: `p03_math.rs` compares `det::sqrt` with `support/p03_trig.rs`'s
+    `sqrt_rounded`, and first checks with exact integer arithmetic that this value is the
+    `f32` nearest to the true root for every input.
+  - Point 7, the twelve findings: the table "Review findings handled" in
+    `docs/phases/phase-03/NOTES.md`. The 8 ulp limit on `rotate` is kept; a reference
+    model (sums in `f64`, rounded once) now goes through the same judge before the engine
+    and measures at most 7.479 of the 8. The changes that the locked `ACCEPTANCE.md`
+    would need are proposals BC-40 to BC-44 in `docs/research/BRIEF_CHANGES.md`; none is
+    applied and no test depends on one being applied.
+  - Point 8: `docs/STATUS.md`, "Rules for every run".
+- **Choices the run made inside these, which the user has not seen:**
+  - a) **Capacities of zero are valid.** `World::new` succeeds, and the first
+    `create_body`, `create_shape` or `register_hull` returns `CapacityExceeded` with the
+    kind and `needed: 1`, and changes nothing. A body or shape capacity above 2^24 is
+    `InvalidArgument` (`ARCHITECTURE.md` 8 already said so; now tested).
+  - b) **Hull points.** `register_hull` refuses fewer than 4 points, and a point set
+    whose hull has no volume (all in one plane, on one line, at one place, or three
+    points twice). It refuses 65 points that are all corners of their hull and takes 64
+    such points. Not decided and not tested: 65 or more input points whose hull has 64
+    corners or fewer (the limit counted on the input or on the hull).
+  - c) **Outside its domain a `det::` function has no prescribed value.** It must
+    return (no panic) and give the same result on every platform; every NaN counts as
+    one value in the hash line. The domain is every finite `f32` at which the function
+    has a real value (`DETERMINISM.md` 4 has the list).
+  - d) **"2 ulp" is measured both ways and the larger counts** (m1): from the true value
+    and from the true value rounded to `f32`. That is `DETERMINISM.md`'s reading, which
+    implies `ACCEPTANCE.md`'s.
+  - e) **The world-level `w x r` test** (m4) has new numbers, since `ACCEPTANCE.md` gives
+    none: the stored orientation may move a body point by 32 ulp of its distance from
+    the centre (seven roundings of a quaternion), on top of the two physical terms
+    (`|w| h` of the speed for the chord of the turn, and `h |w_dot| |r|` for the change
+    of the angular velocity within the step); each wrong model must be rejected in 90% of
+    the checks (measured: 99.9% or more).
+  - f) **Type bits in an image** (m8): a changed type bit may be refused by the loader
+    or must change the hash; it need not be accepted, because a type and an inverse mass
+    that do not fit are an impossible combination (`NETCODE.md` 6). The enabled and the
+    asleep bit must each be accepted at least once.
+  - g) **A disabled body** still answers `Ok` to a force (choice f as it was). Whether
+    the force is stored is not tested. Nor is the order "force, then `set_asleep(true)`"
+    within one tick.
+  - h) **The layout test** (m12) does not pin what `position`, `center_of_mass` and
+    `inverse_inertia` hold for a static or a kinematic body; it requires
+    `inverse_mass == 0` there. Its two tolerances are AT-03-02's 1e-4 on the stored mass
+    properties and `NETCODE.md`'s 1e-3 on a quaternion's length.
+  - i) **The oracle's own check of the flip interval** (m10) is now 1e-9 with steps of
+    0.25 ms (it was 1e-6 with 1 ms). The engine's limits are untouched.
+  - j) **`PUSH_MAX_STEPS = 8`** (m6) stays as the plan proposed it; BC-41 proposes the
+    words for `ACCEPTANCE.md`.
+  - k) How the first rule of point 8 is read: the formatter writes files too, so
+    `cargo fmt` is run with `--check` only and its changes are made with the Edit tool.
+- Options considered: for point 3, the review's options (b) a bound chosen now and (c)
+  another poisoned field; the user took (a). For point 4, a separate test file for the
+  math lines (then the CI patch would need a second file list). For choice d, one
+  reading only (then one of the two documents is not met by the test). For choice b, a
+  limit on the number of input points (simpler, and it would refuse a dense point cloud
+  whose hull is small).
+- Why: the review's findings B1, M1 to M3, D1 and m1 to m12; the user's order.
+- Evidence (2026-12-09; Windows 11, rustc 1.100.1; `docs/phases/phase-03/NOTES.md` has
+  the commands and outputs):
+  - Every acceptance test of Phase 3 stops at an engine stub after its own oracle, model
+    and wrong-model checks, in debug and in release.
+  - In a throwaway clone with a fake math module: `f32::sqrt` passes AT-03-03's `sqrt`
+    check with "worst error 0.000 ulp (limit 0)"; `x * (1 / sqrt(x))` fails with "2.000
+    ulp, limit 0 ulp"; a right-multiplied `turned` and a plain `f32` quaternion product
+    fail.
+  - The math lines made from `std` math on Windows and on wasm32 (under node) differ in
+    36 of 84 lines and agree in the lines of `sqrt`, `min`, `max` and `clamp`; the
+    patch's comparing script exits 0 on six equal files and 1 when one file is the other
+    library's.
+- **NOT RUN:** any engine code (none exists), so the engine-side half of every new test;
+  fakes of a `World` (a snapshot that drops pending forces, a loader that drops a flag
+  bit, a force that a sleeping body swallows); Linux and macOS (CI runs them); the
+  patched CI workflow.
+- What would make us change it: a difference between platforms in a math line whose
+  input is outside the domain, which costs more to remove than it is worth (then choice
+  c is narrowed to "no panic"); Phase 9's sleeping rules needing a force on a sleeping
+  body to behave otherwise; Phase 6's hull builder showing that the corner count is the
+  wrong place for the limit; the build run's engine measuring above 8 ulp on `rotate`
+  with an honest implementation (then the user decides, and the limit is not changed
+  by a run).
+- Approved by user: points 1 to 9 are the user's words of 2026-12-09. **Not yet** seen or
+  decided by the user: the choices a to k above; the proposals BC-40 to BC-44; the new
+  and changed test code itself (the user's lock of the tests is that decision).
 
 ---
 

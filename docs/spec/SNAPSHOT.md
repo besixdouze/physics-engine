@@ -165,7 +165,35 @@ enlarged AABB of `NETCODE.md` 3, row 6, come with Phases 4 and 8.
    dropped the field. For every field that can hold another valid value on its own (the
    test lists them; they are all the fields except links, counts and asset references) at
    least one change must be accepted.
+   - **A refusal counts for links, counts and asset references** (review finding m8 of
+     `docs/phases/phase-03/P03-test-REVIEW.md`; `docs/DECISIONS.md` D-034). A changed
+     link usually names a slot that is free or belongs to another body, and the loader
+     must refuse that. `ACCEPTANCE.md` says "changing only that field changes the hash";
+     for these fields the rule is "is refused, or changes the hash".
+   - **Every bit of a body's `flags` is changed in turn**, not the enabled bit alone. A
+     change of the enabled bit and of the asleep bit must each be accepted at least once
+     and change the hash. A change of a type bit may be refused: a dynamic body's inverse
+     mass on a static body is an impossible combination (`NETCODE.md` 6, stage 3).
 5. **Replay.** Save, run, hash; restore, replay, hash; equal. Through both snapshot kinds.
+   - **Also with commands pending** (review finding M3; D-034). A second test saves
+     right after `apply_force` and `apply_torque`, before the tick that uses them,
+     through `save_rollback` and through `write_image`; after the restore the run must
+     equal the uninterrupted one bit for bit. Its control sets the saved force or torque
+     sum to zero in the image and requires another hash one tick later, so a case whose
+     pushes do not matter cannot pass for a snapshot that drops them.
+6. **The layout is this document's** (review finding m12; D-034). The test holds its
+   own table of section 4 (part, counted or not, record length, each field's kind and
+   offset) and compares `image_schema()` with it. It then builds a small world through
+   the public API and reads the image **with its own table, not with the engine's
+   schema**: each value must stand at its offset, little-endian, with the meaning this
+   document gives it. That includes the centre of mass in `position`, the pending force
+   and torque sums, the flag bits, the links of the shape list, a free slot as zeros,
+   and a 60 Hz tick as the bytes `2B 50 FE 00 00 00 00 00`. The stored mass properties
+   are compared with the test's oracle within AT-03-02's 1e-4, and the stored principal
+   rotation must have length 1 within 1e-3; everything else is compared to the bit. Not
+   pinned: the direction of the stored principal rotation (only its length is checked
+   here), and what `position`, `center_of_mass` and `inverse_inertia` hold for a
+   static or a kinematic body (only `inverse_mass == 0` is required there).
 
 **The limit, stated:** a value that lives in the world and is in neither the schema, the
 image nor the hash is found only by check 5, and only if the test's inputs make it matter
@@ -190,4 +218,6 @@ phase's own restore test (E4) extends check 5 with that phase's scenes.
   state have the same hash. `DETERMINISM.md` 1 says such peers must not be mixed, and that
   is checked at load, not by the hash.
 - Check 4 goes through `read_image`. A field that the loader restores and the rollback
-  snapshot forgets is found by check 5 only.
+  snapshot forgets is found by check 5 only. Since the plan fix run, check 5 covers the
+  pending force and torque sums in this way. For any other field it still depends on the
+  test's inputs changing that field between the save and the restore.
