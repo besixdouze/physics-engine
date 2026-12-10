@@ -21,9 +21,13 @@
 //! - `min, max, clamp`: every finite `f32`; `clamp` with `lo <= hi`.
 //!
 //! AT-03-03 measures accuracy on that domain. Outside it (a NaN, an infinity, `asin(2)`,
-//! `ln(0)`, `ln(-1)`, `sqrt(-1)`, `clamp` with `lo > hi`) no accuracy is claimed and no
-//! value is prescribed; `outside` below gives such inputs to AT-03-09, which requires only
-//! that every platform gives the same result for them.
+//! `ln(0)`, `ln(-1)`, `sqrt(-1)`, `clamp` with `lo > hi`) **every function returns the one
+//! NaN with the bits `OUTSIDE_NAN_BITS`** (the user's decision of 2026-12-10,
+//! `docs/DECISIONS.md` D-036: "every det:: function outside its domain returns one fixed
+//! NaN bit pattern; the test checks the bits"). `outside` below makes such inputs,
+//! `check_outside` compares the bits of every result with that pattern, and the
+//! "-outside" hash lines of AT-03-09 hash the raw bits, so a NaN with another sign or
+//! payload is another line.
 
 use super::num::fnv1a;
 use super::rng::Rng;
@@ -37,9 +41,29 @@ pub const TINY: f32 = f32::MIN_POSITIVE; // the smallest normal number
 pub const SUB_MIN: f32 = 1.0e-45; // the smallest subnormal, 2^-149
 pub const SUB_MAX: f32 = 1.175_494_2e-38; // the largest subnormal
 
-/// One quiet NaN with fixed bits. `f32::NAN` is not promised to have any particular bits.
+/// The bits of the one NaN a function of the module returns outside its domain
+/// (`DETERMINISM.md` 4; D-036): sign 0, exponent all ones, the quiet bit, payload 0. It is
+/// the NaN that WebAssembly calls canonical, and a quiet NaN is what every target passes
+/// through a return unchanged. [The pattern is PROPOSED in the plan fix run 3; the user
+/// decided that there is one.]
+pub const OUTSIDE_NAN_BITS: u32 = 0x7FC0_0000;
+
+/// That NaN. `f32::NAN` is not promised to have any particular bits.
 pub fn quiet_nan() -> f32 {
-    f32::from_bits(0x7FC0_0000)
+    f32::from_bits(OUTSIDE_NAN_BITS)
+}
+
+/// Whether the arguments are outside the domain of the function (`DETERMINISM.md` 4; the
+/// top of this file). `clamp` takes `(x, lo, hi)`.
+pub fn outside_domain(name: &str, args: &[f32]) -> bool {
+    let finite = args.iter().all(|x| x.is_finite());
+    match name {
+        "asin" | "acos" => !(finite && args[0].abs() <= 1.0),
+        "ln" => !(finite && args[0] > 0.0),
+        "sqrt" => !(finite && args[0] >= 0.0),
+        "clamp" => !(finite && args[1] <= args[2]),
+        _ => !finite,
+    }
 }
 
 /// Any finite `f32`, every exponent as likely as any other (random bits).
@@ -242,7 +266,7 @@ pub fn triples(seed: u64) -> Vec<(f32, f32, f32)> {
 }
 
 /// Inputs outside the domain (see the top of this file): AT-03-03 claims no accuracy for
-/// them, and AT-03-09 requires that every platform gives the same result for them.
+/// them, and AT-03-09 requires the one fixed NaN for every one of them.
 pub struct Outside {
     /// For every function of one argument: a NaN and both infinities.
     pub non_finite: Vec<f32>,
@@ -252,10 +276,10 @@ pub struct Outside {
     pub not_positive: Vec<f32>,
     /// `sqrt`: negative numbers (`-0.0` is inside the domain).
     pub negative: Vec<f32>,
-    /// `atan2`, as `(y, x)`: at least one argument is not finite.
+    /// `atan2`, as `(y, x)`, and `min` and `max`: at least one argument is not finite.
     pub pairs: Vec<(f32, f32)>,
-    /// `min`, `max` (the first two numbers) and `clamp(third, first, second)` as given: at
-    /// least one number is not finite, or the bounds are in the wrong order.
+    /// `clamp(third, first, second)` as given: at least one number is not finite, or the
+    /// bounds are in the wrong order.
     pub triples: Vec<(f32, f32, f32)>,
 }
 
@@ -307,6 +331,17 @@ pub fn outside(seed: u64) -> Outside {
             triples.push((a, b, x));
         }
     }
+    // clamp with finite bounds in the right order and a value that is not finite.
+    for (lo, hi) in [
+        (-1.0f32, 1.0f32),
+        (0.0, 0.0),
+        (-0.0, 0.0),
+        (-f32::MAX, f32::MAX),
+    ] {
+        for &x in &non_finite {
+            triples.push((lo, hi, x));
+        }
+    }
     // clamp with its bounds in the wrong order, finite numbers only.
     for k in 0..OUTSIDE_PER_FUNCTION {
         let (a, b) = (any_finite(&mut rng), any_finite(&mut rng));
@@ -355,16 +390,112 @@ pub struct DetFns {
 /// Fourteen functions, inside and outside their domains.
 pub const DET_LINES_PER_SEED: usize = 28;
 
-/// The bits of a result as they are hashed. Every NaN counts as one value: the sign and
-/// payload of a NaN are not fixed in Rust or WebAssembly (`DETERMINISM.md` 2, row 10), and
-/// only inputs outside a function's domain may give one (inside it, AT-03-03 fails a NaN).
+/// The fourteen names, in the order of the hash lines.
+pub const DET_NAMES: [&str; 14] = [
+    "sin", "cos", "sin_cos", "tan", "asin", "acos", "atan", "atan2", "exp", "ln", "sqrt", "min",
+    "max", "clamp",
+];
+
+/// The bits of a result as they are hashed: all 32 of them, a NaN's sign and payload
+/// included. Until the plan fix run 3 every NaN was hashed as one value; since the user's
+/// decision of 2026-12-10 (D-036) a function has one NaN to return, and another one is
+/// another result.
 fn result_bits(x: f32) -> [u8; 4] {
-    let bits = if x.is_nan() {
-        quiet_nan().to_bits()
-    } else {
-        x.to_bits()
+    x.to_bits().to_le_bytes()
+}
+
+type OneFn = fn(f32) -> f32;
+type TwoFn = fn(f32, f32) -> f32;
+
+/// One result of a function for an input outside its domain. `clamp` has `(x, lo, hi)`.
+pub struct OutsideResult {
+    pub name: &'static str,
+    pub args: Vec<f32>,
+    pub got: f32,
+}
+
+/// Every function on every input of `outside(seed)`, function by function in the order of
+/// `DET_NAMES`; `sin_cos` gives two results for each input, the sine first.
+pub fn outside_results(seed: u64, f: &DetFns) -> Vec<OutsideResult> {
+    let out = outside(seed);
+    let with = |more: &[f32]| -> Vec<f32> { out.non_finite.iter().chain(more).copied().collect() };
+    let (beyond_unit, not_positive, negative) = (
+        with(&out.beyond_unit),
+        with(&out.not_positive),
+        with(&out.negative),
+    );
+    let mut all = Vec::new();
+    let mut put = |name: &'static str, args: &[f32], got: f32| {
+        assert!(
+            outside_domain(name, args),
+            "an input of the outside set is inside the domain of {name}: {args:?}"
+        );
+        all.push(OutsideResult {
+            name,
+            args: args.to_vec(),
+            got,
+        });
     };
-    bits.to_le_bytes()
+    let ones: [(&'static str, &[f32], OneFn); 9] = [
+        ("sin", &out.non_finite, f.sin),
+        ("cos", &out.non_finite, f.cos),
+        ("tan", &out.non_finite, f.tan),
+        ("asin", &beyond_unit, f.asin),
+        ("acos", &beyond_unit, f.acos),
+        ("atan", &out.non_finite, f.atan),
+        ("exp", &out.non_finite, f.exp),
+        ("ln", &not_positive, f.ln),
+        ("sqrt", &negative, f.sqrt),
+    ];
+    let twos: [(&'static str, TwoFn); 3] = [("atan2", f.atan2), ("min", f.min), ("max", f.max)];
+    for name in DET_NAMES {
+        if let Some((_, xs, g)) = ones.iter().find(|(n, _, _)| *n == name) {
+            for &x in xs.iter() {
+                put(name, &[x], g(x));
+            }
+        } else if let Some((_, g)) = twos.iter().find(|(n, _)| *n == name) {
+            for &(a, b) in &out.pairs {
+                put(name, &[a, b], g(a, b));
+            }
+        } else if name == "sin_cos" {
+            for &x in &out.non_finite {
+                let (s, c) = (f.sin_cos)(x);
+                put(name, &[x], s);
+                put(name, &[x], c);
+            }
+        } else {
+            for &(lo, hi, x) in &out.triples {
+                put(name, &[x, lo, hi], (f.clamp)(x, lo, hi));
+            }
+        }
+    }
+    all
+}
+
+/// The rule of D-036 on the inputs of `outside(seed)`: every result has the bits
+/// `OUTSIDE_NAN_BITS`. Returns how many results were looked at, or the first that is
+/// another value.
+pub fn check_outside(seed: u64, f: &DetFns) -> Result<usize, String> {
+    let results = outside_results(seed, f);
+    for r in &results {
+        if r.got.to_bits() != OUTSIDE_NAN_BITS {
+            let bits: Vec<String> = r
+                .args
+                .iter()
+                .map(|x| format!("{:#010x}", x.to_bits()))
+                .collect();
+            return Err(format!(
+                "{}{:?} (argument bits {}) returned {:?} with the bits {:#010x}; outside its domain a function \
+                 returns the NaN with the bits {OUTSIDE_NAN_BITS:#010x}",
+                r.name,
+                r.args,
+                bits.join(", "),
+                r.got,
+                r.got.to_bits()
+            ));
+        }
+    }
+    Ok(results.len())
 }
 
 /// One line for each function over the inputs of AT-03-03 (its whole domain), and one for
@@ -426,37 +557,17 @@ pub fn det_lines(seed: u64, f: &DetFns) -> Vec<String> {
         .collect();
     push("", "clamp", ordered.len(), clamped);
 
-    // Outside the domain: no value is prescribed, and every platform must give the same.
-    let out = outside(seed);
-    let with = |more: &[f32]| -> Vec<f32> { out.non_finite.iter().chain(more).copied().collect() };
-    let o = "-outside";
-    push(o, "sin", out.non_finite.len(), one(&out.non_finite, f.sin));
-    push(o, "cos", out.non_finite.len(), one(&out.non_finite, f.cos));
-    push(o, "sin_cos", out.non_finite.len(), both(&out.non_finite));
-    push(o, "tan", out.non_finite.len(), one(&out.non_finite, f.tan));
-    let xs = with(&out.beyond_unit);
-    push(o, "asin", xs.len(), one(&xs, f.asin));
-    push(o, "acos", xs.len(), one(&xs, f.acos));
-    push(
-        o,
-        "atan",
-        out.non_finite.len(),
-        one(&out.non_finite, f.atan),
-    );
-    push(o, "atan2", out.pairs.len(), two(&out.pairs, f.atan2));
-    push(o, "exp", out.non_finite.len(), one(&out.non_finite, f.exp));
-    let xs = with(&out.not_positive);
-    push(o, "ln", xs.len(), one(&xs, f.ln));
-    let xs = with(&out.negative);
-    push(o, "sqrt", xs.len(), one(&xs, f.sqrt));
-    let firsts: Vec<(f32, f32)> = out.triples.iter().map(|&(a, b, _)| (a, b)).collect();
-    push(o, "min", firsts.len(), two(&firsts, f.min));
-    push(o, "max", firsts.len(), two(&firsts, f.max));
-    let clamped: Vec<u8> = out
-        .triples
-        .iter()
-        .flat_map(|&(lo, hi, x)| result_bits((f.clamp)(x, lo, hi)))
-        .collect();
-    push(o, "clamp", out.triples.len(), clamped);
+    // Outside the domain: the raw bits of every result, a NaN's included. `check_outside`
+    // says what they must be; these lines let the CI job compare them between platforms.
+    let results = outside_results(seed, f);
+    for name in DET_NAMES {
+        let bytes: Vec<u8> = results
+            .iter()
+            .filter(|r| r.name == name)
+            .flat_map(|r| result_bits(r.got))
+            .collect();
+        let per_input = if name == "sin_cos" { 8 } else { 4 };
+        push("-outside", name, bytes.len() / per_input, bytes);
+    }
     lines
 }

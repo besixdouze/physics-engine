@@ -162,8 +162,12 @@ loop or an unbounded allocation (BRIEF section 6; PROBLEMS.md P11).
    to be finite and checks nothing else about it. The bound is the documented working
    range, 4 km from the origin (D-016; `ARCHITECTURE.md` 4), and it is enforced from
    Phase 4, the phase that adds the broad-phase. Until then an image with a body at
-   `f32::MAX` is loaded, and the step that makes its state non-finite reports
-   `NonFinite` (AT-03-12).
+   `f32::MAX` is loaded. **No test relies on that** (the user's decision of 2026-12-10,
+   D-036): the image with which AT-03-12 makes a state non-finite keeps the body at the
+   origin, with a velocity of `-f32::MAX` and a gravity scale of `f32::MAX`. Both are
+   finite, so this stage takes them, with a world bound and without one, and the step
+   reports `NonFinite`. A flag change that makes a static body kinematic is a possible
+   combination (both have inverse mass 0) and is taken as well (AT-03-08).
 4. **Structure.** Each free list contains exactly the free slots, each once (checked with
    a bit set, so a cycle cannot loop). Each body's shape list is acyclic and every shape
    on it names that body. Manifold keys are strictly ascending, name two live shapes on

@@ -7,7 +7,10 @@
 //!    process, and makes one hash line per function from the bits of its results. No scene
 //!    of Phase 3 calls `sin` or `atan2`, so without these lines the module would not be
 //!    compared between platforms at all (review finding M2 of
-//!    `docs/phases/phase-03/P03-test-REVIEW.md`; `docs/DECISIONS.md` D-034);
+//!    `docs/phases/phase-03/P03-test-REVIEW.md`; `docs/DECISIONS.md` D-034). Outside its
+//!    domain a function must return one fixed NaN, and the bits of every such result are
+//!    compared with it here, on this one platform (second test review, finding m4; the
+//!    user's decision of 2026-12-10, D-036);
 //! 2. runs the scenes of AT-03-01, 04, 05 and 08 for 600 ticks at 60 Hz, three seeds each,
 //!    twice in the same process, and compares the two runs hash by hash;
 //! 3. runs each scene's own physical check, so that a wrong and repeatable result is not
@@ -36,7 +39,10 @@
 #[path = "support/p03.rs"]
 mod p03;
 
-use p03::det_inputs::{DET_LINES_PER_SEED, DetFns, det_lines};
+use p03::det_inputs::{
+    DET_LINES_PER_SEED, DetFns, OUTSIDE_NAN_BITS, check_outside, det_lines, outside_domain,
+    quiet_nan,
+};
 use p03::num::fnv1a;
 use p03::rigid::{self, ConservationLimits, Model};
 use p03::rng::{Draw, Rng, seeds};
@@ -290,49 +296,69 @@ const ENGINE: DetFns = DetFns {
     clamp: det::clamp,
 };
 
-fn model_sin(x: f32) -> f32 {
-    if x.is_finite() {
-        trig::sin(x) as f32
+/// The model's value for one argument: the fixed NaN outside the function's domain
+/// (`DETERMINISM.md` 4; the user's decision of 2026-12-10, D-036), else the oracle's.
+fn model_one(name: &str, x: f32, inside: fn(f32) -> f64) -> f32 {
+    if outside_domain(name, &[x]) {
+        quiet_nan()
     } else {
-        f32::NAN
+        inside(x) as f32
     }
+}
+
+fn model_sin(x: f32) -> f32 {
+    model_one("sin", x, trig::sin)
 }
 
 fn model_cos(x: f32) -> f32 {
-    if x.is_finite() {
-        trig::cos(x) as f32
+    model_one("cos", x, trig::cos)
+}
+
+fn model_asin(x: f32) -> f32 {
+    model_one("asin", x, trig::asin)
+}
+
+/// The same for two arguments.
+fn model_two(name: &str, a: f32, b: f32, inside: fn(f32, f32) -> f32) -> f32 {
+    if outside_domain(name, &[a, b]) {
+        quiet_nan()
     } else {
-        f32::NAN
+        inside(a, b)
     }
 }
 
-fn model_tan(x: f32) -> f32 {
-    if x.is_finite() {
-        trig::tan(x) as f32
-    } else {
-        f32::NAN
-    }
-}
-
-/// A model of the module: the oracle's values rounded to `f32`. It exists only to show
-/// that the lines tell two modules apart (the N-oracle below). Its lines are never written
-/// to the file and never compared between platforms: the oracle uses the platform's `f64`
+/// A model of the module: the oracle's values rounded to `f32`, and the one fixed NaN
+/// outside each function's domain. It exists only to show that the lines and the check of
+/// the bits tell two modules apart (the N-oracle below). Its lines are never written to
+/// the file and never compared between platforms: the oracle uses the platform's `f64`
 /// library.
 const MODEL: DetFns = DetFns {
     sin: model_sin,
     cos: model_cos,
     sin_cos: |x| (model_sin(x), model_cos(x)),
-    tan: model_tan,
-    asin: |x| trig::asin(x) as f32,
-    acos: |x| trig::acos(x) as f32,
-    atan: |x| trig::atan(x) as f32,
-    atan2: |y, x| trig::atan2(y, x) as f32,
-    exp: |x| trig::exp(x) as f32,
-    ln: |x| trig::ln(x) as f32,
-    sqrt: trig::sqrt_rounded,
-    min: trig::min,
-    max: trig::max,
-    clamp: trig::clamp,
+    tan: |x| model_one("tan", x, trig::tan),
+    asin: model_asin,
+    acos: |x| model_one("acos", x, trig::acos),
+    atan: |x| model_one("atan", x, trig::atan),
+    atan2: |y, x| model_two("atan2", y, x, |y, x| trig::atan2(y, x) as f32),
+    exp: |x| model_one("exp", x, trig::exp),
+    ln: |x| model_one("ln", x, trig::ln),
+    sqrt: |x| {
+        if outside_domain("sqrt", &[x]) {
+            quiet_nan()
+        } else {
+            trig::sqrt_rounded(x)
+        }
+    },
+    min: |a, b| model_two("min", a, b, trig::min),
+    max: |a, b| model_two("max", a, b, trig::max),
+    clamp: |x, lo, hi| {
+        if outside_domain("clamp", &[x, lo, hi]) {
+            quiet_nan()
+        } else {
+            trig::clamp(x, lo, hi)
+        }
+    },
 };
 
 /// The model with one result of `sin` moved to the next `f32`. `1.0` is a special point of
@@ -348,7 +374,7 @@ fn model_sin_one_off(x: f32) -> f32 {
 
 /// The model with another NaN: the sign bit set and a payload.
 fn model_asin_other_nan(x: f32) -> f32 {
-    let y = trig::asin(x) as f32;
+    let y = model_asin(x);
     if y.is_nan() {
         f32::from_bits(0xFFC0_0001)
     } else {
@@ -356,12 +382,32 @@ fn model_asin_other_nan(x: f32) -> f32 {
     }
 }
 
-/// Negative checks (N-oracle) of the math lines, on models only: a module that differs in
-/// one result by one `f32` gap gets another line for that function and for no other; a
-/// module that gives another NaN gets the same lines.
+/// The model with the value IEEE 754 gives where the limit exists: `exp(-inf)` is 0.
+fn model_exp_limit(x: f32) -> f32 {
+    if x == f32::NEG_INFINITY {
+        0.0
+    } else {
+        (MODEL.exp)(x)
+    }
+}
+
+/// The model with the comparison rule of `DETERMINISM.md` row 9 left to run on anything:
+/// `min(1, +inf)` is 1.
+fn model_min_by_rule(a: f32, b: f32) -> f32 {
+    trig::min(a, b)
+}
+
+/// Negative checks (N-oracle) of the math lines and of the fixed NaN, on models only: a
+/// module that differs in one result by one `f32` gap gets another line for that function
+/// and for no other; a module that gives another NaN outside a domain, or a number, is
+/// refused by `check_outside` and gets another line.
 fn check_det_lines_tell_modules_apart(seed: u64) {
     let model = det_lines(seed, &MODEL);
     assert_eq!(model.len(), DET_LINES_PER_SEED);
+    let checked = match check_outside(seed, &MODEL) {
+        Ok(count) => count,
+        Err(why) => panic!("the model of the module fails the rule of the fixed NaN: {why}"),
+    };
     for line in &model {
         assert!(
             line.starts_with("at-03-03-det") && line.contains(" hash="),
@@ -390,20 +436,59 @@ fn check_det_lines_tell_modules_apart(seed: u64) {
         changed.len() == 1 && changed[0].contains(" fn=sin ") && !changed[0].contains("-outside"),
         "N-oracle: one result of sin moved by one gap changes these lines: {changed:?}"
     );
-    let other_nan = det_lines(
-        seed,
-        &DetFns {
-            asin: model_asin_other_nan,
-            ..MODEL
-        },
-    );
-    assert_eq!(
-        model, other_nan,
-        "a NaN with another sign and payload changes a line"
-    );
+    // Three modules that are wrong outside a domain only: another NaN, and the two values
+    // a module gives if it is not written for the rule.
+    let wrong_outside = [
+        (
+            "asin",
+            "another NaN (sign set, payload 1)",
+            DetFns {
+                asin: model_asin_other_nan,
+                ..MODEL
+            },
+        ),
+        (
+            "exp",
+            "exp(-inf) = 0",
+            DetFns {
+                exp: model_exp_limit,
+                ..MODEL
+            },
+        ),
+        (
+            "min",
+            "min(a, b) by the comparison alone, so min(1, +inf) = 1",
+            DetFns {
+                min: model_min_by_rule,
+                ..MODEL
+            },
+        ),
+    ];
+    for (name, what, wrong) in &wrong_outside {
+        let refused = check_outside(seed, wrong);
+        assert!(
+            matches!(&refused, Err(why) if why.starts_with(name)),
+            "N-oracle: the check of the fixed NaN does not refuse a module with {what}: {refused:?}"
+        );
+        let lines = det_lines(seed, wrong);
+        let changed: Vec<&String> = model
+            .iter()
+            .zip(&lines)
+            .filter(|(a, b)| a != b)
+            .map(|(a, _)| a)
+            .collect();
+        assert!(
+            changed.len() == 1
+                && changed[0].contains(&format!(" fn={name} "))
+                && changed[0].contains("-outside"),
+            "N-oracle: a module with {what} changes these lines: {changed:?}"
+        );
+    }
     println!(
         "AT-03-09 N-oracle, seed {seed:#x}: one result of sin moved to the next f32 changes the line of sin and no \
-         other of the {DET_LINES_PER_SEED}; another NaN changes none"
+         other of the {DET_LINES_PER_SEED}; the model returns the NaN {OUTSIDE_NAN_BITS:#010x} for all {checked} \
+         inputs outside a domain; another NaN, exp(-inf) = 0 and min(1, +inf) = 1 are each refused and change \
+         one outside line"
     );
 }
 
@@ -411,8 +496,10 @@ fn check_det_lines_tell_modules_apart(seed: u64) {
 // earlier run in the same process (the two runs differ); with the CI job `p03-hashes`: std
 // math (the math lines differ where two platforms' libraries differ), fused multiply-add,
 // and differences between platforms and between debug and release. The physical checks
-// catch a result that repeats and is wrong.
-// Negative check (N-oracle): a math module with one result one gap off gets another line.
+// catch a result that repeats and is wrong. On one computer: a function of the math module
+// that returns anything but the one fixed NaN outside its domain.
+// Negative checks (N-oracle): a math module with one result one gap off gets another line;
+// one with another NaN, with `exp(-inf) = 0` or with `min(1, +inf) = 1` is refused.
 #[test]
 fn at_03_09_same_hashes_run_against_run() {
     let all: Vec<Case> = seeds().into_iter().flat_map(cases).collect();
@@ -427,6 +514,15 @@ fn at_03_09_same_hashes_run_against_run() {
             first, second,
             "the math module gave other results the second time in one process; seed {seed:#x}"
         );
+        // Outside its domain every function returns the one fixed NaN, bit for bit (the
+        // user's decision of 2026-12-10, D-036).
+        match check_outside(seed, &ENGINE) {
+            Ok(count) => println!(
+                "AT-03-09 fixed NaN: seed {seed:#x}: {count} results outside a domain, all with the bits \
+                 {OUTSIDE_NAN_BITS:#010x}"
+            ),
+            Err(why) => panic!("the math module outside a domain, seed {seed:#x}: {why}"),
+        }
         for line in first {
             // Printed at once as well: a run that stops later still shows these lines.
             println!("{line}");

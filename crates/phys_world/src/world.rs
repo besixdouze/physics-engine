@@ -83,7 +83,11 @@ impl World {
     }
 
     /// Attaches a shape and recomputes the body's mass, centre of mass and inertia from
-    /// all of its shapes (`docs/spec/MATH.md` 4). The body's origin does not move.
+    /// all of its shapes (`docs/spec/MATH.md` 4). The body's origin does not move, and
+    /// the body keeps moving as it did: the rotation and the angular velocity stay, and
+    /// the velocity of the new centre of mass is `v + w x (x_com_new - x_com_old)`
+    /// (`ARCHITECTURE.md` section 6; pinned by
+    /// `at_03_02_a_part_attached_or_removed_keeps_the_motion`).
     pub fn create_shape(
         &mut self,
         _body: BodyHandle,
@@ -92,7 +96,9 @@ impl World {
         unimplemented!()
     }
 
-    /// Removes a shape and recomputes the body's mass properties.
+    /// Removes a shape and recomputes the body's mass properties, with the same rule for
+    /// the origin and the velocities as `create_shape`. The handle is dead afterwards:
+    /// a second call with it returns `InvalidHandle`.
     pub fn destroy_shape(&mut self, _shape: ShapeHandle) -> Result<(), PhysError> {
         unimplemented!()
     }
@@ -102,7 +108,9 @@ impl World {
         unimplemented!()
     }
 
-    /// Sets origin, rotation and velocities. `wake` decides the sleep flag.
+    /// Sets origin, rotation and velocities. `wake` decides the sleep flag: `Wake` clears
+    /// it, `Keep` leaves it as it is, and `Auto` clears it only if the new state differs
+    /// from the old by more than `LINEAR_SLOP` or `SLEEP_SPEED` (`MATH.md` 12).
     pub fn set_body_state(
         &mut self,
         _body: BodyHandle,
@@ -119,7 +127,14 @@ impl World {
     }
 
     /// Adds a force at a world point for the next tick: it acts in every substep of that
-    /// tick and is cleared at its end (`ARCHITECTURE.md` section 5, stage 8).
+    /// tick and is cleared at its end (`ARCHITECTURE.md` section 5, stage 8). The force
+    /// is in world axes. It pushes the centre of mass and it turns the body with the
+    /// torque `r x F`, `r` from the centre of mass to the point at the time of the call
+    /// (the user's decision of 2026-12-10, D-036).
+    ///
+    /// The sums of every body are cleared at the end of every tick, whether or not the
+    /// body was simulated in it: a force on a body that is then put to sleep or disabled
+    /// before the step is gone after that tick and never acts.
     ///
     /// On a sleeping dynamic body the call clears the sleep flag and the force acts. On a
     /// static or a kinematic body, and on a disabled body of any type, it is ignored and
@@ -148,8 +163,10 @@ impl World {
         unimplemented!()
     }
 
-    /// Adds a torque for the next tick, as `apply_force`. Wakes a sleeping dynamic body;
-    /// ignored on a static, a kinematic or a disabled body.
+    /// Adds a torque for the next tick, as `apply_force`. The torque is a vector in world
+    /// axes, as the angular velocity is (`MATH.md` 2.3), whatever the body's rotation
+    /// (D-036). Wakes a sleeping dynamic body; ignored on a static, a kinematic or a
+    /// disabled body.
     pub fn apply_torque(&mut self, _body: BodyHandle, _torque: Vec3) -> Result<(), PhysError> {
         unimplemented!()
     }

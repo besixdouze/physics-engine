@@ -602,7 +602,7 @@ until the user applies the patch.
 - In a patch: block 1 of `docs/phases/phase-02/P02-fix.patch`. `ACCEPTANCE.md` is locked;
   the user applies the patch and locks. **Not applied yet.**
 
-### BC-40 to BC-44. `docs/spec/ACCEPTANCE.md`, Phase 3 tests: wording after the test review (proposed in the Phase 3 plan fix run of 2026-12-09; in no patch; not applied)
+### BC-40 to BC-48. `docs/spec/ACCEPTANCE.md`, Phase 3 tests: wording after the two test reviews (BC-40 to BC-44 proposed in the Phase 3 plan fix run of 2026-12-09; BC-45 to BC-48 added in the plan fix run 3 of 2026-12-10; BC-40 to BC-45 in `P03-accept.patch`, BC-46 to BC-48 in `P03-accept-more.patch`; not applied)
 
 These five items come from `docs/phases/phase-03/P03-test-REVIEW.md` and the user's order
 of 2026-12-09 (`docs/DECISIONS.md` D-034). `ACCEPTANCE.md` is locked, so nothing in it
@@ -615,6 +615,23 @@ today. If the user wants them, the next run writes them as one patch.
 the patch at Phase 3 approval."** No patch is written for them until then. The plan fix
 run 2 of that day added words to BC-41 and BC-43 for the two rules the user decided (a
 disabled body; a hull's corners), and a note to BC-43 on what the locked words require.
+
+**The user's order of the same day for the plan fix run 3 (D-036): the patch is written
+now, "for me to apply at approval".** BC-40 to BC-44 and the new BC-45 are in
+`docs/phases/phase-03/P03-accept.patch`. **Not applied:** the file is locked, and the
+user applies the patch at Phase 3 approval. What the run 3 changed in the items:
+- BC-43 is rewritten: the image that poisons a world keeps the body at the origin (the
+  user's decision on finding M3 of `docs/phases/phase-03/P03-test-REVIEW-2.md`). The
+  words about Phase 4 are gone, because no unlock is needed.
+- BC-44 has the one NaN of D-036 and says where std math is caught on one computer
+  (review 2, m3 and m4). BC-42 has the static body made kinematic (m5).
+- BC-40's optional sentence is not in the patch.
+- BC-46 to BC-48 are new proposals of the run that the user did not order. They are in a
+  second file, `docs/phases/phase-03/P03-accept-more.patch`, which applies on top of
+  the first.
+Both patches were applied in a clone of commit 3d7b39f outside the project: `git apply
+--check` and `git apply` pass, and the patched file has the sha256 written at the top of
+each patch.
 
 ### BC-40. AT-03-03: which value "2 ulp" is measured from, what "its whole domain" is, and what the test catches (proposed)
 - What is wrong (review findings m1, m2, m5, m3 and m4):
@@ -646,6 +663,11 @@ disabled body; a hull's corners), and a note to BC-43 on what the locked words r
 - Why these numbers are not a loosening: the 2, 0, 4 and 8 are the plan's and the
   spec's. What is new is the body-point limit of the stepped body, a check that did not
   exist before (m4).
+- In a patch (plan fix run 3, D-036): the three changes of "Ranges", "Tolerance" and
+  "Catches" are in `P03-accept.patch`. The optional sentence is in no patch. Review 2,
+  finding m3, measured the reason for the new "Catches" again: a math module made of
+  `std` calls passes every test on one computer; the lint of G2.4 refuses it (RUN in the
+  run 3: Clippy names each of the fake's nine `std` calls as a disallowed method).
 
 ### BC-41. AT-03-11: the range of `N`, and the wake rule (proposed)
 - What is wrong (review finding m6; the user's decision on choice f): lines 816 to 819
@@ -663,6 +685,13 @@ disabled body; a hull's corners), and a note to BC-43 on what the locked words r
 - The tests: `PUSH_MAX_STEPS = 8` in `acceptance/tests/p03_motion.rs`, as the plan
   proposed it; `at_03_11_force_torque_and_impulse_wake_a_sleeping_body`;
   `at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored` (D-035).
+- **The range of `N` is needed for the rule to be true** (review 2, finding m7): the
+  reviewer's own honest model breaks the 8 ulp from 16 steps on, in 357 of 400 runs.
+  Until this item is applied the locked text has a rule with no range.
+- In a patch (plan fix run 3, D-036): both changes are in `P03-accept.patch`, with
+  "(D-034, D-035, D-036)" at the end. The user confirmed on 2026-12-10 that the rule
+  for a disabled body "covers force, torque and impulse, and a disabled body that is
+  asleep stays asleep".
 
 ### BC-42. AT-03-08: a refusal counts for links; commands pending at the save; the layout (proposed)
 - What is wrong (review findings m8, M3 and m12): lines 780 to 782 have "for every field
@@ -678,40 +707,53 @@ disabled body; a hull's corners), and a note to BC-43 on what the locked words r
     have not acted yet. The image has the byte layout of `SNAPSHOT.md` 4.`
 - The tests: `at_03_08_rollback_with_pending_forces_replays_bit_for_bit` and
   `at_03_08_image_layout_matches_snapshot_md` in `acceptance/tests/p03_state.rs`.
+- **Added in the plan fix run 3 (review 2, finding m5; D-036, a choice of the run):**
+  the bracket ends with `; a static body made kinematic may not`. A static and a
+  kinematic body both have an inverse mass of zero, so the image with that one type bit
+  changed is a possible one (`NETCODE.md` 6: "Flag combinations are possible ones"), and
+  a loader that refuses every changed type bit would pass the test for the wrong
+  reason. `at_03_08_hash_covers_every_field_of_the_schema` now requires the loader to
+  take that image, and requires at least one such case for each seed.
+- In a patch (plan fix run 3): `P03-accept.patch`.
 
-### BC-43. AT-03-12: "a huge velocity", and the list of out-of-range values (proposed)
-- What is wrong (review findings M1 and m9; the user's decision on M1):
+### BC-43. AT-03-12: "a huge velocity", and the list of out-of-range values (rewritten in the plan fix run 3 of 2026-12-10; in `P03-accept.patch`; not applied)
+- What is wrong (first review, findings M1 and m9; second review, finding M3; the user's
+  decision of 2026-12-10, D-036):
   - Lines 828 to 831 have "a test-only snapshot image with a huge velocity ... reports
     `NonFinite` on the next step". A velocity of `f32::MAX` alone gives a finite position
-    after one step (`h v` is about 1e36). The test therefore puts the body at `f32::MAX`
-    too. That is allowed because Phase 3 has no world bound (`NETCODE.md` 6; D-034).
+    after one step (`h v` is about 1e36). The words do not say what else the image
+    holds.
   - Lines 826 and 827 list "negative mass, zero quaternion, negative friction,
-    `mu_k > mu_s`". The test now also tries restitution outside 0 to 1, hulls with too
+    `mu_k > mu_s`". The test also tries restitution outside 0 to 1, hulls with too
     few points, no volume or too many corners, and capacities above the format's limit.
 - Change, exact text.
-  - In place of "with a huge velocity": `with a huge velocity and position (Phase 3 has
-    no world bound: `NETCODE.md` 6)`.
+  - In place of "with a huge velocity, loaded through the normal loader) reports
+    `NonFinite` on the next step and refuses": `with a huge velocity and gravity scale
+    on a body at the origin, `linear_velocity.y = -f32::MAX` and
+    `gravity_scale = f32::MAX`, loaded through the normal loader) reports `NonFinite` on
+    the next step, at 30, 60, 120 and 240 Hz with the default substep count and with 1,
+    2, 4 and 8, and refuses`.
   - In "Ranges", in place of "`mu_k > mu_s`)": ``mu_k > mu_s`, restitution outside 0 to
     1, a hull with fewer than 4 points, with no volume or with more than 64 corners
     (counted on the corners of the hull, whatever the number of points given), a
     capacity above the format's limit)`. (The words in brackets about the corners were
     added on 2026-12-10 for the user's decision of that day, D-035.)
-- **For the Phase 4 plan run.** When the loader starts to enforce the world bound, the
-  locked test `at_03_12_non_finite_state_poisons_the_world` fails as written: it
-  requires `read_image` to accept a body at `f32::MAX`. That run has to propose the new
-  way to poison a world, and the change of this test is the user's (unlock). It is in
-  STATUS.md under "Reminders by phase".
-- **Checked on 2026-12-10 at the user's order (D-035, point 7): the locked words cannot
-  be met with the body inside the 4 km working range.** A linear velocity of `f32::MAX`
-  alone gives a finite position for 30 to 120 ticks; a huge angular velocity alone gives
-  `NonFinite` or a finite state depending on how the turn of `MATH.md` 3.3 is coded
-  (the tests' own reference models stay finite). "A huge velocity" with "on the next
-  step" therefore needs the body within one tick's travel of the largest `f32`. So the
-  words proposed above ("and position") are right for Phase 3 only, and Phase 4 needs a
-  new way to poison a world and new words for it. One way that keeps the body inside
-  4 km: `with a huge pending force on a body lighter than `h` kg`, for which
-  `v + h F / m` is out of range in every order of the operations. Which way is taken is
-  the user's decision at the Phase 4 unlock.
+- **Why this image** (the second review found it; D-036 has the numbers). The first kick
+  of the first substep is `v' = v + h g s` (`MATH.md` 3.1). With `v = -f32::MAX`,
+  `g = -9.81 m/s^2` and `s = f32::MAX` the sum is past the largest `f32` in every order
+  of the operations, in `f32` and in `f64` rounded once, at every `h` from 1/30 s down
+  to 1/1920 s, while the body has not moved. Every number in the image is finite, so
+  the loader takes it (`NETCODE.md` 6), and the body is at the origin, so a world bound
+  of a later phase takes it too. The test runs that model before the engine, with a
+  control: the same image with a gravity scale of 1 stays finite for the whole tick.
+- **History.** Until the plan fix run 3 this item proposed "a huge velocity and position
+  (Phase 3 has no world bound)", the test put the body at `f32::MAX`, and an unlock of
+  the test was planned for Phase 4. The plan fix run 2 had looked for a state inside
+  4 km that a velocity alone poisons (D-035, point 7) and found none; it did not try the
+  gravity scale. The second review did. The planned unlock is removed from STATUS.md.
+- What is still open and is not this item's: **nothing bounds `gravity_scale`.**
+  `set_gravity_scale` takes any finite number, so a game can poison its own world with
+  one call. Whether the setter should have a range is a question of D-036.
 
 ### BC-44. AT-03-09: the math module's own hash lines; wasm32 (proposed)
 - What is wrong (review findings M2 and m11): line 789 has "Setup: the scenes of
@@ -727,3 +769,116 @@ disabled body; a hull's corners), and a note to BC-43 on what the locked words r
     runner for it exists; it is listed by name.`
 - The test: `at_03_09_same_hashes_run_against_run` in
   `acceptance/tests/p03_determinism.rs`; the inputs are `support/p03_det_inputs.rs`.
+- **Added in the plan fix run 3** (the user's decision of 2026-12-10, D-036: "every
+  det:: function outside its domain returns one fixed NaN bit pattern; the test checks
+  the bits"; review 2, findings m3 and m4). Two more changes, exact text:
+  - In "Expected", after "listed by name in the job's output.": ` Outside its domain
+    every function of the math module returns the one NaN with the bits `0x7FC00000`
+    (`DETERMINISM.md` 4), and the test compares the bits.` **Which bits is the run's
+    choice** (D-036, choice a); the user decided that there is one pattern.
+  - In "Catches", in place of "std math,": `std math (through the comparison between
+    platforms; on one computer it is the lint of G2.4 that refuses it),`. Reason: a
+    module of `std` calls with the NaN rule in front of them passes every test on this
+    PC (RUN in the run 3, debug and release), as the second review found.
+- In a patch (plan fix run 3): `P03-accept.patch`, all four changes of this item.
+
+### BC-45. Section 1, "Method bounds": the error shrinks until the rounding floor (the user's sentence of 2026-12-10; in `P03-accept.patch`; not applied)
+- What is wrong (review 2, finding B1, a blocker): line 161 has "the error must shrink
+  when the step is halved". For AT-03-04 an honest engine with `f32` state does not do
+  that from 120 to 240 Hz: the method's error falls by four, the rounding of the stored
+  state is paid once for every step and does not fall. The reviewer's baseline engine
+  has 0.1792%, 0.0493% and 0.0594% at 60, 120 and 240 Hz in one seed, every case inside
+  its limit, and the test failed it on the shrink check.
+- Change, exact text (the user's words, D-036): in place of "and the error must shrink
+  when the step is halved.": `and the error must shrink when the step is halved, until
+  it reaches the rounding floor of the stored `f32` state.`
+- The user's decision (option (a) of the review): "The engine's shrink check runs from 60
+  to 120 Hz only; the per-case limits apply at all three rates; the reference model's
+  shrink check stays at all three."
+- The test: `at_03_04_intermediate_axis_flip` in `acceptance/tests/p03_motion.rs`
+  (`SHRINK_RATES_MODEL = 3`, `SHRINK_RATES_ENGINE = 2`). No limit changed: 2%, 1% and
+  0.5% hold for every case at the three rates.
+- Measured in the run 3 on the test's reference model with `f32` state, largest error of
+  a seed of 100 cases: 0.18% to 0.34% at 60 Hz, 0.07% to 0.09% at 120 Hz, 0.03% to 0.14%
+  at 240 Hz. With `f64` between steps: 0.04% to 0.08% at 120 Hz, 0.01% to 0.02% at
+  240 Hz. In one seed of three the model with `f32` state grows from 120 to 240 Hz
+  (0.0856% to 0.1363%), as the baseline engine does in another (0.0493% to 0.0594%).
+
+### BC-46. AT-03-10: the first step and bodies that come and go (proposed by the plan fix run 3; in `P03-accept-more.patch`; NOT ordered by the user; not applied)
+- What is wrong (review 2, finding M1; the user's decision, D-036: "the measured scenes
+  add and remove bodies between steps, the first step is measured too, and a buffer held
+  by the world or behind a lazy static that grows inside step() must fail"): line 801
+  has "10 warm-up ticks, then 1,000 measured", and line 808 "Catches: a hidden `Vec`
+  growth". A buffer that the first step makes, or that grows only when the number of
+  bodies grows, allocates in the warm-up ticks or never in a world of constant size, and
+  passed.
+- Change, exact text.
+  - In "Setup", after "then 1,000 measured.": ` The warm-up ticks are counted too and
+    held to the same zero, the first step of a world included: a world is ready when it
+    is created. Between steps bodies are created and destroyed, so that their number
+    rises to the world's capacity, falls and rises again.`
+  - In "Catches", in place of "a hidden `Vec` growth.": `a hidden `Vec` growth, also of a
+    buffer that is made by the first step, that grows only when the number of bodies
+    does, or that sits behind a lazy static.`
+- The test already does this (`acceptance/tests/p03_alloc.rs`); the words only make the
+  locked text say so. "A world is ready when it is created" is the run's reading of
+  CLAUDE.md "Never" 11, "after warm-up" (D-036, choice i).
+
+### BC-47. AT-03-11: the angular effect of a force and a torque; one tick; the wake modes (proposed by the plan fix run 3; in `P03-accept-more.patch`; NOT ordered by the user; not applied)
+- What is wrong (review 2, findings M2, m6 and m8; the user's decision on M2, D-036:
+  "check the VALUE of the angular effect: a force at a point gives r x F (several points
+  and directions), and a torque is applied in the stated frame"): lines 816 and 817 give
+  the angular rule for an impulse only. Nothing says in which axes a force and a torque
+  are given, how long they last, or what `set_body_state` does to the sleep flag.
+- Change, exact text.
+  - In "Expected", at the end: ` A force `F` at a point and a torque `T`, both in world
+    axes, change the angular momentum about the centre of mass by `N h (r x F + T)` over
+    a tick of `N` substeps, `r` from the centre of mass to the point at the time of the
+    call (Euler's law for a rigid body). A force or a torque is cleared at the end of its
+    tick on every body, simulated or not. `set_body_state` wakes a body as its mode says
+    (`MATH.md` 12).`
+  - In "Tolerance", at the end: ` [PROPOSED] For the angular momentum over a tick: 8 ulp
+    of the largest term and 5 more for each substep. Reason: every substep stores the
+    orientation and the angular velocity as `f32` again.`
+  - In "Catches", at the end: `, a force at a point with no `r x F`, a torque applied in
+    the wrong frame`.
+- **Why the limit is not a loosening.** The check did not exist. The 8 is AT-03-11's
+  own; the 5 for each substep are for what a tick of several substeps adds (1 ulp for
+  the stored angular velocity and 4 for the stored orientation, derived in the comment
+  of `TURN_LIMITS` in `p03_motion.rs`). The test's reference model with `f32` state
+  measures at most 1.50, 2.24, 3.04 and 4.68 ulp at 1, 2, 4 and 8 substeps, where 13,
+  18, 28 and 48 are allowed, and the reviewer's baseline engine at most 1.24 ulp at 1
+  substep and 3.06 ulp at 4, where 13 and 28 are allowed: **the limit is 8 to 10 times
+  wider than what was measured.** It was derived as a worst case and not fitted to a
+  measurement. The user may want it tighter; then it is a number to set before the
+  lock.
+- The tests: `at_03_11_force_at_a_point_and_torque_turn_the_body`,
+  `at_03_11_force_and_torque_do_not_outlive_their_tick` and
+  `at_03_11_set_body_state_wakes_as_its_mode_says` in `acceptance/tests/p03_motion.rs`.
+
+### BC-48. AT-03-02: mass properties after `destroy_shape`; a shape on a moving body (proposed by the plan fix run 3; in `P03-accept-more.patch`; NOT ordered by the user; not applied)
+- What is wrong (review 2, findings m1 and m2; the user's decision, D-036: "All minor
+  findings, including a test that calls destroy_shape and catches a do-nothing
+  version"): line 676 has "no stepping (values at creation)". No test called
+  `destroy_shape`, and the rule of `ARCHITECTURE.md` 6 for a shape attached to or removed
+  from a moving body was [PROPOSED] and in no test.
+- Change, exact text.
+  - In "Expected", at the end: ` After `destroy_shape` a body has the mass properties of
+    the shapes that are left. A shape attached to or removed from a moving body leaves
+    its origin, its rotation and its angular velocity as they were, and the velocity of
+    the new centre of mass is `v + w x (x_com_new - x_com_old)` (`ARCHITECTURE.md` 6).`
+  - In "Tolerance", at the end: ` [PROPOSED] After a shape is attached or removed: the
+    velocity within 8 ulp of the largest term, the origin within 3 ulp of the largest
+    position involved.`
+  - In "Catches", at the end: `, a `destroy_shape` that does nothing`.
+- **The two limits are new, for a check that did not exist.** Measured: the test's
+  reference model is within 0.93 ulp for the velocity and 1.00 ulp for the origin, and
+  the reviewer's baseline engine within 0.91 and 1.00.
+- **This makes a [PROPOSED] rule a tested one.** The review offered two ways: a test, or
+  to leave the rule untested and say so in PLAN.md. The run wrote the test, because the
+  user ordered all minor findings fixed. The rule itself (the origin stays; every point
+  of the body keeps its velocity) is still marked [PROPOSED] in `ARCHITECTURE.md` 6 and
+  is asked back in D-036.
+- The tests: `at_03_02_compound_without_a_destroyed_part` in
+  `acceptance/tests/p03_mass.rs`; `at_03_02_a_part_attached_or_removed_keeps_the_motion`
+  in `acceptance/tests/p03_motion.rs`.

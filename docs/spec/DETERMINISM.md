@@ -105,12 +105,26 @@ toolchain. NOT TESTED: whether Clippy accepts the current list (no Rust on this 
     combination included; `|x| <= 1` for `asin, acos`; `x > 0` for `ln`; `x >= 0` for
     `sqrt`, `-0.0` included; every finite `f32` for `min, max, clamp`, with `lo <= hi`.
   - **Outside the domain** (a NaN, an infinity, `asin(2)`, `ln(0)`, `sqrt(-1)`, `clamp`
-    with `lo > hi`) no value is prescribed (proposed in the Phase 3 plan fix run, D-034;
-    accepted by the user on 2026-12-10, D-035: "outside its domain, a det:: function
-    gives the same bits everywhere"). A function must return and not panic, and it must
-    return the same thing on every platform. In the test every NaN counts as one value:
-    the bits of a NaN are not compared (row 10 of the table in section 2). Whether the
-    user's "same bits" is meant for a NaN too is an open question of D-035.
+    with `lo > hi`) **every function returns one fixed NaN: the `f32` with the bits
+    `0x7FC00000`** (the user's decision of 2026-12-10, `docs/DECISIONS.md` D-036: "every
+    det:: function outside its domain returns one fixed NaN bit pattern; the test checks
+    the bits". It replaces the rule of D-034 and D-035, under which no value was
+    prescribed and every NaN counted as one value). A function returns and does not
+    panic. `sin_cos` returns that NaN in both places.
+    - **The domain is the list above, read by the letter.** An infinity is in no
+      function's domain. So `exp(-inf)`, `atan(inf)`, `atan2(1, inf)`, `sqrt(inf)`,
+      `ln(inf)` and `min(1, inf)` are that NaN and not 0, `pi/2`, 0, `inf`, `inf` or 1.
+      Engine code that wants the limit value tests for the infinity before the call.
+      (This reading is the run's and is asked back in D-036; the user's words fix that
+      there is one NaN, not which inputs are outside.)
+    - **Which bits** is the run's choice: `0x7FC00000` is the quiet NaN with a clear
+      sign and an empty payload, and what `f32::NAN` holds in Rust today (INFERENCE: its
+      documentation does not promise the bits, so the code writes
+      `f32::from_bits(0x7FC0_0000)` and never `f32::NAN`).
+    - **How the bits are kept** (row 10 of the table in section 2: arithmetic does not
+      fix a NaN's sign or payload). The function tests its input first and returns the
+      constant; it never lets a NaN come out of arithmetic. The test reads the result
+      with `to_bits` and compares all 32 bits.
 - **Where the algorithms come from:** to be fixed in the Phase 3 plan. Two options:
   port the single-precision routines of an existing open library with a permissive
   license and attribute them (CLAUDE.md rule 14), or derive polynomials here. Either way

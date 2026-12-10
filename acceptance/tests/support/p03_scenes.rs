@@ -845,15 +845,29 @@ fn hull_points(rng: &mut Rng, count: usize) -> Vec<Vec3> {
         .collect()
 }
 
+/// The gravity of a `StateScene`'s world.
+pub const STATE_GRAVITY: V3 = [0.0, -9.81, 0.0];
+
 impl StateScene {
     pub fn new(seed: u64, bodies: usize, rate_hz: u32) -> StateScene {
+        StateScene::with_substeps(seed, bodies, rate_hz, None)
+    }
+
+    /// As `new`, with the substep count given; `None` is the engine's default. The bodies
+    /// are the same for every count.
+    pub fn with_substeps(
+        seed: u64,
+        bodies: usize,
+        rate_hz: u32,
+        substeps: Option<u32>,
+    ) -> StateScene {
         let mut rng = Rng::new(seed, 0x0308_0001);
         let caps = capacities(
             bodies as u32 + 8,
             2 * bodies as u32 + 16,
             STATE_HULLS as u32 + 2,
         );
-        let mut world = new_world(&config(tick_nanos(rate_hz), None, [0.0, -9.81, 0.0], caps));
+        let mut world = new_world(&config(tick_nanos(rate_hz), substeps, STATE_GRAVITY, caps));
         let mut assets = AssetTable::new(caps.assets).expect("AssetTable::new");
         for id in 1..=STATE_HULLS {
             let points = hull_points(&mut rng, 6 + 5 * id as usize);
@@ -891,7 +905,7 @@ impl StateScene {
             // Sizes that keep the lightest body of this scene (about 0.05 kg) at speeds a
             // game has: up to 10 N, 0.01 N m and 0.5 N s.
             let push = scale(rng.unit_vec(), rng.range(0.0, 1.0));
-            match rng.int(0, 19) {
+            match rng.int(0, 21) {
                 0..=3 => {
                     let at = world.body_state(body).expect("body_state").position;
                     world
@@ -943,6 +957,23 @@ impl StateScene {
                     world
                         .set_body_state(body, &state, mode)
                         .expect("set_body_state");
+                }
+                // A shape comes or goes (second test review, finding m1: no input called
+                // `destroy_shape`). A body of this scene has one or two shapes at all
+                // times, which is what the capacities of `with_substeps` have room for:
+                // with two, one of them is destroyed; with one, another is attached.
+                19..=20 => {
+                    let shapes = &mut self.host.shapes[i];
+                    if shapes.len() > 1 {
+                        let gone = shapes.remove(rng.int(0, shapes.len() as i64 - 1) as usize);
+                        world.destroy_shape(gone).expect("destroy_shape");
+                    } else {
+                        shapes.push(
+                            world
+                                .create_shape(body, &state_shape(&mut rng))
+                                .expect("create_shape"),
+                        );
+                    }
                 }
                 _ => {
                     world.destroy_body(body).expect("destroy_body");
@@ -1095,8 +1126,201 @@ impl Scene for PushScene {
     }
 }
 
+// ---------------------------------------------------------------- AT-03-10
+
+/// What happens to the guests of a world between two steps.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// This many bodies come.
+    Come(usize),
+    /// Guests leave, one after the other. Each number is a place in the list of guests as
+    /// it is at that moment; the last guest of the list then takes the place.
+    Leave(Vec<usize>),
+    Stay,
+}
+
+/// The plan of AT-03-10's guests: bodies that a test adds to a scene's world and removes
+/// from it between steps, so that the number of bodies rises to what the world has room
+/// for and falls again (second test review, finding M1; the user's decision of
+/// 2026-12-10, `docs/DECISIONS.md` D-036). The plan is a function of the generator, the
+/// number of guests and the room alone. It uses no engine, so a model follows the same
+/// plan before the engine is called:
+/// - a full house empties down to a quarter of the room or less;
+/// - otherwise, 6 times in 10 one to four bodies come (never more than there is room
+///   for), 3 times in 10 one to three leave, and once in 10 nothing happens.
+pub fn guest_change(rng: &mut Rng, guests: usize, room: usize) -> Change {
+    let leave = |rng: &mut Rng, count: usize| {
+        Change::Leave(
+            (0..count)
+                .map(|gone| rng.int(0, (guests - gone) as i64 - 1) as usize)
+                .collect(),
+        )
+    };
+    if room == 0 {
+        return Change::Stay;
+    }
+    if guests == room {
+        let keep = rng.int(0, room as i64 / 4) as usize;
+        return leave(rng, guests - keep);
+    }
+    match rng.int(0, 9) {
+        0..=5 => Change::Come((rng.int(1, 4) as usize).min(room - guests)),
+        6..=8 if guests > 0 => {
+            let count = (rng.int(1, 3) as usize).min(guests);
+            leave(rng, count)
+        }
+        _ => Change::Stay,
+    }
+}
+
+/// The generator of a world's guest plan.
+pub fn guest_plan(seed: u64) -> Rng {
+    Rng::new(seed, 0x0310_0002)
+}
+
+/// The guests of one world: the plan, and the bodies it has made through the engine.
+pub struct Guests {
+    plan: Rng,
+    detail: Rng,
+    room: usize,
+    live: Vec<BodyHandle>,
+    /// How many times the world was full of guests.
+    pub full_houses: usize,
+}
+
+impl Guests {
+    pub fn new(seed: u64, room: usize) -> Guests {
+        Guests {
+            plan: guest_plan(seed),
+            detail: Rng::new(seed, 0x0310_0003),
+            room,
+            live: Vec::new(),
+            full_houses: 0,
+        }
+    }
+
+    /// One body with one shape: a sphere, a box or a capsule, dynamic 9 times in 10 and
+    /// kinematic otherwise, moving and turning.
+    fn come(&mut self, world: &mut World) {
+        let rng = &mut self.detail;
+        let desc = BodyDesc {
+            body_type: if rng.int(0, 9) == 0 {
+                BodyType::Kinematic
+            } else {
+                BodyType::Dynamic
+            },
+            position: vec3(scale(rng.unit_vec(), rng.range(0.0, 20.0))),
+            rotation: quat(mass::rot32(rng.quat())),
+            linear_velocity: vec3(scale(rng.unit_vec(), rng.range(0.0, 5.0))),
+            angular_velocity: vec3(scale(rng.unit_vec(), rng.range(0.0, 5.0))),
+            ..BodyDesc::default()
+        };
+        let body = world
+            .create_body(&desc)
+            .expect("create_body: the world has room for this guest");
+        let size = rng.range(0.05, 0.5) as f32;
+        let other = size * rng.range(0.3, 1.0) as f32;
+        let mut shape = default_shape();
+        shape.kind = match rng.int(0, 2) {
+            0 => ShapeKind::Sphere { radius: size },
+            1 => ShapeKind::Box {
+                half_extents: Vec3 {
+                    x: size,
+                    y: other,
+                    z: other,
+                },
+            },
+            _ => ShapeKind::Capsule {
+                half_height: size,
+                radius: other,
+            },
+        };
+        world
+            .create_shape(body, &shape)
+            .expect("create_shape: the world has room for this guest's shape");
+        self.live.push(body);
+    }
+
+    /// The change the plan has for this tick, made through the engine, and a small force
+    /// on one guest. Called between two steps, never inside one.
+    pub fn between_steps(&mut self, world: &mut World) {
+        match guest_change(&mut self.plan, self.live.len(), self.room) {
+            Change::Come(count) => {
+                for _ in 0..count {
+                    self.come(world);
+                }
+            }
+            Change::Leave(places) => {
+                for place in places {
+                    let body = self.live.swap_remove(place);
+                    world.destroy_body(body).expect("destroy_body of a guest");
+                }
+            }
+            Change::Stay => {}
+        }
+        if self.room > 0 && self.live.len() == self.room {
+            self.full_houses += 1;
+        }
+        if !self.live.is_empty() {
+            let rng = &mut self.detail;
+            let body = self.live[rng.int(0, self.live.len() as i64 - 1) as usize];
+            let at = world.body_state(body).expect("body_state").position;
+            world
+                .apply_force(body, vec3(scale(rng.unit_vec(), 0.01)), at)
+                .expect("apply_force on a guest");
+        }
+    }
+}
+
+/// An empty world with room for `CROWD_ROOM` bodies: every body in it is a guest.
+pub struct CrowdScene {
+    world: World,
+}
+
+/// Far more than any buffer of a few entries holds, so the number of bodies passes many
+/// doublings on its way up.
+pub const CROWD_ROOM: usize = 300;
+
+impl CrowdScene {
+    pub fn new(rate_hz: u32) -> CrowdScene {
+        CrowdScene {
+            world: new_world(&config(
+                tick_nanos(rate_hz),
+                None,
+                STATE_GRAVITY,
+                capacities(CROWD_ROOM as u32, CROWD_ROOM as u32, 1),
+            )),
+        }
+    }
+}
+
+impl Scene for CrowdScene {
+    fn world(&mut self) -> &mut World {
+        &mut self.world
+    }
+}
+
+/// The scenes of `stepping_scenes`, in its order: the name, the bodies the scene itself
+/// keeps at every tick, and how many guests (one body with one shape each) its world has
+/// room for besides. The room follows from the capacities each scene asks for: 4 bodies
+/// and 4 shapes for the one-body scenes; 64 and 64 for the 50 bodies of the flight; 8
+/// bodies and 16 shapes more than the state world can use; 4 bodies and 8 shapes for the
+/// push scene, whose body has up to 6 shapes.
+pub const STEPPING: [(&str, usize, usize); 8] = [
+    ("AT-03-01 free fall", 1, 3),
+    ("AT-03-04 flip", 1, 3),
+    ("AT-03-05 symmetric top", 1, 3),
+    ("AT-03-06 equal moments", 1, 3),
+    ("AT-03-07 flight", FLIGHT_BODIES, 14),
+    ("AT-03-08 state world", STEPPING_STATE_BODIES, 8),
+    ("AT-03-11 and AT-03-13 push", 1, 2),
+    ("AT-03-10 bodies come and go", 0, CROWD_ROOM),
+];
+const STEPPING_STATE_BODIES: usize = 50;
+
 /// One world from every scene of this phase that steps, built from `seed`
-/// (AT-03-10, "worlds from every scene of this phase").
+/// (AT-03-10, "worlds from every scene of this phase"), and one that is empty until the
+/// test's guests come. The order and the names are `STEPPING`'s.
 pub fn stepping_scenes(seed: u64, rate_hz: u32) -> Vec<(&'static str, Box<dyn Scene>)> {
     let mut rng = Rng::new(seed, 0x0310_0001);
     let fall = gen_fall(&mut Draw::new(&mut rng, 1000));
@@ -1123,11 +1347,15 @@ pub fn stepping_scenes(seed: u64, rate_hz: u32) -> Vec<(&'static str, Box<dyn Sc
         ("AT-03-07 flight", Box::new(FlightScene::new(seed, rate_hz))),
         (
             "AT-03-08 state world",
-            Box::new(StateScene::new(seed, 50, rate_hz)),
+            Box::new(StateScene::new(seed, STEPPING_STATE_BODIES, rate_hz)),
         ),
         (
             "AT-03-11 and AT-03-13 push",
             Box::new(PushScene::new(seed, rate_hz)),
+        ),
+        (
+            "AT-03-10 bodies come and go",
+            Box::new(CrowdScene::new(rate_hz)),
         ),
     ]
 }

@@ -174,6 +174,11 @@ enlarged AABB of `NETCODE.md` 3, row 6, come with Phases 4 and 8.
      change of the enabled bit and of the asleep bit must each be accepted at least once
      and change the hash. A change of a type bit may be refused: a dynamic body's inverse
      mass on a static body is an impossible combination (`NETCODE.md` 6, stage 3).
+     **One type change may not be refused** (second review, finding m5; D-036): a static
+     body made kinematic. Both types have inverse mass 0, so the image is a possible
+     one; the loader must take it, and the hash must change. Each seed of the test must
+     hold at least one such case. Without this a loader that refuses every changed type
+     bit would pass.
 5. **Replay.** Save, run, hash; restore, replay, hash; equal. Through both snapshot kinds.
    - **Also with commands pending** (review finding M3; D-034). A second test saves
      right after `apply_force` and `apply_torque`, before the tick that uses them,

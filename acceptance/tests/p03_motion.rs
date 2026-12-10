@@ -5,17 +5,30 @@
 //!
 //! Every test runs its reference model (which the pass rule must accept, or the limit
 //! could not be met) and its wrong models (which the pass rule must reject: the N-oracle
-//! checks) **before** it calls the engine for the first time. Two tests have no model to
-//! run: `at_03_11_force_torque_and_impulse_wake_a_sleeping_body` and
-//! `at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored` compare worlds of
-//! the engine with each other, so their negative checks need an engine.
+//! checks) **before** it calls the engine for the first time. Four tests have no model to
+//! run. Three compare worlds of the engine with each other, so their negative checks need
+//! an engine: `at_03_11_force_torque_and_impulse_wake_a_sleeping_body`,
+//! `at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored` and
+//! `at_03_11_force_and_torque_do_not_outlive_their_tick`. The fourth,
+//! `at_03_11_set_body_state_wakes_as_its_mode_says`, reads a flag whose expected value is
+//! the rule itself.
+//!
+//! Added in the plan fix run 3 (second test review; the user's decisions of 2026-12-10,
+//! `docs/DECISIONS.md` D-036):
+//! - B1: AT-03-04's shrink check runs from 60 to 120 Hz for the engine and at all three
+//!   rates for the reference model (`SHRINK_RATES_ENGINE`, `SHRINK_RATES_MODEL`).
+//! - M2: `at_03_11_force_at_a_point_and_torque_turn_the_body` checks the value of the
+//!   turning effect of a force at a point and of a torque.
+//! - m1, m2: `at_03_02_a_part_attached_or_removed_keeps_the_motion` calls `destroy_shape`
+//!   and `create_shape` on a moving body.
+//! - m6, m8: the two tests named last above.
 
 #[path = "support/p03.rs"]
 mod p03;
 
 use p03::mass::{self, Geom, Part, Principal};
 use p03::num::*;
-use p03::push::{self, Pose, Stored};
+use p03::push::{self, Pose, RecentreModel, Stored, Turn, TurnLimits, TurnModel, stored_of};
 use p03::rigid::{self, ConservationLimits, Model, OrientationLimits, PointSpeedLimits, Spin};
 use p03::rng::{Draw, Rng, seeds};
 use p03::scenes::{self, FallParams, FallScene, RotorScene, RotorSpec, Start};
@@ -171,6 +184,68 @@ const DISTINCT_MOMENTS: f64 = 0.01;
 const DISTINCT_SCALE: f64 = 1.0e-3;
 const PUSH_CASES_PER_SEED: usize = 100;
 
+/// The turning effect of a force at a point and of a torque: `L' = L + N h (r x F + T)`
+/// over a tick of `N` substeps (`push::turn_rule`; second test review, finding M2; the
+/// user's decision of 2026-12-10, `docs/DECISIONS.md` D-036). ACCEPTANCE.md states the
+/// rule for an impulse only, so both numbers are [PROPOSED in the Phase 3 plan fix run 3];
+/// no limit that existed is changed. All in ulp of the largest term:
+/// - `command`: AT-03-11's own 8, for the same reason ("a handful of multiplications and
+///   one matrix product per result"). What it has to hold: `r` is the difference of two
+///   stored positions, up to 2 ulp; the torque sum is stored as an `f32`, up to 1; and
+///   the engine keeps the inverse moments as `f32` where the test has the moments the
+///   engine reports, two roundings of one number, up to 2 ulp at the start of the tick
+///   and 2 at its end. 7 in the worst case.
+/// - `per_substep`: 5 more for every substep of the tick. A tick is more than one result:
+///   every substep stores the angular velocity and the orientation as `f32` again
+///   (`SNAPSHOT.md` 4), and the test computes the angular momentum from what is stored.
+///   Half a gap on each component of `w` is at most `2^-24` of `|w|`, 1 ulp of
+///   `I_max |w|`. Half a gap on each component of a unit quaternion is at most `2^-24` as
+///   a 4-vector, a turn of up to `2^-23` rad, which moves `I_world w` by up to twice that
+///   share of `I_max |w|`: 4 ulp.
+///
+/// The reference model (arithmetic in `f64`, every stored number an `f32`: D-033) is
+/// measured against these limits before the engine is called, for 1, 2, 4 and 8 substeps.
+const TURN_LIMITS: TurnLimits = TurnLimits {
+    command: PUSH_ULP,
+    per_substep: 5.0,
+};
+/// The wrong models of the turning effect, each with the share of the turns it applies to
+/// in which the rule must reject it, and whether it applies to a turn with a force, with
+/// a torque. In the turns that remain the wrong model is nearly right: the force points
+/// along its arm, the torque along the axis the body is turned about, or the body spins
+/// so fast that the command is lost in the rounding of its angular momentum. The shares
+/// were measured on the oracle's own models, never on the engine.
+const WRONG_TURN_MODELS: [(TurnModel, &str, f64, bool, bool); 4] = [
+    (
+        TurnModel::ForceAtCentre,
+        "a force at a point acts at the centre of mass: no r x F",
+        0.90,
+        true,
+        false,
+    ),
+    (
+        TurnModel::ArmFromOrigin,
+        "r taken from the body's origin, not from its centre of mass",
+        0.90,
+        true,
+        false,
+    ),
+    (
+        TurnModel::TorqueUnrotated,
+        "the inverse principal moments on the world torque, unrotated",
+        0.90,
+        true,
+        true,
+    ),
+    (
+        TurnModel::TorqueInBodyAxes,
+        "the torque read in the body's axes",
+        0.90,
+        false,
+        true,
+    ),
+];
+
 /// The wake rule (the user's decision of 2026-12-09, D-034): bodies for each seed, the
 /// ticks a body sleeps before the command, and the ticks compared after it. The rule for
 /// a disabled body (the user's decision of 2026-12-10, D-035) uses the first and the last
@@ -307,13 +382,39 @@ fn flip_cases(seed: u64, stream: u64) -> Vec<RotorSpec> {
         .collect()
 }
 
+/// How many of AT-03-04's three rates the shrink check covers, from 60 Hz up.
+///
+/// The reference model keeps `f64` between steps and is held to all three: 60 to 120 Hz
+/// and 120 to 240 Hz. That shows the method's error shrinks with the step.
+///
+/// The engine is held to the first two, 60 to 120 Hz only (the user's decision of
+/// 2026-12-10, `docs/DECISIONS.md` D-036, option (a) of finding B1 of
+/// `docs/phases/phase-03/P03-test-REVIEW-2.md`). Reason: the engine stores its state as
+/// `f32` (`docs/spec/SNAPSHOT.md` 4). The method's error falls by four each time the step
+/// is halved; the rounding of the stored state does not fall, and it is paid once for
+/// every step, so at 240 Hz it is as large as the method's error or larger. Measured in
+/// the plan fix run 3 on the reference model with `f32` state (`rigid::run_stored_f32`),
+/// three seeds of 100 cases, largest error of a seed: 0.18% to 0.34% at 60 Hz, 0.07% to
+/// 0.09% at 120 Hz and 0.03% to 0.14% at 240 Hz, where the same model with `f64` between
+/// steps has 0.04% to 0.08% at 120 Hz and 0.01% to 0.02% at 240 Hz. A check from 120 to
+/// 240 Hz would compare a method error with a rounding floor. The words
+/// proposed for ACCEPTANCE.md section 1: "the error must shrink when the step is halved,
+/// until it reaches the rounding floor of the stored f32 state"
+/// (`docs/phases/phase-03/P03-accept.patch`).
+///
+/// No limit is changed by this: every case is still held to 2%, 1% and 0.5% at 60, 120
+/// and 240 Hz (`FLIP_TOL`), model and engine alike.
+const SHRINK_RATES_MODEL: usize = 3;
+const SHRINK_RATES_ENGINE: usize = 2;
+
 /// "The error must shrink when the step is halved" (ACCEPTANCE.md section 1, method
-/// bounds), on the largest error over a seed's cases at 60, 120 and 240 Hz.
-fn assert_shrinks(what: &str, worst: [f64; 3], seed: u64) {
+/// bounds), on the largest error over a seed's cases: from each of the first `rates` of
+/// 60, 120 and 240 Hz to the next.
+fn assert_shrinks(what: &str, worst: [f64; 3], rates: usize, seed: u64) {
     assert!(
-        worst[1] < worst[0] && worst[2] < worst[1],
-        "{what}: the largest flip-interval error does not shrink with the step: {:.4}% at 60 Hz, {:.4}% at 120 Hz, \
-         {:.4}% at 240 Hz; seed {seed:#x}",
+        (1..rates).all(|r| worst[r] < worst[r - 1]),
+        "{what}: the largest flip-interval error does not shrink with the step over the first {rates} rates: \
+         {:.4}% at 60 Hz, {:.4}% at 120 Hz, {:.4}% at 240 Hz; seed {seed:#x}",
         100.0 * worst[0],
         100.0 * worst[1],
         100.0 * worst[2]
@@ -343,7 +444,7 @@ fn at_03_04_intermediate_axis_flip() {
     for seed in seeds() {
         let cases = flip_cases(seed, 0x0304_0001);
         let mut plan = Vec::new();
-        let mut model_worst = [0.0f64; 3];
+        let (mut model_worst, mut stored_worst) = ([0.0f64; 3], [0.0f64; 3]);
         let (mut shortest, mut longest, mut worst_rk4) = (f64::INFINITY, 0.0f64, 0.0f64);
         for (index, spec) in cases.iter().enumerate() {
             for (r, &rate) in FLIP_RATES_HZ.iter().enumerate() {
@@ -375,6 +476,15 @@ fn at_03_04_intermediate_axis_flip() {
                         "the reference model fails the rule, case {index} at {rate} Hz, seed {seed:#x}: {why}"
                     ),
                 }
+                // The same model with its state kept as `f32` between steps, as an engine
+                // keeps it: the rule the engine is held to must accept it at every rate.
+                let stored = rigid::run_stored_f32(&rotor, start, ticks, Model::Splitting);
+                match rigid::flip_rule(&rotor, &start, &stored, FLIP_TOL[r], FLIP_INTERVALS) {
+                    Ok(error) => stored_worst[r] = stored_worst[r].max(error),
+                    Err(why) => panic!(
+                        "the reference model with f32 state fails the rule, case {index} at {rate} Hz, seed {seed:#x}: {why}"
+                    ),
+                }
                 let still = rigid::run(&rotor, start, ticks, Model::ConstantVelocity);
                 assert!(
                     rigid::flip_rule(&rotor, &start, &still, FLIP_TOL[r], FLIP_INTERVALS).is_err(),
@@ -396,11 +506,23 @@ fn at_03_04_intermediate_axis_flip() {
             100.0 * model_worst[1],
             100.0 * model_worst[2]
         );
+        println!(
+            "  reference model with f32 state: worst interval error {:.4}% at 60 Hz, {:.4}% at 120 Hz, {:.4}% at 240 Hz",
+            100.0 * stored_worst[0],
+            100.0 * stored_worst[1],
+            100.0 * stored_worst[2]
+        );
         assert!(
             worst_rk4 <= RK4_REL,
             "the closed form of MATH.md 3.4 disagrees with RK4; seed {seed:#x}"
         );
-        assert_shrinks("reference model", model_worst, seed);
+        assert_shrinks("reference model", model_worst, SHRINK_RATES_MODEL, seed);
+        assert_shrinks(
+            "reference model with f32 state",
+            stored_worst,
+            SHRINK_RATES_ENGINE,
+            seed,
+        );
         all.push((seed, cases, plan));
     }
 
@@ -422,7 +544,13 @@ fn at_03_04_intermediate_axis_flip() {
                 ),
             }
         }
-        assert_shrinks("engine", worst, seed);
+        println!(
+            "AT-03-04: seed {seed:#x}, engine: worst interval error {:.4}% at 60 Hz, {:.4}% at 120 Hz, {:.4}% at 240 Hz",
+            100.0 * worst[0],
+            100.0 * worst[1],
+            100.0 * worst[2]
+        );
+        assert_shrinks("engine", worst, SHRINK_RATES_ENGINE, seed);
     }
 }
 
@@ -818,21 +946,6 @@ fn push_case(rng: &mut Rng, case: usize) -> PushCase {
     }
 }
 
-/// Mass properties as the rule takes them: the principal axes as a matrix.
-fn stored_of(p: &Principal) -> Stored {
-    let a = p.axes;
-    Stored {
-        mass: p.mass,
-        center: p.center,
-        moments: p.moments,
-        axes: [
-            [a[0][0], a[1][0], a[2][0]],
-            [a[0][1], a[1][1], a[2][1]],
-            [a[0][2], a[1][2], a[2][2]],
-        ],
-    }
-}
-
 /// What an engine would store for the oracle's body: every number rounded to `f32`.
 fn stored_by_model(p: &Principal) -> Stored {
     let s = stored_of(p);
@@ -1114,6 +1227,598 @@ fn at_03_11_forces_and_impulses() {
     }
 }
 
+// ---- AT-03-11: the turning effect of a force at a point and of a torque ------------------
+
+/// One thing a body is given for one tick, and whether the body is at rest before it.
+#[derive(Clone, Copy, Debug)]
+struct TurnCase {
+    turn: Turn,
+    at_rest: bool,
+}
+
+/// Four turns for every body of `push_case`: a force at a point, a torque, both at once,
+/// and a force at a point on the body at rest. Each has a point of its own, 0.1 to 2 times
+/// the body's reach from its centre of mass in a direction of its own, and its own
+/// directions of force and torque. The force gives the centre of mass 0.1 to 100 m/s^2;
+/// the torque would give a body of the largest moment 0.1 to 50 rad/s^2.
+fn turn_cases(rng: &mut Rng, case: &PushCase) -> Vec<TurnCase> {
+    let center = add(
+        case.start.position,
+        qrot(qnormalize(case.start.rotation), case.oracle.center),
+    );
+    let reach = mass::body_radius(&case.parts, case.oracle.center);
+    let m = case.oracle.moments;
+    let most = m[0].max(m[1]).max(m[2]);
+    (0..4)
+        .map(|kind| {
+            let point = rounded(add(
+                center,
+                scale(rng.unit_vec(), rng.range(0.1, 2.0) * reach),
+            ));
+            let force = rounded(scale(
+                rng.unit_vec(),
+                rng.log_range(0.1, 100.0) * case.oracle.mass,
+            ));
+            let torque = rounded(scale(rng.unit_vec(), rng.log_range(0.1, 50.0) * most));
+            TurnCase {
+                turn: Turn {
+                    force: if kind == 1 { [0.0; 3] } else { force },
+                    point,
+                    torque: if kind == 1 || kind == 2 {
+                        torque
+                    } else {
+                        [0.0; 3]
+                    },
+                },
+                at_rest: kind == 3,
+            }
+        })
+        .collect()
+}
+
+/// Where a turn starts: the case's start, or the same place at rest.
+fn turn_start(case: &PushCase, turn: &TurnCase) -> Start {
+    if turn.at_rest {
+        Start {
+            linear_velocity: [0.0; 3],
+            angular_velocity: [0.0; 3],
+            ..case.start
+        }
+    } else {
+        case.start
+    }
+}
+
+fn has(v: V3) -> bool {
+    v != [0.0; 3]
+}
+
+/// One model of one turn against the rule: the error in ulp of the largest term.
+fn judge_turn(
+    case: &PushCase,
+    t: &TurnCase,
+    rate: u32,
+    substeps: u32,
+    model: TurnModel,
+) -> Result<f64, String> {
+    let stored = stored_by_model(&case.oracle);
+    let start = turn_start(case, t);
+    let before = Pose {
+        origin: start.position,
+        q: start.rotation,
+        v: start.linear_velocity,
+        w: start.angular_velocity,
+    };
+    let h = oracle_h(rate, substeps);
+    let after = push::turn_model(&stored, &before, &t.turn, h, substeps, model);
+    push::turn_rule(&stored, &before, &t.turn, h, substeps, after, &TURN_LIMITS)
+}
+
+// Catches: a force at a point that only pushes the centre of mass (no `r x F`), `r` taken
+// from the body's origin, a torque applied with the inverse moments of the wrong frame, a
+// torque read in the body's axes, a force or torque that changes a velocity before the
+// step, and one that lasts longer than its tick.
+// Negative checks (N-oracle): the four wrong models of `WRONG_TURN_MODELS` must each be
+// rejected in the stated share of the turns they apply to.
+//
+// Second test review, finding M2: until this run the force of AT-03-11 was given at the
+// centre of mass and only the linear velocity was compared, so an engine that dropped the
+// lever arm or used the wrong frame for a torque passed every test. The user's decision
+// of 2026-12-10 (`docs/DECISIONS.md` D-036): "check the VALUE of the angular effect: a
+// force at a point gives r x F (several points and directions), and a torque is applied in
+// the stated frame." The stated frame is world axes, as for every vector of the API
+// (`ARCHITECTURE.md` 6).
+#[test]
+fn at_03_11_force_at_a_point_and_torque_turn_the_body() {
+    let mut all = Vec::new();
+    for seed in seeds() {
+        let mut rng = Rng::new(seed, 0x0311_0006);
+        let cases: Vec<(PushCase, Vec<TurnCase>)> = (0..PUSH_CASES_PER_SEED)
+            .map(|index| {
+                let case = push_case(&mut rng, index);
+                let turns = turn_cases(&mut rng, &case);
+                (case, turns)
+            })
+            .collect();
+        // For each wrong model: the turns it applies to, and those in which it is rejected.
+        let mut wrong = [(0usize, 0usize); WRONG_TURN_MODELS.len()];
+        let mut model_worst = [0.0f64; CANDIDATE_SUBSTEPS.len()];
+        for (index, (case, turns)) in cases.iter().enumerate() {
+            let stored = stored_by_model(&case.oracle);
+            let m = stored.moments;
+            let distinct =
+                m[0].max(m[1]).max(m[2]) > (1.0 + DISTINCT_MOMENTS) * m[0].min(m[1]).min(m[2]);
+            for (k, t) in turns.iter().enumerate() {
+                for rate in scenes::DEFAULT_RATES_HZ {
+                    for (s, &substeps) in CANDIDATE_SUBSTEPS.iter().enumerate() {
+                        let judge = |model: TurnModel| judge_turn(case, t, rate, substeps, model);
+                        match judge(TurnModel::Reference) {
+                            Ok(error) => model_worst[s] = model_worst[s].max(error),
+                            Err(why) => panic!(
+                                "the reference model of a turn fails the rule, case {index}, turn {k}, {rate} Hz, \
+                                 {substeps} substeps, seed {seed:#x}: {why}"
+                            ),
+                        }
+                        for (w, (model, _, _, with_force, with_torque)) in
+                            WRONG_TURN_MODELS.into_iter().enumerate()
+                        {
+                            let applies = match model {
+                                TurnModel::TorqueUnrotated => distinct,
+                                _ => {
+                                    (with_force && has(t.turn.force))
+                                        || (with_torque && has(t.turn.torque))
+                                }
+                            };
+                            if applies {
+                                wrong[w].0 += 1;
+                                wrong[w].1 += usize::from(judge(model).is_err());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println!(
+            "AT-03-11 turning: seed {seed:#x}, {} bodies with {} turns each; reference model: worst error \
+             {:.2}, {:.2}, {:.2}, {:.2} ulp of the largest term at 1, 2, 4, 8 substeps (allowed {}, {}, {}, {})",
+            cases.len(),
+            cases[0].1.len(),
+            model_worst[0],
+            model_worst[1],
+            model_worst[2],
+            model_worst[3],
+            TURN_LIMITS.command + TURN_LIMITS.per_substep,
+            TURN_LIMITS.command + 2.0 * TURN_LIMITS.per_substep,
+            TURN_LIMITS.command + 4.0 * TURN_LIMITS.per_substep,
+            TURN_LIMITS.command + 8.0 * TURN_LIMITS.per_substep,
+        );
+        for ((model, what, share, _, _), (applies, rejected)) in
+            WRONG_TURN_MODELS.into_iter().zip(wrong)
+        {
+            println!("  N-oracle: {what}: rejected in {rejected} of {applies} checks");
+            assert!(
+                applies >= 100,
+                "too few turns for the wrong model {model:?} to mean anything: {applies}"
+            );
+            assert!(
+                rejected as f64 >= share * applies as f64,
+                "N-oracle: {what} passes too often: rejected in {rejected} of {applies} checks (at least {:.0}% \
+                 needed); seed {seed:#x}",
+                100.0 * share
+            );
+        }
+        all.push((seed, cases));
+    }
+
+    // The engine, at its default substep count and with one substep.
+    let default_substeps = scenes::default_substeps();
+    let counts: Vec<Option<u32>> = if default_substeps == 1 {
+        vec![None]
+    } else {
+        vec![None, Some(1)]
+    };
+    for (seed, cases) in &all {
+        if !CANDIDATE_SUBSTEPS.contains(&default_substeps) {
+            for (index, (case, turns)) in cases.iter().enumerate() {
+                for (k, t) in turns.iter().enumerate() {
+                    for rate in scenes::DEFAULT_RATES_HZ {
+                        if let Err(why) =
+                            judge_turn(case, t, rate, default_substeps, TurnModel::Reference)
+                        {
+                            panic!(
+                                "the reference model of a turn fails the rule, case {index}, turn {k}, {rate} Hz, \
+                                 {default_substeps} substeps, seed {seed:#x}: {why}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        let mut worst = vec![0.0f64; counts.len()];
+        for rate in scenes::DEFAULT_RATES_HZ {
+            for (index, (case, turns)) in cases.iter().enumerate() {
+                for (k, t) in turns.iter().enumerate() {
+                    for (c, &asked) in counts.iter().enumerate() {
+                        let at = format!(
+                            "case {index}, turn {k} ({:?}) at {rate} Hz, substeps {asked:?}, seed {seed:#x}",
+                            t.turn
+                        );
+                        let mut world = scenes::new_world(&scenes::config(
+                            scenes::tick_nanos(rate),
+                            asked,
+                            [0.0; 3],
+                            scenes::capacities(2, 8, 8),
+                        ));
+                        let (h, substeps) = (scenes::h_of(&world), world.config().substeps);
+                        let body =
+                            scenes::spawn(&mut world, &case.parts, &turn_start(case, t), &mut 1);
+                        let reported = scenes::reported(&world, body);
+                        let scale_c = norm(case.oracle.center)
+                            .max(mass::body_radius(&case.parts, case.oracle.center));
+                        if let Err(why) =
+                            mass::compare(&reported, &case.oracle, PUSH_MASS_REL, scale_c, None)
+                        {
+                            panic!(
+                                "{at}: the mass properties the engine reports are not the oracle's: {why}"
+                            );
+                        }
+                        let stored = stored_of(&reported);
+                        let before = pose_of(&world, body);
+                        if has(t.turn.force) {
+                            world
+                                .apply_force(
+                                    body,
+                                    scenes::vec3(t.turn.force),
+                                    scenes::vec3(t.turn.point),
+                                )
+                                .expect("apply_force");
+                        }
+                        if has(t.turn.torque) {
+                            world
+                                .apply_torque(body, scenes::vec3(t.turn.torque))
+                                .expect("apply_torque");
+                        }
+                        let given = pose_of(&world, body);
+                        assert!(
+                            given.origin == before.origin
+                                && given.q == before.q
+                                && given.v == before.v
+                                && given.w == before.w,
+                            "{at}: a force or a torque changed the body before any step"
+                        );
+                        scenes::plain_step(&mut world);
+                        let after = pose_of(&world, body);
+                        match push::turn_rule(
+                            &stored,
+                            &before,
+                            &t.turn,
+                            h,
+                            substeps,
+                            (after.q, after.w),
+                            &TURN_LIMITS,
+                        ) {
+                            Ok(error) => worst[c] = worst[c].max(error),
+                            Err(why) => panic!("{at}: {why}"),
+                        }
+                        // The same force still pushes the centre of mass as if it acted there.
+                        if let Err(why) = push::push_rule(
+                            before.v,
+                            scale(t.turn.force, 1.0 / stored.mass),
+                            h,
+                            substeps,
+                            &[after.v],
+                            PUSH_ULP,
+                        ) {
+                            panic!("{at}: a force at a point: {why}");
+                        }
+                        // A force and a torque last one tick: the next tick is free motion.
+                        scenes::plain_step(&mut world);
+                        let later = pose_of(&world, body);
+                        let nothing = Turn {
+                            force: [0.0; 3],
+                            point: t.turn.point,
+                            torque: [0.0; 3],
+                        };
+                        if let Err(why) = push::turn_rule(
+                            &stored,
+                            &after,
+                            &nothing,
+                            h,
+                            substeps,
+                            (later.q, later.w),
+                            &TURN_LIMITS,
+                        ) {
+                            panic!(
+                                "{at}: in the tick after the command, with nothing given: {why}"
+                            );
+                        }
+                        assert!(
+                            later.v == after.v,
+                            "{at}: the velocity of the centre of mass changed in the tick after the command, \
+                             from {:?} to {:?}",
+                            after.v,
+                            later.v
+                        );
+                    }
+                }
+            }
+        }
+        println!(
+            "AT-03-11 turning: seed {seed:#x}, engine: worst error {worst:.2?} ulp of the largest term at \
+             substeps {counts:?} (default {default_substeps})"
+        );
+    }
+}
+
+// ---- AT-03-02 and AT-03-11: a part attached to or removed from a moving body --------------
+
+/// The velocity of the centre of mass after a shape is attached or removed, in ulp of the
+/// largest term (`push::recentre_rule`). [PROPOSED in the Phase 3 plan fix run 3:
+/// ACCEPTANCE.md has no line for the rule of `ARCHITECTURE.md` 6; second test review,
+/// finding m2.] AT-03-11's 8, for its reason: one rotation, one difference, one cross
+/// product and one sum.
+const RECENTRE_ULP: f64 = PUSH_ULP;
+/// The origin must stay, in ulp of the largest position involved. [PROPOSED, as above.]
+/// Reason: the origin is not stored. It is reported as `x_com - R(q) c`, rounded (half a
+/// gap), before and after, and between the two the new centre of mass is stored, rounded
+/// (half a gap): 1.5 in the worst case for the engine of D-033. An engine that rounds the
+/// centre `c` after it has used it adds half a gap twice: 2.5.
+const ORIGIN_ULP: f64 = 3.0;
+/// The wrong models of the rule, each of which must be rejected in at least this share of
+/// the checks. In the rest the wrong model is nearly right: the body turns about an axis
+/// along the shift of its centre, or hardly turns at all.
+const WRONG_RECENTRE_MODELS: [(RecentreModel, &str); 3] = [
+    (
+        RecentreModel::VelocityKept,
+        "the stored velocity kept for the new centre of mass",
+    ),
+    (
+        RecentreModel::ShiftReversed,
+        "the shift taken from the new centre to the old",
+    ),
+    (
+        RecentreModel::CentreKept,
+        "the centre of mass kept in the world, so the origin moves",
+    ),
+];
+const WRONG_RECENTRE_SHARE: f64 = 0.90;
+
+/// A body of `push_case` and one more part, placed clear of the body, that holds 1% to
+/// 99% of the mass of the two together: neither is lost in the other's rounding.
+struct PartCase {
+    case: PushCase,
+    extra: Part,
+    /// The body's parts and the extra one, and the oracle's mass properties of them.
+    all_parts: Vec<Part>,
+    both: Principal,
+}
+
+/// The length the error of a centre of mass is taken against, as in `p03_mass.rs`.
+fn center_scale(parts: &[Part], want: &Principal) -> f64 {
+    norm(want.center).max(mass::body_radius(parts, want.center))
+}
+
+fn part_case(rng: &mut Rng, index: usize) -> PartCase {
+    let case = push_case(rng, index);
+    let reach = mass::body_radius(&case.parts, [0.0; 3]);
+    loop {
+        let mut d = Draw::new(rng, 2000);
+        let (geom, density) = (mass::gen_any_geom(&mut d), mass::gen_density(&mut d));
+        let own = mass::body_radius(&mass::single(geom.clone(), density), [0.0; 3]);
+        let rng = d.rng();
+        let extra = Part {
+            geom,
+            pos: rounded(scale(rng.unit_vec(), rng.range(1.05, 2.0) * (reach + own))),
+            rot: mass::rot32(rng.quat()),
+            density,
+        };
+        let mut all_parts = case.parts.clone();
+        all_parts.push(extra.clone());
+        let both = mass::body_props(&all_parts);
+        if (0.01..=0.99).contains(&(1.0 - case.oracle.mass / both.mass)) {
+            return PartCase {
+                case,
+                extra,
+                all_parts,
+                both: mass::principal(&both),
+            };
+        }
+    }
+}
+
+/// What the engine reports for the body, which must be the oracle's (AT-03-02's limit).
+fn reported_as(
+    world: &World,
+    body: BodyHandle,
+    parts: &[Part],
+    want: &Principal,
+    at: &str,
+) -> Principal {
+    let got = scenes::reported(world, body);
+    if let Err(why) = mass::compare(&got, want, PUSH_MASS_REL, center_scale(parts, want), None) {
+        panic!("{at}: the mass properties the engine reports are not the oracle's: {why}");
+    }
+    got
+}
+
+// Catches: a `destroy_shape` that does nothing, or that takes the shape away and leaves
+// the mass, the centre or the inertia as they were; a `create_shape` on a moving body that
+// moves its origin, turns it, or changes how it moves; a shape handle that still works
+// after its shape is gone.
+// Negative checks (N-oracle): the three wrong models of `WRONG_RECENTRE_MODELS` must be
+// rejected; the rule of the mass properties must tell the body with its extra part from
+// the body alone, both ways, in every case.
+//
+// Second test review, findings m1 (`destroy_shape` was never called) and m2 (no test
+// reached the rule of `ARCHITECTURE.md` 6 for a shape attached to or removed from a moving
+// body). The other half of m1 is in `p03_mass.rs`: a part taken out of the middle of a
+// compound.
+#[test]
+fn at_03_02_a_part_attached_or_removed_keeps_the_motion() {
+    let mut all = Vec::new();
+    for seed in seeds() {
+        let mut rng = Rng::new(seed, 0x0311_0005);
+        let cases: Vec<PartCase> = (0..PUSH_CASES_PER_SEED)
+            .map(|index| part_case(&mut rng, index))
+            .collect();
+        let mut rejected = [0usize; WRONG_RECENTRE_MODELS.len()];
+        let (mut worst_v, mut worst_o) = (0.0f64, 0.0f64);
+        for (index, c) in cases.iter().enumerate() {
+            let (alone, both) = (&c.case.oracle, &c.both);
+            let (scale_alone, scale_both) = (
+                center_scale(&c.case.parts, alone),
+                center_scale(&c.all_parts, both),
+            );
+            assert!(
+                mass::compare(both, alone, PUSH_MASS_REL, scale_alone, None).is_err()
+                    && mass::compare(alone, both, PUSH_MASS_REL, scale_both, None).is_err(),
+                "N-oracle: the rule of the mass properties cannot tell the body with its extra part from the \
+                 body alone, case {index}, seed {seed:#x}"
+            );
+            // The two centres of mass in the body's frame, as an engine stores them.
+            let (c_alone, c_both) = (rounded(alone.center), rounded(both.center));
+            let start = start_pose(&c.case);
+            for (from, to) in [(c_alone, c_both), (c_both, c_alone)] {
+                let judge = |model: RecentreModel| {
+                    let (before, after) = push::recentre_model(&start, from, to, model);
+                    push::recentre_rule(&before, from, to, &after, RECENTRE_ULP, ORIGIN_ULP)
+                };
+                match judge(RecentreModel::Reference) {
+                    Ok((v, o)) => (worst_v, worst_o) = (worst_v.max(v), worst_o.max(o)),
+                    Err(why) => panic!(
+                        "the reference model of a part attached or removed fails the rule, case {index}, seed \
+                         {seed:#x}: {why}"
+                    ),
+                }
+                for (w, (model, _)) in WRONG_RECENTRE_MODELS.into_iter().enumerate() {
+                    rejected[w] += usize::from(judge(model).is_err());
+                }
+            }
+        }
+        println!(
+            "AT-03-02 part attached or removed: seed {seed:#x}, {} bodies; reference model: velocity within \
+             {worst_v:.2} ulp of the largest term (allowed {RECENTRE_ULP}), origin within {worst_o:.2} ulp \
+             (allowed {ORIGIN_ULP})",
+            cases.len()
+        );
+        for ((model, what), rejected) in WRONG_RECENTRE_MODELS.into_iter().zip(rejected) {
+            println!(
+                "  N-oracle: {what}: rejected in {rejected} of {} checks",
+                2 * cases.len()
+            );
+            assert!(
+                rejected as f64 >= WRONG_RECENTRE_SHARE * 2.0 * cases.len() as f64,
+                "N-oracle: {model:?} passes too often: rejected in {rejected} of {} checks; seed {seed:#x}",
+                2 * cases.len()
+            );
+        }
+        all.push((seed, cases));
+    }
+
+    for (seed, cases) in &all {
+        let (mut worst_v, mut worst_o) = (0.0f64, 0.0f64);
+        for (index, c) in cases.iter().enumerate() {
+            let at = format!("case {index}, seed {seed:#x}");
+            let mut world = scenes::new_world(&scenes::config(
+                scenes::tick_nanos(60),
+                None,
+                [0.0; 3],
+                scenes::capacities(2, 8, 8),
+            ));
+            let mut next_asset = 1;
+            let body = scenes::spawn(&mut world, &c.case.parts, &c.case.start, &mut next_asset);
+            let alone = reported_as(&world, body, &c.case.parts, &c.case.oracle, &at);
+            let before = pose_of(&world, body);
+
+            // One more part on the moving body.
+            let shape = scenes::attach(
+                &mut world,
+                body,
+                std::slice::from_ref(&c.extra),
+                &mut next_asset,
+            )[0];
+            let both = reported_as(
+                &world,
+                body,
+                &c.all_parts,
+                &c.both,
+                &format!("{at}, part attached"),
+            );
+            let attached = pose_of(&world, body);
+            match push::recentre_rule(
+                &before,
+                alone.center,
+                both.center,
+                &attached,
+                RECENTRE_ULP,
+                ORIGIN_ULP,
+            ) {
+                Ok((v, o)) => (worst_v, worst_o) = (worst_v.max(v), worst_o.max(o)),
+                Err(why) => panic!("{at}: after create_shape on the moving body: {why}"),
+            }
+
+            // And off again.
+            assert_eq!(
+                world.destroy_shape(shape),
+                Ok(()),
+                "{at}: destroy_shape of a live shape"
+            );
+            let rest = reported_as(
+                &world,
+                body,
+                &c.case.parts,
+                &c.case.oracle,
+                &format!("{at}, part destroyed"),
+            );
+            let removed = pose_of(&world, body);
+            match push::recentre_rule(
+                &attached,
+                both.center,
+                rest.center,
+                &removed,
+                RECENTRE_ULP,
+                ORIGIN_ULP,
+            ) {
+                Ok((v, o)) => (worst_v, worst_o) = (worst_v.max(v), worst_o.max(o)),
+                Err(why) => panic!("{at}: after destroy_shape on the moving body: {why}"),
+            }
+            assert_eq!(
+                world.destroy_shape(shape),
+                Err(PhysError::InvalidHandle),
+                "{at}: the handle of a destroyed shape was taken again"
+            );
+            assert!(
+                world.body_state(body).is_ok(),
+                "{at}: the body is gone with its shape"
+            );
+
+            // What is left moves with its own mass and inertia: AT-03-11's impulse rule.
+            world
+                .apply_impulse(
+                    body,
+                    scenes::vec3(c.case.impulse),
+                    scenes::vec3(c.case.point),
+                )
+                .expect("apply_impulse");
+            let after = pose_of(&world, body);
+            if let Err(why) = push::impulse_rule(
+                &stored_of(&rest),
+                &removed,
+                c.case.impulse,
+                c.case.point,
+                (after.v, after.w),
+                PUSH_ULP,
+            ) {
+                panic!("{at}: an impulse after the part was destroyed: {why}");
+            }
+        }
+        println!(
+            "AT-03-02 part attached or removed: seed {seed:#x}, engine: velocity within {worst_v:.2} ulp of the \
+             largest term, origin within {worst_o:.2} ulp"
+        );
+    }
+}
+
 // ---- AT-03-11: commands on bodies that sleep or cannot be pushed -------------------------
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1377,7 +2082,9 @@ fn disabled_world(case: &PushCase, rate: u32, asleep: bool) -> (World, BodyHandl
 // The user's decision of 2026-12-10 (`docs/DECISIONS.md` D-035): "a force on a disabled
 // body is ignored, as for static and kinematic; add a test." It is read here for the three
 // commands, as the rule for static and kinematic bodies names them (D-034), and for a
-// disabled body that sleeps as well: the command does not wake it.
+// disabled body that sleeps as well: the command does not wake it. Both readings are the
+// user's own since 2026-12-10 (D-036): the rule "covers force, torque and impulse, and a
+// disabled body that is asleep stays asleep".
 #[test]
 fn at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored() {
     for seed in seeds() {
@@ -1470,6 +2177,217 @@ fn at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored() {
         println!(
             "AT-03-11 disabled: seed {seed:#x}: {} bodies, awake and asleep; force, torque and impulse on a disabled \
              body are ignored: in the call, while it stays disabled and after it is enabled again",
+            cases.len()
+        );
+    }
+}
+
+/// How a body is taken out of the simulation for a tick, and put back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Parked {
+    Asleep,
+    Disabled,
+}
+
+fn park(world: &mut World, body: BodyHandle, how: Parked, parked: bool) {
+    match how {
+        Parked::Asleep => world.set_asleep(body, parked).expect("set_asleep"),
+        Parked::Disabled => world.set_enabled(body, !parked).expect("set_enabled"),
+    }
+}
+
+// Catches: a force or a torque that waits on a body which is put to sleep or disabled
+// before the step, and acts in a later tick; one that is left in the state after its tick.
+// Negative check: the same command on the same body, not parked, must change the next
+// tick, so every case's command is one that acts where nothing stops it. Like the wake
+// test, this compares worlds of the engine with each other: no model runs first.
+//
+// Second test review, finding m6: "Not tested and not specified: a force given and then
+// the body disabled or put to sleep in the same tick." The rule is the one the API already
+// states for every force: it is "for the next tick" and "cleared at its end"
+// (`ARCHITECTURE.md` 5, stage 8). So the sums of a body that was not simulated in that tick
+// are cleared as well, and the force is lost with the tick it was for. What the test does
+// not pin: whether the force acts when the body is woken or enabled again before the step
+// (an open question of this run, `docs/DECISIONS.md` D-036).
+#[test]
+fn at_03_11_force_and_torque_do_not_outlive_their_tick() {
+    for seed in seeds() {
+        let mut rng = Rng::new(seed, 0x0311_0007);
+        let cases: Vec<PushCase> = (0..WAKE_CASES_PER_SEED)
+            .map(|case| push_case(&mut rng, case))
+            .collect();
+        for (index, case) in cases.iter().enumerate() {
+            let rate = scenes::DEFAULT_RATES_HZ[index % 2];
+            for command in [Command::Force, Command::Torque] {
+                // The control: not parked, the command changes the next tick.
+                let at = format!("case {index} at {rate} Hz, {command:?}, seed {seed:#x}");
+                let (mut acted, body) = pushed_world(case, rate, BodyType::Dynamic);
+                let (mut free, _) = pushed_world(case, rate, BodyType::Dynamic);
+                assert_eq!(give(&mut acted, body, case, command), Ok(()), "{at}");
+                scenes::plain_step(&mut acted);
+                scenes::plain_step(&mut free);
+                assert_ne!(
+                    scenes::hash_of(&acted),
+                    scenes::hash_of(&free),
+                    "{at}: the command does not change the next tick of a body that is awake and enabled, so \
+                     this case cannot show that it is lost on a parked one"
+                );
+
+                for how in [Parked::Asleep, Parked::Disabled] {
+                    let at = format!("{at}, then {how:?} before the step");
+                    let (mut pushed, body) = pushed_world(case, rate, BodyType::Dynamic);
+                    let (mut left_alone, twin) = pushed_world(case, rate, BodyType::Dynamic);
+                    assert_eq!(give(&mut pushed, body, case, command), Ok(()), "{at}");
+                    park(&mut pushed, body, how, true);
+                    park(&mut left_alone, twin, how, true);
+                    let parked = pose_of(&pushed, body);
+                    scenes::plain_step(&mut pushed);
+                    scenes::plain_step(&mut left_alone);
+                    let after = pose_of(&pushed, body);
+                    assert!(
+                        after.origin == parked.origin
+                            && after.q == parked.q
+                            && after.v == parked.v
+                            && after.w == parked.w,
+                        "{at}: the body moved or changed a velocity in the tick it was parked for"
+                    );
+                    assert_eq!(
+                        scenes::hash_of(&pushed),
+                        scenes::hash_of(&left_alone),
+                        "{at}: after the tick the command was for, the body differs from one that got no \
+                         command: the force or torque sum was not cleared at the end of the tick"
+                    );
+                    park(&mut pushed, body, how, false);
+                    park(&mut left_alone, twin, how, false);
+                    for tick in 1..=WAKE_TICKS_AFTER {
+                        scenes::plain_step(&mut pushed);
+                        scenes::plain_step(&mut left_alone);
+                        assert_eq!(
+                            scenes::hash_of(&pushed),
+                            scenes::hash_of(&left_alone),
+                            "{at}: {tick} ticks after it was put back the body differs from one that got no \
+                             command: the command outlived its tick"
+                        );
+                    }
+                }
+            }
+        }
+        println!(
+            "AT-03-11 parked: seed {seed:#x}: {} bodies; a force or a torque on a body that is put to sleep or \
+             disabled before the step is gone after that tick and never acts",
+            cases.len()
+        );
+    }
+}
+
+/// `docs/spec/MATH.md` 1: `LINEAR_SLOP` is 2 mm and `SLEEP_SPEED` is 0.05 m/s. The wake
+/// test below changes a state by a tenth of each and by ten times each, far from the
+/// limits on both sides, so it does not depend on how the difference is measured (as a
+/// length or by its largest component).
+const LINEAR_SLOP_M: f64 = 2.0e-3;
+const SLEEP_SPEED_M_S: f64 = 0.05;
+const WAKE_FAR: f64 = 10.0;
+const WAKE_NEAR: f64 = 0.1;
+
+/// What `set_body_state` is given, next to the state the body has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shift {
+    Nothing,
+    PositionNear,
+    PositionFar,
+    VelocityNear,
+    VelocityFar,
+}
+
+const SHIFTS: [Shift; 5] = [
+    Shift::Nothing,
+    Shift::PositionNear,
+    Shift::PositionFar,
+    Shift::VelocityNear,
+    Shift::VelocityFar,
+];
+
+// Catches: a `WakeMode::Auto` that never wakes (it is `Keep`), one that always wakes (it
+// is `Wake`), a `Keep` that wakes or puts to sleep, and a `Wake` that leaves a body asleep.
+// No model runs first: the expected flag is read off the rule, for each of 30 situations
+// per body.
+//
+// Second test review, finding m8: the replay inputs chose `WakeMode::Auto` at random and
+// no test had an expected value for it. The rule is `MATH.md` 12 and `NETCODE.md` 4:
+// `Wake` always wakes, `Keep` "never changes sleep state", `Auto` "wakes only if the new
+// state differs from the old by more than `LINEAR_SLOP` or `SLEEP_SPEED`". The rules by
+// which a body falls asleep on its own are Phase 9 (D-033); this is the explicit call.
+#[test]
+fn at_03_11_set_body_state_wakes_as_its_mode_says() {
+    use phys_world::WakeMode;
+    for seed in seeds() {
+        let mut rng = Rng::new(seed, 0x0311_0008);
+        let cases: Vec<(PushCase, V3)> = (0..WAKE_CASES_PER_SEED)
+            .map(|case| (push_case(&mut rng, case), rng.unit_vec()))
+            .collect();
+        for (index, (case, direction)) in cases.iter().enumerate() {
+            for mode in [WakeMode::Wake, WakeMode::Keep, WakeMode::Auto] {
+                for asleep in [false, true] {
+                    for shift in SHIFTS {
+                        let at = format!(
+                            "case {index}, {mode:?} on a body that is asleep: {asleep}, {shift:?}, seed {seed:#x}"
+                        );
+                        let (mut world, body) = pushed_world(case, 60, BodyType::Dynamic);
+                        world.set_asleep(body, asleep).expect("set_asleep");
+                        let old = world.body_state(body).expect("body_state");
+                        assert_eq!(old.asleep, asleep, "{at}: set_asleep did not set the flag");
+                        let mut new = old;
+                        let moved = |from, by: f64| {
+                            scenes::vec3(add(scenes::v3(from), scale(*direction, by)))
+                        };
+                        match shift {
+                            Shift::Nothing => {}
+                            Shift::PositionNear => {
+                                new.position = moved(old.position, WAKE_NEAR * LINEAR_SLOP_M)
+                            }
+                            Shift::PositionFar => {
+                                new.position = moved(old.position, WAKE_FAR * LINEAR_SLOP_M)
+                            }
+                            Shift::VelocityNear => {
+                                new.linear_velocity =
+                                    moved(old.linear_velocity, WAKE_NEAR * SLEEP_SPEED_M_S)
+                            }
+                            Shift::VelocityFar => {
+                                new.linear_velocity =
+                                    moved(old.linear_velocity, WAKE_FAR * SLEEP_SPEED_M_S)
+                            }
+                        }
+                        // The setter does not read `asleep`: the mode decides.
+                        new.asleep = !asleep;
+                        assert_eq!(
+                            world.set_body_state(body, &new, mode),
+                            Ok(()),
+                            "{at}: set_body_state refused a valid state"
+                        );
+                        let far = shift == Shift::PositionFar || shift == Shift::VelocityFar;
+                        let want = match mode {
+                            WakeMode::Wake => false,
+                            WakeMode::Keep => asleep,
+                            WakeMode::Auto => asleep && !far,
+                        };
+                        let got = world.body_state(body).expect("body_state");
+                        assert_eq!(
+                            got.asleep, want,
+                            "{at}: after the call the body's sleep flag is {}, and the rule says {want}",
+                            got.asleep
+                        );
+                        assert!(
+                            got.linear_velocity == new.linear_velocity
+                                && got.angular_velocity == new.angular_velocity,
+                            "{at}: the velocities read back are not the ones given"
+                        );
+                    }
+                }
+            }
+        }
+        println!(
+            "AT-03-11 wake modes: seed {seed:#x}: {} bodies, 30 situations each: Wake wakes, Keep keeps, Auto wakes \
+             a sleeping body moved by {WAKE_FAR} times LINEAR_SLOP or SLEEP_SPEED and not by {WAKE_NEAR} times",
             cases.len()
         );
     }
