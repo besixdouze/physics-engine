@@ -477,6 +477,32 @@ pub fn run(rotor: &Rotor, start: Spin, ticks: usize, model: Model) -> Vec<Spin> 
     out
 }
 
+/// A state as an engine keeps it: every component rounded to the nearest `f32`
+/// (`docs/spec/SNAPSHOT.md` 4 stores the orientation and the angular velocity as `f32`).
+pub fn stored_f32(s: Spin) -> Spin {
+    Spin {
+        q: s.q.map(|x| f64::from(x as f32)),
+        w: s.w.map(|x| f64::from(x as f32)),
+    }
+}
+
+/// As `run`, with the state rounded to `f32` at the start and after every substep: the
+/// arithmetic of a step in `f64`, the state between steps in `f32`. No engine whose state
+/// is `f32` can do better than this, so a rule for the engine must accept it (second test
+/// review, finding B1: the model of `run` keeps `f64` between steps, and a rule that only
+/// that model can meet fails every honest engine).
+pub fn run_stored_f32(rotor: &Rotor, start: Spin, ticks: usize, model: Model) -> Vec<Spin> {
+    let mut s = stored_f32(start);
+    let mut out = Vec::with_capacity(ticks);
+    for _ in 0..ticks {
+        for _ in 0..rotor.substeps {
+            s = stored_f32(step(rotor, s, model));
+        }
+        out.push(s);
+    }
+    out
+}
+
 /// The times at which the middle-axis rate changes sign, by linear interpolation between
 /// ticks. `states[k]` is the state after tick `k + 1`.
 pub fn flip_times(rotor: &Rotor, start: &Spin, states: &[Spin]) -> Vec<f64> {

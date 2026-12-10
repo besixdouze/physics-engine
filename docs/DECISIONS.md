@@ -3381,6 +3381,201 @@ is about the lab, not the engine.**
 - Approved by user: points 1 to 8 are the user's words of 2026-12-10. **Not yet** seen or
   decided by the user: the choices a to f above, and the new test code itself. The
   second review (point 2) reads both before the lock.
+- **Decided since (D-036):** choices a and b confirmed ("g covers force, torque and
+  impulse, and a disabled body that is asleep stays asleep"); the control of choice d
+  kept ("Keep the hull-corner control"); choice e answered: one fixed NaN, the bits are
+  checked; point 7 and choice f replaced: the second review found an image inside 4 km,
+  the test uses it, and no Phase 4 unlock is planned.
+
+### D-036: Phase 3 plan fix run 3: the second test review decided; the engine's shrink check ends at 120 Hz; the allocation test counts the first step and worlds whose bodies come and go; the angular effect of a force and a torque is checked by value; the poisoning image stays inside 4 km; one fixed NaN outside a function's domain (2026-12-10)
+- Phase: 3 (plan fix run 3), on `docs/phases/phase-03/P03-test-REVIEW-2.md` (FAIL: one
+  blocker B1, three major findings M1 to M3, eight minor ones m1 to m8). Words in
+  quotation marks are the user's, from the order of the run.
+- Decision:
+  1. **B1, AT-03-04:** "option (a). The engine's shrink check runs from 60 to 120 Hz
+     only; the per-case limits apply at all three rates; the reference model's shrink
+     check stays at all three. Write one sentence for ACCEPTANCE.md section 1 ("the error
+     must shrink when the step is halved, until it reaches the rounding floor of the
+     stored f32 state") into docs/phases/phase-03/P03-accept.patch together with BC-40
+     to BC-44, for me to apply at approval."
+  2. **M1, AT-03-10:** "the measured scenes add and remove bodies between steps, the
+     first step is measured too, and a buffer held by the world or behind a lazy static
+     that grows inside step() must fail."
+  3. **M2:** "check the VALUE of the angular effect: a force at a point gives r x F
+     (several points and directions), and a torque is applied in the stated frame. Both
+     fakes from the review (no r x F, wrong frame) must fail."
+  4. **M3, AT-03-12:** "use the review's image inside 4 km (body at origin,
+     linear_velocity.y = -f32::MAX, gravity_scale = f32::MAX), at every rate and substep
+     combination the test uses. Remove the Phase 4 unlock (K19, BC-43) from STATUS.md."
+  5. **NaN:** "every det:: function outside its domain returns one fixed NaN bit
+     pattern; the test checks the bits."
+  6. **The questions of the plan fix run 2:** "g covers force, torque and impulse, and a
+     disabled body that is asleep stays asleep. Keep the hull-corner control."
+  7. **"All minor findings, including a test that calls destroy_shape and catches a
+     do-nothing version."**
+  8. **The proof:** "copy the reviewer's baseline engine to a scratch folder outside the
+     project, run the whole suite on it (debug and release), and show (1) it passes all
+     tests except where it is itself wrong, (2) each of the review's 11 fakes and each
+     new fake for M1, M2 and M3 fails. In the project, all tests still fail at engine
+     stubs. No tolerance loosened; no engine code in the project."
+- How each is carried out (the tests are in `acceptance/tests/`; none is locked yet;
+  31 tests where there were 26):
+  - Point 1: `at_03_04_intermediate_axis_flip` holds the engine's largest error to
+    shrink from 60 to 120 Hz (`SHRINK_RATES_ENGINE = 2`) and the reference model's at
+    all three rates (`SHRINK_RATES_MODEL = 3`). The limits 2%, 1% and 0.5% hold for every
+    case at the three rates, for the engine and for both models. New inside the test:
+    the reference model is run a second time with its state stored as `f32` after every
+    step, as an engine stores it; it must meet every per-case limit and the check from
+    60 to 120 Hz. The user's sentence is BC-45 and the first hunk of
+    `docs/phases/phase-03/P03-accept.patch`.
+  - Point 2: `at_03_10_no_heap_allocation_in_step` counts every step of every world
+    from its first. Between steps guest bodies are created and destroyed in every
+    scene's world, up to the world's capacity and down again, at least twice in the
+    1,010 ticks; one more world starts empty with room for 300. Four models of a step
+    that keeps a buffer run on the same plans before the engine is called: sized when
+    the world is made (must count nothing); grown from empty, made anew in every step,
+    and grown from a room of 16 made earlier (each must be counted).
+  - Point 3: new test `at_03_11_force_at_a_point_and_torque_turn_the_body`. Rule: over
+    a tick of `N` substeps the angular momentum about the centre of mass changes by
+    `N h (r x F + T)`. Four turns for each of 100 bodies and 3 seeds (a force at a point,
+    a torque, both, a force on a body at rest), at the default substep count and at one
+    substep. A reference model and four wrong models (no `r x F`; `r` from the origin;
+    the inverse moments unrotated; the torque read in the body's axes) run first, at 1,
+    2, 4 and 8 substeps.
+  - Point 4: `at_03_12_non_finite_state_poisons_the_world` uses the review's image at
+    30, 60, 120 and 240 Hz, each with the default substep count and with 1, 2, 4 and 8.
+    A model of the first kick runs first (three orders of the `f32` operations and
+    `f64` rounded once), with the old image as its control. Row K19, the Phase 4
+    reminder and BC-43's words about Phase 4 are removed from `docs/STATUS.md` and
+    `docs/research/BRIEF_CHANGES.md`.
+  - Point 5: `at_03_09_same_hashes_run_against_run` reads every result outside a
+    function's domain with `to_bits` and requires the one pattern, for the engine and
+    for the test's model; three wrong modules must be refused. `DETERMINISM.md` 4 has
+    the rule.
+  - Point 6: nothing to change in the tests; the comments and BC-41 cite the answer.
+  - Point 7, by finding:
+    - m1: new test `at_03_02_compound_without_a_destroyed_part` (`p03_mass.rs`); the
+      replay inputs of the state world destroy and attach shapes.
+    - m2: new test `at_03_02_a_part_attached_or_removed_keeps_the_motion`.
+    - m3: the words of BC-40 and BC-44 in the patch. **No test can catch it on one
+      computer** (below, "What could not be shown").
+    - m4: point 5.
+    - m5: `at_03_08_hash_covers_every_field_of_the_schema` requires the loader to take
+      an image in which a static body is made kinematic.
+    - m6: new test `at_03_11_force_and_torque_do_not_outlive_their_tick`.
+    - m7: BC-41 is in the patch.
+    - m8: new test `at_03_11_set_body_state_wakes_as_its_mode_says`.
+  - Point 8: Evidence, below.
+- **Choices the run made inside these, which the user has not seen.** Each is in a test
+  that gets locked.
+  - a) **Which NaN:** the bits `0x7FC00000` (quiet, sign clear, payload empty).
+  - b) **What "outside its domain" covers: the list of `DETERMINISM.md` 4 by the
+    letter.** An infinity is in no function's domain. So `exp(-inf)`, `atan(inf)`,
+    `sqrt(inf)` and `min(1.0, inf)` must be the NaN and not 0, `pi/2`, `inf` and 1.
+    Engine code that wants a limit value has to test for the infinity before the call.
+    The other reading (an infinity is inside where a limit exists) needs a table of
+    limit values and a test for each.
+  - c) **The axes.** `apply_force` and `apply_torque` take world axes; `r` runs from
+    the centre of mass, as it is at the time of the call, to the point. "The stated
+    frame" is read as the frame of `MATH.md` 3.2, which writes the torque in world axes.
+  - d) **Three new limits, all [PROPOSED]:** the angular momentum within 8 ulp of the
+    largest term and 5 more for each substep (`TURN_LIMITS`); after a shape is attached
+    or removed, the velocity within 8 ulp (`RECENTRE_ULP`) and the origin within 3 ulp
+    (`ORIGIN_ULP`). No limit that existed was changed. **The first is 8 to 10 times
+    wider than what the reference model and the baseline engine measure** (at most 4.68
+    ulp where 48 are allowed at 8 substeps; 3.06 where 28 are allowed at 4); it was
+    derived as a worst case, not fitted. The other two: 0.93 ulp measured where 8 are
+    allowed, 1.00 where 3 are.
+  - e) **m2 is fixed with a test, not with a note.** The review offered both. The rule
+    of `ARCHITECTURE.md` 6 (the origin stays; `v_new = v + w x (x_com_new - x_com_old)`)
+    is thereby in a test that gets locked, and still marked [PROPOSED] in the spec.
+  - f) **m5: every static body made kinematic by one changed bit must load**, and each
+    seed must hold at least one such case.
+  - g) **m6: a force and a torque last one tick on every body.** The sums of a body that
+    was put to sleep or disabled after the call are cleared at the end of that tick
+    too. Read from `ARCHITECTURE.md` 5 ("for the next tick", "cleared at its end").
+    **Not pinned:** a force, then sleep, then a wake before the step (whether the force
+    acts).
+  - h) **m8: the wake modes.** `Wake` clears the flag, `Keep` leaves it, `Auto` clears
+    it only for a change above `LINEAR_SLOP` or `SLEEP_SPEED`. No mode puts a body to
+    sleep, and the `asleep` field of the state passed to `set_body_state` is not read.
+    The test changes a position and a velocity by ten times and by a tenth of the
+    limits, so it does not pin how the difference is measured or what happens near a
+    limit.
+  - i) **Point 2: a world is ready when `World::new` returns.** `ACCEPTANCE.md` has "10
+    warm-up ticks, then 1,000 measured"; the test still steps the ten first and holds
+    them to zero too, as "the first step is measured too" asks.
+  - j) **Point 4: which rates and substep counts.** The test used 60 and 120 Hz at the
+    default count. It now uses the four rates of AT-03-01 and five substep choices,
+    twenty combinations.
+  - k) **`destroy_shape` with a dead handle returns `InvalidHandle`**, as the other
+    calls do with a dead handle.
+  - l) **Words in the patch that are the run's:** listed at the top of
+    `P03-accept.patch`. BC-46 to BC-48 and `P03-accept-more.patch` are proposals that
+    the user did not order.
+- **What could not be shown (point 8, part 2): one of the review's 11 fakes fails no
+  test.** `fake_std_f32` (the nine functions are the `f32` std calls) passes all 31
+  tests on this PC in debug and in release, once it has the NaN rule in front of the
+  calls. The review found the same (its table: "none"; finding m3). As the reviewer
+  wrote it, without the NaN rule, it fails AT-03-09, but for the missing NaN rule and not
+  for the std calls: the reviewer's baseline fails the same check in the same way.
+  - What does refuse it: the gate's lint. In the scratch copy, Clippy with the project's
+    lint list names each of the fake's nine `std` calls in `det.rs` as a disallowed
+    method. **The reviewer's baseline is refused by the same lint:** its own math module
+    is made of `f64` std calls rounded to `f32`. It is a throwaway to try the tests on,
+    not an engine that could pass the gate; so the lint is shown to see the fake, and
+    not to tell the fake from the baseline.
+  - Why no honest test can: on one computer a `std` call is a correct function within
+    2 ulp. Only the comparison between platforms sees it (AT-03-09 with
+    `P03-ci.patch`, not applied yet), or a stored table of expected bits, which D-033
+    rules out (hashes are compared run against run, with no stored file) and which
+    could only be filled from some engine's output (CLAUDE.md, "Never" 6).
+  - It is reported as BLOCKED B6 in `docs/phases/phase-03/NOTES.md`, with options. The
+    run did not write a test that recognises the fake.
+- Options considered:
+  - Point 5: a NaN with a payload that names the function (more to pin, no use to a
+    game); the sign bit set (`0xFFC00000`, what some processors make for `0/0`).
+  - Point 3: comparing `w` with a model of the whole tick (needs the model to round as
+    the engine does; the momentum rule does not); a force for several ticks (the arm
+    changes while the body moves, so the expected value needs a model again).
+  - Point 2: one large world only (misses the worlds of the other scenes); guests that
+    only come (misses a buffer that shrinks and grows again).
+  - Point 4: a pending force on a light body (D-035, choice f): not "a huge velocity".
+  - `fake_std_f32`: a test that requires `det::` to differ from `std` somewhere (it
+    tests which code was written, not what it does, and would fail an honest engine on
+    a platform whose library is the ported one); requiring correctly rounded results
+    (0 ulp), which would make the result unique and let one computer check it: a
+    change of scope and of AT-03-03's tolerance, the user's to decide, cost not known.
+- Why: the user's decisions. For the choices: each closes a gap the review measured
+  with a fake, in the way that changes the fewest existing words of the specs.
+- Evidence (2026-12-10; Windows 11, rustc 1.100.1; commands and outputs in
+  `docs/phases/phase-03/NOTES.md`):
+  - **The reviewer's baseline engine** (`D:\dev\phase-03-evidence\review-2\clone`,
+    copied to a scratch folder outside the project). Changed in the copy: the fakes,
+    each behind a feature, and the NaN rule in `det.rs`. `phys_world` without a feature
+    is the reviewer's code unchanged.
+  - **Before any change of this run** the baseline passed 25 of 26 tests and failed
+    AT-03-04's shrink check with 0.1792%, 0.0493% and 0.0594% (B1).
+  - **With this run's tests** the baseline passes 31 of 31, in debug and in release.
+    Where it was itself wrong: without the NaN rule it fails AT-03-09 and nothing else.
+  - **The fakes:** NOTES.md has the table, each fake with the tests that fail and the
+    first message.
+  - **In the project:** 31 of 31 tests stop at an engine stub with "not implemented",
+    in debug and in release.
+- **NOT RUN:** wasm32; the comparison across platforms; a fake for m5 (a loader that
+  refuses every changed type bit needs the original image to compare with, and a
+  loader that drops the bit is already caught by the bytes check); the gate's
+  self-test.
+- What would make us change it: the user reading "outside its domain" so that an
+  infinity is inside where a limit exists (choice b); a torque meant in the body's
+  axes (choice c); the build run measuring an honest engine above one of the three new
+  limits, or the user wanting them tighter (choice d); the user not wanting the shape
+  rule locked while it is [PROPOSED] (choice e); Phase 9's sleeping rules needing a
+  force to survive a sleep (choice g); a decision that AT-03-03 requires correctly
+  rounded results.
+- Approved by user: points 1 to 8 are the user's words of 2026-12-10. **Not yet** seen or
+  decided by the user: the choices a to l, the new test code, and what to do about
+  `fake_std_f32` (B6).
 
 ---
 

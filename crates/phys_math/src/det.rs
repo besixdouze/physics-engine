@@ -11,9 +11,13 @@
 //! the one rule of `DETERMINISM.md` row 9. No function here may call a `std` math method:
 //! the gate's lint list refuses them in this crate.
 //!
-//! Outside its domain (a NaN, an infinity, `asin(2)`, `ln(0)`, `sqrt(-1)`) no value is
-//! prescribed, but a function must return and not panic, and it must return the same
-//! thing on every platform; every NaN counts as one value (`docs/DECISIONS.md` D-034).
+//! Outside its domain (a NaN, an infinity, `asin(2)`, `ln(0)`, `sqrt(-1)`, `clamp` with
+//! `lo > hi`) every function returns one fixed NaN, the `f32` with the bits `0x7FC0_0000`,
+//! and does not panic (the user's decision of 2026-12-10, `docs/DECISIONS.md` D-036;
+//! AT-03-09 compares the bits). That holds for every function here, `min`, `max`, `clamp`
+//! and `sqrt` included, and for an infinity where the mathematical limit exists: `exp` of
+//! minus infinity and `min(1.0, f32::INFINITY)` are that NaN. `DETERMINISM.md` 4 says
+//! which inputs are the domain.
 
 /// The sine of `x` (radians).
 pub fn sin(_x: f32) -> f32 {
@@ -56,7 +60,8 @@ pub fn atan2(_y: f32, _x: f32) -> f32 {
     unimplemented!()
 }
 
-/// `e^x`. Overflows to infinity and underflows to zero as the rounded true value does.
+/// `e^x` for a finite `x`. Overflows to infinity and underflows to zero as the rounded
+/// true value does.
 pub fn exp(_x: f32) -> f32 {
     unimplemented!()
 }
@@ -72,17 +77,20 @@ pub fn sqrt(_x: f32) -> f32 {
 }
 
 /// `b` if `b < a`, else `a` (`DETERMINISM.md` row 9). So `min(+0, -0)` is `+0` and
-/// `min(-0, +0)` is `-0`: the first argument wins a tie.
+/// `min(-0, +0)` is `-0`: the first argument wins a tie. Both arguments finite; else the
+/// fixed NaN of this module (D-036).
 pub fn min(_a: f32, _b: f32) -> f32 {
     unimplemented!()
 }
 
-/// `b` if `b > a`, else `a` (`DETERMINISM.md` row 9). The first argument wins a tie.
+/// `b` if `b > a`, else `a` (`DETERMINISM.md` row 9). The first argument wins a tie. Both
+/// arguments finite; else the fixed NaN of this module (D-036).
 pub fn max(_a: f32, _b: f32) -> f32 {
     unimplemented!()
 }
 
-/// `min(max(x, lo), hi)` with the two functions above (`DETERMINISM.md` row 9).
+/// `min(max(x, lo), hi)` with the two functions above (`DETERMINISM.md` row 9), for finite
+/// arguments with `lo <= hi`; else the fixed NaN of this module (D-036).
 pub fn clamp(_x: f32, _lo: f32, _hi: f32) -> f32 {
     unimplemented!()
 }

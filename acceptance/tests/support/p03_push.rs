@@ -5,9 +5,14 @@
 //! As in `p03_rigid.rs`: a **pass rule** looks at a result and says yes or no; the
 //! **reference model** does the arithmetic in `f32`, the way an honest engine would, and
 //! the rule must accept it (or the tolerance cannot be met); a **wrong model** must be
-//! rejected.
+//! rejected. The models added in the plan fix run 3 (`turn_model`, `recentre_model`) do
+//! the arithmetic in `f64` and round every stored number to `f32`, which is what
+//! `docs/DECISIONS.md` D-033 fixes for the engine ("sums of products are computed in
+//! `f64` and rounded once").
 
+use super::mass::Principal;
 use super::num::*;
+use super::rigid::{self, Model, Rotor, Spin};
 
 /// The mass properties a body is said to have: by the engine (what it reports) or by a
 /// model (what it stores). Every number is the exact `f64` of an `f32`.
@@ -296,6 +301,304 @@ pub fn gravity_model_unscaled(v0: V3, g: V3, h: f64, substeps: u32, ticks: u32) 
     (1..=ticks)
         .map(|k| add(v0, scale(g, f64::from(k * substeps) * h)))
         .collect()
+}
+
+// ---------------------------------------------------------------- the turning effect
+
+/// `R Q D Q^T R^T`: the inertia about the centre of mass in world axes.
+pub fn inertia_world(stored: &Stored, q: Q4) -> M3 {
+    let a = mat_mul(qmat(qnormalize(q)), stored.axes);
+    mat_mul(a, mat_mul(mat_diag(stored.moments), mat_t(a)))
+}
+
+/// The angular momentum about the centre of mass, in world axes: `I_world w`.
+pub fn angular_momentum(stored: &Stored, q: Q4, w: V3) -> V3 {
+    mat_vec(inertia_world(stored, q), w)
+}
+
+/// What a body is given for one tick: a force at a world point and a torque, both in
+/// world axes. Either may be zero.
+#[derive(Clone, Copy, Debug)]
+pub struct Turn {
+    pub force: V3,
+    pub point: V3,
+    pub torque: V3,
+}
+
+/// The limits of `turn_rule`, in ulp of the largest term: `command`, and `per_substep`
+/// more for every substep of the tick.
+#[derive(Clone, Copy, Debug)]
+pub struct TurnLimits {
+    pub command: f64,
+    pub per_substep: f64,
+}
+
+/// The pass rule for the turning effect of a force at a point and of a torque (second
+/// test review, finding M2; the user's decision of 2026-12-10, `docs/DECISIONS.md`
+/// D-036): over one tick of `N` substeps, with no angular damping,
+///
+/// `L' = L + N h (r x F + T)`
+///
+/// `L = I_world w` is the angular momentum about the centre of mass in world axes, `F`
+/// the force and `T` the torque in world axes, and `r` goes from the centre of mass to the
+/// point of the force at the time of the call. This is Euler's law for a rigid body, and
+/// it holds to rounding for the step of `docs/spec/MATH.md` 3.2 and 3.3 whatever the body
+/// does meanwhile: the kick adds `h I_world^-1 (r x F + T)` to `w`, which is `h (r x F +
+/// T)` to `L`, and the free rotation leaves `L` "exactly unchanged" (`MATH.md` 3.3). The
+/// force and torque sums are kept as one vector each for the tick (`SNAPSHOT.md` 4), so
+/// `r x F` is fixed at the call.
+///
+/// "The largest term" is the largest of `I_max |w|` before and after, `N h |F| L` and
+/// `N h |T|`, where `L` is the largest of `|point|`, `|centre of mass|` and `|r|` (as in
+/// `impulse_rule`: `r` is a difference of two world positions). Returns the largest error
+/// of a component, in ulp of that term.
+pub fn turn_rule(
+    stored: &Stored,
+    before: &Pose,
+    turn: &Turn,
+    h: f64,
+    substeps: u32,
+    after: (Q4, V3),
+    limits: &TurnLimits,
+) -> Result<f64, String> {
+    let x = world_center(stored, before.origin, before.q);
+    let r = sub(turn.point, x);
+    let n = f64::from(substeps);
+    let change = scale(add(cross(r, turn.force), turn.torque), n * h);
+    let l0 = angular_momentum(stored, before.q, before.w);
+    let l1 = angular_momentum(stored, after.0, after.1);
+    let most = stored.moments[0]
+        .max(stored.moments[1])
+        .max(stored.moments[2]);
+    let reach = norm(turn.point).max(norm(x)).max(norm(r));
+    let term = (most * norm(before.w))
+        .max(most * norm(after.1))
+        .max(n * h * norm(turn.force) * reach)
+        .max(n * h * norm(turn.torque));
+    let allowed = limits.command + limits.per_substep * n;
+    let mut worst = 0.0f64;
+    for i in 0..3 {
+        let want = l0[i] + change[i];
+        let error = (l1[i] - want).abs() / ulp32(term);
+        if !within(error, allowed) {
+            return Err(format!(
+                "angular momentum[{i}] is {:e} after the tick, expected {want:e} = {:e} + {substeps} h (r x F + T)[{i}]: \
+                 off by {error:.2} ulp of the largest term {term:e} (allowed {allowed})",
+                l1[i], l0[i]
+            ));
+        }
+        worst = worst.max(error);
+    }
+    Ok(worst)
+}
+
+/// How a model turns a body that is given a force at a point and a torque.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TurnModel {
+    /// The reference: `MATH.md` 2.4, 3.2 and 3.3 with the state of `SNAPSHOT.md` 4.
+    Reference,
+    /// Wrong: the force acts at the centre of mass wherever it was applied, so there is
+    /// no `r x F` (the review's `fake_ignore_point`).
+    ForceAtCentre,
+    /// Wrong: `r` is taken from the body's origin, not from its centre of mass.
+    ArmFromOrigin,
+    /// Wrong: the inverse principal moments multiply the world torque as it stands, with
+    /// no rotation into the principal axes and back (the review's
+    /// `fake_torque_wrong_frame`).
+    TorqueUnrotated,
+    /// Wrong: the torque given to `apply_torque` is read as a vector in the body's axes.
+    TorqueInBodyAxes,
+}
+
+/// The state after one tick of a body that was given `turn`, by `model`.
+///
+/// The arithmetic of a step is done in `f64` and every stored number is an `f32`, as
+/// `docs/DECISIONS.md` D-033 has it for the engine: the centre of mass, the torque sum,
+/// the inverse principal moments (`SNAPSHOT.md` 4), and the orientation and the angular
+/// velocity after every substep. `stored` holds the body's mass properties as `f32`
+/// values. The free rotation is `rigid::step` with the splitting of `MATH.md` 3.3.
+pub fn turn_model(
+    stored: &Stored,
+    before: &Pose,
+    turn: &Turn,
+    h: f64,
+    substeps: u32,
+    model: TurnModel,
+) -> (Q4, V3) {
+    let r32 = |v: V3| d3(f3(v));
+    let q0 = qnormalize(before.q);
+    let center = r32(world_center(stored, before.origin, before.q));
+    let arm = match model {
+        TurnModel::ForceAtCentre => [0.0; 3],
+        TurnModel::ArmFromOrigin => sub(turn.point, before.origin),
+        _ => sub(turn.point, center),
+    };
+    let given = match model {
+        TurnModel::TorqueInBodyAxes => mat_vec(qmat(q0), turn.torque),
+        _ => turn.torque,
+    };
+    let torque = r32(add(cross(arm, turn.force), given));
+    let inverse = r32([
+        1.0 / stored.moments[0],
+        1.0 / stored.moments[1],
+        1.0 / stored.moments[2],
+    ]);
+    // The inertia in body axes, from what is stored: Q D Q^T.
+    let body_inertia = mat_mul(
+        stored.axes,
+        mat_mul(
+            mat_diag([1.0 / inverse[0], 1.0 / inverse[1], 1.0 / inverse[2]]),
+            mat_t(stored.axes),
+        ),
+    );
+    let rotor = Rotor::new(body_inertia, h, substeps);
+    let mut s = rigid::stored_f32(Spin { q: q0, w: before.w });
+    for _ in 0..substeps {
+        let kick = if model == TurnModel::TorqueUnrotated {
+            [
+                torque[0] * inverse[0],
+                torque[1] * inverse[1],
+                torque[2] * inverse[2],
+            ]
+        } else {
+            let a = mat_mul(qmat(qnormalize(s.q)), stored.axes);
+            let in_axes = mat_vec(mat_t(a), torque);
+            mat_vec(
+                a,
+                [
+                    in_axes[0] * inverse[0],
+                    in_axes[1] * inverse[1],
+                    in_axes[2] * inverse[2],
+                ],
+            )
+        };
+        s.w = add(s.w, scale(kick, h));
+        s = rigid::stored_f32(rigid::step(&rotor, s, Model::Splitting));
+    }
+    (s.q, s.w)
+}
+
+// ---------------------------------------------------------------- a part attached or removed
+
+/// The pass rule for a moving body whose centre of mass changes place in the body because
+/// a shape is attached or removed (`docs/spec/ARCHITECTURE.md` 6; second test review,
+/// findings m1 and m2): "The origin stays where it is, and the body keeps moving as it
+/// did: the velocity of the new centre of mass is `v + w x (x_com_new - x_com_old)`", with
+/// `x_com_new - x_com_old = R(q) (c_new - c_old)` for the centres `c` in the body's frame.
+/// Every point of the body keeps its velocity, so the rotation and the angular velocity
+/// are the same bits before and after.
+///
+/// - Velocity: within `ulps` of the largest term, which is the largest of `|v|` and
+///   `|w| L`; `L` is the largest of `|x_com_old|`, `|x_com_new|` and their distance. An
+///   engine that stores the centre of mass in world axes (`SNAPSHOT.md` 4) takes the
+///   shift as a difference of two world positions, so it carries their rounding, as `r`
+///   does in `impulse_rule`.
+/// - Origin: every component within `origin_ulps` of the largest of `|origin|`,
+///   `|x_com_old|` and `|x_com_new|`. The origin is not stored; it is `x_com - R(q) c`
+///   (`ARCHITECTURE.md` 6), so what is reported before and after comes from two stored
+///   centres of mass, each rounded once, and is rounded once more each time.
+///
+/// Returns the largest errors: of the velocity and of the origin, each in its own ulp.
+pub fn recentre_rule(
+    before: &Pose,
+    c_old: V3,
+    c_new: V3,
+    after: &Pose,
+    ulps: f64,
+    origin_ulps: f64,
+) -> Result<(f64, f64), String> {
+    if after.q != before.q || after.w != before.w {
+        return Err(format!(
+            "the rotation or the angular velocity changed: {:?}, {:?} before and {:?}, {:?} after",
+            before.q, before.w, after.q, after.w
+        ));
+    }
+    let r = qmat(qnormalize(before.q));
+    let (x_old, x_new) = (
+        add(before.origin, mat_vec(r, c_old)),
+        add(before.origin, mat_vec(r, c_new)),
+    );
+    let shift = sub(x_new, x_old);
+    let want = add(before.v, cross(before.w, shift));
+    let reach = norm(x_old).max(norm(x_new)).max(norm(shift));
+    let term = norm(before.v).max(norm(before.w) * reach);
+    let size = norm(before.origin).max(norm(x_old)).max(norm(x_new));
+    let (mut worst_v, mut worst_o) = (0.0f64, 0.0f64);
+    for i in 0..3 {
+        close("linear velocity", i, after.v[i], want[i], term, ulps)?;
+        close(
+            "origin",
+            i,
+            after.origin[i],
+            before.origin[i],
+            size,
+            origin_ulps,
+        )?;
+        worst_v = worst_v.max((after.v[i] - want[i]).abs() / ulp32(term));
+        worst_o = worst_o.max((after.origin[i] - before.origin[i]).abs() / ulp32(size));
+    }
+    Ok((worst_v, worst_o))
+}
+
+/// What a model does with the velocity when the centre of mass changes place in the body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecentreModel {
+    /// The reference: `v + w x (x_com_new - x_com_old)`.
+    Reference,
+    /// Wrong: the number stored as the velocity is kept, so it becomes the velocity of
+    /// another point of the body and the body's motion changes.
+    VelocityKept,
+    /// Wrong: the shift is taken from the new centre to the old.
+    ShiftReversed,
+    /// Wrong: the centre of mass stays where it was in the world, so the origin moves.
+    CentreKept,
+}
+
+/// The body before and after its centre of mass moves from `c_old` to `c_new` in the body's
+/// frame, by `model`, as an engine reports them that stores the centre of mass in world
+/// axes as `f32` (`SNAPSHOT.md` 4) and computes in `f64` (D-033). `start` holds the origin
+/// the body was created at.
+pub fn recentre_model(start: &Pose, c_old: V3, c_new: V3, model: RecentreModel) -> (Pose, Pose) {
+    let r32 = |v: V3| d3(f3(v));
+    let r = qmat(qnormalize(start.q));
+    let x_old = r32(add(start.origin, mat_vec(r, c_old)));
+    let before = Pose {
+        origin: r32(sub(x_old, mat_vec(r, c_old))),
+        ..*start
+    };
+    let origin = sub(x_old, mat_vec(r, c_old));
+    let x_new = if model == RecentreModel::CentreKept {
+        x_old
+    } else {
+        r32(add(origin, mat_vec(r, c_new)))
+    };
+    let shift = sub(add(origin, mat_vec(r, c_new)), x_old);
+    let v = match model {
+        RecentreModel::VelocityKept => start.v,
+        RecentreModel::ShiftReversed => r32(sub(start.v, cross(start.w, shift))),
+        _ => r32(add(start.v, cross(start.w, shift))),
+    };
+    let after = Pose {
+        origin: r32(sub(x_new, mat_vec(r, c_new))),
+        v,
+        ..*start
+    };
+    (before, after)
+}
+
+/// Mass properties as the rules of this file take them: the principal axes as a matrix.
+pub fn stored_of(p: &Principal) -> Stored {
+    let a = p.axes;
+    Stored {
+        mass: p.mass,
+        center: p.center,
+        moments: p.moments,
+        axes: [
+            [a[0][0], a[1][0], a[2][0]],
+            [a[0][1], a[1][1], a[2][1]],
+            [a[0][2], a[1][2], a[2][2]],
+        ],
+    }
 }
 
 /// The pass rule of AT-03-13: after `N` substeps `v = v0 / (1 + h c)^N`, within

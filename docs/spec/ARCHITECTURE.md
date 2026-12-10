@@ -273,8 +273,35 @@ world.debug_contacts() / debug_islands() / debug_aabbs() / debug_joint_errors() 
   `create_body`, `body_state` and `set_body_state`: `x_com = x_origin + R(q) c`, with `c`
   the centre-of-mass offset in the body's frame, and `x_origin = x_com - R(q) c` back.
   A shape that is attached or removed changes `c`. The origin stays where it is, and the
-  body keeps moving as it did: the velocity of the new centre of mass is
-  `v + w x (x_com_new - x_com_old)` [PROPOSED; no Phase 3 test pins this line].
+  body keeps moving as it did: the rotation and the angular velocity are unchanged, and
+  the velocity of the new centre of mass is `v + w x (x_com_new - x_com_old)`
+  [PROPOSED; since the plan fix run 3 of 2026-12-10 the test
+  `at_03_02_a_part_attached_or_removed_keeps_the_motion` pins this line, for
+  `create_shape` and for `destroy_shape` (review 2, finding m2; D-036)].
+- **Added in the Phase 3 plan fix run 3 of 2026-12-10** (`docs/DECISIONS.md` D-036; the
+  tests named pin each line):
+  - **`apply_force(body, force, point)` and `apply_torque(body, torque)` take world
+    axes.** A force at a world point adds the torque `r x F` about the centre of mass,
+    with `r` from the centre of mass, as it is at the time of the call, to the point.
+    Over a tick of `N` substeps of `h` seconds the angular momentum about the centre of
+    mass changes by `N h (r x F + T)` (`MATH.md` 3.2 and 3.3: the kick adds `h T` and
+    the free rotation keeps the momentum). Test:
+    `at_03_11_force_at_a_point_and_torque_turn_the_body`. ("World axes" for the torque
+    is the run's reading of the signature and of `MATH.md` 3.2; asked back in D-036.)
+  - **A force and a torque last one tick.** At the end of every tick the sums of every
+    body are cleared, also of a body that was not simulated in that tick because it was
+    put to sleep or disabled after the call. Test:
+    `at_03_11_force_and_torque_do_not_outlive_their_tick`.
+  - **`destroy_shape`** leaves the body with the mass properties of the shapes that are
+    left; a second call with the same handle returns `InvalidHandle`. Tests:
+    `at_03_02_compound_without_a_destroyed_part` and the test of the shape rule above.
+  - **`set_body_state` and its wake mode** (`MATH.md` 12): `Wake` clears the sleep flag;
+    `Keep` leaves it; `Auto` clears it if the new state differs from the old by more
+    than `LINEAR_SLOP` or `SLEEP_SPEED`, and leaves it otherwise. No mode puts a body to
+    sleep, and the `asleep` field of the state that is passed in is not read: the mode
+    decides (the run's reading; D-036). Test:
+    `at_03_11_set_body_state_wakes_as_its_mode_says`, with a position and a velocity
+    changed by ten times and by a tenth of the two limits.
 - **Where the Phase 3 plan's API differs from the block above** (`state_hash` and
   `save_rollback` return a `Result`; `substep_seconds`, `body_mass_properties`,
   `set_asleep`, a density on `ShapeDesc`, `image_schema`): the table in

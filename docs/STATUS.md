@@ -1,13 +1,62 @@
 # Status
 
-- Current phase: 3 (math, mass, bodies, integration, state). **The plan run, the plan
-  fix run on the test review (2026-12-09) and the small plan fix run 2 on your answers
-  (2026-12-10) are finished. Next: the second review, which you start in a separate
-  session; then your lock of the 18 test files, which also approves PLAN.md; then the
-  build run.** There is no physics code: 67 signatures with `unimplemented!()` bodies in
-  `phys_math` and `phys_world`.
-- Last run: Phase 3 **plan fix run 2** (2026-12-10), on your answers to the questions
-  of the plan fix run. Its report is `docs/phases/phase-03/NOTES.md`; your answers are
+- Current phase: 3 (math, mass, bodies, integration, state). **The plan run and three
+  plan fix runs are finished: on the first test review (2026-12-09), on your answers
+  (2026-12-10), and on the second test review (2026-12-10). Next, yours: decide the one
+  BLOCKED item of the last run (B6) and the choices it made; then a review of what it
+  changed, if you want one; then your lock of the 18 test files, which also approves
+  PLAN.md; then the build run.** There is no physics code: 67 signatures with
+  `unimplemented!()` bodies in `phys_math` and `phys_world`.
+- Last run: Phase 3 **plan fix run 3** (2026-12-10), on
+  `docs/phases/phase-03/P03-test-REVIEW-2.md` (FAIL: one blocker, three major findings,
+  eight minor ones). Its report is `docs/phases/phase-03/NOTES.md`; your decisions are
+  D-036 in `docs/DECISIONS.md`. What it did:
+  - **31 acceptance tests where there were 26**: five new, five changed. All 31 stop at
+    an engine stub ("not implemented") in debug and in release.
+  - **For the first time the tests ran past their first engine call**, against the
+    reviewer's throwaway engine, copied to a scratch folder outside the project. It
+    passes 31 of 31 in debug and in release. Before this run it passed 25 of 26. Nothing
+    of that engine is in the project.
+  - **B1:** AT-03-04's shrink check holds the engine from 60 to 120 Hz only, and the
+    reference model at all three rates. Every case keeps its limit at the three rates.
+  - **M1:** AT-03-10 counts every step from the first one of a world, and bodies come
+    and go between steps. The review's two fakes that passed now fail.
+  - **M2:** a new test checks the value of the angular effect of a force at a point and
+    of a torque. The review's two fakes that passed now fail.
+  - **M3:** AT-03-12 poisons a world with the body at the origin (velocity `-f32::MAX`,
+    gravity scale `f32::MAX`), at twenty combinations of rate and substep count. **The
+    unlock in Phase 4 is no longer planned**; row K19 and the Phase 4 reminder say so.
+  - **NaN:** outside its domain every `det::` function returns the NaN with the bits
+    `0x7FC00000`, and the test checks the bits.
+  - **Minor findings m1 to m8:** four more new tests (`destroy_shape`; a shape attached
+    to or removed from a moving body; a force on a body that is then put to sleep or
+    disabled; the wake modes of `set_body_state`), and one more requirement in the hash
+    coverage test.
+  - **The fakes:** ten of the review's eleven and all seventeen new ones fail at least
+    one test, in debug and in release.
+  - **BLOCKED B6: the eleventh fake fails no test.** A math module made of `std` calls
+    passes all 31 tests on one computer, as the review itself found (m3). The lint
+    refuses it; no honest test can. Your order asked that each of the eleven fails, so
+    this part of the proof is not given. NOTES.md has the evidence and four options.
+  - **The patch you ordered is written:** `docs/phases/phase-03/P03-accept.patch` (your
+    sentence for section 1, and BC-40 to BC-44), for you to apply at approval. A second
+    file, `P03-accept-more.patch`, holds three proposals you did not order.
+  - **No tolerance that existed was loosened.** Three limits are new, for checks that
+    did not exist; one of them is 8 to 10 times wider than anything measured (D-036,
+    choice d).
+  - **Twelve choices of mine inside your decisions that you have not seen** (D-036, a to
+    l; PLAN.md section 16). The two I would ask about first: an infinity is outside
+    every `det::` function's domain, so `det::min(x, inf)` is the NaN; and the
+    [PROPOSED] rule for a shape attached to a moving body is now in a test that gets
+    locked.
+  - The gate check: `VERDICT: PLAN: REVIEW THE TESTS`, no RED, lock code 42a011a2a90b,
+    18 new protected files for your review (the same 18).
+  - The guard refused two commands, both slips of mine: a read-only command that named
+    a locked file, and a command with a second `cd`. Each was redone once the correct
+    way, by your rule (NOTES.md, "BLOCKED", B7 and B8).
+- Before it: Phase 3 **plan fix run 2** (2026-12-10), on your answers to the questions
+  of the plan fix run. Its report is
+  `git show ec3d612:docs/phases/phase-03/NOTES.md`; your answers are
   D-035 in `docs/DECISIONS.md`. What it did:
   - **26 acceptance tests where there were 25.** New:
     `at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored` (your answer g).
@@ -20,9 +69,10 @@
     no: with the body inside 4 km, a velocity alone forces no non-finite state within
     one tick. A linear velocity of `f32::MAX` takes 31 to 120 ticks. A huge angular
     velocity ends in `NonFinite` or in a finite state depending on how the turn is
-    coded, and the tests' own reference models stay finite. So the locked words need
-    the body at the top of the `f32` range, and **the unlock in Phase 4 is planned**
-    (row K19; "Reminders by phase", Phase 4).
+    coded, and the tests' own reference models stay finite. So that run left the test
+    as it was and planned an unlock for Phase 4. **Replaced by D-036:** the second
+    review found an image inside 4 km (a huge velocity with a huge gravity scale), the
+    test uses it, and no unlock is planned.
   - Comments of the engine stubs say what D-035 decided (`register_hull`, the three
     push calls, `set_enabled`). No signature changed and no engine code was written.
     `ARCHITECTURE.md` 6 and `DETERMINISM.md` 4 say the same; BC-41 and BC-43 carry the
@@ -30,6 +80,8 @@
   - **Six choices of mine inside your answers that you have not seen** (D-035, a to f;
     PLAN.md section 15 lists them). The one I would ask about first: your words for
     choice c are "the same bits", and the test still counts every NaN as one value.
+    **Decided since (D-036):** a and b confirmed, the control of d kept, e answered (one
+    fixed NaN), f replaced.
   - The gate check: `VERDICT: PLAN: REVIEW THE TESTS`, no RED, lock code 42a011a2a90b,
     18 new protected files for your review (the same 18).
   - The guard refused nothing in this run.
@@ -143,7 +195,9 @@
   - **Phase 3 has no world bound.** The loader requires a position to be finite and
     nothing more. The bound is D-016's working range (4 km from the origin) and is
     enforced from Phase 4, the phase that adds the broad-phase (`NETCODE.md` 6; row K19
-    and "Reminders by phase", Phase 4). AT-03-12 stays as written.
+    and "Reminders by phase", Phase 4). AT-03-12 stays as written. **Changed on
+    2026-12-10 (D-036): AT-03-12's image now keeps the body at the origin, so the test
+    does not depend on there being no bound.**
   - AT-03-09 also hashes the results of every `det::` function, and those lines are
     compared across platforms with the scene lines.
   - A rollback saved with forces and torques pending must replay bit for bit.
@@ -170,10 +224,52 @@
   - The review checks the [PROPOSED] rule of `ARCHITECTURE.md` 6 (a shape attached to a
     moving body). **PLAN.md is approved together with the test lock.** CI's build-only
     step for wasm32 stays; running tests on wasm32 is a known limit (row K18).
-  - AT-03-12 and the world bound: checked as you ordered. The answer is no, so the test
-    stays and the Phase 4 unlock is planned (row K19).
+  - AT-03-12 and the world bound: checked as you ordered. The answer was no for a
+    velocity alone, so that run left the test and planned an unlock. **Replaced by
+    D-036** (below).
+- **What you decided on 2026-12-10 after the second test review** (D-036):
+  - **B1, option (a):** "The engine's shrink check runs from 60 to 120 Hz only; the
+    per-case limits apply at all three rates; the reference model's shrink check stays
+    at all three." Your sentence for `ACCEPTANCE.md` section 1 is in the patch: "the
+    error must shrink when the step is halved, until it reaches the rounding floor of
+    the stored f32 state".
+  - **M1:** "the measured scenes add and remove bodies between steps, the first step is
+    measured too, and a buffer held by the world or behind a lazy static that grows
+    inside step() must fail."
+  - **M2:** "check the VALUE of the angular effect: a force at a point gives r x F
+    (several points and directions), and a torque is applied in the stated frame."
+  - **M3:** "use the review's image inside 4 km (body at origin, linear_velocity.y =
+    -f32::MAX, gravity_scale = f32::MAX), at every rate and substep combination the
+    test uses." **No unlock in Phase 4.**
+  - **NaN:** "every det:: function outside its domain returns one fixed NaN bit
+    pattern; the test checks the bits."
+  - "g covers force, torque and impulse, and a disabled body that is asleep stays
+    asleep. Keep the hull-corner control."
+  - "All minor findings, including a test that calls destroy_shape and catches a
+    do-nothing version."
+  - The patch for `ACCEPTANCE.md` is written now and applied by you at approval.
 - **Reminders for the Phase 3 build run** (PLAN.md has the steps):
   - It starts only after your lock of the 18 test files.
+  - **From the fix run 3** (D-036; PLAN.md section 16 and risks R15 to R17):
+    - every `det::` function tests its input first and returns
+      `f32::from_bits(0x7FC0_0000)` outside its domain. An infinity is outside every
+      domain: no call site passes one, and `det::min(x, f32::INFINITY)` is the NaN;
+    - `apply_force` adds `r x F` with `r` from the centre of mass at the time of the
+      call; `apply_torque` takes world axes; both sums are cleared at the end of every
+      tick on every body, also on one that slept or was disabled in that tick;
+    - `create_shape` and `destroy_shape` on a moving body keep the origin, the rotation
+      and the angular velocity, and give the new centre of mass the velocity
+      `v + w x (x_com_new - x_com_old)`; a dead shape handle returns `InvalidHandle`;
+    - `set_body_state` does not read the `asleep` field of the state it is given; the
+      wake mode decides, and no mode puts a body to sleep;
+    - nothing is allocated or grown inside `step()`, not in the first step of a world
+      and not after bodies were added: every buffer is sized in `World::new`;
+    - the loader takes an image in which a static body's type bits say kinematic;
+    - AT-03-04: the engine must meet 2%, 1% and 0.5% in every case and shrink from 60 to
+      120 Hz. From 120 to 240 Hz it is measured and printed, not judged;
+    - **a math module made of `std` calls would pass every test on this PC.** The lint
+      is what refuses it; the build run does not take a green test run as proof that
+      the module is the ported one (B6).
   - **From the fix run 2** (D-035; PLAN.md section 15):
     - a force, torque or impulse on a disabled body of any type is ignored: `Ok`,
       nothing stored, no flag changed, the hash unchanged, and nothing of it there when
@@ -183,8 +279,9 @@
       it is given, or reads the first 64, fails `at_03_12_bad_numbers_are_refused`;
     - a huge angular velocity need not end in `NonFinite`: the tests' own reference
       models of the turn stay finite at `f32::MAX`, and no test asks for either result.
-      `NonFinite` is required where the state itself leaves the `f32` range (AT-03-12:
-      position and velocity at `f32::MAX`).
+      `NonFinite` is required where the state itself leaves the `f32` range (AT-03-12;
+      since D-036: a velocity of `-f32::MAX` with a gravity scale of `f32::MAX`, which
+      the first kick takes out of the range).
   - **From the fix run** (D-034; PLAN.md section 14 and risks R12 to R14):
     - the three push calls wake a sleeping dynamic body and store nothing on a static
       or a kinematic one;
@@ -256,29 +353,31 @@
   5. G2.5 was waived for Phase 2 until you published the repository. **Replaced on
      2026-12-08 by D-032, point 6: G2.5 is MET.**
 - Waiting on: you. **What is yours to do now, in order:**
-  1. **Start the second review in a separate session** (your answer of 2026-12-10). It
-     reads the 26 tests and their twelve support files, `docs/spec/SNAPSHOT.md`, the
-     choices d, e, f, h, i and j of D-034 (accepted subject to it), the six choices a to
-     f of D-035 that you have not seen, and the [PROPOSED] rule of `ARCHITECTURE.md` 6
-     for a shape attached to a moving body. The first review said FAIL; since then the
-     plan fix run changed about 3,900 lines of test code and added four tests, and the
-     plan fix run 2 added one test and one control (225 added lines in two files), and nobody
-     but me has read them. The test and the control added on 2026-12-10 have no model,
-     so nothing of them has run.
-  2. **Lock the tests** after it: the gate check names the 18 new protected files. The
-     lock also approves PLAN.md (your answer 6). Then **order the build run.**
-  3. **During the build run, when it reports that AT-03-09 passes on this PC: apply
+  1. **Decide B6** (`docs/phases/phase-03/NOTES.md`, "BLOCKED"): one of the review's
+     eleven fakes, the math module made of `std` calls, fails no test on one computer.
+     The lint refuses it. Accept the lint and the CI comparison as the guards (the
+     review's own view, m3), or order one of the other ways.
+  2. **Decide the twelve choices of D-036** (a to l), above all: an infinity is outside
+     every `det::` function's domain; the three new limits; the [PROPOSED] shape rule in
+     a locked test; a force lasts one tick on every body. Each is in a test that gets
+     locked. "Questions for the user" in NOTES.md has them as questions.
+  3. **If you want it: a review of what the plan fix run 3 changed**, in a separate
+     session. The second review said FAIL; since then five tests are new and five are
+     changed (about 2,300 added lines in ten test files), and nobody but me has read them.
+     They have run against the reviewer's throwaway engine and against 28 fakes, which
+     the tests of the earlier runs had not. Whether that is enough without a third
+     review is yours to say.
+  4. **Lock the tests**: the gate check names the 18 new protected files. The lock also
+     approves PLAN.md (your answer 6 of D-035). Then **order the build run.**
+  5. **During the build run, when it reports that AT-03-09 passes on this PC: apply
      `docs/phases/phase-03/P03-ci.patch`**, lock (one CHANGED line), push. The steps are
      at the top of the patch file. From then on rerun any job that GitHub cancels: a
      system with no hash file fails the comparison.
-  4. **At Phase 3 approval: BC-40 to BC-44** go into that patch for the locked
-     `ACCEPTANCE.md` (your answer 3). The run that writes the patch takes the words from
-     `docs/research/BRIEF_CHANGES.md`.
-  5. **Open questions, none of which blocks the review or the lock**
-     (`docs/phases/phase-03/NOTES.md`, "Questions for the user"): whether "the same
-     bits" outside a function's domain is meant for a NaN too; whether a disabled body
-     ignores a torque and an impulse as well as a force, and stays asleep; which way
-     Phase 4 poisons a world.
+  6. **At Phase 3 approval: apply `docs/phases/phase-03/P03-accept.patch`** (your
+     sentence for section 1 and BC-40 to BC-44; written at your order, D-036). The
+     steps and the checksums are at the top of the file. `P03-accept-more.patch`, next
+     to it, holds BC-46 to BC-48, which you did not order: apply it after the first
+     one, or not at all.
   Still yours from Phase 2 (D-031):
   - Which of Box3D's three grid points is "the minimum to reach"; the name in the
     appendix of `LICENSE-APACHE`; the number D-031.
@@ -287,8 +386,19 @@
   Still yours from before:
   - Post the five developer questions at the end of `docs/DECISIONS.md` and bring back
     the answers, or the fact that nobody answered. (Open since Phase 0.)
-- Open BLOCKED items: **one, by design** (`docs/phases/phase-03/NOTES.md`).
-  - **B2 (yours to apply, at the moment named above):**
+- Open BLOCKED items: **two** (`docs/phases/phase-03/NOTES.md`).
+  - **B6 (new on 2026-12-10, yours to decide): one fake of the second review fails no
+    test.** Your order for the plan fix run 3 asked that each of the review's eleven
+    fakes fails. `fake_std_f32`, a math module whose nine functions are the `f32` std
+    calls, passes all 31 tests on this PC in debug and in release. On one computer a
+    `std` call is a correct function within 2 ulp; only a comparison between platforms
+    can see it, or a stored table of bits, which D-033 rules out. The lint refuses it
+    (RUN: Clippy names each of the nine calls). I wrote no test that recognises the
+    fake. Options in NOTES.md: accept the lint and the CI job as the guards
+    (recommended; it is the review's own view); require correctly rounded results in
+    AT-03-03 (a change of scope); a test that `det::` differs from `std` (not
+    recommended); a runner for wasm32 in CI (a change of the locked CI file).
+  - **B2 (by design; yours to apply, at the moment named above):**
     `docs/phases/phase-03/P03-ci.patch`, the hash comparison across systems in the
     locked CI file. Until it is applied, gate items G3.7 and E5 cannot be met. Tested as
     far as it can be without GitHub: it applies in a clone, the patched file is byte for
@@ -311,6 +421,13 @@
     but the redo was wrong. A script file to get past the guard is a workaround even
     when harmless; the search is redone with the Grep or Read tool.**
   - The plan fix run 2 of 2026-12-10: the guard refused nothing.
+  - Closed in the plan fix run 3 under your standing rule, without asking: B7 (a
+    read-only `python -c` command of mine that named the lock list of the gate, a
+    locked file; refused before it ran; nothing written; redone once with the Read
+    tool) and B8 (a command in the scratch folder with a second `cd`; refused before it
+    ran; redone once with one `cd`). Two more slips of that run that the guard did not
+    refuse are in its NOTES.md: an earlier command in the scratch folder with two `cd`,
+    and one `sha256sum` that named a locked file.
   Phase 2: the fix run was stopped four times by the guard and went
   on each time on your answer (NOTES.md, "BLOCKED"). Parts A and B and the wrap-up run
   have none open.
@@ -487,7 +604,7 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | K16 | Smaller gaps in tests, as fix runs 3 and 4 left them: a body that is turned and pushed by a kinematic plate is in no test; no test restores a snapshot between the two ticks in which a contact point turns kinetic; AT-08-06's ratio rule at one substep; AT-13-09's one kind of pull; AT-07-05's largest mesh | `docs/phases/phase-01/NOTES.md`, "Known limits" | **Phases 7, 8, 10 and 13** (D-025): the plan run of each gap's own phase names the gap in its PLAN.md before you lock that phase's tests. AT-07-05's largest mesh: Phase 7. AT-08-06's ratio rule at one substep, and the snapshot restored between the two ticks: Phase 8. The body turned and pushed by a plate: Phase 10. AT-13-09's one kind of pull: Phase 13. A new case changes the locked `ACCEPTANCE.md`, so it is your decision |
 | K17 | Everything is a model: one box on four corner points, one sphere, one pushed body, one stack of cubes, in Python. There is no engine | every spec; `docs/phases/phase-01/NOTES.md` | **Phase 2** (the toolchain: pinned in part A; G2.7 on outside engines: run in part B, D-028); **Phase 3** on (this engine): the plan run wrote the tests, and the build run writes the first engine code |
 | K18 | **wasm32 is not run in CI** (your decision of 2026-12-09, D-034; review finding m11). CI builds for wasm32 and has no test runner for it, so AT-03-09's "identical on all four platforms" is shown for three (Windows, Linux, macOS; debug and release), and E5 and G3.7 are met for three once `P03-ci.patch` is applied. The comparison job names wasm32 as not run. Also: CI's wasm32 step builds `phys_wasm` alone, which depends on no engine crate. **Your answer of 2026-12-10 (D-035, point 6): "the existing build-only step stays; running tests on wasm32 is a known limit."** So until `phys_wasm` depends on the engine, CI compiles no engine code for wasm32 | `DETERMINISM.md` 6; `P03-ci.patch`; BC-44 | **Phase 17** (`ACCEPTANCE.md` AT-17-01 is where wasm32 first runs), or earlier if you order a wasm runner in CI (a change of the locked CI file) |
-| K19 | **Phase 3 has no world bound** (your decision of 2026-12-09, D-034; review finding M1). The loader of an image requires a position to be finite and nothing more; a body at `f32::MAX` loads, and AT-03-12 uses exactly that to poison a world. `NETCODE.md` 6 asks for "a stated world bound". **Checked on 2026-12-10 at your order (D-035, point 7): the test cannot be written now so that it survives the bound.** With the body inside 4 km, a velocity alone forces no non-finite state within one tick, so the locked words "a huge velocity ... on the next step" need the position at the top of the `f32` range. The test is unchanged | `NETCODE.md` 6; D-016 (working range 4 km from the origin); BC-43; D-035 | **Phase 4**, the phase that adds the broad-phase, enforces the bound. **Planned unlock in Phase 4:** `at_03_12_non_finite_state_poisons_the_world` in `acceptance/tests/p03_state.rs`, together with the words of AT-03-12 in the locked `ACCEPTANCE.md` (see "Reminders by phase", Phase 4) |
+| K19 | **Phase 3 has no world bound** (your decision of 2026-12-09, D-034; review finding M1). The loader of an image requires a position to be finite and nothing more; a body at `f32::MAX` loads. `NETCODE.md` 6 asks for "a stated world bound". **No Phase 3 test depends on the missing bound any more** (your decision of 2026-12-10, D-036; second review, finding M3): AT-03-12 poisons a world with the body at the origin, a velocity of `-f32::MAX` and a gravity scale of `f32::MAX`. RUN: the reviewer's throwaway engine with a loader that refuses a body beyond 4 km passes all 31 tests. The unlock that this row planned until then is removed | `NETCODE.md` 6; D-016 (working range 4 km from the origin); D-036 | **Phase 4**, the phase that adds the broad-phase, enforces the bound. Nothing of Phase 3 has to be unlocked for it |
 
 ## Reminders by phase
 
@@ -553,6 +670,14 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     of `ARCHITECTURE.md` section 1 is still checked by nothing** (D-032, point 1 a).
   - D-024's gap (row K11): the plan builds on `ARCHITECTURE.md` 5 to 8 and `NETCODE.md`
     2 to 6 and says so.
+  - **`std` math is caught by the lint and by the CI comparison, and by no test on one
+    computer** (plan fix run 3; BLOCKED B6; PLAN.md, R15). The reviewer's throwaway
+    engine, whose math module is made of `f64` std calls, passes all 31 tests.
+  - **The tests have run against one engine: the reviewer's throwaway one**, in a
+    scratch folder (plan fix run 3). It is at `D:\dev\phase-03-evidence\review-2\clone`
+    and is not part of the project. The copy with this run's 17 fakes is in the
+    session's scratch folder and is gone after a cleanup; NOTES.md says how each fake
+    is made.
   - **wasm32:** no Phase 3 test runs on it, and CI has no runner for it. CI's wasm32
     step builds `phys_wasm` only, which depends on no other crate, so it compiles no
     engine code (see "Last run" above). AT-03-09 and AT-03-10 name it as not run. `ACCEPTANCE.md` says "all four" platforms
@@ -563,32 +688,21 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     Phase 4 the loader of an image refuses a position outside it (`NETCODE.md` 6, stage
     3). The plan run says where else the bound is enforced (`create_body`,
     `set_body_state`, a body that flies out during a step) and what each case returns.
-  - **It collides with a Phase 3 test that will be locked by then.**
-    `at_03_12_non_finite_state_poisons_the_world` requires `read_image` to accept a
-    body at `f32::MAX`, because a velocity of `f32::MAX` alone does not make the state
-    non-finite in one step. With the bound enforced that image is refused and the test
-    fails. The Phase 4 plan run proposes the new way to poison a world and the exact
-    change of that test; the unlock is yours (BC-43; PLAN.md of Phase 3, risk R12).
-  - **The unlock is planned (recorded on 2026-12-10 at your order; D-035, point 7).**
-    What has to be unlocked and changed in Phase 4, both locked by then: the test
-    `at_03_12_non_finite_state_poisons_the_world` in `acceptance/tests/p03_state.rs`,
-    and the words "with a huge velocity" of AT-03-12 in `docs/spec/ACCEPTANCE.md`.
-    **Why it could not be done in Phase 3** (measured in the plan fix run 2 with the
-    tests' own models; the output is Evidence 3 of that run's
-    `docs/phases/phase-03/NOTES.md`, in the commit whose message starts "P03 plan fix
-    2:"; D-035 has the numbers):
-    - a linear velocity of `f32::MAX` from a start inside 4 km gives a finite position
-      for 30 ticks at 30 Hz, 60 at 60 Hz and 119 at 120 Hz;
-    - a huge angular velocity gives `NonFinite` or a finite state depending on how the
-      turn of `MATH.md` 3.3 is coded; the tests' own reference models stay finite, so a
-      test cannot require `NonFinite` there.
-  - **One way that keeps the body inside 4 km** (a candidate; not decided, not built):
-    the image holds a pending force of `f32::MAX` on a body lighter than `h` kg, or a
-    pending torque on a body whose moment is below `h`. `v + h F / m` is then out of
-    the `f32` range in every order of the operations (measured: 0.001 kg at 60 and at
-    120 Hz). It is not "a huge velocity", so it needs new words in AT-03-12. The Phase
-    4 plan run also has to say what a body that leaves the bound during a step returns,
-    because a body with a huge velocity meets that rule before any non-finite check.
+  - **No Phase 3 test stands in its way** (your decision of 2026-12-10, D-036; this
+    list planned an unlock of `at_03_12_non_finite_state_poisons_the_world` until then).
+    The test's image keeps the body at the origin and poisons the world with a velocity
+    of `-f32::MAX` and a gravity scale of `f32::MAX`. RUN in the plan fix run 3: with a
+    loader that refuses a body beyond 4 km, the reviewer's throwaway engine passes the
+    test.
+  - **Two things the Phase 4 plan run must keep in mind, so that the locked test stays
+    true:**
+    - a body that leaves the bound during a step. In the test's image the velocity is
+      not finite after the first kick, and the position after the first drift is not
+      finite either. The step must return `NonFinite` for that tick, not an
+      out-of-bound error: the check for finite state comes first;
+    - `gravity_scale` has no range today (`set_gravity_scale` takes any finite number).
+      If Phase 4 or a later phase gives it one, the loader refuses the test's image and
+      the test has to change. That would be a decision of yours.
 - In Phase 7: the plan run names, in its PLAN.md, the gap of row K16 for AT-07-05's
   largest mesh (D-025).
 - Before Phase 5: Unity 6000.6.3f1 is not installed, by your decision (D-007). On 6000.3
@@ -869,9 +983,14 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   questions: the choices a to k of D-034, a disabled body ignores a force, a hull's 64
   counted on corners, the second review, BC-40 to BC-44 at Phase 3 approval, the rules
   for the formatter and for a refused search, PLAN.md approved with the lock, and
-  AT-03-12 left as it is with its Phase 4 unlock planned. Choices that the runs made
-  inside D-027 to D-035 and that you have not seen or decided are named in each entry's
-  approval line.
+  AT-03-12 left as it was (replaced by D-036). **D-036** (2026-12-10, the plan fix run
+  3) records your decisions on the second test review: the engine's shrink check from 60
+  to 120 Hz, the allocation test from the first step with bodies that come and go, the
+  value of the angular effect of a force and a torque, the poisoning image inside 4 km
+  with no Phase 4 unlock, one fixed NaN outside a function's domain, all minor findings,
+  and the patch for `ACCEPTANCE.md` written now. Choices that the runs made inside D-027
+  to D-036 and that you have not seen or decided are named in each entry's approval
+  line.
 - **Locked files.** No Phase 1 run touched one. The two changes that waited for you are
   made: the brief patch (commit fd8a4fb), and CLAUDE.md line 4 together with the 8 lint
   entries (`docs/phases/phase-02/P02-locked-files.patch`, commit 709545e). The lock of
@@ -884,11 +1003,13 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   the licence line of `acceptance/Cargo.toml` (lock code 9c3e12b8346d). No run wrote a
   locked file since. `docs/phases/phase-02/P02-fix.patch` (the fix run, D-032) is
   **applied and locked by you** (commit 7316e64: five locked files and the five
-  `crates/<name>/clippy.toml`; lock code 42a011a2a90b; the same 21 files). **Two things
+  `crates/<name>/clippy.toml`; lock code 42a011a2a90b; the same 21 files). **Three things
   wait for you now:** the 18 new files under `acceptance/tests/` are protected and not
-  yet locked (your lock after the second review); and `docs/phases/phase-03/P03-ci.patch`
-  changes the locked CI file (applied by you when AT-03-09 first passes on this PC in
-  the build run). No Phase 3 run wrote a locked file.
+  yet locked (your lock, after your decisions on the plan fix run 3);
+  `docs/phases/phase-03/P03-ci.patch` changes the locked CI file (applied by you when
+  AT-03-09 first passes on this PC in the build run); and
+  `docs/phases/phase-03/P03-accept.patch` changes the locked `ACCEPTANCE.md` (applied by
+  you at Phase 3 approval). No Phase 3 run wrote a locked file.
 - The Phase 0 patch (`docs/phases/phase-00/P00-locked-files.patch`) is **applied and
   locked** (commit ae58d3d). Its header says so. The lint list in the locked file had
   66 methods then. It has 74 since commit 709545e.
@@ -901,7 +1022,11 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   11 and 12) is decided by D-027 and not applied: no patch is written for it now, and it
   joins the next patch of the brief (the wrap-up run's answer). **BC-39** (KT-3:
   "Sleeping is disabled"; a change of `ACCEPTANCE.md`, ordered by you, D-032) is block 1
-  of `P02-fix.patch` and **applied** (commit 7316e64).
+  of `P02-fix.patch` and **applied** (commit 7316e64). **BC-40 to BC-45** (the words of
+  `ACCEPTANCE.md` for the Phase 3 tests, and your sentence for section 1) are in
+  `docs/phases/phase-03/P03-accept.patch`, **not applied**: yours at Phase 3 approval
+  (D-036). **BC-46 to BC-48** are proposals of the plan fix run 3 that you did not
+  order, in `P03-accept-more.patch`, not applied and not decided.
 - Evidence that is not in the project: the first Phase 0 run's saved page copies and its
   reviewer's full report are in Windows temp folders (paths in
   `docs/phases/phase-00/P00-run-03-REVIEW.md`). The throwaway clones used to check

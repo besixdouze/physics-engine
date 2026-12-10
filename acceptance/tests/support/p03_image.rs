@@ -246,7 +246,10 @@ pub const FLAG_BITS: [(u32, &str); 4] = [
 /// The flag changes of which at least one must be accepted by the loader: a body that is
 /// enabled or not, and one that is asleep or not, is a valid state on its own. A changed
 /// type bit may be refused (a static body has inverse mass 0, `NETCODE.md` 6; type 3 does
-/// not exist), so it stands with the links: an error or another hash.
+/// not exist), so it stands with the links: an error or another hash. One type change is
+/// always a possible body and must be accepted: a static body made kinematic, both with
+/// inverse mass 0 (second test review, finding m5; the coverage test of `p03_state.rs`
+/// asserts it for every static body).
 pub const FLAG_BITS_ACCEPTED: usize = 2;
 
 /// How many different one-field changes `mutate` has for this field.

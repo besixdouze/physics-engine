@@ -4,6 +4,10 @@
 //!
 //! Every test computes its expected values, checks its oracles against each other and
 //! runs its negative check **before** it calls the engine for the first time.
+//!
+//! Added in the plan fix run 3 of 2026-12-10 (second test review, finding m1;
+//! `docs/DECISIONS.md` D-036): `at_03_02_compound_without_a_destroyed_part` calls
+//! `destroy_shape`. The same call on a moving body is in `p03_motion.rs`.
 
 #[path = "support/p03.rs"]
 mod p03;
@@ -13,7 +17,7 @@ use p03::num::*;
 use p03::rng::{Draw, Rng, seeds};
 use p03::scenes;
 use phys_math::mass::{MassError, closed_mesh};
-use phys_world::BodyDesc;
+use phys_world::{BodyDesc, PhysError};
 
 // ---- Tolerances (ACCEPTANCE.md AT-03-02), each with its reason --------------------------
 
@@ -274,6 +278,134 @@ fn at_03_02_hull_and_compound_against_two_oracles() {
                 panic!(
                     "case {index} ({} parts), seed {seed:#x}, against the sampling oracle: {why}",
                     case.parts.len()
+                );
+            }
+        }
+    }
+}
+
+// Catches: a `destroy_shape` that does nothing, that takes away another shape than the one
+// named (the first or the last of the body), or that leaves the mass, the centre or the
+// inertia of the body as they were.
+// Negative check (N-oracle): the pass rule must reject the mass properties of the whole
+// compound for the compound without the part; the part taken holds at least 1% of the
+// mass, so this holds in every case.
+//
+// Second test review, finding m1: no test called `destroy_shape`, and an engine in which
+// it did nothing passed all of them. `SNAPSHOT.md` 6 keeps the density of a shape as
+// state "because when a shape is destroyed the body's mass is recomputed".
+#[test]
+fn at_03_02_compound_without_a_destroyed_part() {
+    struct Case {
+        parts: Vec<Part>,
+        /// The parts in the order they are destroyed; the last one stays.
+        order: Vec<usize>,
+        /// The oracle's mass properties after each part is gone.
+        left: Vec<Principal>,
+    }
+    let without = |parts: &[Part], gone: &[usize]| -> Vec<Part> {
+        (0..parts.len())
+            .filter(|i| !gone.contains(i))
+            .map(|i| parts[i].clone())
+            .collect()
+    };
+    let mut all = Vec::new();
+    for seed in seeds() {
+        let mut rng = Rng::new(seed, 0x0302_0004);
+        let mut cases = Vec::new();
+        let (mut removals, mut middle) = (0usize, 0usize);
+        for case in 0..CLOSED_FORM_CASES {
+            let mut d = Draw::new(&mut rng, case);
+            let parts = mass::gen_compound(&mut d);
+            let whole = mass::body_props(&parts);
+            // The first part to go holds at least 1% of the mass; one always does, the
+            // heaviest of at most six.
+            let heavy: Vec<usize> = (0..parts.len())
+                .filter(|&i| {
+                    mass::body_props(std::slice::from_ref(&parts[i])).mass >= 0.01 * whole.mass
+                })
+                .collect();
+            let first = heavy[d.rng().int(0, heavy.len() as i64 - 1) as usize];
+            let mut others: Vec<usize> = (0..parts.len()).filter(|&i| i != first).collect();
+            let mut order = vec![first];
+            while others.len() > 1 {
+                order.push(others.remove(d.rng().int(0, others.len() as i64 - 1) as usize));
+            }
+            let left: Vec<Principal> = (1..=order.len())
+                .map(|n| mass::principal(&mass::body_props(&without(&parts, &order[..n]))))
+                .collect();
+            let rest = without(&parts, &order[..1]);
+            assert!(
+                mass::compare(
+                    &mass::principal(&whole),
+                    &left[0],
+                    EXACT_REL,
+                    center_scale(&rest, &left[0]),
+                    Some(AXIS_TOL)
+                )
+                .is_err(),
+                "N-oracle: the pass rule takes the whole compound for the compound without part {first}, case \
+                 {case} seed {seed:#x}"
+            );
+            removals += order.len();
+            middle += usize::from(first != 0 && first != parts.len() - 1);
+            cases.push(Case { parts, order, left });
+        }
+        println!(
+            "AT-03-02 destroyed part: seed {seed:#x}, {} compounds, {removals} parts destroyed, the first of them \
+             neither the first nor the last shape of its body in {middle} compounds",
+            cases.len()
+        );
+        println!(
+            "  N-oracle: the whole compound is rejected for the compound without the part in all {} cases",
+            cases.len()
+        );
+        assert!(
+            middle >= 10,
+            "too few compounds lose a part from their middle: {middle}"
+        );
+        all.push((seed, cases));
+    }
+
+    for (seed, cases) in &all {
+        for (index, case) in cases.iter().enumerate() {
+            let caps = scenes::capacities(2, 8, 8);
+            let mut world = scenes::new_world(&scenes::config(
+                scenes::tick_nanos(60),
+                None,
+                [0.0; 3],
+                caps,
+            ));
+            let body = world
+                .create_body(&BodyDesc::default())
+                .expect("create_body");
+            let shapes = scenes::attach(&mut world, body, &case.parts, &mut 1);
+            for (n, &gone) in case.order.iter().enumerate() {
+                let at = format!(
+                    "case {index} ({} parts), seed {seed:#x}, after destroying parts {:?}",
+                    case.parts.len(),
+                    &case.order[..=n]
+                );
+                assert_eq!(
+                    world.destroy_shape(shapes[gone]),
+                    Ok(()),
+                    "{at}: destroy_shape of a live shape"
+                );
+                let rest = without(&case.parts, &case.order[..=n]);
+                let got = scenes::reported(&world, body);
+                if let Err(why) = mass::compare(
+                    &got,
+                    &case.left[n],
+                    EXACT_REL,
+                    center_scale(&rest, &case.left[n]),
+                    Some(AXIS_TOL),
+                ) {
+                    panic!("{at}: {why}");
+                }
+                assert_eq!(
+                    world.destroy_shape(shapes[gone]),
+                    Err(PhysError::InvalidHandle),
+                    "{at}: the handle of a destroyed shape was taken again"
                 );
             }
         }

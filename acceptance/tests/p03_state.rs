@@ -23,6 +23,16 @@
 //! Added in the plan fix run 2 of 2026-12-10 (`docs/DECISIONS.md` D-035):
 //! - in `at_03_12_bad_numbers_are_refused`: a point set of more than 64 points whose hull
 //!   has 64 corners or fewer is taken, and the asset is the hull of all of its points.
+//!
+//! Added in the plan fix run 3 of 2026-12-10 for the findings of
+//! `docs/phases/phase-03/P03-test-REVIEW-2.md` (`docs/DECISIONS.md` D-036):
+//! - `at_03_12_non_finite_state_poisons_the_world` (M3): the body of the image stays at
+//!   the origin, inside the working range of 4 km; its velocity is `-f32::MAX` and its
+//!   gravity scale `f32::MAX`, so the first kick of the next step overflows. Run at four
+//!   tick rates and five substep settings;
+//! - in `at_03_08_hash_covers_every_field_of_the_schema` (m5): a static body made
+//!   kinematic in the image must be accepted by the loader;
+//! - the replay inputs of `support/p03_scenes.rs` destroy and attach shapes (m1).
 
 #[path = "support/p03.rs"]
 mod p03;
@@ -706,6 +716,9 @@ fn at_03_08_hash_covers_every_field_of_the_schema() {
         let (mut changes, mut refused) = (0usize, 0usize);
         // The changes of a body's flags, as (which bit, accepted or not).
         let mut flag_changes: Vec<(usize, bool)> = Vec::new();
+        // Static bodies whose type was changed to kinematic (second test review, finding
+        // m5): a loader that refuses every changed type bit must not pass.
+        let mut static_to_kinematic = 0usize;
         for (n, &bodies) in COVERAGE_BODIES.iter().enumerate() {
             let rate = scenes::DEFAULT_RATES_HZ[n % 2];
             let mut scene = StateScene::new(seed.wrapping_add(n as u64), bodies, rate);
@@ -758,8 +771,20 @@ fn at_03_08_hash_covers_every_field_of_the_schema() {
                     } else {
                         format!("{}.{} of record {}", field.part, field.name, field.record)
                     };
+                    // A static body made kinematic: types 0 and 1 of SNAPSHOT.md 4. Both
+                    // have inverse mass 0, so the changed image holds a possible body.
+                    let to_kinematic = is_flags
+                        && image::FLAG_BITS[variant].0 == 1
+                        && image::read_u32(&original, field.at) & 3 == 0;
+                    static_to_kinematic += usize::from(to_kinematic);
                     match World::read_image(&changed, &scene.assets, &scene.caps) {
-                        Err(_) => {
+                        Err(why) => {
+                            assert!(
+                                !to_kinematic,
+                                "{what}: the loader refused, with {why:?}, an image in which a static body is \
+                                 kinematic and nothing else differs; that is a possible body (NETCODE.md 6), so \
+                                 the type bit is not restored; seed {seed:#x}"
+                            );
                             refused += 1;
                             if is_flags {
                                 flag_changes.push((variant, false));
@@ -815,6 +840,14 @@ fn at_03_08_hash_covers_every_field_of_the_schema() {
                 );
             }
         }
+        println!(
+            "  bodies.flags, type static changed to kinematic: {static_to_kinematic} changes, all accepted with \
+             another hash"
+        );
+        assert!(
+            static_to_kinematic > 0,
+            "no static body in any of the worlds had its type changed to kinematic; seed {seed:#x}"
+        );
         for field in image::VALUE_FIELDS {
             assert!(
                 accepted.contains(&field),
@@ -2279,15 +2312,111 @@ fn at_03_12_bad_numbers_are_refused() {
     }
 }
 
+/// The tick rates and substep counts of `at_03_12_non_finite_state_poisons_the_world`:
+/// the four rates of AT-03-01 (the rates a Phase 3 test steps at), each with the engine's
+/// default substep count and with 1, 2, 4 and 8. The image of the test must poison the
+/// world in its first step at every one of them (the user's decision of 2026-12-10,
+/// `docs/DECISIONS.md` D-036, finding M3 of the second test review).
+const POISON_RATES_HZ: [u32; 4] = [30, 60, 120, 240];
+const POISON_SUBSTEPS: [Option<u32>; 5] = [None, Some(1), Some(2), Some(4), Some(8)];
+/// D-016's working range: a body this near the origin is inside every world bound a later
+/// phase may enforce (`docs/STATUS.md`, Phase 4).
+const WORKING_RANGE_M: f64 = 4.0e3;
+/// The image of the test: the body's centre of mass at the origin, its velocity
+/// `(0, -f32::MAX, 0)` and its gravity scale `f32::MAX`. Every number is finite, so the
+/// loader takes it (`NETCODE.md` 6).
+const POISON_VELOCITY_Y: f32 = -f32::MAX;
+const POISON_GRAVITY_SCALE: f32 = f32::MAX;
+
+/// What the first kick of `MATH.md` 3.1, `v' = v + h (g s)`, makes of a velocity, written
+/// in every order of `f32` operations an engine may use, and once in `f64` rounded at the
+/// end (`docs/DECISIONS.md` D-033). No engine is involved.
+fn first_kick(v: f32, h: f32, g: f32, s: f32) -> [f32; 4] {
+    [
+        v + h * (g * s),
+        v + (h * g) * s,
+        v + (h * s) * g,
+        (f64::from(v) + f64::from(h) * (f64::from(g) * f64::from(s))) as f32,
+    ]
+}
+
+/// The model of the test's image, run before the engine is called: at every rate and
+/// substep count the first kick leaves no finite velocity, in every order of operations,
+/// while the body has not moved yet. The exact sum lies past the largest `f32` by far
+/// more than half a gap, so no rounding brings it back.
+///
+/// The control is the image this test used before (a huge velocity and nothing else),
+/// with the body at the origin: its velocity and its position stay finite in the first
+/// tick, which is why a velocity alone is not enough inside the working range.
+fn check_poison_model(rate: u32, substeps: u32) {
+    let h = scenes::expected_h(scenes::tick_nanos(rate), substeps);
+    let g = scenes::STATE_GRAVITY[1] as f32;
+    assert!(
+        scenes::STATE_GRAVITY[0] == 0.0 && scenes::STATE_GRAVITY[2] == 0.0 && g < 0.0,
+        "the model takes the gravity of the state world to point down the Y axis"
+    );
+    for (order, v) in first_kick(POISON_VELOCITY_Y, h, g, POISON_GRAVITY_SCALE)
+        .into_iter()
+        .enumerate()
+    {
+        assert!(
+            !v.is_finite(),
+            "model: at {rate} Hz with {substeps} substeps the first kick leaves the finite velocity {v:e} \
+             (order of operations {order})"
+        );
+    }
+    let exact = f64::from(POISON_VELOCITY_Y)
+        + f64::from(h) * f64::from(g) * f64::from(POISON_GRAVITY_SCALE);
+    // The largest f32 is 2^128 - 2^104; a sum at or past 2^128 - 2^103 rounds to infinity.
+    let rounds_to_infinity = (2.0f64).powi(128) - (2.0f64).powi(103);
+    assert!(
+        -exact >= rounds_to_infinity * (1.0 + 1.0e-3),
+        "model: at {rate} Hz with {substeps} substeps the exact first kick is {exact:e}, not past the largest f32 by a clear margin"
+    );
+    // The control: the same body with a gravity scale of 1.
+    for v in first_kick(POISON_VELOCITY_Y, h, g, 1.0) {
+        let mut y = 0.0f32;
+        for _ in 0..substeps {
+            y += h * v;
+        }
+        assert!(
+            v.is_finite() && y.is_finite(),
+            "N-oracle: at {rate} Hz with {substeps} substeps a huge velocity alone poisons a body at the origin \
+             in one tick (velocity {v:e}, position {y:e}); the control no longer shows why the gravity scale is needed"
+        );
+    }
+}
+
 // Catches: a loader that takes NaN or infinity; a step that carries on with a non-finite
 // state; a poisoned world that still steps, takes commands or gives a hash (a NaN in the
 // hash); a restore that does not bring the world back.
+//
+// The image that poisons the world keeps the body at the origin (second test review,
+// finding M3; the user's decision of 2026-12-10, D-036). The first image of this test put
+// the body at the largest `f32`, which a world bound refuses: the test would have had to
+// be unlocked in the phase that adds the bound. This one holds with a bound: the velocity
+// stops being finite in the first kick, before the body has moved.
 #[test]
 fn at_03_12_non_finite_state_poisons_the_world() {
     const TAG: u64 = 0x0312_0BAD_F10A_7000;
+    // The models first, for every rate and every substep count named here; then the
+    // engine's default count, which is the first thing asked of the engine.
+    for rate in POISON_RATES_HZ {
+        for substeps in POISON_SUBSTEPS.into_iter().flatten() {
+            check_poison_model(rate, substeps);
+        }
+    }
+    let default_substeps = scenes::default_substeps();
+    for rate in POISON_RATES_HZ {
+        check_poison_model(rate, default_substeps);
+    }
     for seed in seeds() {
-        for rate in scenes::DEFAULT_RATES_HZ {
-            let mut scene = StateScene::new(seed, 8, rate);
+        for (rate, substeps) in POISON_RATES_HZ
+            .into_iter()
+            .flat_map(|rate| POISON_SUBSTEPS.map(|substeps| (rate, substeps)))
+        {
+            let at_step = format!("{rate} Hz, substeps {substeps:?}, seed {seed:#x}");
+            let mut scene = StateScene::with_substeps(seed, 8, rate, substeps);
             let desc = BodyDesc {
                 body_type: BodyType::Dynamic,
                 user_tag: TAG,
@@ -2329,18 +2458,36 @@ fn at_03_12_non_finite_state_poisons_the_world() {
                 let loaded = World::read_image(&bytes, &scene.assets, &scene.caps);
                 assert!(
                     matches!(loaded, Err(PhysError::BadImage { .. })),
-                    "an image with a velocity of {label} was not refused as a bad image; seed {seed:#x}"
+                    "an image with a velocity of {label} was not refused as a bad image; {at_step}"
                 );
             }
 
-            // A huge and finite state is not the loader's to judge. The body is at the
-            // largest f32 and moves outward at the largest f32, so the first substep's
-            // position is past the largest f32 whatever the step is.
+            // A huge and finite state is not the loader's to judge. The body's centre of
+            // mass is at the origin, it moves down at the largest f32, and its gravity
+            // scale is the largest f32: the first kick of the first substep takes the
+            // velocity past the largest f32 (`check_poison_model`).
             let mut bytes = sane.clone();
-            image::write_f32(&mut bytes, at("position"), f32::MAX);
-            image::write_f32(&mut bytes, at("linear_velocity"), f32::MAX);
+            for (i, y) in [0.0, POISON_VELOCITY_Y, 0.0].into_iter().enumerate() {
+                image::write_f32(&mut bytes, at("position") + 4 * i, 0.0);
+                image::write_f32(&mut bytes, at("linear_velocity") + 4 * i, y);
+            }
+            image::write_f32(&mut bytes, at("gravity_scale"), POISON_GRAVITY_SCALE);
             let mut world = World::read_image(&bytes, &scene.assets, &scene.caps)
-                .unwrap_or_else(|e| panic!("an image with a huge and finite velocity was refused with {e:?}; seed {seed:#x}"));
+                .unwrap_or_else(|e| panic!("an image with a huge and finite velocity and gravity scale, the body at the origin, was refused with {e:?}; {at_step}"));
+            let loaded = world
+                .body_state(body)
+                .expect("body_state of the loaded body");
+            let origin = norm(scenes::v3(loaded.position));
+            assert!(
+                origin <= WORKING_RANGE_M,
+                "the loaded body's origin is {origin} m from the world's; the image puts its centre of mass at \
+                 the origin; {at_step}"
+            );
+            assert_eq!(
+                loaded.linear_velocity.y.to_bits(),
+                POISON_VELOCITY_Y.to_bits(),
+                "the loaded body does not have the velocity of the image; {at_step}"
+            );
             let loaded_hash = scenes::hash_of(&world);
             let mut snapshot = RollbackSnapshot::new();
             world
@@ -2350,7 +2497,8 @@ fn at_03_12_non_finite_state_poisons_the_world() {
             assert_eq!(
                 world.step().err(),
                 Some(PhysError::NonFinite),
-                "the step after the huge velocity; seed {seed:#x}"
+                "the first step of a body at the origin with a velocity of -f32::MAX and a gravity scale of \
+                 f32::MAX; {at_step}"
             );
             assert_eq!(
                 world.step().err(),
