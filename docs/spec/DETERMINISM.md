@@ -105,9 +105,12 @@ toolchain. NOT TESTED: whether Clippy accepts the current list (no Rust on this 
     combination included; `|x| <= 1` for `asin, acos`; `x > 0` for `ln`; `x >= 0` for
     `sqrt`, `-0.0` included; every finite `f32` for `min, max, clamp`, with `lo <= hi`.
   - **Outside the domain** (a NaN, an infinity, `asin(2)`, `ln(0)`, `sqrt(-1)`, `clamp`
-    with `lo > hi`) no value is prescribed [PROPOSED in the Phase 3 plan fix run, D-034].
-    A function must return and not panic, and it must return the same thing on every
-    platform. Every NaN counts as one value: the bits of a NaN are not compared.
+    with `lo > hi`) no value is prescribed (proposed in the Phase 3 plan fix run, D-034;
+    accepted by the user on 2026-12-10, D-035: "outside its domain, a det:: function
+    gives the same bits everywhere"). A function must return and not panic, and it must
+    return the same thing on every platform. In the test every NaN counts as one value:
+    the bits of a NaN are not compared (row 10 of the table in section 2). Whether the
+    user's "same bits" is meant for a NaN too is an open question of D-035.
 - **Where the algorithms come from:** to be fixed in the Phase 3 plan. Two options:
   port the single-precision routines of an existing open library with a permissive
   license and attribute them (CLAUDE.md rule 14), or derive polynomials here. Either way

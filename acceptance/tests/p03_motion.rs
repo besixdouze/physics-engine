@@ -5,9 +5,10 @@
 //!
 //! Every test runs its reference model (which the pass rule must accept, or the limit
 //! could not be met) and its wrong models (which the pass rule must reject: the N-oracle
-//! checks) **before** it calls the engine for the first time. One test has no model to
-//! run: `at_03_11_force_torque_and_impulse_wake_a_sleeping_body` compares worlds of the
-//! engine with each other, so its negative checks need an engine.
+//! checks) **before** it calls the engine for the first time. Two tests have no model to
+//! run: `at_03_11_force_torque_and_impulse_wake_a_sleeping_body` and
+//! `at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored` compare worlds of
+//! the engine with each other, so their negative checks need an engine.
 
 #[path = "support/p03.rs"]
 mod p03;
@@ -171,7 +172,10 @@ const DISTINCT_SCALE: f64 = 1.0e-3;
 const PUSH_CASES_PER_SEED: usize = 100;
 
 /// The wake rule (the user's decision of 2026-12-09, D-034): bodies for each seed, the
-/// ticks a body sleeps before the command, and the ticks compared after it.
+/// ticks a body sleeps before the command, and the ticks compared after it. The rule for
+/// a disabled body (the user's decision of 2026-12-10, D-035) uses the first and the last
+/// of the three. They are counts of cases and of ticks, not tolerances: both tests
+/// compare bit for bit.
 const WAKE_CASES_PER_SEED: usize = 20;
 const WAKE_SLEEP_TICKS: u64 = 2;
 const WAKE_TICKS_AFTER: u64 = 3;
@@ -1347,6 +1351,125 @@ fn at_03_11_force_torque_and_impulse_wake_a_sleeping_body() {
         println!(
             "AT-03-11 wake: seed {seed:#x}: {} bodies; force, torque and impulse wake a sleeping body and act as \
              on the same body awake; on static and kinematic bodies they are ignored",
+            cases.len()
+        );
+    }
+}
+
+/// The case's dynamic body, disabled; put to sleep first if `asleep` says so.
+fn disabled_world(case: &PushCase, rate: u32, asleep: bool) -> (World, BodyHandle) {
+    let (mut world, body) = pushed_world(case, rate, BodyType::Dynamic);
+    if asleep {
+        world.set_asleep(body, true).expect("set_asleep");
+    }
+    world.set_enabled(body, false).expect("set_enabled");
+    (world, body)
+}
+
+// Catches: a force, torque or impulse that a disabled body stores and gets back when it is
+// enabled again; one that changes its velocity, wakes it or enables it; one that is kept
+// somewhere outside the hashed state and acts later; and one that is refused.
+// Negative check: the same command on the same body while it is enabled must change the
+// state hash, so every case's command is one that leaves a trace where it is not ignored.
+// Like the wake test, this compares worlds of the engine with each other: it needs an
+// engine, and no model runs first.
+//
+// The user's decision of 2026-12-10 (`docs/DECISIONS.md` D-035): "a force on a disabled
+// body is ignored, as for static and kinematic; add a test." It is read here for the three
+// commands, as the rule for static and kinematic bodies names them (D-034), and for a
+// disabled body that sleeps as well: the command does not wake it.
+#[test]
+fn at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored() {
+    for seed in seeds() {
+        let mut rng = Rng::new(seed, 0x0311_0004);
+        let cases: Vec<PushCase> = (0..WAKE_CASES_PER_SEED)
+            .map(|case| push_case(&mut rng, case))
+            .collect();
+        for (index, case) in cases.iter().enumerate() {
+            let rate = scenes::DEFAULT_RATES_HZ[index % 2];
+            for asleep in [false, true] {
+                // The control: the same body, enabled, takes each command.
+                for command in COMMANDS {
+                    let at = format!(
+                        "case {index} at {rate} Hz, {command:?} on the enabled body (asleep: {asleep}), seed {seed:#x}"
+                    );
+                    let (mut enabled, body) = pushed_world(case, rate, BodyType::Dynamic);
+                    if asleep {
+                        enabled.set_asleep(body, true).expect("set_asleep");
+                    }
+                    let untouched = scenes::hash_of(&enabled);
+                    assert_eq!(
+                        give(&mut enabled, body, case, command),
+                        Ok(()),
+                        "{at}: the command is not Ok"
+                    );
+                    assert_ne!(
+                        scenes::hash_of(&enabled),
+                        untouched,
+                        "{at}: the command leaves no trace in the state, so this case cannot show that a disabled \
+                         body ignores it"
+                    );
+                }
+
+                // The disabled body gets all three commands. It is enabled again in the same
+                // tick (a command that was kept has had no step in which it could be
+                // cleared) or after some ticks.
+                for wait in [0, WAKE_TICKS_AFTER] {
+                    let at = format!(
+                        "case {index} at {rate} Hz, a disabled body (asleep: {asleep}), enabled again after {wait} \
+                         ticks, seed {seed:#x}"
+                    );
+                    let (mut pushed, body) = disabled_world(case, rate, asleep);
+                    let (mut left_alone, twin) = disabled_world(case, rate, asleep);
+                    assert_eq!(
+                        scenes::hash_of(&pushed),
+                        scenes::hash_of(&left_alone),
+                        "{at}: the same calls made two different worlds"
+                    );
+                    for command in COMMANDS {
+                        let (hash, bytes) = (scenes::hash_of(&pushed), scenes::image_of(&pushed));
+                        assert_eq!(
+                            give(&mut pushed, body, case, command),
+                            Ok(()),
+                            "{at}: {command:?} is not Ok"
+                        );
+                        assert!(
+                            scenes::hash_of(&pushed) == hash && scenes::image_of(&pushed) == bytes,
+                            "{at}: {command:?} changed the state; it must be ignored"
+                        );
+                    }
+                    for tick in 1..=wait {
+                        scenes::plain_step(&mut pushed);
+                        scenes::plain_step(&mut left_alone);
+                        assert_eq!(
+                            scenes::hash_of(&pushed),
+                            scenes::hash_of(&left_alone),
+                            "{at}: {tick} ticks later, still disabled, the body differs from one that got no command"
+                        );
+                    }
+                    pushed.set_enabled(body, true).expect("set_enabled");
+                    left_alone.set_enabled(twin, true).expect("set_enabled");
+                    assert_eq!(
+                        scenes::hash_of(&pushed),
+                        scenes::hash_of(&left_alone),
+                        "{at}: enabled again, the body differs from one that got no command"
+                    );
+                    for tick in 1..=WAKE_TICKS_AFTER {
+                        scenes::plain_step(&mut pushed);
+                        scenes::plain_step(&mut left_alone);
+                        assert_eq!(
+                            scenes::hash_of(&pushed),
+                            scenes::hash_of(&left_alone),
+                            "{at}: {tick} ticks after it was enabled again the body differs from one that got no \
+                             command: something of a command was kept"
+                        );
+                    }
+                }
+            }
+        }
+        println!(
+            "AT-03-11 disabled: seed {seed:#x}: {} bodies, awake and asleep; force, torque and impulse on a disabled \
+             body are ignored: in the call, while it stays disabled and after it is enabled again",
             cases.len()
         );
     }

@@ -60,6 +60,10 @@ impl World {
     /// if the hull has no volume (all points in one plane, on one line or at one place;
     /// `docs/spec/MATH.md` 4.3), or if it has more than 64 corners (`ARCHITECTURE.md`
     /// section 8). A hull of exactly 64 corners is taken (`docs/DECISIONS.md` D-034).
+    ///
+    /// The 64 is counted on the corners of the hull, not on the points given: a set of
+    /// any number of points is taken if its hull has 64 corners or fewer, and the asset is
+    /// the hull of all of them (the user's decision of 2026-12-10, D-035).
     pub fn register_hull(
         &mut self,
         _id: AssetId,
@@ -118,9 +122,11 @@ impl World {
     /// tick and is cleared at its end (`ARCHITECTURE.md` section 5, stage 8).
     ///
     /// On a sleeping dynamic body the call clears the sleep flag and the force acts. On a
-    /// static or a kinematic body it is ignored and returns `Ok`: nothing is stored, and
-    /// the state hash does not change (`docs/DECISIONS.md` D-034). The same holds for
-    /// `apply_impulse` and `apply_torque`.
+    /// static or a kinematic body, and on a disabled body of any type, it is ignored and
+    /// returns `Ok`: nothing is stored, no flag changes, and the state hash does not
+    /// change (`docs/DECISIONS.md` D-034 and D-035). A disabled body that sleeps stays
+    /// asleep, and nothing of the command is there when the body is enabled again. The
+    /// same holds for `apply_impulse` and `apply_torque`.
     pub fn apply_force(
         &mut self,
         _body: BodyHandle,
@@ -132,7 +138,7 @@ impl World {
 
     /// Changes the velocities at once: `dv = P / m`, `dw = I_world^-1 (r x P)` with `r`
     /// from the centre of mass to the world point. Wakes a sleeping dynamic body; ignored
-    /// on a static or a kinematic body, as `apply_force`.
+    /// on a static, a kinematic or a disabled body, as `apply_force`.
     pub fn apply_impulse(
         &mut self,
         _body: BodyHandle,
@@ -143,7 +149,7 @@ impl World {
     }
 
     /// Adds a torque for the next tick, as `apply_force`. Wakes a sleeping dynamic body;
-    /// ignored on a static or a kinematic body.
+    /// ignored on a static, a kinematic or a disabled body.
     pub fn apply_torque(&mut self, _body: BodyHandle, _torque: Vec3) -> Result<(), PhysError> {
         unimplemented!()
     }
@@ -170,7 +176,8 @@ impl World {
         unimplemented!()
     }
 
-    /// A disabled body is not simulated.
+    /// A disabled body is not simulated, and a force, torque or impulse on it is ignored
+    /// (`apply_force`).
     pub fn set_enabled(&mut self, _body: BodyHandle, _enabled: bool) -> Result<(), PhysError> {
         unimplemented!()
     }

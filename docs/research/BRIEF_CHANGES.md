@@ -611,6 +611,11 @@ what the proposed words say, and says so in its own comments. The items only mak
 locked text say what is tested. The line numbers are those of the file as it is locked
 today. If the user wants them, the next run writes them as one patch.
 
+**The user's decision of 2026-12-10 (D-035): "BC-40 to BC-44: not now; bundle them into
+the patch at Phase 3 approval."** No patch is written for them until then. The plan fix
+run 2 of that day added words to BC-41 and BC-43 for the two rules the user decided (a
+disabled body; a hull's corners), and a note to BC-43 on what the locked words require.
+
 ### BC-40. AT-03-03: which value "2 ulp" is measured from, what "its whole domain" is, and what the test catches (proposed)
 - What is wrong (review findings m1, m2, m5, m3 and m4):
   - Line 696 has "Expected: the correctly rounded value, computed in the support folder
@@ -652,9 +657,12 @@ today. If the user wants them, the next run writes them as one patch.
   - In "Ranges", at the end: `; `N` from 1 to 8 substeps`.
   - In "Expected", at the end: ` A force, a torque or an impulse on a sleeping dynamic
     body clears its sleep flag and acts as on the same body awake. On a static or a
-    kinematic body each is ignored and returns `Ok` (D-034).`
+    kinematic body, and on a disabled body of any type, each is ignored and returns `Ok`
+    (D-034, D-035).` (The words about a disabled body were added on 2026-12-10 for the
+    user's decision of that day.)
 - The tests: `PUSH_MAX_STEPS = 8` in `acceptance/tests/p03_motion.rs`, as the plan
-  proposed it; `at_03_11_force_torque_and_impulse_wake_a_sleeping_body`.
+  proposed it; `at_03_11_force_torque_and_impulse_wake_a_sleeping_body`;
+  `at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored` (D-035).
 
 ### BC-42. AT-03-08: a refusal counts for links; commands pending at the save; the layout (proposed)
 - What is wrong (review findings m8, M3 and m12): lines 780 to 782 have "for every field
@@ -684,13 +692,26 @@ today. If the user wants them, the next run writes them as one patch.
   - In place of "with a huge velocity": `with a huge velocity and position (Phase 3 has
     no world bound: `NETCODE.md` 6)`.
   - In "Ranges", in place of "`mu_k > mu_s`)": ``mu_k > mu_s`, restitution outside 0 to
-    1, a hull with fewer than 4 points, with no volume or with more than 64 corners, a
-    capacity above the format's limit)`.
+    1, a hull with fewer than 4 points, with no volume or with more than 64 corners
+    (counted on the corners of the hull, whatever the number of points given), a
+    capacity above the format's limit)`. (The words in brackets about the corners were
+    added on 2026-12-10 for the user's decision of that day, D-035.)
 - **For the Phase 4 plan run.** When the loader starts to enforce the world bound, the
   locked test `at_03_12_non_finite_state_poisons_the_world` fails as written: it
   requires `read_image` to accept a body at `f32::MAX`. That run has to propose the new
   way to poison a world, and the change of this test is the user's (unlock). It is in
   STATUS.md under "Reminders by phase".
+- **Checked on 2026-12-10 at the user's order (D-035, point 7): the locked words cannot
+  be met with the body inside the 4 km working range.** A linear velocity of `f32::MAX`
+  alone gives a finite position for 30 to 120 ticks; a huge angular velocity alone gives
+  `NonFinite` or a finite state depending on how the turn of `MATH.md` 3.3 is coded
+  (the tests' own reference models stay finite). "A huge velocity" with "on the next
+  step" therefore needs the body within one tick's travel of the largest `f32`. So the
+  words proposed above ("and position") are right for Phase 3 only, and Phase 4 needs a
+  new way to poison a world and new words for it. One way that keeps the body inside
+  4 km: `with a huge pending force on a body lighter than `h` kg`, for which
+  `v + h F / m` is out of range in every order of the operations. Which way is taken is
+  the user's decision at the Phase 4 unlock.
 
 ### BC-44. AT-03-09: the math module's own hash lines; wasm32 (proposed)
 - What is wrong (review findings M2 and m11): line 789 has "Setup: the scenes of
