@@ -1,15 +1,21 @@
 //! The deterministic math module (`docs/spec/DETERMINISM.md` 4, rule 1 and rule 9).
 //!
-//! **Phase 3 plan run: signatures only.** Every function body is `unimplemented!()`.
+//! Each function is within 2 ulp of the true value, and within 2 ulp of the true value
+//! rounded to `f32`, over its whole domain (AT-03-03; `DETERMINISM.md` 4 says which inputs
+//! are the domain). Each is written with `+ - * /`, casts and bit operations only, in one
+//! fixed order of operations, so that the bits are the same on every platform (AT-03-09
+//! hashes the results of every function here and CI compares the hashes). `sqrt` is the
+//! language's, which is correctly rounded. `min`, `max` and `clamp` follow the one rule of
+//! `DETERMINISM.md` row 9. No function here calls a `std` math method: the gate's lint
+//! list refuses them in this crate.
 //!
-//! What the build run has to deliver: each function within 2 ulp of the true value, and
-//! within 2 ulp of the true value rounded to `f32`, over its whole domain (AT-03-03;
-//! `DETERMINISM.md` 4 says which inputs are the domain), written with `+ - * /` only, in
-//! one fixed order of operations, so that the bits are the same on every platform
-//! (AT-03-09 hashes the results of every function here and CI compares the hashes).
-//! `sqrt` is the language's, which is correctly rounded. `min`, `max` and `clamp` follow
-//! the one rule of `DETERMINISM.md` row 9. No function here may call a `std` math method:
-//! the gate's lint list refuses them in this crate.
+//! **Where the algorithms come from.** `sin`, `cos`, `sin_cos`, `tan`, `asin`, `acos`,
+//! `atan`, `atan2`, `exp` and `ln` are ports to Rust of the single-precision routines of
+//! FreeBSD's `msun` (`lib/msun/src` at the commit
+//! `c8341e61540641af9bc591794387e679c0a93513`), in the four files of the folder `det/`.
+//! Each of those files names the source files it was made from and carries their notice
+//! (Sun Microsystems, 1993: free to use, copy, modify and distribute, provided the notice
+//! is preserved).
 //!
 //! **A NaN and an infinity** (the user's decisions of 2026-12-10, `docs/DECISIONS.md`
 //! D-036 and D-037; `DETERMINISM.md` 4 has the table; AT-03-09 compares all 32 bits of
@@ -31,6 +37,8 @@
 //! front of an operation that makes a NaN anyway, and then the processor's NaN comes out
 //! instead of the fixed one (measured for `sqrt` in the plan fix run 4; see [`sqrt`]).
 
+mod exp_ln;
+mod inverse;
 mod rem_pio2;
 mod trig;
 
@@ -72,21 +80,21 @@ pub fn tan(x: f32) -> f32 {
 
 /// The arc sine of `x` in `[-1, 1]`, in `[-pi/2, pi/2]`. A NaN or `|x| > 1`, an infinity
 /// included: the fixed NaN of this module.
-pub fn asin(_x: f32) -> f32 {
-    unimplemented!()
+pub fn asin(x: f32) -> f32 {
+    inverse::asin(x)
 }
 
 /// The arc cosine of `x` in `[-1, 1]`, in `[0, pi]`. A NaN or `|x| > 1`, an infinity
 /// included: the fixed NaN of this module.
-pub fn acos(_x: f32) -> f32 {
-    unimplemented!()
+pub fn acos(x: f32) -> f32 {
+    inverse::acos(x)
 }
 
 /// The arc tangent of `x`, in `[-pi/2, pi/2]`. `atan(+inf)` and `atan(-inf)` are `pi/2`
 /// and `-pi/2` rounded to the nearest `f32` (the bits `0x3FC9_0FDB` and `0xBFC9_0FDB`;
 /// D-037). A NaN: the fixed NaN of this module.
-pub fn atan(_x: f32) -> f32 {
-    unimplemented!()
+pub fn atan(x: f32) -> f32 {
+    inverse::atan(x)
 }
 
 /// The angle of the point `(x, y)`, in `[-pi, pi]`, with the IEEE rules for zeros:
@@ -97,22 +105,22 @@ pub fn atan(_x: f32) -> f32 {
 /// `x` finite: `±pi/2`; both infinite: `±pi/4` for `x = +inf` and `±3 pi/4` for
 /// `x = -inf`; `y` finite and `x = +inf`: `±0`; `y` finite and `x = -inf`: `±pi`. A NaN
 /// in either place: the fixed NaN of this module.
-pub fn atan2(_y: f32, _x: f32) -> f32 {
-    unimplemented!()
+pub fn atan2(y: f32, x: f32) -> f32 {
+    inverse::atan2(y, x)
 }
 
 /// `e^x`. Overflows to infinity and underflows to zero as the rounded true value does.
 /// `exp(+inf)` is plus infinity and `exp(-inf)` is `+0` (D-037). A NaN: the fixed NaN of
 /// this module.
-pub fn exp(_x: f32) -> f32 {
-    unimplemented!()
+pub fn exp(x: f32) -> f32 {
+    exp_ln::exp(x)
 }
 
 /// The natural logarithm of `x > 0`. `ln(+inf)` is plus infinity; `ln(+0)` and `ln(-0)`
 /// are minus infinity (D-037). A NaN or a negative number, minus infinity included: the
 /// fixed NaN of this module.
-pub fn ln(_x: f32) -> f32 {
-    unimplemented!()
+pub fn ln(x: f32) -> f32 {
+    exp_ln::ln(x)
 }
 
 /// The square root of `x >= 0`, correctly rounded (IEEE). `sqrt(-0)` is `-0` and
