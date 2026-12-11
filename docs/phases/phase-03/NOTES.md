@@ -13,9 +13,10 @@
 
 ## Result in three lines
 
-1. **All 31 locked Phase 3 tests pass on this PC, in debug and in release.** Steps 1 to
-   13 of PLAN.md are built and committed; no test, tolerance or locked file was changed,
-   and the gate check says GREEN.
+1. **All 31 locked Phase 3 tests pass, in debug and in release, on this PC and in CI on
+   Windows, Linux and macOS; the state hashes of the three systems are identical** (CI
+   run 48838042546, the first green one of Phase 3). No test, tolerance or locked file
+   was changed, and the gate check says GREEN.
 2. **One thing is NOT RUN: the four N-mutation trials of step 14** (BLOCKED B11). The
    guard refused the `robocopy` you had allowed, and I tried nothing else.
 3. **Nineteen choices of mine wait for you (D-038, a to s; none approved but q).** The
@@ -35,12 +36,12 @@ test name is a function in the file named, under `acceptance/tests/`.
 | G3.4 intermediate-axis flip; momentum and energy drift | `p03_motion.rs`: `at_03_04_intermediate_axis_flip`, `at_03_05_free_rotation_keeps_energy_and_momentum` | MET on this PC, debug and release |
 | G3.5 fixed-step accumulator | `p03_state.rs`: `at_03_07_fixed_step_accumulator` | MET on this PC, debug and release |
 | G3.6 state hash and first snapshot | `p03_state.rs`: `at_03_08_replay_after_restore_gives_the_same_hashes`, `at_03_08_hash_covers_every_field_of_the_schema`, `at_03_08_rollback_with_pending_forces_replays_bit_for_bit`, `at_03_08_image_layout_matches_snapshot_md` | MET on this PC, debug and release |
-| G3.7 one math module; hashes equal across the CI platforms | One module: `crates/phys_math/src/det/`, and the lint (`cargo clippy --workspace --all-targets --locked -- -D warnings`, exit 0) refuses `std` math in the core crates. On one PC: `p03_determinism.rs`, `at_03_09_same_hashes_run_against_run`; the debug and release hash files are the same (`cmp`, below). Across platforms: the CI job `hashes` | One PC: MET. **Across platforms: see "CI" at the end of this file** |
+| G3.7 one math module; hashes equal across the CI platforms | One module: `crates/phys_math/src/det/`, and the lint (`cargo clippy --workspace --all-targets --locked -- -D warnings`, exit 0) refuses `std` math in the core crates. On one PC: `p03_determinism.rs`, `at_03_09_same_hashes_run_against_run`; the debug and release hash files are the same (`cmp`, below). Across platforms: the CI job `hashes`, run 48838042546: six files (Windows, Linux, macOS; debug and release), 661 lines each, identical | **MET for the three CI platforms.** wasm32: NOT RUN (row K18) |
 | E1 the report of your outside gate has no RED | Yours to run. Mine: `python tools/gate/gate.py check --phase 3 --type build` says `VERDICT: GREEN` with no warning line | NOT RUN (yours) |
-| E2 all earlier tests still pass in debug and release | The two commands above: every test of the workspace passes in both. No acceptance test existed before Phase 3. `python tools/gate/selftest.py`: NOT RUN by me on this PC; CI runs it as its last step | MET for the tests; self-test: see "CI" |
+| E2 all earlier tests still pass in debug and release | The two commands above: every test of the workspace passes in both. No acceptance test existed before Phase 3. `python tools/gate/selftest.py`: NOT RUN by me on this PC; CI ran it on the three systems, `113/113 checks passed` on each (run 48838042546), and CI's debug and release test steps passed on all three | MET |
 | E3 every criterion maps to a named test, command or section | This table | MET |
 | E4 save, restore and replay covers every new piece of state | `at_03_08_hash_covers_every_field_of_the_schema` (every field of every record, through the loader), `at_03_08_replay_after_restore_gives_the_same_hashes` (both snapshot kinds), `at_03_08_rollback_with_pending_forces_replays_bit_for_bit`. In the engine one list of fields makes the image, the hash and the rollback snapshot (`crates/phys_world/src/snapshot.rs`), so a field cannot be in one and not in another. Limit: `SNAPSHOT.md` 5, "The limit, stated" | MET on this PC, debug and release |
-| E5 hashes match on every CI platform; missing ones listed | The CI job `hashes` (your commit 2105d83). It names wasm32 as not run (row K18) | **See "CI"** |
+| E5 hashes match on every CI platform; missing ones listed | The CI job `hashes` (your commit 2105d83). It names wasm32 as not run (row K18). Run 48838042546: `OK: 6 files, 661 lines each, identical line by line.` ("CI", at the end of this file) | **MET for Windows, Linux and macOS.** Missing platform, listed: wasm32 |
 | E6 no heap allocation in `World::step()` | `p03_alloc.rs`: `at_03_10_no_heap_allocation_in_step`. It counts from the first step of a world, with bodies added and removed between steps | MET on this PC, debug and release |
 | E7 hot-path changes have benchmarks with machine, command and raw output | `docs/benchmarks/BENCHMARKS.md` section 7; six raw files under `docs/benchmarks/raw/`; "Benchmarks", below | MET (one PC) |
 | E8 known limits written down; README matches what exists | "Known limits", below; `docs/STATUS.md` rows K6, K11, K17 to K21; README.md, section "Built in phase 3, not yet through its gate": each item names its test | MET, with the deviation named below (the section's place) |
@@ -189,8 +190,9 @@ differs from the source.
    test". The README's own rule says that section "lists only work that passed its phase
    gate", and Phase 3 has not. So what Phase 3 built is in a section of its own, "Built
    in phase 3, not yet through its gate", each item with its test. At approval the
-   section's content moves up. The claim about Windows, Linux and macOS is worded by
-   what CI showed ("CI", below).
+   section's content moves up. The sentence about Windows, Linux and macOS was written
+   after CI had shown it ("CI", below); the commit before said "nothing is claimed
+   across systems yet".
 3. **Your order says "in phys_math and phys_world"; PLAN.md puts step 6 in
    `phys_collision` and step 7 in `phys_dynamics`.** I followed PLAN.md. Your answer of
    2026-12-11: "following PLAN.md (phys_collision and phys_dynamics too) is correct".
@@ -285,8 +287,9 @@ differs from the source.
    developer who creates the Rigidbody first and the colliders later, or uses a
    Rigidbody with no collider, would see `AddForce` do nothing. An explicit mass would
    be new state in the image and the hash. Not approved; row K21 of STATUS.
-3. **One computer.** Everything here ran on one Windows PC. The other systems are CI's
-   ("CI"). wasm32 is not run anywhere (row K18).
+3. **Three systems, and one PC for the rest.** The tests and the hash comparison ran on
+   this PC and on CI's Windows, Linux and macOS ("CI"). The benchmarks and the measured
+   ulp tables are from this PC only. wasm32 is not run anywhere (row K18).
 4. **A math module made of `std` calls would pass every test on one PC** (row K20). The
    module here calls none; the lint is what shows it, and the CI comparison.
 5. **No world bound** (row K19): a body at any finite position loads and steps. Phase 4.
@@ -352,8 +355,10 @@ None. There is no viewer before Phase 4.
    absolute terms) is my own derivation in the file. If it were too small, a side test
    could answer wrongly without going to the exact path. No test would show that except
    by an open hull.
-3. **Whether CI's three systems agree**: see "CI". Before the push everything had run on
-   one PC only, and the NaN guards on bits were checked in release on this PC only.
+3. **What the agreement of the three systems is worth.** They agree on 661 lines, and
+   that is as far as the claim goes: the inputs are the test's (three seeds), the scenes
+   have no contacts, and two of the three systems are x86_64. An input that the test
+   does not draw could still differ; I know of none.
 4. **The D-038 choices**, most of all: the shapeless body (b); a velocity given to a
    static body is checked and dropped (c); a push whose result is not finite is refused
    with `InvalidArgument` and does not poison the world (d); what `WakeMode::Auto`
@@ -411,5 +416,43 @@ does.
 
 ## CI
 
-**NOT RUN when this file was committed.** The push is the next action; the result of
-every job, the new job `hashes` among them, is added here by the commit after it.
+**Run 48838042546 on commit 34447c1 (the push of 2026-12-11, 14 commits): success. All
+four jobs passed. It is the first green CI run of Phase 3, and the first run of the job
+`hashes`.**
+
+    $ gh run view 48838042546 --json jobs       (name | status | conclusion)
+    checks (ubuntu-latest) | completed | success
+    checks (macos-latest) | completed | success
+    checks (windows-latest) | completed | success
+    state hashes equal on every platform | completed | success
+
+- **Each of the three `checks` jobs ran every step, and every step passed:** Format,
+  Lint, Tests (debug), Tests (release), Upload the state hashes, Build for wasm32, Gate
+  self-test. The self-test printed `113/113 checks passed` on each system. No job was
+  cancelled, so nothing had to be rerun.
+- **The new job `hashes`** ("state hashes equal on every platform"), its own lines:
+
+        present     p03-hashes-windows-x86_64-debug.txt  (52142 bytes)
+        present     p03-hashes-windows-x86_64-release.txt  (52142 bytes)
+        present     p03-hashes-linux-x86_64-debug.txt  (52142 bytes)
+        present     p03-hashes-linux-x86_64-release.txt  (52142 bytes)
+        present     p03-hashes-macos-aarch64-debug.txt  (52142 bytes)
+        present     p03-hashes-macos-aarch64-release.txt  (52142 bytes)
+        NOT RUN     wasm32, debug and release: built by the checks job, never run (no test runner in CI)
+        identical   p03-hashes-linux-x86_64-release.txt  and  p03-hashes-linux-x86_64-debug.txt  (661 lines)
+        identical   p03-hashes-macos-aarch64-debug.txt  and  p03-hashes-linux-x86_64-debug.txt  (661 lines)
+        identical   p03-hashes-macos-aarch64-release.txt  and  p03-hashes-linux-x86_64-debug.txt  (661 lines)
+        identical   p03-hashes-windows-x86_64-debug.txt  and  p03-hashes-linux-x86_64-debug.txt  (661 lines)
+        identical   p03-hashes-windows-x86_64-release.txt  and  p03-hashes-linux-x86_64-debug.txt  (661 lines)
+      OK: 6 files, 661 lines each, identical line by line.
+
+- **One more check of mine:** I downloaded CI's four Linux and macOS files to the
+  scratch folder and compared each with this PC's file (`cmp`): the same, byte for byte.
+  So this PC, CI's Windows, CI's Linux (x86_64) and CI's macOS (arm64) agree on all 661
+  lines, in debug and in release. The lines cover the results of the math module (28
+  lines for each seed) and the scenes.
+- **What this does not show:** wasm32 (not run anywhere; row K18); any processor or
+  system outside these three; and the engine once it has contacts.
+- **The patch itself worked as written**: it had never run on GitHub before (B2).
+- The commit that records this result starts one more CI run. It changes documents
+  only. Its result is in my closing message, not in this file.

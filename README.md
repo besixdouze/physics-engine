@@ -54,11 +54,12 @@ There are no contacts, no joints and no sleeping rules. What exists is the layer
   the first time (`at_03_08_replay_after_restore_gives_the_same_hashes`,
   `at_03_08_rollback_with_pending_forces_replays_bit_for_bit`,
   `at_03_08_hash_covers_every_field_of_the_schema`).
-- **Same input, same bits, on the systems that were compared.** On one Windows PC the debug
-  and the release build give the same hashes over 661 lines of math results and scene states
-  (`at_03_09_same_hashes_run_against_run`). Windows, Linux and macOS are compared with each
-  other by the CI job `hashes`. **That job had not run when this was written, so nothing is
-  claimed across systems yet.** wasm32 is not run.
+- **Same input, same bits, on the systems that were compared.** The test
+  `at_03_09_same_hashes_run_against_run` writes 661 lines of hashes over math results and
+  scene states. The CI job `hashes` compares the files of Windows (x86_64), Linux (x86_64)
+  and macOS (arm64), each in a debug and a release build: all six were identical in CI run
+  48838042546. **Limits:** these are scenes without contacts and the inputs the test draws;
+  wasm32 is built and never run; no other system or processor was compared.
 - **Bad input is refused, not stored.** A value that is not a number, a negative radius, a
   hull turned inside out: the call returns an error and the world is unchanged
   (`at_03_12_bad_numbers_are_refused`, `at_03_02_inward_winding_is_refused`). A step whose
