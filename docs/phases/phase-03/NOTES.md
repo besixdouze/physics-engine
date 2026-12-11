@@ -21,7 +21,8 @@ step, in debug and in release, on this PC (Windows 11, rustc 1.100.1).
 | 3 | `det::sin`, `cos`, `sin_cos`, `tan`: port of FreeBSD `msun` | `at_03_03_sin_cos_tan_within_2_ulp` | 16090e2 |
 | 4 | `det::asin`, `acos`, `atan`, `atan2`, `exp`, `ln`: port of FreeBSD `msun` | `at_03_03_inverse_exp_ln_sqrt_within_their_ulp` | 947d522 |
 | 5 | Mass properties (`phys_math::mass`): closed forms, a closed mesh by signed tetrahedra, the compound sum, the principal frame by 8 Jacobi sweeps | `at_03_02_inward_winding_is_refused` | dccecd7 |
-| 6 | `phys_collision`: `Geometry` (shape data), `HullAsset` (hull builder, content hash), exact side tests; `phys_math::fnv` | unit tests only (PLAN: the hull is reached through step 8) | the commit after dccecd7 |
+| 6 | `phys_collision`: `Geometry` (shape data), `HullAsset` (hull builder, content hash), exact side tests; `phys_math::fnv` | unit tests only (PLAN: the hull is reached through step 8) | c1aebe9 |
+| 7 | `phys_dynamics`: the body records (`BodyHot`, `BodyCold`) and the integrator (`integrate`, `apply_impulse`, `add_force`, `add_torque`, origin and centre-of-mass conversion) | unit tests only (21, debug and release) | the commit after c1aebe9 |
 
 ### Steps 5 and 6: evidence
 
