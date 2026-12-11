@@ -179,12 +179,32 @@ toolchain. NOT TESTED: whether Clippy accepts the current list (no Rust on this 
       operation that itself produces a NaN for the guarded inputs is written on the bits.
       AT-03-09 fails the float form in a release build: the reviewer's throwaway engine
       with that form passed all 31 tests in debug and failed AT-03-09 in release.
-- **Where the algorithms come from:** to be fixed in the Phase 3 plan. Two options:
-  port the single-precision routines of an existing open library with a permissive
-  license and attribute them (CLAUDE.md rule 14), or derive polynomials here. Either way
-  the code is plain Rust in `phys_math`, not a dependency. The `libm` crate as a
-  dependency is **not** proposed: its default features enable architecture-specific
-  routines (VERIFIED, its `Cargo.toml`).
+- **Where the algorithms come from** (decided in the Phase 3 plan, done in the Phase 3
+  build run of 2026-12-11): `sin`, `cos`, `sin_cos`, `tan`, `asin`, `acos`, `atan`,
+  `atan2`, `exp` and `ln` are a port of the single-precision routines of FreeBSD's
+  `msun` (`github.com/freebsd/freebsd-src`, folder `lib/msun/src`), pinned at the commit
+  `c8341e61540641af9bc591794387e679c0a93513`. VERIFIED: each file was downloaded at that
+  commit and ported from the downloaded text.
+  - Fourteen C files in four Rust files under `crates/phys_math/src/det/`:
+    `rem_pio2.rs` (`e_rem_pio2f.c`, `k_rem_pio2.c`); `trig.rs` (`k_sinf.c`, `k_cosf.c`,
+    `k_tanf.c`, `s_sinf.c`, `s_cosf.c`, `s_tanf.c`); `inverse.rs` (`e_asinf.c`,
+    `e_acosf.c`, `s_atanf.c`, `e_atan2f.c`); `exp_ln.rs` (`e_expf.c`, `e_logf.c`).
+  - Each Rust file keeps Sun's notice ("Permission to use, copy, modify, and distribute
+    this software is freely granted, provided that this notice is preserved") and lists
+    its sources (CLAUDE.md rule 14). The notice is compatible with MIT OR Apache-2.0.
+  - What differs from the source: the fixed NaN of this section where the source
+    computes `x - x`; the value of an overflow or underflow is returned directly where
+    the source computes it to raise a flag; the reduction kernel is ported for the one
+    way the `f32` routines call it; no library function is called (`scalbn` is a
+    multiplication by an exact power of two, `floor` is a cast and a comparison).
+  - `sqrt` is the IEEE operation behind a guard on the bits (above). `min`, `max` and
+    `clamp` are the rule of row 9. None of the four is ported.
+  - The code is plain Rust in `phys_math`, not a dependency. The `libm` crate is **not**
+    used: its default features enable architecture-specific routines (VERIFIED, its
+    `Cargo.toml`).
+  - Measured by AT-03-03 on Windows (three seeds, 100,000 inputs each): at most 1.000
+    ulp for nine of the ten ported functions and 1.388 ulp for `atan2`, against a limit
+    of 2 (`docs/phases/phase-03/NOTES.md`).
 - **How little it is used:** the free-rotation rule in `MATH.md` 3.3 needs no
   trigonometry. The hot loop uses `sqrt` and division only. The module serves joint
   limits (`atan2`, `acos`), user-facing helpers (axis-angle) and tools.
