@@ -6,8 +6,8 @@
 //! properties, and its place in the portable image. Collision arrives with Phases 4 to 7.
 
 use crate::hull::HullAsset;
-use phys_math::Vec3;
 use phys_math::mass::{self, MassError, Solid};
+use phys_math::{Quat, Vec3};
 
 /// What a shape is, in its own frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -132,12 +132,118 @@ impl Geometry {
     }
 }
 
+/// One slot of the world's shape array (`ARCHITECTURE.md` 4.1: "kind, size data or asset
+/// slot, local pose, material, ... body index, generation"). Every field is state: it is
+/// in the portable image and in the state hash (`SNAPSHOT.md` 4, section 6 of the image).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShapeRecord {
+    pub geometry: Geometry,
+    /// The shape's origin in the body's frame.
+    pub local_position: Vec3,
+    /// Shape axes to body axes. Unit length.
+    pub local_rotation: Quat,
+    /// kg/m^3. State, because a body's mass is recomputed from the shapes that are left
+    /// when one is destroyed (`docs/DECISIONS.md` D-033).
+    pub density: f32,
+    pub static_friction: f32,
+    pub kinetic_friction: f32,
+    pub restitution: f32,
+    /// The slot of the body the shape is attached to.
+    pub body: u32,
+    /// The next shape of the same body, or `u32::MAX`.
+    pub next_shape: u32,
+    /// The generation of the slot's handle. Never 0 once used.
+    pub generation: u32,
+    pub in_use: bool,
+}
+
+impl ShapeRecord {
+    /// A slot that was never used. A slot that is free again holds this with its
+    /// generation kept: the image writes such a slot as zeros after `in_use`.
+    pub const EMPTY: ShapeRecord = ShapeRecord {
+        geometry: Geometry::Sphere { radius: 0.0 },
+        local_position: Vec3::ZERO,
+        local_rotation: Quat {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            w: 0.0,
+        },
+        density: 0.0,
+        static_friction: 0.0,
+        kinetic_friction: 0.0,
+        restitution: 0.0,
+        body: 0,
+        next_shape: 0,
+        generation: 0,
+        in_use: false,
+    };
+
+    /// The shape's mass, centre and inertia in the **body's** frame: the geometry's own
+    /// (`Geometry::solid`) turned by the local rotation and moved to the local position
+    /// (`MATH.md` 4.4).
+    pub fn solid(&self, hulls: &[HullAsset]) -> Result<Solid, MassError> {
+        Ok(self
+            .geometry
+            .solid(self.density, hulls)?
+            .placed(self.local_rotation, self.local_position))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn v(x: f32, y: f32, z: f32) -> Vec3 {
         Vec3::new(x, y, z)
+    }
+
+    #[test]
+    fn a_shape_s_solid_is_its_geometry_s_at_its_place_in_the_body() {
+        // A box of 1 x 2 x 4 m (half sides 0.5, 1, 2), a quarter turn about Z, moved to
+        // (10, 0, 0): its mass stays, its centre is the local position, and the quarter
+        // turn exchanges the moments about X and Y.
+        let record = ShapeRecord {
+            geometry: Geometry::Box {
+                half_extents: v(0.5, 1.0, 2.0),
+            },
+            local_position: v(10.0, 0.0, 0.0),
+            local_rotation: Quat {
+                x: 0.0,
+                y: 0.0,
+                z: core::f32::consts::FRAC_1_SQRT_2,
+                w: core::f32::consts::FRAC_1_SQRT_2,
+            },
+            density: 100.0,
+            body: 3,
+            next_shape: u32::MAX,
+            generation: 1,
+            in_use: true,
+            ..ShapeRecord::EMPTY
+        };
+        let own = record.geometry.solid(record.density, &[]).expect("a box");
+        let placed = record.solid(&[]).expect("a box in a body");
+        assert_eq!(placed.mass, own.mass);
+        assert_eq!(placed.center, [10.0, 0.0, 0.0]);
+        assert!((placed.inertia[0][0] - own.inertia[1][1]).abs() < 1.0e-6 * own.inertia[1][1]);
+        assert!((placed.inertia[1][1] - own.inertia[0][0]).abs() < 1.0e-6 * own.inertia[0][0]);
+        assert!((placed.inertia[2][2] - own.inertia[2][2]).abs() < 1.0e-6 * own.inertia[2][2]);
+        // A hull whose slot has no asset, and a density that is no density, are errors.
+        let lost = ShapeRecord {
+            geometry: Geometry::Hull { slot: 0 },
+            ..record
+        };
+        assert_eq!(lost.solid(&[]), Err(MassError::BadIndex));
+        let weightless = ShapeRecord {
+            density: 0.0,
+            ..record
+        };
+        assert_eq!(weightless.solid(&[]), Err(MassError::InvalidInput));
+        // The empty slot is the image's free slot: every number zero, so it has no solid.
+        let empty = ShapeRecord::EMPTY;
+        assert_eq!((empty.generation, empty.body, empty.next_shape), (0, 0, 0));
+        assert_eq!(empty.geometry.size(), Vec3::ZERO);
+        assert_eq!(empty.solid(&[]), Err(MassError::InvalidInput));
     }
 
     fn unit_cube() -> HullAsset {

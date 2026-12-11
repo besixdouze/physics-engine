@@ -19,4 +19,4 @@ mod shape;
 pub use hull::{
     HULL_BUILDER_VERSION, HullAsset, HullError, MAX_HULL_CORNERS, MAX_HULL_TRIANGLES, content_hash,
 };
-pub use shape::{Geometry, NO_ASSET_SLOT};
+pub use shape::{Geometry, NO_ASSET_SLOT, ShapeRecord};

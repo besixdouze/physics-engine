@@ -14,6 +14,7 @@
 
 mod body;
 mod integrate;
+mod wake;
 
 pub use body::{
     BodyCold, BodyHot, BodyType, FLAG_ALL, FLAG_ASLEEP, FLAG_ENABLED, FLAG_TYPE_MASK,
@@ -23,3 +24,4 @@ pub use integrate::{
     add_force, add_torque, apply_impulse, center_from_origin, integrate, move_center_of_mass,
     origin,
 };
+pub use wake::{LINEAR_SLOP, SLEEP_SPEED, state_differs};
