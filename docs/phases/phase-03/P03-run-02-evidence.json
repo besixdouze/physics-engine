@@ -1,0 +1,678 @@
+{
+  "verdict": "RED",
+  "red": [
+    "Locked test p03_alloc::at_03_10_no_heap_allocation_in_step in 'acceptance-debug': FAILED",
+    "Locked test p03_determinism::at_03_09_same_hashes_run_against_run in 'acceptance-debug': FAILED",
+    "Locked test p03_mass::at_03_02_compound_without_a_destroyed_part in 'acceptance-debug': FAILED",
+    "Locked test p03_mass::at_03_02_hull_and_compound_against_two_oracles in 'acceptance-debug': FAILED",
+    "Locked test p03_mass::at_03_02_inward_winding_is_refused in 'acceptance-debug': FAILED",
+    "Locked test p03_mass::at_03_02_sphere_box_capsule_closed_forms in 'acceptance-debug': FAILED",
+    "Locked test p03_math::at_03_03_body_point_moves_at_w_cross_r in 'acceptance-debug': FAILED",
+    "Locked test p03_math::at_03_03_inverse_exp_ln_sqrt_within_their_ulp in 'acceptance-debug': FAILED",
+    "Locked test p03_math::at_03_03_min_max_clamp_follow_the_one_rule in 'acceptance-debug': FAILED",
+    "Locked test p03_math::at_03_03_quaternion_and_matrix_helpers in 'acceptance-debug': FAILED",
+    "Locked test p03_math::at_03_03_sin_cos_tan_within_2_ulp in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_01_free_fall_matches_the_integrator in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_02_a_part_attached_or_removed_keeps_the_motion in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_03_body_point_of_an_unequal_body_moves_at_w_cross_r in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_04_intermediate_axis_flip in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_05_free_rotation_keeps_energy_and_momentum in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_06_orientation_update_accuracy in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_11_force_and_torque_do_not_outlive_their_tick in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_11_force_at_a_point_and_torque_turn_the_body in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_11_force_torque_and_impulse_wake_a_sleeping_body in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_11_forces_and_impulses in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_11_set_body_state_wakes_as_its_mode_says in 'acceptance-debug': FAILED",
+    "Locked test p03_motion::at_03_13_damping_is_what_the_document_says in 'acceptance-debug': FAILED",
+    "Locked test p03_state::at_03_07_fixed_step_accumulator in 'acceptance-debug': FAILED",
+    "Locked test p03_state::at_03_08_hash_covers_every_field_of_the_schema in 'acceptance-debug': FAILED",
+    "Locked test p03_state::at_03_08_image_layout_matches_snapshot_md in 'acceptance-debug': FAILED",
+    "Locked test p03_state::at_03_08_replay_after_restore_gives_the_same_hashes in 'acceptance-debug': FAILED",
+    "Locked test p03_state::at_03_08_rollback_with_pending_forces_replays_bit_for_bit in 'acceptance-debug': FAILED",
+    "Locked test p03_state::at_03_12_bad_numbers_are_refused in 'acceptance-debug': FAILED",
+    "Locked test p03_state::at_03_12_non_finite_state_poisons_the_world in 'acceptance-debug': FAILED",
+    "Locked test p03_alloc::at_03_10_no_heap_allocation_in_step in 'acceptance-release': FAILED",
+    "Locked test p03_determinism::at_03_09_same_hashes_run_against_run in 'acceptance-release': FAILED",
+    "Locked test p03_mass::at_03_02_compound_without_a_destroyed_part in 'acceptance-release': FAILED",
+    "Locked test p03_mass::at_03_02_hull_and_compound_against_two_oracles in 'acceptance-release': FAILED",
+    "Locked test p03_mass::at_03_02_inward_winding_is_refused in 'acceptance-release': FAILED",
+    "Locked test p03_mass::at_03_02_sphere_box_capsule_closed_forms in 'acceptance-release': FAILED",
+    "Locked test p03_math::at_03_03_body_point_moves_at_w_cross_r in 'acceptance-release': FAILED",
+    "Locked test p03_math::at_03_03_inverse_exp_ln_sqrt_within_their_ulp in 'acceptance-release': FAILED",
+    "Locked test p03_math::at_03_03_min_max_clamp_follow_the_one_rule in 'acceptance-release': FAILED",
+    "Locked test p03_math::at_03_03_quaternion_and_matrix_helpers in 'acceptance-release': FAILED",
+    "Locked test p03_math::at_03_03_sin_cos_tan_within_2_ulp in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_01_free_fall_matches_the_integrator in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_02_a_part_attached_or_removed_keeps_the_motion in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_03_body_point_of_an_unequal_body_moves_at_w_cross_r in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_04_intermediate_axis_flip in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_05_free_rotation_keeps_energy_and_momentum in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_06_orientation_update_accuracy in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_11_force_and_torque_do_not_outlive_their_tick in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_11_force_at_a_point_and_torque_turn_the_body in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_11_force_torque_and_impulse_on_a_disabled_body_are_ignored in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_11_force_torque_and_impulse_wake_a_sleeping_body in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_11_forces_and_impulses in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_11_set_body_state_wakes_as_its_mode_says in 'acceptance-release': FAILED",
+    "Locked test p03_motion::at_03_13_damping_is_what_the_document_says in 'acceptance-release': FAILED",
+    "Locked test p03_state::at_03_07_fixed_step_accumulator in 'acceptance-release': FAILED",
+    "Locked test p03_state::at_03_08_hash_covers_every_field_of_the_schema in 'acceptance-release': FAILED",
+    "Locked test p03_state::at_03_08_image_layout_matches_snapshot_md in 'acceptance-release': FAILED",
+    "Locked test p03_state::at_03_08_replay_after_restore_gives_the_same_hashes in 'acceptance-release': FAILED",
+    "Locked test p03_state::at_03_08_rollback_with_pending_forces_replays_bit_for_bit in 'acceptance-release': FAILED",
+    "Locked test p03_state::at_03_12_bad_numbers_are_refused in 'acceptance-release': FAILED",
+    "Locked test p03_state::at_03_12_non_finite_state_poisons_the_world in 'acceptance-release': FAILED"
+  ],
+  "approval": [],
+  "warn": [
+    "Command 'workspace-tests' failed with exit code 101 (can be expected in a plan run; read the output)",
+    "Command 'acceptance-debug' failed with exit code 101 (can be expected in a plan run; read the output)",
+    "Command 'acceptance-release' failed with exit code 101 (can be expected in a plan run; read the output)",
+    "72 code markers to read (see the marker list)"
+  ],
+  "lock_code": "fd92968bc282",
+  "saved_code": "fd92968bc282",
+  "script_matches": true,
+  "locked_test_count": 31,
+  "new_tests": [],
+  "modified": [],
+  "deleted": [],
+  "added": [],
+  "forbidden": [],
+  "core": [],
+  "markers": [
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:3",
+      "text": "//! **Phase 3 plan run: signatures only.** Every function body is `unimplemented!()`."
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:31",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:36",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:42",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:47",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:53",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:59",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:66",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:78",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:85",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:92",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:107",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:115",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:122",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/det.rs:130",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/lib.rs:5",
+      "text": "//! body is `unimplemented!()`, so every call panics, and nothing in it may be said to work."
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/mass.rs:3",
+      "text": "//! **Phase 3 plan run: signatures only.** Every function body is `unimplemented!()`."
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/mass.rs:43",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:3",
+      "text": "//! **Phase 3 plan run: signatures only.** Every function body is `unimplemented!()`. The"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:20",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:25",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:30",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:55",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:60",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:65",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:70",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:78",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:87",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:100",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:105",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_math/src/types.rs:114",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/body.rs:72",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/body.rs:122",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/body.rs:143",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/config.rs:18",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/config.rs:39",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/error.rs:48",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/host.rs:32",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/host.rs:37",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/lib.rs:5",
+      "text": "//! body is `unimplemented!()`, so every call panics, and nothing in it may be said to work."
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/snapshot.rs:23",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/snapshot.rs:32",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/snapshot.rs:46",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/snapshot.rs:52",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/snapshot.rs:105",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:33",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:39",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:44",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:49",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:55",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:72",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:77",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:82",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:96",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:103",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:108",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:120",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:126",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:151",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:163",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:171",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:179",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:183",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:193",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:199",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:205",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:213",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:220",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:225",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:230",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:236",
+      "text": "unimplemented!()"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/world.rs:246",
+      "text": "unimplemented!()"
+    }
+  ],
+  "notes_hash": "7121598a7703bd7b2d4da8979d41084b70dc5305bf3fa611b41512dd1d29dd33",
+  "commands": [
+    {
+      "name": "format",
+      "argv": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit": 0,
+      "seconds": 0.8,
+      "totals": null
+    },
+    {
+      "name": "clippy",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit": 0,
+      "seconds": 1.2,
+      "totals": null
+    },
+    {
+      "name": "workspace-tests",
+      "argv": [
+        "cargo",
+        "test",
+        "--workspace",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 101,
+      "seconds": 52.8,
+      "totals": {
+        "passed": 0,
+        "failed": 31,
+        "ignored": 0,
+        "filtered": 0
+      }
+    },
+    {
+      "name": "acceptance-debug",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "phys_acceptance",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 101,
+      "seconds": 50.6,
+      "totals": {
+        "passed": 0,
+        "failed": 31,
+        "ignored": 0,
+        "filtered": 0
+      }
+    },
+    {
+      "name": "acceptance-release",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "phys_acceptance",
+        "--release",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 101,
+      "seconds": 9.5,
+      "totals": {
+        "passed": 0,
+        "failed": 31,
+        "ignored": 0,
+        "filtered": 0
+      }
+    }
+  ]
+}

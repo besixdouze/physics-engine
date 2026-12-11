@@ -2,10 +2,15 @@
 # self-test (docs/ROADMAP.md G2.5). The cargo commands are the ones in tools/gate/gate.json,
 # so CI and the gate measure the same thing.
 #
+# From Phase 3 (docs/ROADMAP.md G3.7 and E5; docs/spec/ACCEPTANCE.md AT-03-09; docs/DECISIONS.md
+# D-033): every system writes its state hashes to a file, in debug and in release, and the job
+# `hashes` fails unless all the files are the same, line by line. They are compared run
+# against run. No reference file of hashes is stored anywhere.
+#
 # Protected file (.github/workflows/** in tools/gate/gate.json). Once the user has locked it,
 # only the user changes it.
 #
-# Both actions are pinned to a full commit hash, so a moved tag cannot change what runs.
+# Every action is pinned to a full commit hash, so a moved tag cannot change what runs.
 name: ci
 
 on:
@@ -61,6 +66,17 @@ jobs:
       - name: Tests (release)
         run: cargo test --workspace --release --locked --no-fail-fast
 
+      # The test at_03_09_same_hashes_run_against_run wrote one file in each of the two test
+      # steps above (acceptance/tests/p03_determinism.rs). The step runs after a failure too,
+      # and fails if there is no file: a system that wrote no hashes must not look complete.
+      - name: Upload the state hashes
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: p03-hashes-${{ matrix.os }}
+          path: target/tmp/p03-hashes-*.txt
+          if-no-files-found: error
+
       - name: Build for wasm32
         run: cargo build -p phys_wasm --target wasm32-unknown-unknown --locked
 
@@ -71,3 +87,111 @@ jobs:
 
       - name: Gate self-test
         run: python tools/gate/selftest.py
+
+  # Gate items G3.7 and E5. Runs also when a `checks` job failed or was cancelled, so that a
+  # missing system is named and fails the job, and is never passed over in silence.
+  hashes:
+    name: state hashes equal on every platform
+    needs: checks
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download the hash files of every system
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: p03-hashes-*
+          path: hashes
+          merge-multiple: true
+
+      - name: Set up Python
+        if: always()
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      # The whole rule is here, in a locked file. A file that is missing, empty or different
+      # fails the job. The lines that all systems agree on are printed in full.
+      - name: Compare the hash files
+        if: always()
+        shell: python
+        run: |
+          import pathlib
+          import sys
+
+          SYSTEMS = ["windows-x86_64", "linux-x86_64", "macos-aarch64"]
+          BUILDS = ["debug", "release"]
+          EXPECTED = [f"p03-hashes-{system}-{build}.txt" for system in SYSTEMS for build in BUILDS]
+          # AT-03-09 names four platforms. This workflow builds wasm32 and has no test runner for it.
+          NOT_RUN = ["wasm32, debug and release: built by the checks job, never run (no test runner in CI)"]
+          FIRST_LINE = "p03-hashes format 1"
+
+          folder = pathlib.Path("hashes")
+          found = {}
+          if folder.is_dir():
+              for path in sorted(folder.glob("p03-hashes-*.txt")):
+                  found[path.name] = path.read_bytes()
+
+          print("State hashes of every system and build, compared run against run.")
+          print("There is no stored reference: a file is compared only with the other files of this run.")
+          print()
+          problems = []
+          for name in EXPECTED:
+              if name in found:
+                  print(f"  present     {name}  ({len(found[name])} bytes)")
+              else:
+                  print(f"  MISSING     {name}")
+                  problems.append(f"{name} is missing: that system or build wrote no hashes in this run")
+          for name in found:
+              if name not in EXPECTED:
+                  print(f"  unexpected  {name}  (compared with the others; the list in this job is out of date)")
+          for line in NOT_RUN:
+              print(f"  NOT RUN     {line}")
+          print()
+
+          texts = {}
+          for name, data in found.items():
+              try:
+                  text = data.decode("ascii")
+              except UnicodeDecodeError:
+                  problems.append(f"{name} is not plain text")
+                  continue
+              lines = text.split("\n")
+              if "\r" in text or not text.endswith("\n") or lines[0] != FIRST_LINE:
+                  problems.append(f"{name} is not in the expected form (first line '{FIRST_LINE}', lines end with LF)")
+                  continue
+              hashes = [line for line in lines[1:-1] if " hash=" in line or " all=" in line]
+              if not hashes or len(hashes) != len(lines) - 2:
+                  problems.append(f"{name} holds {len(hashes)} hash lines in {len(lines) - 2} lines: nothing to compare")
+                  continue
+              texts[name] = lines[:-1]
+
+          names = list(texts)
+          if len(names) < 2:
+              problems.append(f"{len(names)} usable file(s): a comparison needs at least two")
+          for name in names[1:]:
+              first, other = texts[names[0]], texts[name]
+              if first == other:
+                  print(f"  identical   {name}  and  {names[0]}  ({len(other)} lines)")
+                  continue
+              different = [k for k in range(min(len(first), len(other))) if first[k] != other[k]]
+              print(f"  DIFFERENT   {name}  and  {names[0]}: {len(first)} and {len(other)} lines, {len(different)} lines differ")
+              for k in different[:10]:
+                  print(f"    line {k + 1}")
+                  print(f"      {names[0]}: {first[k]}")
+                  print(f"      {name}: {other[k]}")
+              problems.append(f"{name} differs from {names[0]}")
+          print()
+
+          if names:
+              print(f"The lines of {names[0]}:")
+              for line in texts[names[0]]:
+                  print(f"  {line}")
+              print()
+
+          if problems:
+              print("FAILED:")
+              for problem in problems:
+                  print(f"  - {problem}")
+              sys.exit(1)
+          print(f"OK: {len(names)} files, {len(texts[names[0]])} lines each, identical line by line.")
