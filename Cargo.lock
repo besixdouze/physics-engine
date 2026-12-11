@@ -204,6 +204,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "phys_bench"
+version = "0.0.0"
+dependencies = [
+ "phys_dynamics",
+ "phys_math",
+ "phys_world",
+]
+
+[[package]]
 name = "phys_collision"
 version = "0.0.0"
 dependencies = [
