@@ -1,0 +1,41 @@
+# phys_bench hash
+# arguments: hash --out docs/benchmarks/raw/p03-2026-12-11-hash.csv --note "cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)" --note "memory: 34262806528 bytes" --note "os: Microsoft Windows 11 Home 10.0.26300, power plan High performance" --note "rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file" --note "commit c4ef6c2, working tree clean" --note "command: cargo run --release --locked -q -p phys_bench -- hash --out docs/benchmarks/raw/p03-2026-12-11-hash.csv, with these notes"
+# os: windows, arch: x86_64
+# build: release
+# RUSTFLAGS in the environment of this run: (not set)
+# threads: 1 (the engine has no threads in Phase 3)
+# image format version 1, determinism version 1, engine version 1 (read from the header of an image this run wrote)
+# note (as given on the command line): cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)
+# note (as given on the command line): memory: 34262806528 bytes
+# note (as given on the command line): os: Microsoft Windows 11 Home 10.0.26300, power plan High performance
+# note (as given on the command line): rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file
+# note (as given on the command line): commit c4ef6c2, working tree clean
+# note (as given on the command line): command: cargo run --release --locked -q -p phys_bench -- hash --out docs/benchmarks/raw/p03-2026-12-11-hash.csv, with these notes
+# every timing: 100 calls that are not timed, then 1000 samples timed one by one, 5 runs. median_ns and p99_ns are nearest-rank values of one run's samples
+# the row with run = median-of-5: median_ns is the median of the 5 medians, min_median_ns and max_median_ns are their spread, p99_ns is the median of the 5 p99, worst_ns is the worst sample of all runs
+bench,case,size,run,samples,median_ns,p99_ns,worst_ns,min_median_ns,max_median_ns,per_item_ns,over_16_7_ms,awake_min,awake_max,refused,bytes
+# hash: one sample is one World::state_hash() of the world of the step benchmark with `size` bodies, after 100 ticks. bytes is what the hash covers: sections 2 to 10 of the image. per_item_ns is the time for one byte
+hash,World::state_hash,100,1,1000,22100,24800,115800,,,0.874,0,,,,25288
+hash,World::state_hash,100,2,1000,22100,25300,109800,,,0.874,0,,,,25288
+hash,World::state_hash,100,3,1000,22100,24400,54100,,,0.874,0,,,,25288
+hash,World::state_hash,100,4,1000,22100,23600,57700,,,0.874,0,,,,25288
+hash,World::state_hash,100,5,1000,22100,23500,35200,,,0.874,0,,,,25288
+hash,World::state_hash,100,median-of-5,5000,22100,24400,115800,22100,22100,0.874,0,,,,25288
+hash,World::state_hash,200,1,1000,44200,55300,88600,,,0.875,0,,,,50488
+hash,World::state_hash,200,2,1000,44200,53200,125300,,,0.875,0,,,,50488
+hash,World::state_hash,200,3,1000,44200,55300,153300,,,0.875,0,,,,50488
+hash,World::state_hash,200,4,1000,44200,55000,128300,,,0.875,0,,,,50488
+hash,World::state_hash,200,5,1000,44200,49600,106500,,,0.875,0,,,,50488
+hash,World::state_hash,200,median-of-5,5000,44200,55000,153300,44200,44200,0.875,0,,,,50488
+hash,World::state_hash,500,1,1000,110400,136300,582700,,,0.876,0,,,,126088
+hash,World::state_hash,500,2,1000,110400,132100,174300,,,0.876,0,,,,126088
+hash,World::state_hash,500,3,1000,110400,128900,187200,,,0.876,0,,,,126088
+hash,World::state_hash,500,4,1000,110400,135000,214300,,,0.876,0,,,,126088
+hash,World::state_hash,500,5,1000,110400,125100,164000,,,0.876,0,,,,126088
+hash,World::state_hash,500,median-of-5,5000,110400,132100,582700,110400,110400,0.876,0,,,,126088
+hash,World::state_hash,1000,1,1000,220800,276400,322400,,,0.876,0,,,,252088
+hash,World::state_hash,1000,2,1000,220800,293500,535600,,,0.876,0,,,,252088
+hash,World::state_hash,1000,3,1000,220800,262200,326200,,,0.876,0,,,,252088
+hash,World::state_hash,1000,4,1000,221000,273400,363600,,,0.877,0,,,,252088
+hash,World::state_hash,1000,5,1000,220800,276000,411400,,,0.876,0,,,,252088
+hash,World::state_hash,1000,median-of-5,5000,220800,276000,535600,220800,221000,0.876,0,,,,252088
