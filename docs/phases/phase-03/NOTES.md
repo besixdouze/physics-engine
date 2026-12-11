@@ -16,7 +16,73 @@ step, in debug and in release, on this PC (Windows 11, rustc 1.100.1).
 
 | Step | What | Green after it | Commit |
 |---|---|---|---|
-| 1 | `Vec3`, `Quat`, `Mat3` (`phys_math::types`) | `at_03_03_quaternion_and_matrix_helpers`, `at_03_03_body_point_moves_at_w_cross_r` | this one |
+| 1 | `Vec3`, `Quat`, `Mat3` (`phys_math::types`) | `at_03_03_quaternion_and_matrix_helpers`, `at_03_03_body_point_moves_at_w_cross_r` | 068723f |
+| 2 | `det::min`, `max`, `clamp`, `sqrt` | `at_03_03_min_max_clamp_follow_the_one_rule` | 1b77e56 (**wrong message**, see "My slips") |
+| 3 | `det::sin`, `cos`, `sin_cos`, `tan`: port of FreeBSD `msun` | `at_03_03_sin_cos_tan_within_2_ulp` | 16090e2 |
+| 4 | `det::asin`, `acos`, `atan`, `atan2`, `exp`, `ln`: port of FreeBSD `msun` | `at_03_03_inverse_exp_ln_sqrt_within_their_ulp` | this one |
+
+### Steps 2 to 4: evidence
+
+    $ cargo test -p phys_math --locked            (and the same with --release)
+    test result: ok. 38 passed; 0 failed; 0 ignored
+    $ cargo test -p phys_acceptance --locked --release --test p03_math
+    test at_03_03_body_point_moves_at_w_cross_r ... ok
+    test at_03_03_min_max_clamp_follow_the_one_rule ... ok
+    test at_03_03_inverse_exp_ln_sqrt_within_their_ulp ... ok
+    test at_03_03_sin_cos_tan_within_2_ulp ... ok
+    test at_03_03_quaternion_and_matrix_helpers ... ok
+    test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+    $ cargo clippy --workspace --all-targets --locked -- -D warnings      exit 0
+
+Worst error the locked test measures (the larger of: from the true value, from the true
+value rounded to `f32`; three seeds, 100 000 inputs each; debug, `--nocapture`):
+
+| Function | Worst | Limit |
+|---|---|---|
+| `sin`, `cos`, `tan`, `sin_cos` | 1.000 ulp | 2 |
+| `asin`, `acos`, `atan`, `exp`, `ln` | 1.000 ulp | 2 |
+| `atan2` | 1.388 ulp | 2 |
+| `sqrt` | 0.000 ulp | 0 |
+
+(1.000 means: the result was the `f32` next to the correctly rounded one at least once,
+and never further.)
+
+**The port.** Source: `github.com/freebsd/freebsd-src`, `lib/msun/src`, pinned at the
+commit `c8341e61540641af9bc591794387e679c0a93513` (the newest commit that touched that
+folder on 2026-12-11, dated 2026-11-16; VERIFIED: I downloaded each file at that commit
+and ported from the downloaded text). Fourteen files, in four Rust files under
+`crates/phys_math/src/det/`, each with Sun's notice and the list of its sources:
+
+| Rust file | From |
+|---|---|
+| `rem_pio2.rs` | `e_rem_pio2f.c`, `k_rem_pio2.c` |
+| `trig.rs` | `k_sinf.c`, `k_cosf.c`, `k_tanf.c`, `s_sinf.c`, `s_cosf.c`, `s_tanf.c` |
+| `inverse.rs` | `e_asinf.c`, `e_acosf.c`, `s_atanf.c`, `e_atan2f.c` |
+| `exp_ln.rs` | `e_expf.c`, `e_logf.c` |
+
+PLAN.md section 11 lists twelve files; `s_cosf.c` and `s_tanf.c` are the two more (the
+plan read `s_sinf.c` as the pattern of all three). `k_tanf.c` carries a notice of 2004
+with the same permission; it is kept too.
+
+What differs from the source, in every file: the fixed NaN instead of `x - x`; the value
+of an overflow or underflow returned directly where the source computes it to raise a
+flag; constants written with the source's bits and compared with its decimals by a unit
+test. In `rem_pio2.rs`: the kernel is ported for one input word and `prec = 0` only (the
+one way the `f32` routines call it); `scalbn` is a multiplication by an exact power of
+two and `floor` is a cast and a comparison, so no library function is called; and the
+source's two open-ended loops carry a bound so that no index can leave its array (see
+"What I am least sure about").
+
+## My slips
+
+1. **Commit 1b77e56 is step 2 and carries step 1's message.** The message file was not
+   rewritten (the tool refused the write because I had not read the file first) and the
+   commit ran in the same batch. The content is right: `crates/phys_math/src/det.rs`
+   only. I did not amend it: CLAUDE.md says never rewrite history unless asked. The
+   message of 16090e2 says so too. Say the word and I reword it before the push.
+2. **One guard refusal, my own slip** (rule of 2026-12-08): I named a locked support
+   file in a shell command with `sed` to read some lines. Refused; redone once with the
+   Grep tool; nothing was written.
 
 ### Step 1: evidence
 
