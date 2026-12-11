@@ -1,49 +1,63 @@
 P03-accept.patch: the words of the locked docs/spec/ACCEPTANCE.md that the Phase 3 tests need
 (the user's order of 2026-12-10, docs/DECISIONS.md D-036: "for me to apply at approval").
-Written in the Phase 3 plan fix run 3 of 2026-12-10. NOT APPLIED: the file is locked, and only
-the user changes it. No test depends on it being applied.
+Written in the Phase 3 plan fix run 3 of 2026-12-10. Rewritten in the plan fix run 4 of the
+same day for the user's decision on the infinities (D-037). NOT APPLIED: the file is locked,
+and only the user changes it. No test depends on it being applied.
 
 What it changes in docs/spec/ACCEPTANCE.md (docs/research/BRIEF_CHANGES.md has each item with
 its reason):
   BC-45  Section 1, "Method bounds": the user's sentence, "the error must shrink when the step
          is halved, until it reaches the rounding floor of the stored f32 state".
-  BC-40  AT-03-03: what "its whole domain" is; which value the 2 ulp, and the 0 ulp of sqrt,
-         are measured from; std math is caught by AT-03-09 and by the lint, not here.
+  BC-40  AT-03-03: where in "its whole domain" the 2 ulp are measured; which value the 2 ulp,
+         and the 0 ulp of sqrt, are measured from; std math is caught by AT-03-09 and by the
+         lint, not here.
   BC-41  AT-03-11: N from 1 to 8 substeps; what a force, a torque or an impulse does to a
          sleeping, a static, a kinematic and a disabled body.
   BC-42  AT-03-08: a save with a force and a torque pending; the byte layout of SNAPSHOT.md 4;
          a changed link, count, asset reference or type bit may be refused by the loader, a
          static body made kinematic may not.
   BC-43  AT-03-12: the list of out-of-range values; the image that poisons a world keeps the
-         body at the origin (velocity -f32::MAX, gravity scale f32::MAX). Rewritten in this
-         run for the user's decision on finding M3: no unlock in Phase 4 is needed.
-  BC-44  AT-03-09: the math module's own hash lines; the one NaN outside a function's domain;
-         wasm32 is built and not run; std math on one computer is the lint's to refuse.
+         body at the origin (velocity -f32::MAX, gravity scale f32::MAX). Rewritten in the
+         run 3 for the user's decision on finding M3: no unlock in Phase 4 is needed.
+  BC-44  AT-03-09: the math module's own hash lines; the one NaN outside a function's domain
+         and the exact result at an infinity (D-037); wasm32 is built and not run; std math
+         on one computer is the lint's to refuse.
+
+Changed in the run 4 against the run 3's patch, for D-037 (three places, nothing else):
+  AT-03-03, "Ranges": the bracket after "over its whole domain" says that the 2 ulp are
+         measured at the finite inputs and that the result at an infinity is exact and
+         compared by AT-03-09. It said that the domain is the finite inputs.
+  AT-03-09, "Setup": "over NaNs, the infinities and inputs outside its domain". It said
+         "over inputs outside its domain".
+  AT-03-09, "Expected": what is outside a domain (a NaN argument, or an input with no
+         defined result), and the exact result at an infinity and for ln at zero.
 
 Not in this patch: the optional sentence of BC-40 (the plan's numbers for the helpers), and
-BC-46 to BC-48, which are proposals of the run that the user did not order. They are in
+BC-46 to BC-48, which are proposals of the run 3 that the user did not order. They are in
 P03-accept-more.patch, next to this file, and apply on top of this one.
 
-Words in this patch that are the run's own and that the user has not seen (D-036, "Choices"):
-  the bits 0x7FC00000 of the one NaN (BC-44);
+Words in this patch that are the runs' own and that the user has not seen (D-036, "Choices";
+D-037, "Choices"):
   "a static body made kinematic may not" (BC-42);
   the bracket after "std math" in "Catches" of AT-03-09 (BC-44);
-  "at 30, 60, 120 and 240 Hz with the default substep count and with 1, 2, 4 and 8" (BC-43).
+  "at 30, 60, 120 and 240 Hz with the default substep count and with 1, 2, 4 and 8" (BC-43);
+  the three places changed for D-037, listed above: the user's rule in the spec's words.
+(The bits 0x7FC00000 of the one NaN were on this list. The user's order of D-037 names them.)
 
 sha256 of docs/spec/ACCEPTANCE.md, LF line ends:
   before  b3a745c3e2df01a704f20e749a72a07c1eab9c23d36050da012a191936536299
-  after   314e9a2c0e9cd1ba580d982839f76e94b7d5fe3969853bc723698b0bc49f54b9
+  after   0da9e6c6ad73c80af7c3363dca1b6a35c5fa6a84e6c663da458a30c93ec65157
 
 To apply (the user's step; the file is locked):
   git apply --check docs/phases/phase-03/P03-accept.patch
   git apply docs/phases/phase-03/P03-accept.patch
 then your lock (one CHANGED line for this file), commit, push.
 
-Checked in the run that wrote it: in a clone of commit 3d7b39f outside the project, both
+Checked in the run that rewrote it: in a clone of commit 65894e6 outside the project, both
 commands pass on this file as it is here, and the patched file has the sha256 "after".
 
 diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
-index e10082b..9268b15 100644
+index e10082b..09cfb32 100644
 --- a/docs/spec/ACCEPTANCE.md
 +++ b/docs/spec/ACCEPTANCE.md
 @@ -158,7 +158,8 @@ engine code. Four are used by many tests:
@@ -56,13 +70,14 @@ index e10082b..9268b15 100644
 
  **Units.** SI, radians, right-handed, Y up (`MATH.md` 1).
 
-@@ -691,16 +692,21 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+@@ -691,16 +692,22 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
  - Setup: the functions `sin, cos, sin_cos, tan, asin, acos, atan, atan2, exp, ln, sqrt`, the
    engine's own `min, max, clamp`, and the quaternion and matrix helpers, called directly.
  - Step and platforms: no stepping; all four.
 -- Ranges: 1e5 seeded inputs per function over its whole domain, plus the special points
-+- Ranges: 1e5 seeded inputs per function over its whole domain (every finite `f32` at which
-+  the function has a real value; `DETERMINISM.md` 4 has the list), plus the special points
++- Ranges: 1e5 seeded inputs per function over its whole domain (measured at every finite
++  `f32` at which the function has a real value; at an infinity the result is exact and
++  AT-03-09 compares it; `DETERMINISM.md` 4 has the list), plus the special points
    (0, -0, the ends of the domain, multiples of pi/2, subnormals).
  - Expected: the correctly rounded value, computed in the support folder with `f64` and
    rounded to `f32`. Also: rotating a vector by `q` gives `R(q) v`; `q` and `-q` give the
@@ -81,7 +96,7 @@ index e10082b..9268b15 100644
  - Negative check: N-oracle with the right-multiplied quaternion derivative.
 
  **AT-03-04. Intermediate-axis flip** (G3.4)
-@@ -777,24 +783,33 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+@@ -777,24 +784,35 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
  - Step and platforms: defaults (section 1); all four.
  - Ranges: 1 to 200 bodies; save tick T up to 300; K from 1 to 300 ticks after it.
  - Expected: save at tick T, run K ticks, hash; restore, replay the same inputs, hash; equal.
@@ -102,17 +117,19 @@ index e10082b..9268b15 100644
  **AT-03-09. One deterministic math module; same hashes everywhere** (G3.7, E5)
 -- Setup: the scenes of AT-03-01, 04, 05 and 08 run for 600 ticks; each platform writes its
 +- Setup: the scenes of AT-03-01, 04, 05 and 08 run for 600 ticks, and every function of the
-+  math module over the seeded inputs of AT-03-03 and over inputs outside its domain, one
-+  hash line for each; each platform writes its
++  math module over the seeded inputs of AT-03-03 and over NaNs, the infinities and inputs
++  outside its domain, one hash line for each; each platform writes its
    hashes to a file; a CI job compares the files.
  - Step and platforms: 60 Hz; all four, each in debug and in release.
  - Ranges: those of the named tests, 3 seeds each.
  - Expected: identical on all four platforms, and identical between debug and release
 -  builds. Missing platforms are listed by name in the job's output.
-+  builds. Missing platforms are listed by name in the job's output. Outside its domain
-+  every function of the math module returns the one NaN with the bits `0x7FC00000`
-+  (`DETERMINISM.md` 4), and the test compares the bits. wasm32 is built in CI and not run
-+  there until a test runner for it exists; it is listed by name.
++  builds. Missing platforms are listed by name in the job's output. Outside its domain (a
++  NaN argument, or an input with no defined result) every function of the math module
++  returns the one NaN with the bits `0x7FC00000`. At an infinity, and for `ln` at zero, it
++  returns the exact result that IEEE 754 or the mathematical limit gives, where there is
++  one (`DETERMINISM.md` 4). The test compares the bits of both. wasm32 is built in CI and
++  not run there until a test runner for it exists; it is listed by name.
  - Tolerance: none. Reason: this is the determinism claim itself. Hashes are compared run
    against run and never against a stored value.
 -- Catches: std math, fused multiply-add, platform differences.
@@ -121,7 +138,7 @@ index e10082b..9268b15 100644
  - Negative check: N-mutation: call `f32::sin` once (the lint must also refuse it: G2.4).
 
  **AT-03-10. No heap allocation in `World::step()`** (E6)
-@@ -812,9 +827,12 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+@@ -812,9 +830,12 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
  - Setup: one free body, no contacts; gravity on only for the gravity-scale case.
  - Step and platforms: defaults; all four.
  - Ranges: mass 0.01 to 1e4 kg; any inertia from AT-03-02; impulse at a random point;
@@ -135,7 +152,7 @@ index e10082b..9268b15 100644
  - Tolerance: 8 ulp of the largest term. Reason: a handful of multiplications and one
    matrix product per result.
  - Catches: local and world inertia mixed up, impulse applied at the centre only.
-@@ -824,11 +842,16 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+@@ -824,11 +845,16 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
  - Setup: a world from AT-03-08; every public setter and create call.
  - Step and platforms: defaults; all four.
  - Ranges: each argument in turn set to NaN, +infinity, -infinity and its out-of-range

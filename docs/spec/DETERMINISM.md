@@ -99,32 +99,86 @@ toolchain. NOT TESTED: whether Clippy accepts the current list (no Rust on this 
     rounded value. The first half is the stricter one, by up to half an ulp, and a
     result that meets it meets the second. The test measures both and the larger error
     counts. `sqrt` is the exception: its result is the true root rounded to `f32`, 0 ulp.
-  - **The domain** (review finding m2). "Over its whole domain" means every finite `f32`
-    at which the function has a real value: every finite `f32` for `sin, cos, sin_cos,
-    tan, atan, exp`; every pair of finite `f32` for `atan2`, the zeros in every
+  - **The finite inputs** (review finding m2). The 2 ulp are measured at every finite
+    `f32` at which the function has a real value: every finite `f32` for `sin, cos,
+    sin_cos, tan, atan, exp`; every pair of finite `f32` for `atan2`, the zeros in every
     combination included; `|x| <= 1` for `asin, acos`; `x > 0` for `ln`; `x >= 0` for
     `sqrt`, `-0.0` included; every finite `f32` for `min, max, clamp`, with `lo <= hi`.
-  - **Outside the domain** (a NaN, an infinity, `asin(2)`, `ln(0)`, `sqrt(-1)`, `clamp`
-    with `lo > hi`) **every function returns one fixed NaN: the `f32` with the bits
-    `0x7FC00000`** (the user's decision of 2026-12-10, `docs/DECISIONS.md` D-036: "every
-    det:: function outside its domain returns one fixed NaN bit pattern; the test checks
-    the bits". It replaces the rule of D-034 and D-035, under which no value was
-    prescribed and every NaN counted as one value). A function returns and does not
-    panic. `sin_cos` returns that NaN in both places.
-    - **The domain is the list above, read by the letter.** An infinity is in no
-      function's domain. So `exp(-inf)`, `atan(inf)`, `atan2(1, inf)`, `sqrt(inf)`,
-      `ln(inf)` and `min(1, inf)` are that NaN and not 0, `pi/2`, 0, `inf`, `inf` or 1.
-      Engine code that wants the limit value tests for the infinity before the call.
-      (This reading is the run's and is asked back in D-036; the user's words fix that
-      there is one NaN, not which inputs are outside.)
-    - **Which bits** is the run's choice: `0x7FC00000` is the quiet NaN with a clear
-      sign and an empty payload, and what `f32::NAN` holds in Rust today (INFERENCE: its
-      documentation does not promise the bits, so the code writes
-      `f32::from_bits(0x7FC0_0000)` and never `f32::NAN`).
+  - **An infinity is not outside the domain** (the user's decision of 2026-12-10,
+    `docs/DECISIONS.md` D-037: "Infinity: NOT outside the domain. Where IEEE 754 or the
+    mathematical limit gives an exact result, det:: returns it"). It replaces the reading
+    of the plan fix run 3, under which an infinity was in no function's domain. The
+    result is exact, bit for bit, and AT-03-09 compares the bits:
+
+    | Function | At an infinity, and for `ln` at a zero | The fixed NaN (outside the domain) |
+    |---|---|---|
+    | `sin, cos, sin_cos, tan` | no result | a NaN; `±inf` |
+    | `asin, acos` | no result | a NaN; `\|x\| > 1`, `±inf` included |
+    | `atan` | `atan(±inf)` is `±pi/2` rounded to the nearest `f32` (bits `0x3FC90FDB`, with the sign) | a NaN |
+    | `atan2(y, x)` | as IEEE 754 gives it, the list below | a NaN in either place |
+    | `exp` | `exp(+inf)` is `+inf`; `exp(-inf)` is `+0` | a NaN |
+    | `ln` | `ln(+inf)` is `+inf`; `ln(+0)` and `ln(-0)` are `-inf` | a NaN; `x < 0`, `-inf` included |
+    | `sqrt` | `sqrt(+inf)` is `+inf` (and `sqrt(-0)` is `-0`, a finite input) | a NaN; `x < 0`, `-inf` included |
+    | `min, max` | the rule of row 9, as for finite numbers: `min(1, +inf)` is 1 | a NaN in either place |
+    | `clamp(x, lo, hi)` | with `lo <= hi`, the rule of row 9: `clamp(x, 0, +inf)` has no upper bound; `clamp(+inf, lo, hi)` is `hi` | a NaN in any place; `lo > hi` |
+
+    - **`atan2` with an infinity** (D-037: "atan2 per IEEE"). `y` infinite and `x`
+      finite: `±pi/2`. Both infinite: `±pi/4` for `x = +inf`, `±3 pi/4` for `x = -inf`.
+      `y` finite and `x = +inf`: `±0`. `y` finite and `x = -inf`: `±pi`. Each result has
+      the sign of `y`, a zero's sign included, and each constant is rounded to the
+      nearest `f32` (bits `0x3F490FDB`, `0x3FC90FDB`, `0x4016CBE4`, `0x40490FDB` for
+      `pi/4`, `pi/2`, `3 pi/4`, `pi`). Source: the special cases that ISO C lists for
+      implementations of IEC 60559, which is IEEE 754 (VERIFIED on cppreference's pages
+      of `atan2`, `atan`, `exp`, `log`, `sqrt`, `sin` and `asin`, opened 2026-12-10; the
+      text of IEEE 754 itself was not opened, so that it has the same list is
+      INFERENCE).
+    - **`min`, `max`, `clamp` with an infinity** (D-037: "per IEEE"). IEEE 754 orders an
+      infinity like any other number, so the one rule of row 9 already gives its result.
+      The tie rule of row 9 for the two zeros is unchanged. Engine code may use an
+      infinity as "no limit".
+    - **`atan2` of two infinities is not one of the "inf-inf cases"** (confirmed by the
+      user on 2026-12-10, D-037: "'inf-inf cases' meant subtraction of infinities, not
+      atan2. atan2(±inf, ±inf) follows IEEE (±pi/4, ±3pi/4)."). No function of the
+      module subtracts its arguments, so those words name no input of the fourteen by
+      themselves. The inputs with an infinity that give the fixed NaN are in the right
+      column of the table, each because it has no defined result: `sin`, `cos`,
+      `sin_cos` and `tan` of an infinity, `asin` and `acos` of an infinity, `ln` and
+      `sqrt` of minus infinity, and `clamp` with `lo = +inf` and `hi = -inf` (which is
+      `lo > hi`).
+  - **Outside the domain every function returns one fixed NaN: the `f32` with the bits
+    `0x7FC00000`** (the user's decisions of 2026-12-10, D-036: "every det:: function
+    outside its domain returns one fixed NaN bit pattern; the test checks the bits", and
+    D-037: "Only a NaN input, or an input with no defined result (sqrt of a negative, ln
+    of a negative, asin/acos outside [-1,1], inf-inf cases), returns the fixed NaN
+    0x7FC00000"). Outside is: a NaN in any argument, and the inputs of the right column
+    of the table. A function returns and does not panic. `sin_cos` returns that NaN in
+    both places.
+    - **Which bits:** `0x7FC00000`, the quiet NaN with a clear sign and an empty payload
+      (the run 3's choice, named in the user's order of D-037). The code writes
+      `f32::from_bits(0x7FC0_0000)` and never `f32::NAN`, whose bits Rust's
+      documentation does not promise (INFERENCE).
     - **How the bits are kept** (row 10 of the table in section 2: arithmetic does not
       fix a NaN's sign or payload). The function tests its input first and returns the
-      constant; it never lets a NaN come out of arithmetic. The test reads the result
-      with `to_bits` and compares all 32 bits.
+      constant; it never lets a NaN come out of arithmetic, **and it never hands a NaN
+      argument back**: a NaN with another sign or payload goes in, the fixed one comes
+      out. The test gives NaNs with five bit patterns, reads the result with `to_bits`
+      and compares all 32 bits.
+    - **The test of the input is written on the bits where the optimizer could remove
+      it.** Measured in the Phase 3 plan fix run 4 (VERIFIED by running it: rustc 1.100.1,
+      `x86_64-pc-windows-msvc`, `-O`; output in `docs/phases/phase-03/NOTES.md`): in
+      `if x.is_nan() || x < 0.0 { return THE_NAN; } x.sqrt()` the optimizer removes the
+      test, because it is true exactly when the square root is a NaN, and the function
+      returns the processor's NaN: the argument's own bits for a NaN argument, and
+      `0xFFC00000` for a negative number. A debug build keeps the test, so debug and
+      release differ. The same function with the test written on `x.to_bits()` (integer
+      comparisons), or with the result's bits tested after the root, returns `0x7FC00000`
+      in both builds. `min` with a float test of its arguments was not folded (measured
+      in the same run). Why the optimizer may do it is INFERENCE: the compiler treats the
+      sign and payload of a NaN that an operation produces as unspecified, so one NaN is
+      as good as another to it. The rule for the build run: a guard in front of an
+      operation that itself produces a NaN for the guarded inputs is written on the bits.
+      AT-03-09 fails the float form in a release build: the reviewer's throwaway engine
+      with that form passed all 31 tests in debug and failed AT-03-09 in release.
 - **Where the algorithms come from:** to be fixed in the Phase 3 plan. Two options:
   port the single-precision routines of an existing open library with a permissive
   license and attribute them (CLAUDE.md rule 14), or derive polynomials here. Either way
@@ -167,7 +221,8 @@ toolchain. NOT TESTED: whether Clippy accepts the current list (no Rust on this 
   review finding M2). No scene of Phase 3 calls `sin` or `atan2`, so the scene hashes
   alone would not show a module that differs between platforms. Each platform therefore
   also writes, for every function of section 4, one line with the FNV-1a of its result
-  bits over the seeded inputs of AT-03-03, and one line over inputs outside its domain.
+  bits over the seeded inputs of AT-03-03, and one line over the edge inputs: NaNs, the
+  infinities and inputs outside its domain (section 4; D-037).
   The inputs are made from integers with `+ - * /` only, so every platform feeds the
   same bits. The CI job compares these lines with the scene lines. On one computer `std`
   math inside the module passes; it is the comparison between platforms that finds it

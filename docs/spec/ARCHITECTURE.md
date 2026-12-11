@@ -274,10 +274,11 @@ world.debug_contacts() / debug_islands() / debug_aabbs() / debug_joint_errors() 
   the centre-of-mass offset in the body's frame, and `x_origin = x_com - R(q) c` back.
   A shape that is attached or removed changes `c`. The origin stays where it is, and the
   body keeps moving as it did: the rotation and the angular velocity are unchanged, and
-  the velocity of the new centre of mass is `v + w x (x_com_new - x_com_old)`
-  [PROPOSED; since the plan fix run 3 of 2026-12-10 the test
+  the velocity of the new centre of mass is `v + w x (x_com_new - x_com_old)`.
+  **Decided as written** (the user's decision of 2026-12-10, `docs/DECISIONS.md` D-037;
+  proposed in the plan run, D-033). The test
   `at_03_02_a_part_attached_or_removed_keeps_the_motion` pins this line, for
-  `create_shape` and for `destroy_shape` (review 2, finding m2; D-036)].
+  `create_shape` and for `destroy_shape` (review 2, finding m2; D-036).
 - **Added in the Phase 3 plan fix run 3 of 2026-12-10** (`docs/DECISIONS.md` D-036; the
   tests named pin each line):
   - **`apply_force(body, force, point)` and `apply_torque(body, torque)` take world
@@ -287,7 +288,12 @@ world.debug_contacts() / debug_islands() / debug_aabbs() / debug_joint_errors() 
     mass changes by `N h (r x F + T)` (`MATH.md` 3.2 and 3.3: the kick adds `h T` and
     the free rotation keeps the momentum). Test:
     `at_03_11_force_at_a_point_and_torque_turn_the_body`. ("World axes" for the torque
-    is the run's reading of the signature and of `MATH.md` 3.2; asked back in D-036.)
+    is the run's reading of the signature and of `MATH.md` 3.2; asked back in D-036.
+    Kept in the plan fix run 4, D-037, under the user's order to answer what the run can
+    decide: `MATH.md` 3.2 writes the torque in world axes, and Unity's `AddTorque` takes
+    world coordinates, with `AddRelativeTorque` for the body's own axes. The Unity part
+    is INFERENCE: its reference pages were opened on 2026-12-10, and the sentence was
+    read through a summary, not word for word.)
   - **A force and a torque last one tick.** At the end of every tick the sums of every
     body are cleared, also of a body that was not simulated in that tick because it was
     put to sleep or disabled after the call. Test:

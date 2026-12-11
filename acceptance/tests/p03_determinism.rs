@@ -3,14 +3,16 @@
 //!
 //! What this test does on one platform, in one build profile:
 //! 1. gives every function of the deterministic math module the seeded inputs of AT-03-03
-//!    (`support/p03_det_inputs.rs`) and inputs outside its domain, twice in the same
-//!    process, and makes one hash line per function from the bits of its results. No scene
-//!    of Phase 3 calls `sin` or `atan2`, so without these lines the module would not be
-//!    compared between platforms at all (review finding M2 of
-//!    `docs/phases/phase-03/P03-test-REVIEW.md`; `docs/DECISIONS.md` D-034). Outside its
-//!    domain a function must return one fixed NaN, and the bits of every such result are
-//!    compared with it here, on this one platform (second test review, finding m4; the
-//!    user's decision of 2026-12-10, D-036);
+//!    (`support/p03_det_inputs.rs`) and the edge inputs (a NaN, the infinities, inputs
+//!    outside its domain), twice in the same process, and makes one hash line per function
+//!    from the bits of its results. No scene of Phase 3 calls `sin` or `atan2`, so without
+//!    these lines the module would not be compared between platforms at all (review
+//!    finding M2 of `docs/phases/phase-03/P03-test-REVIEW.md`; `docs/DECISIONS.md` D-034).
+//!    For an edge input the result is prescribed, and all 32 bits of every such result are
+//!    compared here, on this one platform: outside its domain a function returns one fixed
+//!    NaN (second test review, finding m4; the user's decision of 2026-12-10, D-036); at
+//!    an infinity, and for `ln` at a zero, it returns the exact result that IEEE 754 or the
+//!    limit gives, where there is one (the user's decision of 2026-12-10, D-037);
 //! 2. runs the scenes of AT-03-01, 04, 05 and 08 for 600 ticks at 60 Hz, three seeds each,
 //!    twice in the same process, and compares the two runs hash by hash;
 //! 3. runs each scene's own physical check, so that a wrong and repeatable result is not
@@ -40,8 +42,8 @@
 mod p03;
 
 use p03::det_inputs::{
-    DET_LINES_PER_SEED, DetFns, OUTSIDE_NAN_BITS, check_outside, det_lines, outside_domain,
-    quiet_nan,
+    DET_LINES_PER_SEED, DetFns, HALF_PI_BITS, OUTSIDE_NAN_BITS, PI_BITS, QUARTER_PI_BITS,
+    THREE_QUARTER_PI_BITS, check_edge, det_lines, edge_results, prescribed, quiet_nan,
 };
 use p03::num::fnv1a;
 use p03::rigid::{self, ConservationLimits, Model};
@@ -296,13 +298,29 @@ const ENGINE: DetFns = DetFns {
     clamp: det::clamp,
 };
 
-/// The model's value for one argument: the fixed NaN outside the function's domain
-/// (`DETERMINISM.md` 4; the user's decision of 2026-12-10, D-036), else the oracle's.
+/// The prescribed bits of an edge result as an `f32`, hidden from the optimizer.
+///
+/// Measured in the plan fix run 4 (rustc 1.100.1, x86_64, release): in
+/// `if x.is_nan() || x < 0.0 { return THE_NAN; } x.sqrt()` the optimizer removes the test,
+/// because it is true exactly when the square root is a NaN, and the function returns the
+/// processor's NaN: the argument's own bits for a NaN argument, `0xFFC00000` for a
+/// negative number. A debug build keeps the test. The model below chooses between a
+/// prescribed constant and a computed value in the same way, so the constant goes through
+/// `black_box`: the model must return the bits it means to in every build. (An engine
+/// written in that shape fails this test in release, and rightly: its bits would differ
+/// between processors.)
+fn from_prescribed(bits: u32) -> f32 {
+    f32::from_bits(std::hint::black_box(bits))
+}
+
+/// The model's value for one argument: what `prescribed` gives for an edge input (the
+/// fixed NaN outside the function's domain, the exact limit value at an infinity;
+/// `DETERMINISM.md` 4; the user's decisions of 2026-12-10, D-036 and D-037), else the
+/// oracle's.
 fn model_one(name: &str, x: f32, inside: fn(f32) -> f64) -> f32 {
-    if outside_domain(name, &[x]) {
-        quiet_nan()
-    } else {
-        inside(x) as f32
+    match prescribed(name, &[x]) {
+        Some(bits) => from_prescribed(bits),
+        None => inside(x) as f32,
     }
 }
 
@@ -320,18 +338,17 @@ fn model_asin(x: f32) -> f32 {
 
 /// The same for two arguments.
 fn model_two(name: &str, a: f32, b: f32, inside: fn(f32, f32) -> f32) -> f32 {
-    if outside_domain(name, &[a, b]) {
-        quiet_nan()
-    } else {
-        inside(a, b)
+    match prescribed(name, &[a, b]) {
+        Some(bits) => from_prescribed(bits),
+        None => inside(a, b),
     }
 }
 
-/// A model of the module: the oracle's values rounded to `f32`, and the one fixed NaN
-/// outside each function's domain. It exists only to show that the lines and the check of
-/// the bits tell two modules apart (the N-oracle below). Its lines are never written to
-/// the file and never compared between platforms: the oracle uses the platform's `f64`
-/// library.
+/// A model of the module: the oracle's values rounded to `f32`, the exact limit values at
+/// an infinity, and the one fixed NaN outside each function's domain. It exists only to
+/// show that the lines and the check of the bits tell two modules apart (the N-oracle
+/// below). Its lines are never written to the file and never compared between platforms:
+/// the oracle uses the platform's `f64` library.
 const MODEL: DetFns = DetFns {
     sin: model_sin,
     cos: model_cos,
@@ -343,21 +360,15 @@ const MODEL: DetFns = DetFns {
     atan2: |y, x| model_two("atan2", y, x, |y, x| trig::atan2(y, x) as f32),
     exp: |x| model_one("exp", x, trig::exp),
     ln: |x| model_one("ln", x, trig::ln),
-    sqrt: |x| {
-        if outside_domain("sqrt", &[x]) {
-            quiet_nan()
-        } else {
-            trig::sqrt_rounded(x)
-        }
+    sqrt: |x| match prescribed("sqrt", &[x]) {
+        Some(bits) => from_prescribed(bits),
+        None => trig::sqrt_rounded(x),
     },
     min: |a, b| model_two("min", a, b, trig::min),
     max: |a, b| model_two("max", a, b, trig::max),
-    clamp: |x, lo, hi| {
-        if outside_domain("clamp", &[x, lo, hi]) {
-            quiet_nan()
-        } else {
-            trig::clamp(x, lo, hi)
-        }
+    clamp: |x, lo, hi| match prescribed("clamp", &[x, lo, hi]) {
+        Some(bits) => from_prescribed(bits),
+        None => trig::clamp(x, lo, hi),
     },
 };
 
@@ -382,31 +393,209 @@ fn model_asin_other_nan(x: f32) -> f32 {
     }
 }
 
-/// The model with the value IEEE 754 gives where the limit exists: `exp(-inf)` is 0.
-fn model_exp_limit(x: f32) -> f32 {
-    if x == f32::NEG_INFINITY {
-        0.0
+// Wrong modules for the edge inputs (the user's decision of 2026-12-10, D-037). The first
+// four follow the rule that D-037 replaced, or a part of it: the fixed NaN where a limit
+// exists. The next three get a limit wrong. The last two mistreat a NaN and an infinity.
+
+/// The fixed NaN for an infinity: `exp(-inf)` is the NaN and not 0.
+fn model_exp_nan_at_infinity(x: f32) -> f32 {
+    if x.is_infinite() {
+        quiet_nan()
     } else {
         (MODEL.exp)(x)
     }
 }
 
-/// The model with the comparison rule of `DETERMINISM.md` row 9 left to run on anything:
-/// `min(1, +inf)` is 1.
-fn model_min_by_rule(a: f32, b: f32) -> f32 {
-    trig::min(a, b)
+/// The same for `min`: `min(1, +inf)` is the NaN and not 1.
+fn model_min_nan_at_infinity(a: f32, b: f32) -> f32 {
+    if a.is_infinite() || b.is_infinite() {
+        quiet_nan()
+    } else {
+        (MODEL.min)(a, b)
+    }
 }
 
-/// Negative checks (N-oracle) of the math lines and of the fixed NaN, on models only: a
+/// The same for `sqrt`: `sqrt(+inf)` is the NaN and not plus infinity.
+fn model_sqrt_nan_at_infinity(x: f32) -> f32 {
+    if x.is_infinite() {
+        quiet_nan()
+    } else {
+        (MODEL.sqrt)(x)
+    }
+}
+
+/// `ln(0)` is the NaN, as for a negative number, and not minus infinity.
+fn model_ln_nan_at_zero(x: f32) -> f32 {
+    if x == 0.0 { quiet_nan() } else { (MODEL.ln)(x) }
+}
+
+/// A limit that is not correctly rounded: `atan(+inf)` is the `f32` just below `pi/2`.
+/// That is `pi/2` rounded down; the nearest `f32` lies above `pi/2`.
+fn model_atan_limit_rounded_down(x: f32) -> f32 {
+    if x == f32::INFINITY {
+        f32::from_bits(HALF_PI_BITS - 1)
+    } else {
+        (MODEL.atan)(x)
+    }
+}
+
+/// A limit with the wrong sign of zero: `atan2(-1, +inf)` is `+0` and not `-0`.
+fn model_atan2_zero_sign_lost(y: f32, x: f32) -> f32 {
+    let value = (MODEL.atan2)(y, x);
+    if x == f32::INFINITY && value == 0.0 {
+        0.0
+    } else {
+        value
+    }
+}
+
+/// `atan2` of two infinities as a quotient would give it: `inf / inf` has no value, so
+/// the NaN, where IEEE 754 gives `pi/4` or `3 pi/4`.
+fn model_atan2_nan_at_two_infinities(y: f32, x: f32) -> f32 {
+    if y.is_infinite() && x.is_infinite() {
+        quiet_nan()
+    } else {
+        (MODEL.atan2)(y, x)
+    }
+}
+
+/// A NaN handed back as it came in, sign and payload included.
+fn model_max_nan_passed_through(a: f32, b: f32) -> f32 {
+    if a.is_nan() {
+        a
+    } else if b.is_nan() {
+        b
+    } else {
+        (MODEL.max)(a, b)
+    }
+}
+
+/// An infinite value that is not clamped: `clamp(+inf, -1, 1)` is plus infinity.
+fn model_clamp_infinity_kept(x: f32, lo: f32, hi: f32) -> f32 {
+    let value = (MODEL.clamp)(x, lo, hi);
+    if x.is_infinite() && !value.is_nan() {
+        x
+    } else {
+        value
+    }
+}
+
+/// How far `k pi/4` must stay from the two midpoints between an `f32` and its neighbours
+/// for `check_edge_table` to call that `f32` the nearest: far more than the error of the
+/// `f64` constant of pi and of the two operations on it (below 1e-15), and far less than
+/// the smallest distance there is (7.9e-9, for `pi/4`).
+const PI_MARGIN: f64 = 1.0e-9;
+
+/// The platform's library on an edge input: a second derivation of the table of D-037.
+/// IEEE 754 (through ISO C's rules for IEC 60559, which the `f64` library follows) gives
+/// a NaN exactly where the table has the fixed NaN, and the table's limit value where it
+/// has one. `None` where the library has no say: Rust's own `min` and `max` skip a NaN and
+/// its `clamp` panics on a NaN bound or on bounds in the wrong order.
+fn library_value(name: &str, args: &[f32]) -> Option<f32> {
+    let x = f64::from(args[0]);
+    Some(match name {
+        // The edge inputs of `sin_cos` are a NaN and the infinities, where the sine and
+        // the cosine are both a NaN.
+        "sin" | "sin_cos" => x.sin() as f32,
+        "cos" => x.cos() as f32,
+        "tan" => x.tan() as f32,
+        "asin" => x.asin() as f32,
+        "acos" => x.acos() as f32,
+        "atan" => x.atan() as f32,
+        "atan2" => x.atan2(f64::from(args[1])) as f32,
+        "exp" => x.exp() as f32,
+        "ln" => x.ln() as f32,
+        "sqrt" => x.sqrt() as f32,
+        "min" | "max" | "clamp" if prescribed(name, args) == Some(OUTSIDE_NAN_BITS) => {
+            return None;
+        }
+        "min" => args[0].min(args[1]),
+        "max" => args[0].max(args[1]),
+        "clamp" => args[0].clamp(args[1], args[2]),
+        other => panic!("not a function of the math module: {other}"),
+    })
+}
+
+/// Checks of the oracle for the edge inputs (`prescribed` in `support/p03_det_inputs.rs`),
+/// before any engine call. Returns how many of its values the platform's library confirms.
+/// 1. The four constants are `pi/4`, `pi/2`, `3 pi/4` and `pi` rounded to the nearest
+///    `f32` (D-037: "correctly rounded"): the true value lies between the midpoints from
+///    the constant to its two neighbours. A midpoint of two neighbouring `f32` is exact in
+///    `f64`.
+/// 2. Every function has edge inputs outside its domain, and each of the eight functions
+///    that D-037 gives limit values has inputs with one. So no rule is checked on nothing.
+/// 3. For every edge input the platform's library agrees with the table (`library_value`).
+fn check_edge_table(seed: u64) -> usize {
+    for (bits, quarters) in [
+        (QUARTER_PI_BITS, 1.0f64),
+        (HALF_PI_BITS, 2.0),
+        (THREE_QUARTER_PI_BITS, 3.0),
+        (PI_BITS, 4.0),
+    ] {
+        let value = f64::from(f32::from_bits(bits));
+        let low = (value + f64::from(f32::from_bits(bits - 1))) / 2.0;
+        let high = (value + f64::from(f32::from_bits(bits + 1))) / 2.0;
+        let truth = std::f64::consts::PI * quarters / 4.0;
+        assert!(
+            low + PI_MARGIN < truth && truth < high - PI_MARGIN,
+            "edge oracle: the f32 with the bits {bits:#010x} is not {quarters} pi/4 rounded to the nearest: \
+             {truth:e} is not between the midpoints {low:e} and {high:e}"
+        );
+    }
+    let results = edge_results(seed, &MODEL);
+    for name in p03::det_inputs::DET_NAMES {
+        assert!(
+            results
+                .iter()
+                .any(|r| r.name == name && r.want == OUTSIDE_NAN_BITS),
+            "edge oracle: no edge input of {name} is outside its domain"
+        );
+    }
+    for name in ["atan", "atan2", "exp", "ln", "sqrt", "min", "max", "clamp"] {
+        assert!(
+            results
+                .iter()
+                .any(|r| r.name == name && r.want != OUTSIDE_NAN_BITS),
+            "edge oracle: no edge input of {name} has a limit value"
+        );
+    }
+    let mut confirmed = 0;
+    for r in &results {
+        let Some(library) = library_value(r.name, &r.args) else {
+            continue;
+        };
+        let agrees = if r.want == OUTSIDE_NAN_BITS {
+            library.is_nan()
+        } else {
+            library.to_bits() == r.want
+        };
+        assert!(
+            agrees,
+            "edge oracle: for {}{:?} the rule prescribes the bits {:#010x} and the platform's library gives {:?} \
+             with the bits {:#010x}",
+            r.name,
+            r.args,
+            r.want,
+            library,
+            library.to_bits()
+        );
+        confirmed += 1;
+    }
+    confirmed
+}
+
+/// Negative checks (N-oracle) of the math lines and of the edge inputs, on models only: a
 /// module that differs in one result by one `f32` gap gets another line for that function
-/// and for no other; a module that gives another NaN outside a domain, or a number, is
-/// refused by `check_outside` and gets another line.
+/// and for no other; a module that gives another NaN outside a domain, the NaN where a
+/// limit exists, a wrong limit, or a NaN handed back as it came, is refused by
+/// `check_edge` and gets another line.
 fn check_det_lines_tell_modules_apart(seed: u64) {
+    let confirmed = check_edge_table(seed);
     let model = det_lines(seed, &MODEL);
     assert_eq!(model.len(), DET_LINES_PER_SEED);
-    let checked = match check_outside(seed, &MODEL) {
+    let checked = match check_edge(seed, &MODEL) {
         Ok(count) => count,
-        Err(why) => panic!("the model of the module fails the rule of the fixed NaN: {why}"),
+        Err(why) => panic!("the model of the module fails the rule of the edge inputs: {why}"),
     };
     for line in &model {
         assert!(
@@ -433,12 +622,11 @@ fn check_det_lines_tell_modules_apart(seed: u64) {
         .map(|(a, _)| a)
         .collect();
     assert!(
-        changed.len() == 1 && changed[0].contains(" fn=sin ") && !changed[0].contains("-outside"),
+        changed.len() == 1 && changed[0].contains(" fn=sin ") && !changed[0].contains("-edge"),
         "N-oracle: one result of sin moved by one gap changes these lines: {changed:?}"
     );
-    // Three modules that are wrong outside a domain only: another NaN, and the two values
-    // a module gives if it is not written for the rule.
-    let wrong_outside = [
+    // Ten modules that are wrong on edge inputs only.
+    let wrong_at_the_edge = [
         (
             "asin",
             "another NaN (sign set, payload 1)",
@@ -449,26 +637,84 @@ fn check_det_lines_tell_modules_apart(seed: u64) {
         ),
         (
             "exp",
-            "exp(-inf) = 0",
+            "the fixed NaN for an infinity, so exp(-inf) is not 0",
             DetFns {
-                exp: model_exp_limit,
+                exp: model_exp_nan_at_infinity,
                 ..MODEL
             },
         ),
         (
             "min",
-            "min(a, b) by the comparison alone, so min(1, +inf) = 1",
+            "the fixed NaN for an infinity, so min(1, +inf) is not 1",
             DetFns {
-                min: model_min_by_rule,
+                min: model_min_nan_at_infinity,
+                ..MODEL
+            },
+        ),
+        (
+            "sqrt",
+            "the fixed NaN for sqrt(+inf)",
+            DetFns {
+                sqrt: model_sqrt_nan_at_infinity,
+                ..MODEL
+            },
+        ),
+        (
+            "ln",
+            "the fixed NaN for ln(0)",
+            DetFns {
+                ln: model_ln_nan_at_zero,
+                ..MODEL
+            },
+        ),
+        (
+            "atan",
+            "atan(+inf) one f32 below pi/2 rounded to the nearest",
+            DetFns {
+                atan: model_atan_limit_rounded_down,
+                ..MODEL
+            },
+        ),
+        (
+            "atan2",
+            "atan2(-1, +inf) = +0, the sign of the zero lost",
+            DetFns {
+                atan2: model_atan2_zero_sign_lost,
+                ..MODEL
+            },
+        ),
+        (
+            "atan2",
+            "the fixed NaN for atan2 of two infinities",
+            DetFns {
+                atan2: model_atan2_nan_at_two_infinities,
+                ..MODEL
+            },
+        ),
+        (
+            "max",
+            "a NaN handed back as it came in",
+            DetFns {
+                max: model_max_nan_passed_through,
+                ..MODEL
+            },
+        ),
+        (
+            "clamp",
+            "an infinite value left unclamped, so clamp(+inf, -1, 1) is not 1",
+            DetFns {
+                clamp: model_clamp_infinity_kept,
                 ..MODEL
             },
         ),
     ];
-    for (name, what, wrong) in &wrong_outside {
-        let refused = check_outside(seed, wrong);
+    for (name, what, wrong) in &wrong_at_the_edge {
+        let refused = check_edge(seed, wrong);
+        // The message begins with the name and the arguments, as in `atan2[-1.0, inf]`.
+        let start = format!("{name}[");
         assert!(
-            matches!(&refused, Err(why) if why.starts_with(name)),
-            "N-oracle: the check of the fixed NaN does not refuse a module with {what}: {refused:?}"
+            matches!(&refused, Err(why) if why.starts_with(&start)),
+            "N-oracle: the check of the edge inputs does not refuse a module with {what}: {refused:?}"
         );
         let lines = det_lines(seed, wrong);
         let changed: Vec<&String> = model
@@ -480,15 +726,20 @@ fn check_det_lines_tell_modules_apart(seed: u64) {
         assert!(
             changed.len() == 1
                 && changed[0].contains(&format!(" fn={name} "))
-                && changed[0].contains("-outside"),
+                && changed[0].contains("-edge"),
             "N-oracle: a module with {what} changes these lines: {changed:?}"
         );
     }
     println!(
         "AT-03-09 N-oracle, seed {seed:#x}: one result of sin moved to the next f32 changes the line of sin and no \
-         other of the {DET_LINES_PER_SEED}; the model returns the NaN {OUTSIDE_NAN_BITS:#010x} for all {checked} \
-         inputs outside a domain; another NaN, exp(-inf) = 0 and min(1, +inf) = 1 are each refused and change \
-         one outside line"
+         other of the {DET_LINES_PER_SEED}; of the model's edge results {} are the NaN {OUTSIDE_NAN_BITS:#010x} \
+         (outside a domain) and {} are exact limit values; the platform's library confirms {confirmed} of them; \
+         {} wrong modules (another NaN; the NaN for exp, min and sqrt at an infinity, for ln(0) and for atan2 of two \
+         infinities; atan(+inf) rounded down; atan2(-1, +inf) = +0; a NaN handed back; an infinite value left \
+         unclamped) are each refused and change one edge line",
+        checked.nan,
+        checked.exact,
+        wrong_at_the_edge.len()
     );
 }
 
@@ -497,9 +748,13 @@ fn check_det_lines_tell_modules_apart(seed: u64) {
 // math (the math lines differ where two platforms' libraries differ), fused multiply-add,
 // and differences between platforms and between debug and release. The physical checks
 // catch a result that repeats and is wrong. On one computer: a function of the math module
-// that returns anything but the one fixed NaN outside its domain.
+// that returns anything but the one fixed NaN outside its domain, or anything but the
+// exact limit value at an infinity (D-037).
 // Negative checks (N-oracle): a math module with one result one gap off gets another line;
-// one with another NaN, with `exp(-inf) = 0` or with `min(1, +inf) = 1` is refused.
+// one with another NaN, with the NaN where a limit exists (`exp(-inf)`, `min(1, +inf)`,
+// `sqrt(+inf)`, `ln(0)`, `atan2(inf, inf)`), with a wrong limit (`atan(+inf)` rounded
+// down, `atan2(-1, +inf) = +0`, `clamp(+inf, -1, 1) = +inf`) or with a NaN handed back as
+// it came in is refused.
 #[test]
 fn at_03_09_same_hashes_run_against_run() {
     let all: Vec<Case> = seeds().into_iter().flat_map(cases).collect();
@@ -514,14 +769,16 @@ fn at_03_09_same_hashes_run_against_run() {
             first, second,
             "the math module gave other results the second time in one process; seed {seed:#x}"
         );
-        // Outside its domain every function returns the one fixed NaN, bit for bit (the
-        // user's decision of 2026-12-10, D-036).
-        match check_outside(seed, &ENGINE) {
+        // Outside its domain every function returns the one fixed NaN, and at an infinity
+        // the exact limit value where there is one, bit for bit (the user's decisions of
+        // 2026-12-10, D-036 and D-037).
+        match check_edge(seed, &ENGINE) {
             Ok(count) => println!(
-                "AT-03-09 fixed NaN: seed {seed:#x}: {count} results outside a domain, all with the bits \
-                 {OUTSIDE_NAN_BITS:#010x}"
+                "AT-03-09 edge inputs: seed {seed:#x}: {} results outside a domain, all with the bits \
+                 {OUTSIDE_NAN_BITS:#010x}; {} results at an infinity or of ln at a zero, all the exact limit value",
+                count.nan, count.exact
             ),
-            Err(why) => panic!("the math module outside a domain, seed {seed:#x}: {why}"),
+            Err(why) => panic!("the math module on an edge input, seed {seed:#x}: {why}"),
         }
         for line in first {
             // Printed at once as well: a run that stops later still shows these lines.

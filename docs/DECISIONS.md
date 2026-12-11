@@ -3575,7 +3575,221 @@ is about the lab, not the engine.**
   rounded results.
 - Approved by user: points 1 to 8 are the user's words of 2026-12-10. **Not yet** seen or
   decided by the user: the choices a to l, the new test code, and what to do about
-  `fake_std_f32` (B6).
+  `fake_std_f32` (B6). **Decided since (D-037):** B6 is accepted; choice b is replaced
+  (an infinity is not outside the domain); the rule of choice e is decided as written;
+  `P03-accept-more.patch` is kept for the Phase 3 gate review; there is no third review.
+
+### D-037: Phase 3 plan fix run 4: an infinity is not outside a `det::` function's domain; B6 accepted as a known limit; the shape rule decided; no third review, the tests are locked after this run (2026-12-10)
+- Phase: 3 (plan fix run 4, the last before the lock). Words in quotation marks are the
+  user's, from the order of the run.
+- Decision:
+  1. **B6:** "accepted. The guards against a std-math det module are the lint and the
+     cross-platform CI comparison (P03-ci.patch, applied when AT-03-09 first passes).
+     Known limit in STATUS.md."
+  2. **Infinity:** "NOT outside the domain. Where IEEE 754 or the mathematical limit
+     gives an exact result, det:: returns it: exp(-inf)=0, exp(+inf)=+inf,
+     ln(+inf)=+inf, ln(0)=-inf, atan(+-inf)=+-pi/2 correctly rounded, atan2 per IEEE,
+     min/max/clamp with infinity per IEEE, sqrt(+inf)=+inf. Only a NaN input, or an
+     input with no defined result (sqrt of a negative, ln of a negative, asin/acos
+     outside [-1,1], inf-inf cases), returns the fixed NaN 0x7FC00000. Change the tests
+     and their oracles accordingly; add fakes that return NaN for infinities and that
+     get a limit wrong; show both fail, and show the baseline (updated to this rule)
+     passes all tests."
+  3. **The shape rule:** "ARCHITECTURE.md 6 shape rule: decided as written; remove
+     [PROPOSED]."
+  4. **The other questions of the plan fix run 3:** "answer the ones you can decide
+     yourself within these rules; list the rest."
+  5. **"P03-accept-more.patch: not applied; keep it for the Phase 3 gate review to
+     judge."**
+  6. **"No third review; the tests are locked after this run."**
+  Also in the order: "All 31+ tests must still stop at engine stubs in the project. No
+  tolerance loosened; no engine code."
+- How each is carried out (31 tests, as before; no test is new; none is locked yet):
+  - Point 1: row K20 of the known limits in `docs/STATUS.md`; PLAN.md, R15; B6 is closed
+    in `docs/phases/phase-03/NOTES.md`. Nothing in a test.
+  - Point 2:
+    - **The rule** is `docs/spec/DETERMINISM.md` 4: three kinds of input. A finite input
+      at which the function has a real value: within 2 ulp (AT-03-03, unchanged). An
+      infinity, and `ln` at a zero, where IEEE 754 or the limit gives an exact result:
+      that result, bit for bit. A NaN in any argument, or an input with no defined
+      result: the NaN with the bits `0x7FC00000`. The section has the table for the 14
+      functions and the list for `atan2`.
+    - **The oracle** is `prescribed` in `acceptance/tests/support/p03_det_inputs.rs`
+      (`outside_domain`, `limit_value`, `atan2_at_infinity`), written from the rule and
+      the table, with four constants for `pi/4`, `pi/2`, `3 pi/4` and `pi` as `f32`
+      bits.
+    - **The inputs** (`edge` in the same file): NaNs with five bit patterns and the two
+      infinities in every place of every function; each fixed input outside a domain
+      that the run 3 had; 1,000 seeded pairs with one infinity and one finite number;
+      1,000 seeded `clamp` triples with an infinite bound or value. For each seed 10,580
+      results: 6,361 must be the fixed NaN and 4,219 an exact limit value.
+    - **The test** is `at_03_09_same_hashes_run_against_run` in
+      `acceptance/tests/p03_determinism.rs`: `check_edge` compares all 32 bits of every
+      such result of the engine with the oracle, for three seeds. Before the engine is
+      called, on the test's own models: the four constants are shown to be the nearest
+      `f32`; every function has inputs outside its domain and each of the eight
+      functions with limit values has inputs with one; the platform's `f64` library
+      agrees with the table on every edge input it has a say on (8,439 of the 10,580);
+      and ten wrong modules are each refused with a message that names the function,
+      and each changes exactly one hash line.
+    - **The hash line** of these inputs is named `at-03-03-det-edge` (it was
+      `-outside`). There are still 28 lines for each seed, and `P03-ci.patch` is
+      unchanged: its script reads the lines by ` hash=` and ` all=`.
+    - **AT-03-03** (`p03_math.rs`): one comment changed. Its inputs were finite before
+      and are finite now.
+    - **The stubs** (`crates/phys_math/src/det.rs`): comments only. Every body is still
+      `unimplemented!()`.
+    - **The patch** `docs/phases/phase-03/P03-accept.patch` has the rule in three places
+      of BC-40 and BC-44 (`docs/research/BRIEF_CHANGES.md` has the exact words).
+    - **The fakes and the baseline:** Evidence, below.
+  - Point 3: the mark is removed in `docs/spec/ARCHITECTURE.md` 6. The test
+    `at_03_02_a_part_attached_or_removed_keeps_the_motion` is unchanged.
+  - Point 4: the answers are choices k to n below.
+  - Point 5: the file is kept and not applied. No word of it changed. It was moved onto
+    the rewritten first patch: two checksums, the `index` line and the line numbers of
+    two hunks.
+  - Point 6: no review is planned. `docs/STATUS.md`, "Waiting on", has the lock next.
+- **Choices the run made inside these, which the user has not seen.** Each of a to j is
+  in a test that gets locked.
+  - a) **`atan2` of two infinities follows "atan2 per IEEE" and is not one of the
+    "inf-inf cases".** `atan2(±inf, +inf)` is `±pi/4` and `atan2(±inf, -inf)` is
+    `±3 pi/4`. The order names both rules; the mathematical limit of `atan2(y, x)` does
+    not exist when both go to infinity, and IEEE 754 fixes a value all the same. The
+    run read "inf-inf cases" as the inputs with an infinity for which no rule gives a
+    value: `sin`, `cos`, `sin_cos` and `tan` of an infinity, and `clamp` with
+    `lo = +inf` and `hi = -inf`. **Confirmed by the user in the same run, when the run
+    stood at B10 and asked: "atan2: your reading is right. 'inf-inf cases' meant
+    subtraction of infinities, not atan2. atan2(±inf, ±inf) follows IEEE (±pi/4,
+    ±3pi/4)."** No `det::` function subtracts its arguments, so the words name no input
+    of the fourteen functions by themselves; the inputs of choice b get the NaN because
+    they have no defined result. Nothing in the tests changed for the answer.
+  - b) **Which inputs with an infinity have no defined result:** `sin`, `cos`,
+    `sin_cos`, `tan` of `±inf`; `asin` and `acos` of `±inf` (outside `[-1, 1]`);
+    `ln(-inf)` and `sqrt(-inf)` (negative); `clamp` with `lo > hi`.
+  - c) **`ln(-0)` is minus infinity, as `ln(+0)` is.** The order says "ln(0)=-inf";
+    IEEE 754 gives it for both zeros.
+  - d) **Signs.** `exp(-inf)` is `+0`. `atan2(y, +inf)` for a finite `y` is a zero with
+    the sign of `y`, also when `y` is `-0`; `atan2(y, -inf)` is `pi` with the sign of
+    `y`. `sqrt(-0)` stays `-0` (a finite input; AT-03-03).
+  - e) **A NaN argument never comes back.** Whatever its sign or payload, the result is
+    `0x7FC00000`. The test gives five patterns: `0x7FC00000`, `0xFFC00000`,
+    `0x7FC00001`, `0x7F800001` (a signalling one) and `0xFFFFFFFF`. The run 3 gave one.
+  - f) **`min`, `max` and `clamp` with an infinity follow the one rule of
+    `DETERMINISM.md` row 9**, with an infinity ordered like any number:
+    `min(a, b)` is `b` if `b < a`, else `a`. "Per IEEE" is read as IEEE's ordering of
+    the infinities, not as IEEE's `minimum` operation, whose rule for zeros differs
+    from row 9. With an infinity and a finite number the two give the same result.
+  - g) **The name of the hash line** (`-edge`).
+  - h) **A second derivation inside the test.** The table is written by hand from the
+    rule. The test also asks the platform's `f64` library (Rust's own `min`, `max` and
+    `clamp` for those three) and requires it to agree on every edge input: a NaN where
+    the table has the NaN, the same bits where it has a limit value. This is a check of
+    the oracle, made before the engine is called; no expected value is taken from it.
+    **It has run on Windows only before the push.**
+  - i) **The bit checks stay in AT-03-09.** AT-03-03 measures the 2 ulp at finite inputs
+    and says so in the patch.
+  - j) **The test's model passes its prescribed constants through
+    `std::hint::black_box`** (see "A finding of the run", below).
+  - k) **Question 3 of the run 3, the torque's frame: world axes, kept.** `MATH.md` 3.2
+    writes the torque in world axes, and Unity's `AddTorque` takes world coordinates
+    (INFERENCE: the Unity pages were opened on 2026-12-10 and the sentence was read
+    through a summary, not word for word).
+  - l) **Question 4, the three new limits: kept as written.** They were derived as worst
+    cases. Making them tighter from what one engine measures would take a limit from
+    engine output (CLAUDE.md, "Never" 6). They are marked [PROPOSED] in
+    `P03-accept-more.patch`, which the gate review judges.
+  - m) **Question 9, the fakes: the run 3's are kept**, at
+    `D:\dev\phase-03-evidence\fix-3` (the user's order names the folder). This run's
+    copy, with the baseline updated to the rule and nine more fakes, is in the
+    session's scratch folder and is gone after a cleanup. **It is not copied anywhere:**
+    the guard refused a folder copy in the scratch folder (NOTES.md, B10), the run made
+    no other copy, and the user's rule since then is that a copy is asked for first
+    (below).
+  - n) **Question 6 is not answered: a force, then sleep, then a wake before the step.**
+    Whether the force still acts is a rule of sleeping (Phase 9), no document has it,
+    and a test for it now would lock a rule that nobody decided. Nothing pins it. It is
+    listed for the user in NOTES.md.
+  - o) **Words in the patch that are the run's:** the three places listed at the top of
+    `P03-accept.patch`.
+- **A finding of the run: an optimizer removes a float test in front of `sqrt`.** With
+  the new rule the natural guard of `sqrt` is `x.is_nan() || x < 0.0`, which is true
+  exactly when `x.sqrt()` is a NaN. In a release build (rustc 1.100.1, x86_64) the
+  optimizer removes the guard, and the function returns the processor's NaN: the
+  argument's own bits for a NaN argument, `0xFFC00000` for a negative number. A debug
+  build keeps the guard. The baseline, updated to the rule in that form, passed 31 of
+  31 in debug and failed AT-03-09 in release. The run 3's guard, which also refused
+  plus infinity, was not removed. A probe outside the project shows the same on a
+  function of five lines, and shows that a guard written on the bits (`to_bits` and
+  integer comparisons) holds in both builds. The baseline now has that form; the float
+  form is kept as a fake. `DETERMINISM.md` 4 and the comment of the `sqrt` stub say it
+  for the build run. Why the optimizer may do this is INFERENCE (it treats the sign and
+  payload of a NaN that an operation produces as unspecified).
+- Options considered:
+  - Point 2, `atan2` of two infinities: the NaN (the other reading of "inf-inf cases").
+    Not taken, because the order has "atan2 per IEEE" without an exception, and
+    IEEE 754 names these four results.
+  - Point 2, `min` and `max`: IEEE 754's `minimum` and `maximum` (they put `-0` below
+    `+0`). Not taken: row 9 of `DETERMINISM.md` is the rule that AT-03-03 tests, and it
+    gives the first argument for a tie.
+  - Point 2, where to check: AT-03-03 with 0 ulp at the infinities. Not taken: the
+    check of bits and the fixed NaN are AT-03-09's since D-036, and one place is easier
+    to read.
+  - Choice h: no second derivation. Not taken: a table typed by hand, about to be
+    locked, should be checked by something that is not the hand that typed it.
+  - Question 6: a test that requires the force to be dropped, or to act. Not taken
+    (choice n).
+- Why: the user's decisions. For the choices: the reading that keeps every word of the
+  order true, and the fewest new rules.
+- Evidence (2026-12-10; Windows 11, rustc 1.100.1; commands and outputs in
+  `docs/phases/phase-03/NOTES.md`):
+  - **The sources of the table.** VERIFIED on cppreference (pages for `atan2`, `atan`,
+    `exp`, `log`, `sqrt`, `sin` and `asin`, opened 2026-12-10): the special cases that
+    the C standard lists for IEC 60559 arithmetic are the table's. INFERENCE: that
+    IEEE 754 itself has the same list; its text was not opened.
+  - **The baseline** (the reviewer's throwaway engine with the run 3's fakes, from
+    `D:\dev\phase-03-evidence\fix-3`, copied to a scratch folder outside the project;
+    its math module updated to the rule): 31 of 31 tests pass, in debug and in release.
+  - **The fakes:** NOTES.md has the table, each fake with the tests that fail and the
+    first message. In short: a module that returns the NaN for every infinity fails
+    AT-03-09; so does each of six modules that get one limit wrong, a module that hands
+    a NaN back, the module of the run 3, and the float guard of `sqrt` (in release).
+    All ten fail in release, and nine of them in debug. The tenth, the float guard of
+    `sqrt`, passes all 31 tests in debug: a debug build keeps the guard.
+  - **The run 3's fakes on the changed tests.** Of the three for the math module: the
+    module without the NaN rule and the module with another NaN fail AT-03-09, in debug
+    and in release; `fake_std_f32` passes 31 of 31 in both (K20, accepted). The 25 for
+    the world, in release only: each fails, with the same list of tests as in the run
+    3, and the control with a world bound passes. (The user's answer at B10 was to skip
+    these 25; the queued script had already run them by then. They were not run
+    again.)
+  - **In the project:** 31 of 31 tests stop at an engine stub with "not implemented",
+    in debug and in release.
+  - **The two patches** apply in a fresh clone of commit 65894e6 outside the project,
+    one after the other, and give the checksums written at the top of each.
+- **NOT RUN:** wasm32; the comparison across platforms; the gate's self-test; any
+  platform but Windows before the push (choice h); the run 3's 25 world fakes in debug.
+- **The stop at B10 and the user's answers of the same day.** Late in the run the guard
+  refused a `tar` copy of the scratch engine inside the scratch folder (for a second
+  copy, to run two sets of fakes at once). Nothing ran. It was none of the three kinds
+  of slip of "Rules for every run", so the run stopped and asked. The user's answers:
+  1. "Go on without the second copy. Skip re-running the 25 world fakes from run 3:
+     their test files are unchanged since 65894e6, so report them as NOT RUN with that
+     reason. Let the queued NaN/limit fakes finish, then finish the run as ordered".
+  2. "atan2: your reading is right. 'inf-inf cases' meant subtraction of infinities,
+     not atan2. atan2(±inf, ±inf) follows IEEE (±pi/4, ±3pi/4). Record that in D-037."
+     (Choice a.)
+  3. A new rule for every run: "for copies of a scratch clone, do not use tar on a
+     folder containing protected file names; if a copy is needed, ask me." It is in
+     `docs/STATUS.md`, "Rules for every run".
+- What would make us change it: the user wanting IEEE's `minimum` for `min` (choice f); a torque meant in the body's axes
+  (choice k); a platform whose `f64` library disagrees with the table (choice h: the
+  test would fail there before the engine is called, and the line would have to go or
+  the platform's result be explained); the Phase 3 gate review judging the three limits
+  (choice l); Phase 9 deciding question 6.
+- Approved by user: points 1 to 6 are the user's words of 2026-12-10, and choice a is
+  confirmed in the user's words of the same day. **Not** seen by the user: the choices b
+  to o and the changed test code. The order says that there is no third review and that
+  the tests are locked after this run; the lock is the user's step.
 
 ---
 

@@ -633,6 +633,16 @@ Both patches were applied in a clone of commit 3d7b39f outside the project: `git
 --check` and `git apply` pass, and the patched file has the sha256 written at the top of
 each patch.
 
+**The user's decision of the same day for the plan fix run 4 (D-037): an infinity is not
+outside a function's domain.** `P03-accept.patch` is rewritten in three places, all in
+BC-40 and BC-44 (each item below has the new words under "Rewritten in the plan fix run
+4"). `P03-accept-more.patch` is "not applied; keep it for the Phase 3 gate review to
+judge" (the user's words); no word of it changed, and it was moved onto the rewritten
+first patch (checksums and line numbers). Both were applied again in a clone of commit
+65894e6 outside the project: `git apply --check` and `git apply` pass, and the patched
+file has the sha256 written at the top of each patch (`0da9e6c6...5157` after the first,
+`7e1e04df...5d6e` after the second).
+
 ### BC-40. AT-03-03: which value "2 ulp" is measured from, what "its whole domain" is, and what the test catches (proposed)
 - What is wrong (review findings m1, m2, m5, m3 and m4):
   - Line 696 has "Expected: the correctly rounded value, computed in the support folder
@@ -668,6 +678,14 @@ each patch.
   finding m3, measured the reason for the new "Catches" again: a math module made of
   `std` calls passes every test on one computer; the lint of G2.4 refuses it (RUN in the
   run 3: Clippy names each of the fake's nine `std` calls as a disallowed method).
+- **Rewritten in the plan fix run 4 (the user's decision of 2026-12-10, D-037:
+  "Infinity: NOT outside the domain").** The bracket of "Ranges" said that the domain is
+  the finite inputs. An infinity is in the domain where IEEE 754 or the limit gives an
+  exact result, so the bracket now says where the 2 ulp are measured. Exact text, in
+  place of the first change above: after "over its whole domain": ` (measured at every
+  finite `f32` at which the function has a real value; at an infinity the result is
+  exact and AT-03-09 compares it; `DETERMINISM.md` 4 has the list)`. The changes of
+  "Tolerance" and "Catches" are as they were. In `P03-accept.patch`.
 
 ### BC-41. AT-03-11: the range of `N`, and the wake rule (proposed)
 - What is wrong (review finding m6; the user's decision on choice f): lines 816 to 819
@@ -781,6 +799,20 @@ each patch.
     module of `std` calls with the NaN rule in front of them passes every test on this
     PC (RUN in the run 3, debug and release), as the second review found.
 - In a patch (plan fix run 3): `P03-accept.patch`, all four changes of this item.
+- **Rewritten in the plan fix run 4 (the user's decision of 2026-12-10, D-037).** Two of
+  the four changes have new words, exact text:
+  - In "Setup", after "run for 600 ticks": `, and every function of the math module over
+    the seeded inputs of AT-03-03 and over NaNs, the infinities and inputs outside its
+    domain, one hash line for each`.
+  - In "Expected", after "listed by name in the job's output.": ` Outside its domain (a
+    NaN argument, or an input with no defined result) every function of the math module
+    returns the one NaN with the bits `0x7FC00000`. At an infinity, and for `ln` at zero,
+    it returns the exact result that IEEE 754 or the mathematical limit gives, where
+    there is one (`DETERMINISM.md` 4). The test compares the bits of both.`
+  The bits are no longer the run's choice alone: the user's order of D-037 names
+  "the fixed NaN 0x7FC00000". The table of exact results is in `DETERMINISM.md` 4. The
+  test: `check_edge` and `prescribed` in `acceptance/tests/support/p03_det_inputs.rs`.
+  In `P03-accept.patch`.
 
 ### BC-45. Section 1, "Method bounds": the error shrinks until the rounding floor (the user's sentence of 2026-12-10; in `P03-accept.patch`; not applied)
 - What is wrong (review 2, finding B1, a blocker): line 161 has "the error must shrink
@@ -878,7 +910,10 @@ each patch.
   to leave the rule untested and say so in PLAN.md. The run wrote the test, because the
   user ordered all minor findings fixed. The rule itself (the origin stays; every point
   of the body keeps its velocity) is still marked [PROPOSED] in `ARCHITECTURE.md` 6 and
-  is asked back in D-036.
+  is asked back in D-036. **Decided since: "ARCHITECTURE.md 6 shape rule: decided as
+  written; remove [PROPOSED]" (the user, 2026-12-10, D-037).** The mark is removed there.
+  The two limits of this item are still [PROPOSED], and the item stays in
+  `P03-accept-more.patch` for the Phase 3 gate review to judge (D-037).
 - The tests: `at_03_02_compound_without_a_destroyed_part` in
   `acceptance/tests/p03_mass.rs`; `at_03_02_a_part_attached_or_removed_keeps_the_motion`
   in `acceptance/tests/p03_motion.rs`.

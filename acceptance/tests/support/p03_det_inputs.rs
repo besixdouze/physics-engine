@@ -10,27 +10,38 @@
 //! literal constants. It must never use `Rng::log_range` or any library function (`ln`,
 //! `exp`, `sin`, `powf`): their last bits differ between platforms.
 //!
-//! This is a helper, not an oracle: it computes no expected value and uses nothing from the
-//! engine.
+//! It uses nothing from the engine. For the finite inputs it is a helper and computes no
+//! expected value (the oracle of AT-03-03 is `p03_trig.rs`). For the edge inputs (kinds 2
+//! and 3 below) it is the oracle: `prescribed` is the rule of D-037, written out.
 //!
-//! **What "its whole domain" means here** (`ACCEPTANCE.md` AT-03-03; review finding m2):
-//! every finite `f32` at which the function has a real value.
-//! - `sin, cos, sin_cos, tan, atan, exp`: every finite `f32`. `atan2`: every pair of finite
-//!   `f32`, both zeros in every combination included.
-//! - `asin, acos`: `|x| <= 1`. `ln`: `x > 0`. `sqrt`: `x >= 0` (`-0.0` included).
-//! - `min, max, clamp`: every finite `f32`; `clamp` with `lo <= hi`.
+//! **The domain of a function, and what it returns** (`ACCEPTANCE.md` AT-03-03; review
+//! finding m2; the user's decisions of 2026-12-10, `docs/DECISIONS.md` D-036 and D-037).
+//! There are three kinds of input:
+//! 1. **A finite input at which the function has a real value.** AT-03-03 measures its
+//!    2 ulp on these, and on nothing else.
+//!    - `sin, cos, sin_cos, tan, atan, exp`: every finite `f32`. `atan2`: every pair of
+//!      finite `f32`, both zeros in every combination included.
+//!    - `asin, acos`: `|x| <= 1`. `ln`: `x > 0`. `sqrt`: `x >= 0` (`-0.0` included).
+//!    - `min, max, clamp`: every finite `f32`; `clamp` with `lo <= hi`.
+//! 2. **An infinity, and a zero for `ln`, where IEEE 754 or the mathematical limit gives an
+//!    exact result.** These are inside the domain (D-037: "Infinity: NOT outside the
+//!    domain. Where IEEE 754 or the mathematical limit gives an exact result, det:: returns
+//!    it"). The result is prescribed bit for bit; `limit_value` has the list.
+//! 3. **Outside the domain: a NaN in any argument, and an input with no defined result**
+//!    (`sin`, `cos` and `tan` of an infinity; `asin(2)`; `ln(-1)`; `sqrt(-1)`; `clamp` with
+//!    `lo > hi`). There **every function returns the one NaN with the bits
+//!    `OUTSIDE_NAN_BITS`** (D-036: "every det:: function outside its domain returns one
+//!    fixed NaN bit pattern; the test checks the bits"; D-037: "Only a NaN input, or an
+//!    input with no defined result ..., returns the fixed NaN 0x7FC00000").
 //!
-//! AT-03-03 measures accuracy on that domain. Outside it (a NaN, an infinity, `asin(2)`,
-//! `ln(0)`, `ln(-1)`, `sqrt(-1)`, `clamp` with `lo > hi`) **every function returns the one
-//! NaN with the bits `OUTSIDE_NAN_BITS`** (the user's decision of 2026-12-10,
-//! `docs/DECISIONS.md` D-036: "every det:: function outside its domain returns one fixed
-//! NaN bit pattern; the test checks the bits"). `outside` below makes such inputs,
-//! `check_outside` compares the bits of every result with that pattern, and the
-//! "-outside" hash lines of AT-03-09 hash the raw bits, so a NaN with another sign or
-//! payload is another line.
+//! `edge` below makes inputs of the kinds 2 and 3, `check_edge` compares all 32 bits of
+//! every result with the prescribed ones, and the "-edge" hash lines of AT-03-09 hash the
+//! raw bits, so a NaN with another sign or payload, or a zero with the other sign, is
+//! another line.
 
 use super::num::fnv1a;
 use super::rng::Rng;
+use super::trig;
 
 /// AT-03-03: "1e5 seeded inputs per function over its whole domain".
 pub const INPUTS_PER_FUNCTION: usize = 100_000;
@@ -44,8 +55,8 @@ pub const SUB_MAX: f32 = 1.175_494_2e-38; // the largest subnormal
 /// The bits of the one NaN a function of the module returns outside its domain
 /// (`DETERMINISM.md` 4; D-036): sign 0, exponent all ones, the quiet bit, payload 0. It is
 /// the NaN that WebAssembly calls canonical, and a quiet NaN is what every target passes
-/// through a return unchanged. [The pattern is PROPOSED in the plan fix run 3; the user
-/// decided that there is one.]
+/// through a return unchanged. (The pattern was the plan fix run 3's proposal; the user's
+/// order of D-037 names it: "the fixed NaN 0x7FC00000".)
 pub const OUTSIDE_NAN_BITS: u32 = 0x7FC0_0000;
 
 /// That NaN. `f32::NAN` is not promised to have any particular bits.
@@ -53,16 +64,119 @@ pub fn quiet_nan() -> f32 {
     f32::from_bits(OUTSIDE_NAN_BITS)
 }
 
-/// Whether the arguments are outside the domain of the function (`DETERMINISM.md` 4; the
-/// top of this file). `clamp` takes `(x, lo, hi)`.
+/// NaNs as arguments: the one the module returns, and four with other bits (the sign set,
+/// a payload, a signalling one, every bit set). Whatever NaN goes in, the fixed one comes
+/// out: a function that hands its argument back fails on the last four.
+pub const NAN_INPUT_BITS: [u32; 5] = [
+    OUTSIDE_NAN_BITS,
+    0xFFC0_0000,
+    0x7FC0_0001,
+    0x7F80_0001,
+    0xFFFF_FFFF,
+];
+
+/// `pi/4`, `pi/2`, `3 pi/4` and `pi`, each rounded to the nearest `f32`: what `atan` and
+/// `atan2` return at an infinity (D-037: "correctly rounded"). AT-03-09 proves each of the
+/// four from the `f64` constant before it uses them (`check_edge_table` in
+/// `p03_determinism.rs`).
+pub const QUARTER_PI_BITS: u32 = 0x3F49_0FDB;
+pub const HALF_PI_BITS: u32 = 0x3FC9_0FDB;
+pub const THREE_QUARTER_PI_BITS: u32 = 0x4016_CBE4;
+pub const PI_BITS: u32 = 0x4049_0FDB;
+
+/// Whether the arguments are outside the domain of the function (kind 3 at the top of this
+/// file; `DETERMINISM.md` 4; D-037): a NaN in any place, or an input with no defined
+/// result. An infinity is outside only where the function has no result for it. `clamp`
+/// takes `(x, lo, hi)`.
 pub fn outside_domain(name: &str, args: &[f32]) -> bool {
-    let finite = args.iter().all(|x| x.is_finite());
+    if args.iter().any(|x| x.is_nan()) {
+        return true;
+    }
     match name {
-        "asin" | "acos" => !(finite && args[0].abs() <= 1.0),
-        "ln" => !(finite && args[0] > 0.0),
-        "sqrt" => !(finite && args[0] >= 0.0),
-        "clamp" => !(finite && args[1] <= args[2]),
-        _ => !finite,
+        // No limit exists: IEEE 754 calls these invalid operations.
+        "sin" | "cos" | "sin_cos" | "tan" => args[0].is_infinite(),
+        "asin" | "acos" => args[0].abs() > 1.0,
+        // `-0.0 < 0.0` is false: `sqrt(-0.0)` is `-0.0` (kind 1) and `ln(-0.0)` is minus
+        // infinity (kind 2). Minus infinity is a negative number and is outside.
+        "ln" | "sqrt" => args[0] < 0.0,
+        "clamp" => args[1] > args[2],
+        // A NaN is all that is outside.
+        "atan" | "atan2" | "exp" | "min" | "max" => false,
+        other => panic!("not a function of the math module: {other}"),
+    }
+}
+
+/// `magnitude` with the sign bit of `sign`.
+fn with_sign_of(magnitude: f32, sign: f32) -> f32 {
+    if sign.is_sign_negative() {
+        -magnitude
+    } else {
+        magnitude
+    }
+}
+
+/// `atan2(y, x)` with an infinity among its arguments and no NaN, as IEEE 754 gives it
+/// (D-037: "atan2 per IEEE"). The list is the one ISO C states for implementations of
+/// IEC 60559, which is IEEE 754 (read on cppreference's page of `atan2` in the plan fix
+/// run 4; the text of IEEE 754 itself was not opened). Each result has the sign of `y`, a
+/// zero's sign included:
+/// - `y` infinite, `x` finite: `±pi/2`; `x` plus infinity: `±pi/4`; `x` minus infinity:
+///   `±3 pi/4`;
+/// - `y` finite, `x` plus infinity: `±0`; `x` minus infinity: `±pi`.
+fn atan2_at_infinity(y: f32, x: f32) -> f32 {
+    let magnitude = if y.is_infinite() {
+        if x == f32::INFINITY {
+            f32::from_bits(QUARTER_PI_BITS)
+        } else if x == f32::NEG_INFINITY {
+            f32::from_bits(THREE_QUARTER_PI_BITS)
+        } else {
+            f32::from_bits(HALF_PI_BITS)
+        }
+    } else if x == f32::INFINITY {
+        0.0
+    } else {
+        f32::from_bits(PI_BITS)
+    };
+    with_sign_of(magnitude, y)
+}
+
+/// The exact result for an input of kind 2 (the top of this file; D-037), and `None` for
+/// every other input:
+/// - `atan(±inf)` is `±pi/2` rounded to `f32`;
+/// - `exp(+inf)` is plus infinity and `exp(-inf)` is `+0`;
+/// - `ln(+inf)` is plus infinity, and `ln(+0)` and `ln(-0)` are minus infinity;
+/// - `sqrt(+inf)` is plus infinity;
+/// - `atan2` with an infinity: `atan2_at_infinity`;
+/// - `min`, `max` and `clamp` with an infinity: the one rule of `DETERMINISM.md` row 9, as
+///   for finite numbers. IEEE 754 orders an infinity like any other number, so the rule's
+///   comparison gives what IEEE 754 gives (D-037: "min/max/clamp with infinity per IEEE").
+pub fn limit_value(name: &str, args: &[f32]) -> Option<f32> {
+    if outside_domain(name, args) {
+        return None;
+    }
+    let infinite = args.iter().any(|x| x.is_infinite());
+    let x = args[0];
+    match name {
+        "atan" if infinite => Some(with_sign_of(f32::from_bits(HALF_PI_BITS), x)),
+        "exp" if infinite => Some(if x > 0.0 { f32::INFINITY } else { 0.0 }),
+        // Minus infinity is outside the domain of `ln` and of `sqrt`, so `x` is plus infinity.
+        "ln" | "sqrt" if infinite => Some(f32::INFINITY),
+        "ln" if x == 0.0 => Some(f32::NEG_INFINITY),
+        "atan2" if infinite => Some(atan2_at_infinity(args[0], args[1])),
+        "min" if infinite => Some(trig::min(args[0], args[1])),
+        "max" if infinite => Some(trig::max(args[0], args[1])),
+        "clamp" if infinite => Some(trig::clamp(args[0], args[1], args[2])),
+        _ => None,
+    }
+}
+
+/// The bits a function must return for an input of kind 2 or 3: the limit value's, or the
+/// fixed NaN's. `None` for an input of kind 1, where AT-03-03's 2 ulp are the rule.
+pub fn prescribed(name: &str, args: &[f32]) -> Option<u32> {
+    if outside_domain(name, args) {
+        Some(OUTSIDE_NAN_BITS)
+    } else {
+        limit_value(name, args).map(f32::to_bits)
     }
 }
 
@@ -265,16 +379,17 @@ pub fn triples(seed: u64) -> Vec<(f32, f32, f32)> {
     triples
 }
 
-/// Inputs outside the domain (see the top of this file): AT-03-03 claims no accuracy for
-/// them, and AT-03-09 requires the one fixed NaN for every one of them.
-pub struct Outside {
-    /// For every function of one argument: a NaN and both infinities.
+/// The edge inputs: those of the kinds 2 and 3 at the top of this file. AT-03-03 does not
+/// measure them; AT-03-09 requires the prescribed bits for every one of them: an exact
+/// limit value, or the one fixed NaN.
+pub struct Edge {
+    /// For every function of one argument: the NaNs of `NAN_INPUT_BITS` and both infinities.
     pub non_finite: Vec<f32>,
     /// `asin` and `acos`: finite `|x| > 1`.
     pub beyond_unit: Vec<f32>,
-    /// `ln`: both zeros and negative numbers.
+    /// `ln`: both zeros (minus infinity) and negative numbers (the NaN).
     pub not_positive: Vec<f32>,
-    /// `sqrt`: negative numbers (`-0.0` is inside the domain).
+    /// `sqrt`: negative numbers (`-0.0` is an input of kind 1).
     pub negative: Vec<f32>,
     /// `atan2`, as `(y, x)`, and `min` and `max`: at least one argument is not finite.
     pub pairs: Vec<(f32, f32)>,
@@ -283,9 +398,10 @@ pub struct Outside {
     pub triples: Vec<(f32, f32, f32)>,
 }
 
-pub fn outside(seed: u64) -> Outside {
+pub fn edge(seed: u64) -> Edge {
     let mut rng = Rng::new(seed, 0x0303_0007);
-    let non_finite = vec![quiet_nan(), f32::INFINITY, f32::NEG_INFINITY];
+    let mut non_finite: Vec<f32> = NAN_INPUT_BITS.into_iter().map(f32::from_bits).collect();
+    non_finite.extend([f32::INFINITY, f32::NEG_INFINITY]);
     let above_one = f32::from_bits(1.0f32.to_bits() + 1);
 
     let mut beyond_unit = vec![above_one, -above_one, 2.0, -2.0, f32::MAX, -f32::MAX];
@@ -318,6 +434,8 @@ pub fn outside(seed: u64) -> Outside {
             pairs.push((bad, other));
         }
     }
+    // clamp: each of those pairs as the two bounds, in the order given, so that a bound is
+    // a NaN, an infinity on the right side (no bound), or an infinity on the wrong side.
     let mut triples = Vec::new();
     for &(a, b) in &pairs {
         for x in [
@@ -342,6 +460,35 @@ pub fn outside(seed: u64) -> Outside {
             triples.push((lo, hi, x));
         }
     }
+    // Seeded, for the limit values (D-037): one infinity and one finite number of any size,
+    // the infinity in each place and with each sign.
+    for k in 0..OUTSIDE_PER_FUNCTION {
+        let infinity = if k.is_multiple_of(2) {
+            f32::INFINITY
+        } else {
+            f32::NEG_INFINITY
+        };
+        let x = any_finite(&mut rng);
+        pairs.push(if (k / 2).is_multiple_of(2) {
+            (infinity, x)
+        } else {
+            (x, infinity)
+        });
+    }
+    // Seeded: clamp with its bounds in the right order and an infinity among the three
+    // numbers: no lower bound, no upper bound, neither, or an infinite value.
+    for k in 0..OUTSIDE_PER_FUNCTION {
+        let (a, b) = (any_finite(&mut rng), any_finite(&mut rng));
+        let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+        let x = any_finite(&mut rng);
+        triples.push(match k % 5 {
+            0 => (f32::NEG_INFINITY, hi, x),
+            1 => (lo, f32::INFINITY, x),
+            2 => (f32::NEG_INFINITY, f32::INFINITY, x),
+            3 => (lo, hi, f32::INFINITY),
+            _ => (lo, hi, f32::NEG_INFINITY),
+        });
+    }
     // clamp with its bounds in the wrong order, finite numbers only.
     for k in 0..OUTSIDE_PER_FUNCTION {
         let (a, b) = (any_finite(&mut rng), any_finite(&mut rng));
@@ -356,7 +503,7 @@ pub fn outside(seed: u64) -> Outside {
         };
         triples.push((hi, lo, x));
     }
-    Outside {
+    Edge {
         non_finite,
         beyond_unit,
         not_positive,
@@ -387,7 +534,7 @@ pub struct DetFns {
     pub clamp: fn(f32, f32, f32) -> f32,
 }
 
-/// Fourteen functions, inside and outside their domains.
+/// Fourteen functions, each on the inputs of AT-03-03 and on the edge inputs.
 pub const DET_LINES_PER_SEED: usize = 28;
 
 /// The fourteen names, in the order of the hash lines.
@@ -407,17 +554,19 @@ fn result_bits(x: f32) -> [u8; 4] {
 type OneFn = fn(f32) -> f32;
 type TwoFn = fn(f32, f32) -> f32;
 
-/// One result of a function for an input outside its domain. `clamp` has `(x, lo, hi)`.
-pub struct OutsideResult {
+/// One result of a function for an edge input. `clamp` has `(x, lo, hi)`.
+pub struct EdgeResult {
     pub name: &'static str,
     pub args: Vec<f32>,
     pub got: f32,
+    /// The bits the result must have (`prescribed`).
+    pub want: u32,
 }
 
-/// Every function on every input of `outside(seed)`, function by function in the order of
+/// Every function on every input of `edge(seed)`, function by function in the order of
 /// `DET_NAMES`; `sin_cos` gives two results for each input, the sine first.
-pub fn outside_results(seed: u64, f: &DetFns) -> Vec<OutsideResult> {
-    let out = outside(seed);
+pub fn edge_results(seed: u64, f: &DetFns) -> Vec<EdgeResult> {
+    let out = edge(seed);
     let with = |more: &[f32]| -> Vec<f32> { out.non_finite.iter().chain(more).copied().collect() };
     let (beyond_unit, not_positive, negative) = (
         with(&out.beyond_unit),
@@ -426,14 +575,14 @@ pub fn outside_results(seed: u64, f: &DetFns) -> Vec<OutsideResult> {
     );
     let mut all = Vec::new();
     let mut put = |name: &'static str, args: &[f32], got: f32| {
-        assert!(
-            outside_domain(name, args),
-            "an input of the outside set is inside the domain of {name}: {args:?}"
-        );
-        all.push(OutsideResult {
+        let Some(want) = prescribed(name, args) else {
+            panic!("an input of the edge set is a finite input of the domain of {name}: {args:?}");
+        };
+        all.push(EdgeResult {
             name,
             args: args.to_vec(),
             got,
+            want,
         });
     };
     let ones: [(&'static str, &[f32], OneFn); 9] = [
@@ -472,21 +621,43 @@ pub fn outside_results(seed: u64, f: &DetFns) -> Vec<OutsideResult> {
     all
 }
 
-/// The rule of D-036 on the inputs of `outside(seed)`: every result has the bits
-/// `OUTSIDE_NAN_BITS`. Returns how many results were looked at, or the first that is
-/// another value.
-pub fn check_outside(seed: u64, f: &DetFns) -> Result<usize, String> {
-    let results = outside_results(seed, f);
+/// How many results `check_edge` compared, by what was prescribed for them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EdgeCount {
+    /// Results outside a domain: the fixed NaN.
+    pub nan: usize,
+    /// Results at an infinity, or of `ln` at a zero: an exact limit value.
+    pub exact: usize,
+}
+
+/// The rules of D-036 and D-037 on the inputs of `edge(seed)`: every result has the bits
+/// that `prescribed` gives, all 32 of them. Returns how many results were compared, or
+/// the first that has other bits. The message begins with the function's name and its
+/// arguments, as in `atan2[inf, 1.0]`.
+pub fn check_edge(seed: u64, f: &DetFns) -> Result<EdgeCount, String> {
+    let results = edge_results(seed, f);
+    let mut count = EdgeCount { nan: 0, exact: 0 };
     for r in &results {
-        if r.got.to_bits() != OUTSIDE_NAN_BITS {
+        if r.got.to_bits() != r.want {
             let bits: Vec<String> = r
                 .args
                 .iter()
                 .map(|x| format!("{:#010x}", x.to_bits()))
                 .collect();
+            let rule = if r.want == OUTSIDE_NAN_BITS {
+                format!(
+                    "outside its domain a function returns the NaN with the bits {OUTSIDE_NAN_BITS:#010x}"
+                )
+            } else {
+                format!(
+                    "here IEEE 754 or the limit gives an exact result, {:?} with the bits {:#010x}, and the \
+                     function returns it",
+                    f32::from_bits(r.want),
+                    r.want
+                )
+            };
             return Err(format!(
-                "{}{:?} (argument bits {}) returned {:?} with the bits {:#010x}; outside its domain a function \
-                 returns the NaN with the bits {OUTSIDE_NAN_BITS:#010x}",
+                "{}{:?} (argument bits {}) returned {:?} with the bits {:#010x}; {rule}",
                 r.name,
                 r.args,
                 bits.join(", "),
@@ -494,14 +665,19 @@ pub fn check_outside(seed: u64, f: &DetFns) -> Result<usize, String> {
                 r.got.to_bits()
             ));
         }
+        if r.want == OUTSIDE_NAN_BITS {
+            count.nan += 1;
+        } else {
+            count.exact += 1;
+        }
     }
-    Ok(results.len())
+    Ok(count)
 }
 
-/// One line for each function over the inputs of AT-03-03 (its whole domain), and one for
-/// each function over inputs outside the domain. The hash is the FNV-1a of the result bits,
-/// little-endian, in input order. Every line has " hash=" in it: that is the form the CI
-/// job `p03-hashes` reads (`docs/phases/phase-03/P03-ci.patch`).
+/// One line for each function over the inputs of AT-03-03 (the finite inputs of its
+/// domain), and one for each function over the edge inputs. The hash is the FNV-1a of the
+/// result bits, little-endian, in input order. Every line has " hash=" in it: that is the
+/// form the CI job `p03-hashes` reads (`docs/phases/phase-03/P03-ci.patch`).
 ///
 /// The bounds of `clamp` inside the domain are put in order by the test's own `min` and
 /// `max`, which are comparisons and nothing else, so the inputs stay the same everywhere.
@@ -557,9 +733,10 @@ pub fn det_lines(seed: u64, f: &DetFns) -> Vec<String> {
         .collect();
     push("", "clamp", ordered.len(), clamped);
 
-    // Outside the domain: the raw bits of every result, a NaN's included. `check_outside`
-    // says what they must be; these lines let the CI job compare them between platforms.
-    let results = outside_results(seed, f);
+    // The edge inputs: the raw bits of every result, a NaN's and a zero's sign included.
+    // `check_edge` says what they must be; these lines let the CI job compare them between
+    // platforms.
+    let results = edge_results(seed, f);
     for name in DET_NAMES {
         let bytes: Vec<u8> = results
             .iter()
@@ -567,7 +744,7 @@ pub fn det_lines(seed: u64, f: &DetFns) -> Vec<String> {
             .flat_map(|r| result_bits(r.got))
             .collect();
         let per_input = if name == "sin_cos" { 8 } else { 4 };
-        push("-outside", name, bytes.len() / per_input, bytes);
+        push("-edge", name, bytes.len() / per_input, bytes);
     }
     lines
 }
