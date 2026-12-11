@@ -31,6 +31,9 @@
 //! front of an operation that makes a NaN anyway, and then the processor's NaN comes out
 //! instead of the fixed one (measured for `sqrt` in the plan fix run 4; see [`sqrt`]).
 
+mod rem_pio2;
+mod trig;
+
 /// The one NaN a function of this module returns outside its domain (`DETERMINISM.md` 4;
 /// D-036). `f32::NAN` is not promised to have any particular bits, so it is not used.
 const OUTSIDE: f32 = f32::from_bits(0x7FC0_0000);
@@ -47,24 +50,24 @@ fn is_nan(x: f32) -> bool {
 }
 
 /// The sine of `x` (radians). A NaN or an infinity: the fixed NaN of this module.
-pub fn sin(_x: f32) -> f32 {
-    unimplemented!()
+pub fn sin(x: f32) -> f32 {
+    trig::sin(x)
 }
 
 /// The cosine of `x` (radians). A NaN or an infinity: the fixed NaN of this module.
-pub fn cos(_x: f32) -> f32 {
-    unimplemented!()
+pub fn cos(x: f32) -> f32 {
+    trig::cos(x)
 }
 
 /// `(sin(x), cos(x))`, the same bits as the two functions give. A NaN or an infinity: the
 /// fixed NaN of this module in both places.
-pub fn sin_cos(_x: f32) -> (f32, f32) {
-    unimplemented!()
+pub fn sin_cos(x: f32) -> (f32, f32) {
+    trig::sin_cos(x)
 }
 
 /// The tangent of `x` (radians). A NaN or an infinity: the fixed NaN of this module.
-pub fn tan(_x: f32) -> f32 {
-    unimplemented!()
+pub fn tan(x: f32) -> f32 {
+    trig::tan(x)
 }
 
 /// The arc sine of `x` in `[-1, 1]`, in `[-pi/2, pi/2]`. A NaN or `|x| > 1`, an infinity
@@ -181,6 +184,12 @@ mod tests {
         0xFF80_0001,
         0x7FFF_FFFF,
     ];
+
+    /// A decimal from a source's text as the nearest `f64`. Parsed at run time, so that a
+    /// test can quote all the digits the source prints.
+    pub(crate) fn decimal(text: &str) -> f64 {
+        text.parse().expect("a decimal number")
+    }
 
     /// SplitMix64 (Steele, Lea and Flood, 2014), seeded with a constant.
     pub(crate) struct Rng(pub u64);
