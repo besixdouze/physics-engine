@@ -1,0 +1,68 @@
+{
+  "verdict": "GREEN",
+  "red": [],
+  "approval": [],
+  "warn": [
+    "NOTES.md has not changed since the last report. It may be stale."
+  ],
+  "lock_code": "42a011a2a90b",
+  "saved_code": "42a011a2a90b",
+  "script_matches": true,
+  "locked_test_count": 0,
+  "new_tests": [],
+  "modified": [],
+  "deleted": [],
+  "added": [],
+  "forbidden": [],
+  "core": [],
+  "markers": [],
+  "notes_hash": "17e3192d2fb169cb374f5d90fe0c0a619d7f25eede00435aa3f7bc9179a4f91c",
+  "commands": [
+    {
+      "name": "format",
+      "argv": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit": 0,
+      "seconds": 0.1,
+      "totals": null
+    },
+    {
+      "name": "clippy",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit": 0,
+      "seconds": 0.2,
+      "totals": null
+    },
+    {
+      "name": "workspace-tests",
+      "argv": [
+        "cargo",
+        "test",
+        "--workspace",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 0,
+      "seconds": 0.5,
+      "totals": {
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0
+      }
+    }
+  ]
+}
