@@ -1,14 +1,63 @@
 # Status
 
-- Current phase: 3 (math, mass, bodies, integration, state). **The plan run and four
-  plan fix runs are finished: on the first test review (2026-12-09), on your answers
-  (2026-12-10), on the second test review (2026-12-10), and on your decisions before
-  the lock (2026-12-10). Next, yours: your lock of the 18 test files, which also
-  approves PLAN.md; then the build run.** There is no third review (D-037). There is no
-  physics code: 67 signatures with `unimplemented!()` bodies in `phys_math` and
-  `phys_world`.
-- Last run: Phase 3 **plan fix run 4** (2026-12-10), the last before the lock, on your
-  decisions of that day. Its report is `docs/phases/phase-03/NOTES.md`; your decisions
+- Current phase: 3 (math, mass, bodies, integration, state). **The build run is done,
+  with one item NOT RUN: the four N-mutation trials (BLOCKED B11, below). All 31 locked
+  acceptance tests pass on this PC, in debug and in release. Next, yours: your answer to
+  B11, then the Phase 3 gate review in a new session.** There is engine code for the
+  first time: `phys_math` (types, the deterministic math module, mass properties),
+  `phys_collision` (shape data and hull assets; no collision detection),
+  `phys_dynamics` (body records and the integrator) and `phys_world` (the world, the
+  step, the image, the state hash, rollback, `FixedStep`). **Nothing collides.** No
+  `unimplemented!()` is left.
+- Last run: Phase 3 **build run** (2026-12-11), on your order of that day (lock code
+  fd92968bc282 at the start, c6ca78bcc4cf at the end). Its report is
+  `docs/phases/phase-03/NOTES.md`; the choices it made are D-038 in
+  `docs/DECISIONS.md`. What it did:
+  - **Steps 1 to 13 of PLAN.md, and step 14 without the trials.** Commits 068723f,
+    1b77e56, 16090e2, 947d522, dccecd7, c1aebe9, 4b39d1f, ca8d88e, 1c1f279, c4ef6c2,
+    6a2cc0b, and the closing commit. Steps 8 to 11 are one commit, not four.
+  - **31 of 31 locked tests pass in debug and in release** on this PC. The crates' own
+    unit tests: `phys_math` 55, `phys_collision` 22, `phys_dynamics` 26, `phys_world`
+    65, `phys_bench` 8. No tolerance, test or locked file was changed.
+  - **The math functions are a port of FreeBSD's `msun`**, pinned at commit
+    c8341e61540641af9bc591794387e679c0a93513, with Sun's notice in each file
+    (`DETERMINISM.md` 4). Measured by AT-03-03: at most 1.000 ulp, 1.388 for `atan2`,
+    against a limit of 2.
+  - **AT-03-09 first passed on this PC on commit 1c1f279.** The run stopped and told
+    you. **You applied `P03-ci.patch` and locked (your commit 2105d83).** The debug and
+    the release hash files of this PC are the same, byte for byte (661 lines).
+  - **Benchmarks** (`docs/benchmarks/BENCHMARKS.md` section 7; one PC; medians of 5 runs
+    of 1,000 samples): a step of 1,000 bodies with four substeps 418 µs; at 1,000 bodies
+    `save_rollback` 53 µs for 252,088 bytes, `restore_rollback` 42 µs, `write_image` 55
+    µs, `read_image` 175 µs, `state_hash` 221 µs. **The `f64` sums of products cost 1.35
+    to 2.05 times a plain `f32` formula, 0.2 to 1.9 ns more per call** (D-033, point
+    10). Nothing was profiled or optimised.
+  - **Nineteen choices of mine where no document gives a rule: D-038, a to s. None is
+    approved but q, the crates** (your words: "leave all 17 choices 'not approved'; the
+    Phase 3 gate review checks them and I decide after"; r and s came after you wrote
+    that: a size accessor on the rollback snapshot, and two more dependencies of
+    `tools/bench`). **The
+    one you flagged, D-038 b: a dynamic body with no shape falls under gravity and takes
+    no force or impulse, because it has no mass. In Unity a Rigidbody with no collider
+    still responds to forces with its set mass, so this may need an explicit mass in a
+    later phase** (row K21).
+  - **BLOCKED B11:** the guard refused the `robocopy` of the project to the scratch
+    folder that you had allowed for the mutation trials. Nothing was copied and no other
+    copy command was tried. **The four trials are NOT RUN.**
+  - Your answers of 2026-12-11: commit 1b77e56 keeps its wrong message (it is step 2
+    with step 1's message; no history is rewritten); following PLAN.md's crates
+    (`phys_collision` and `phys_dynamics` too) is correct.
+  - README.md lists what Phase 3 built in a section of its own, "Built in phase 3, not
+    yet through its gate", because the file's own rule keeps "What exists today" for
+    work that passed its gate.
+  - The gate check: `VERDICT: GREEN`, lock code c6ca78bcc4cf.
+  - **CI on the push: NOT RUN when this was committed.** The result, with the new job
+    `hashes`, is in NOTES.md ("CI") once the push has run.
+  - The guard refused two commands: one slip of mine (a locked file named in a `sed`
+    command; redone once with the Grep tool, by your rule) and B11.
+- Before it: Phase 3 **plan fix run 4** (2026-12-10), the last before the lock, on your
+  decisions of that day. Its report is
+  `git show ce98b54:docs/phases/phase-03/NOTES.md`; your decisions
   are D-037 in `docs/DECISIONS.md`. What it did:
   - **An infinity is not outside a `det::` function's domain** (your decision). Where
     IEEE 754 or the limit gives an exact result, the function returns it, bit for bit:
@@ -303,7 +352,9 @@
   - "ARCHITECTURE.md 6 shape rule: decided as written; remove [PROPOSED]."
   - "P03-accept-more.patch: not applied; keep it for the Phase 3 gate review to judge."
   - "No third review; the tests are locked after this run."
-- **Reminders for the Phase 3 build run** (PLAN.md has the steps):
+- **Reminders for the Phase 3 build run** (PLAN.md has the steps). **The build run of
+  2026-12-11 is done; this list is kept as the record of what it had to do, and a fix
+  run on Phase 3 reads it again.** Not done of it: the N-mutation trials (B11).
   - It starts only after your lock of the 18 test files.
   - **From the fix run 4** (D-037; PLAN.md section 17; `DETERMINISM.md` 4 has the
     table):
@@ -431,14 +482,14 @@
   5. G2.5 was waived for Phase 2 until you published the repository. **Replaced on
      2026-12-08 by D-032, point 6: G2.5 is MET.**
 - Waiting on: you. **What is yours to do now, in order:**
-  1. **Lock the tests**: the gate check names the 18 new protected files. The lock also
-     approves PLAN.md (your answer 6 of D-035). There is no third review (D-037). The
-     one reading I asked you to check is confirmed: `atan2(±inf, ±inf)` follows IEEE
-     754 (D-037, choice a). Then **order the build run.**
-  2. **During the build run, when it reports that AT-03-09 passes on this PC: apply
-     `docs/phases/phase-03/P03-ci.patch`**, lock (one CHANGED line), push. The steps are
-     at the top of the patch file. From then on rerun any job that GitHub cancels: a
-     system with no hash file fails the comparison.
+  1. **Answer B11** (`docs/phases/phase-03/NOTES.md`, "BLOCKED"): the four N-mutation
+     trials are not run because the guard refused the copy. The options are there. The
+     trials are the gate review's by PLAN.md section 6; the build run's try was to keep
+     the review from starting cold.
+  2. **Start the Phase 3 gate review** in a new session, with another model (E9). It
+     checks the nineteen choices of D-038, and you decide on them after. Done already:
+     the test lock (your commit 3165ff2) and the CI patch (your commit 2105d83). **Rerun
+     any CI job that GitHub cancels: a system with no hash file fails the comparison.**
   3. **At Phase 3 approval: apply `docs/phases/phase-03/P03-accept.patch`** (your
      sentence for section 1 and BC-40 to BC-44; written at your order, D-036; rewritten
      for D-037 in three places). The steps and the checksums are at the top of the
@@ -456,7 +507,17 @@
   Still yours from before:
   - Post the five developer questions at the end of `docs/DECISIONS.md` and bring back
     the answers, or the fact that nobody answered. (Open since Phase 0.)
-- Open BLOCKED items: **one** (`docs/phases/phase-03/NOTES.md`).
+- Open BLOCKED items: **one, B11** (`docs/phases/phase-03/NOTES.md`).
+  - **B11 is open (build run, 2026-12-11).** For the N-mutation trials you allowed a
+    copy of the project to a scratch folder outside it, "using robocopy with /XD target
+    .git, one command, no tar". The guard refused that command: "'robocopy' is used on
+    D:\dev\physics-engine, a folder that holds protected files (name the files in full,
+    not the folder)". Nothing was copied; no other copy command was tried; no project
+    file was touched. The four trials are NOT RUN. After the refusal the PC crashed, and
+    you wrote "continue, my pc crashed". I took that as the order to finish everything
+    that does not need the copy, and not as an answer about the copy.
+  - **B2 is closed: you applied `P03-ci.patch`** and locked (your commit 2105d83,
+    2026-12-11), after AT-03-09 first passed on this PC.
   - **B10 is closed by your answer of 2026-12-10.** In the plan fix run 4 the guard
     refused a folder copy (`tar`) inside the scratch folder outside the project.
     Nothing ran; no project file and no locked file was named or touched. It was none
@@ -468,7 +529,7 @@
     on one computer. "The guards against a std-math det module are the lint and the
     cross-platform CI comparison (P03-ci.patch, applied when AT-03-09 first passes)."
     It is row K20 of the known limits. No test that recognises the fake was written.
-  - **B2 (by design; yours to apply, at the moment named above):**
+  - **B2 (closed, above; this is what it said until 2026-12-11):**
     `docs/phases/phase-03/P03-ci.patch`, the hash comparison across systems in the
     locked CI file. Until it is applied, gate items G3.7 and E5 cannot be met. Tested as
     far as it can be without GitHub: it applies in a clone, the patched file is byte for
@@ -600,9 +661,12 @@
   2981a3e5d9a2 at the end of Phase 1; 5912c359291d since the lock of commit 709545e;
   125ec7d06695 since your lock of commit 822ad00; 9c3e12b8346d since your lock of commit
   b974d15; **42a011a2a90b since your lock of commit 7316e64**, after `P02-fix.patch`
-  (named in your order for the Phase 3 plan run and printed by its gate check). The
-  next lock takes in the 18 new Phase 3 test files (16 after the plan run; the plan fix
-  run added two support files).
+  (named in your order for the Phase 3 plan run and printed by its gate check);
+  **fd92968bc282 since your lock of the 18 Phase 3 test files** (commit 3165ff2, "P03
+  tests locked"; named in your order for the build run); **c6ca78bcc4cf since your lock
+  of commit 2105d83**, after `P03-ci.patch` (printed by the build run's gate check; your
+  message of that day had a placeholder where the code belongs, so the code here is the
+  gate's output and not your words).
 - **Phase 1, in short.** Review 5 (`docs/phases/phase-01/P01-fresh-context-REVIEW-5.md`):
   PASS with known limits. Your approvals of 2026-12-05 are in `docs/DECISIONS.md` (D-009
   to D-024; BC-36). You applied the brief patch and locked `docs/spec/ACCEPTANCE.md` on
@@ -637,13 +701,14 @@
        is reachable. Both use a second, stiffer softness against static bodies (60 Hz
        against 30 Hz between moving bodies); `MATH.md` has one. **Condition a asks
        whether such a second softness fixes the stack.**
-  - **The workspace compiles, and there is still no engine.** `phys_math` and
-    `phys_world` hold the Phase 3 signatures, every body `unimplemented!()`; the other
-    crates are empty. What has run for real is the toolchain, the lint list, the gate,
-    the guard, three outside engines, and, since the Phase 3 plan run, the acceptance
-    tests' own oracles and wrong models. Every number about this engine still comes from
-    a model (the Phase 1 Python models, or the `f64` and `f32` models in
-    `acceptance/tests/support/`) or from statics. **No number comes from engine code.**
+  - **Since the Phase 3 build run (2026-12-11) there is engine code, and it has no
+    contacts.** `phys_math`, `phys_collision` (shape data and hull assets),
+    `phys_dynamics` (the integrator) and `phys_world` are written; `phys_toolkit`,
+    `phys_ffi` and `phys_wasm` are empty. The 31 Phase 3 tests pass on this PC, and the
+    first numbers from engine code exist (`docs/benchmarks/BENCHMARKS.md` section 7).
+    Bodies fall, spin and are pushed; they pass through each other. **Every number
+    about contacts, friction, stacks, joints and the carry still comes from a model**
+    (the Phase 1 Python models) or from the outside engines of G2.7.
 
 ## PROVISIONAL items and known limits, each with the phase that settles it
 
@@ -673,21 +738,22 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | K3 | KT-2's settle check with contacts at 20 Hz: the stack is still sinking at tick 60 (0.0117 m/s for 10 cubes, 0.037 m/s for 20), faster than the check's 0.01 m/s. 20 Hz is not a default | KT-2, "Why tick 60"; the start of Phase 9 in ACCEPTANCE.md | **Phase 9** (your order of 2026-12-05) |
 | K4 | KT-2's settle check misses any movement that ends before tick 60: a slide or a lean, not only a deep sink. No kill test judges how deep a stack sinks | KT-2, "What the check still catches, and what it no longer does" | **Phase 2** (G2.7; D-025). KT-2's verdict feeds one decision, Path A or Path B, and that is where a pass that hides an early slide, lean or sink would mislead. G2.7 reports, next to each KT-2 verdict, how far each cube moved between tick 0 and tick 60 (measured, not judged), and you decide with that in view. **Reported** (D-028; `G2.7-RESULTS.md` section 4): no outside engine passed KT-2, so no pass hides anything; the seven 10-cube cells that pass moved 0.5 to 32 mm before tick 60 |
 | K5 | KT-2's run with 10 cubes: its margins are one model's (16 mm from the settled pose and 48.8 mm from the start; review 5's model: 24.6 mm and 54.7 mm). With contacts at 60 Hz, not a default, the 10 cubes move near the 0.01 m/s limit (0.0095, 0.0110 and 0.0092 m/s in three models) | KT-2, "Expected result of this engine"; ACCEPTANCE.md section 10, item 21 | **Phase 8** (D-025). The prototypes of gate G8.1 are the first running code of this engine's contacts, and scene 1 of the solver comparison is this stack: they replace the model's margins with measured ones, and G8.1 fixes the contact frequency the margins depend on. Phase 2 (G2.7) showed the run on outside engines first: Rapier and Box3D pass the 10-cube run at every grid point (rule 1 at most 1.06 mm), Jolt at one of three (D-028) |
-| K6 | D-011, free rotation by a splitting rule: approved "with caution". **The literature was opened in the Phase 3 plan run** (six papers; PLAN.md section 11). They support the splitting into axis turns. **The rational turn of `MATH.md` 3.3 is in none of them: it is this project's own variant**, and that its properties carry over is INFERENCE from the derivation and the models | D-011; `docs/phases/phase-03/PLAN.md` section 11 | **Phase 3:** AT-03-06 checks it (your words), with AT-03-04 and AT-03-05. The tests are written; their wrong models are rejected in every case; the engine does not exist yet. The build run's results settle it |
+| K6 | D-011, free rotation by a splitting rule: approved "with caution". **The literature was opened in the Phase 3 plan run** (six papers; PLAN.md section 11). They support the splitting into axis turns. **The rational turn of `MATH.md` 3.3 is in none of them: it is this project's own variant**, and that its properties carry over is INFERENCE from the derivation and the models | D-011; `docs/phases/phase-03/PLAN.md` section 11 | **Phase 3:** AT-03-06 checks it (your words), with AT-03-04 and AT-03-05. The tests are written; their wrong models are rejected in every case. **Build run, 2026-12-11: the engine with the rational turn passes all three, in debug and in release, on this PC.** The Phase 3 gate settles it |
 | K7 | D-016: `cbindgen` is under MPL-2.0. A build tool under that licence, or a header written by hand | D-016 | **Phase 5** decides the licence |
 | K8 | D-017, continuous collision: the cost is not measured. At 60 Hz almost every body faster than 1.2 m/s is swept | D-017 | **Phase 10** measures it |
 | K9 | D-018, friction at the limit: the cost is counted (166 arithmetic operations per pass for a point at the limit), not timed. The error table gives the largest of each sample, not a bound | D-018; `MATH.md` 9.1; benchmark row B9 | **Phase 8** times it (the prototypes of G8.1) |
 | K10 | The contact softness and slop defaults (`MATH.md` 1 and 8.3) are [PROPOSED] | D-014; `MATH.md` 8.7 | **Phase 8:** the solver comparison decides them with the solver. Before its plan run, the investigation of D-031, point 1 a, says whether a second, stiffer softness for contacts with static bodies fixes the 20-cube stack; taking one would be a decision of its own |
-| K11 | D-024's gap: the ARCHITECTURE and NETCODE edits of fix runs 1 and 3 had no second read | D-024 | **Phases 2 and 3** test them in code. The Phase 3 plan builds on `ARCHITECTURE.md` 5 to 8 and `NETCODE.md` 2 to 6 and says so (PLAN.md, end of section 4); AT-03-08 and AT-03-12 are the tests that exercise them. Not yet run on an engine |
+| K11 | D-024's gap: the ARCHITECTURE and NETCODE edits of fix runs 1 and 3 had no second read | D-024 | **Phases 2 and 3** test them in code. The Phase 3 plan builds on `ARCHITECTURE.md` 5 to 8 and `NETCODE.md` 2 to 6 and says so (PLAN.md, end of section 4); AT-03-08 and AT-03-12 are the tests that exercise them. **Run on this engine in the build run (2026-12-11): both pass.** What the documents left open, and what the build run chose there, is D-038 (not approved) |
 | K12 | A body too slow to be swept is held by its contact rows only. That the rows hold it is INFERENCE; no model has a row and a sweep together | `MATH.md` 10.2 | **Phase 10** |
 | K13 | A swept ball reports an impact speed above the ideal fall's. AT-13-07 has the derived bound, `v + (1 - 1/(2 n_sub)) g h_tick`; the fix you first preferred needs new snapshot state and was not taken | D-019 (approved 2026-12-05); `MATH.md` 9.6 | **Phase 13** (D-025). AT-13-07 is judged at that gate (G13.7) against the derived bound: the engine stays inside it, or you decide there on the fix that needs new snapshot state. Phase 10 builds the sweep and shows the number first |
 | K14 | Soft contacts rest a few millimetres deep under load, and joints sag by the same formula. AT-09-01's 10 mm for 15 boxes (9.73 mm on paper), KT-3 part D's 5 mm and AT-12-02's 100:1 chain (14.9 mm against 20 mm) leave little room | `MATH.md` 8.3; "Results you should know", item 2, below | **Phase 8** (D-025). The depth follows from the contact softness (`MATH.md` 8.3), and the solver comparison of G8.1 decides the softness (K10); the three margins are computed there for each candidate softness. The gates of Phases 9, 12 and 14 then judge AT-09-01, AT-12-02 and KT-3 part D as written. Phase 2 ran KT-3 on outside engines (D-028): Rapier and Box3D rest 0.14 to 2.07 mm deep in part D, with a stiffer contact (60 Hz) against static bodies; Jolt rests up to 27 mm deep at half of its grid points |
 | K15 | The model script's audit for checks that cannot fail (review 4, m5): 13 found and fixed and 12 partly vacuous fixed, against the review's 34 and 10 with no list. Review 5: fixed for every defect review 4 named; the count of 34 cannot be reconciled | `docs/phases/phase-01/NOTES.md`, "Known limits" | **Phase 3** (D-025). The Phase 3 plan run writes the first oracles of the acceptance tests anew from the formulas (`ACCEPTANCE.md` section 7), which checks the numbers of the script's sections A to D a second time. An oracle that disagrees with a number the script passed is the evidence for a second audit, and you decide there. **Done in the plan run (PLAN.md section 12): no oracle disagrees with a number the script passed.** Two statements of `ACCEPTANCE.md` that the script did not check do not match the oracles: AT-03-04's ranges hold inertia triples that no solid body has (you accepted the buildable part, D-033), and its "1.5 to 4 s flip" is 0.70 to 13.0 s over the test's cases. I see no evidence for a second audit in this; **the decision is yours and is not made** |
 | K16 | Smaller gaps in tests, as fix runs 3 and 4 left them: a body that is turned and pushed by a kinematic plate is in no test; no test restores a snapshot between the two ticks in which a contact point turns kinetic; AT-08-06's ratio rule at one substep; AT-13-09's one kind of pull; AT-07-05's largest mesh | `docs/phases/phase-01/NOTES.md`, "Known limits" | **Phases 7, 8, 10 and 13** (D-025): the plan run of each gap's own phase names the gap in its PLAN.md before you lock that phase's tests. AT-07-05's largest mesh: Phase 7. AT-08-06's ratio rule at one substep, and the snapshot restored between the two ticks: Phase 8. The body turned and pushed by a plate: Phase 10. AT-13-09's one kind of pull: Phase 13. A new case changes the locked `ACCEPTANCE.md`, so it is your decision |
-| K17 | Everything is a model: one box on four corner points, one sphere, one pushed body, one stack of cubes, in Python. There is no engine | every spec; `docs/phases/phase-01/NOTES.md` | **Phase 2** (the toolchain: pinned in part A; G2.7 on outside engines: run in part B, D-028); **Phase 3** on (this engine): the plan run wrote the tests, and the build run writes the first engine code |
+| K17 | Everything is a model: one box on four corner points, one sphere, one pushed body, one stack of cubes, in Python. There is no engine | every spec; `docs/phases/phase-01/NOTES.md` | **Phase 2** (the toolchain: pinned in part A; G2.7 on outside engines: run in part B, D-028); **Phase 3** on (this engine): the plan run wrote the tests, and the build run of 2026-12-11 wrote the first engine code (bodies that move, no contacts). Everything about contacts is still a model |
 | K18 | **wasm32 is not run in CI** (your decision of 2026-12-09, D-034; review finding m11). CI builds for wasm32 and has no test runner for it, so AT-03-09's "identical on all four platforms" is shown for three (Windows, Linux, macOS; debug and release), and E5 and G3.7 are met for three once `P03-ci.patch` is applied. The comparison job names wasm32 as not run. Also: CI's wasm32 step builds `phys_wasm` alone, which depends on no engine crate. **Your answer of 2026-12-10 (D-035, point 6): "the existing build-only step stays; running tests on wasm32 is a known limit."** So until `phys_wasm` depends on the engine, CI compiles no engine code for wasm32 | `DETERMINISM.md` 6; `P03-ci.patch`; BC-44 | **Phase 17** (`ACCEPTANCE.md` AT-17-01 is where wasm32 first runs), or earlier if you order a wasm runner in CI (a change of the locked CI file) |
 | K19 | **Phase 3 has no world bound** (your decision of 2026-12-09, D-034; review finding M1). The loader of an image requires a position to be finite and nothing more; a body at `f32::MAX` loads. `NETCODE.md` 6 asks for "a stated world bound". **No Phase 3 test depends on the missing bound any more** (your decision of 2026-12-10, D-036; second review, finding M3): AT-03-12 poisons a world with the body at the origin, a velocity of `-f32::MAX` and a gravity scale of `f32::MAX`. RUN: the reviewer's throwaway engine with a loader that refuses a body beyond 4 km passes all 31 tests. The unlock that this row planned until then is removed | `NETCODE.md` 6; D-016 (working range 4 km from the origin); D-036 | **Phase 4**, the phase that adds the broad-phase, enforces the bound. Nothing of Phase 3 has to be unlocked for it |
-| K20 | **A math module made of `std` calls fails no test on one computer** (second test review, finding m3; BLOCKED B6 of the plan fix run 3; accepted by you on 2026-12-10, D-037). On one computer a platform's `sin` is a correct function within AT-03-03's 2 ulp; what is wrong with it is that another platform's library may give other bits. RUN in the plan fix runs 3 and 4: the reviewer's fake with the nine `f32` std calls passes all 31 tests in debug and in release, and so does the reviewer's own engine, whose math module is `f64` std calls rounded to `f32`. **The guards are the lint and the CI comparison** (your words: "the lint and the cross-platform CI comparison (P03-ci.patch, applied when AT-03-09 first passes)"). RUN: Clippy with the gate's lint list names each of the fake's nine calls. Until the CI patch is applied, the lint alone stands between the engine and `std` math; and the CI job compares Windows, Linux and macOS, not wasm32 (K18) | D-036 ("What could not be shown"); D-037, point 1; PLAN.md, R15; BC-40 and BC-44 | **Phase 3 build run:** the lint runs in every gate check; the CI comparison starts when you apply `P03-ci.patch`. **Phase 17** for wasm32 (K18). A test on one computer would need correctly rounded results (a change of AT-03-03's tolerance and of scope) and is not planned |
+| K20 | **A math module made of `std` calls fails no test on one computer** (second test review, finding m3; BLOCKED B6 of the plan fix run 3; accepted by you on 2026-12-10, D-037). On one computer a platform's `sin` is a correct function within AT-03-03's 2 ulp; what is wrong with it is that another platform's library may give other bits. RUN in the plan fix runs 3 and 4: the reviewer's fake with the nine `f32` std calls passes all 31 tests in debug and in release, and so does the reviewer's own engine, whose math module is `f64` std calls rounded to `f32`. **The guards are the lint and the CI comparison** (your words: "the lint and the cross-platform CI comparison (P03-ci.patch, applied when AT-03-09 first passes)"). RUN: Clippy with the gate's lint list names each of the fake's nine calls. Until the CI patch is applied, the lint alone stands between the engine and `std` math; and the CI job compares Windows, Linux and macOS, not wasm32 (K18) | D-036 ("What could not be shown"); D-037, point 1; PLAN.md, R15; BC-40 and BC-44 | **Phase 3 build run:** the lint runs in every gate check; the CI comparison starts when you apply `P03-ci.patch`. **Phase 17** for wasm32 (K18). A test on one computer would need correctly rounded results (a change of AT-03-03's tolerance and of scope) and is not planned. **Build run, 2026-12-11: the module is the `msun` port and calls no `std` math; the lint passes; you applied the CI patch (commit 2105d83)** |
+| K21 | **A dynamic body with no shape has no mass: it falls under gravity and takes no force, torque or impulse** (build run, D-038 b; not approved). Density is stored on each shape and mass is derived from the shapes (D-033), so a body without a shape has nothing to derive it from. **Your remark of 2026-12-11: "in Unity a Rigidbody with no collider still responds to forces with its set mass, so this may need an explicit mass in a later phase."** A Unity developer who makes a Rigidbody first and adds colliders later, or uses one with no collider at all, would see a body that ignores `AddForce` | D-038 b; `crates/phys_world/src/world.rs`; `docs/phases/phase-03/NOTES.md` | **Not set.** You decide after the Phase 3 gate review. An explicit mass on a body would be new state in the image and the hash (`SNAPSHOT.md`) and a change of D-033, and it must be decided before the C interface is fixed (Phase 5) and the Unity package (Phase 11) |
 
 ## Reminders by phase
 
@@ -733,6 +799,22 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     in the fix run, have no gate number. If you want the gate to enforce them, the roadmap
     (locked) needs lines for them. Phase 3 has three of them: AT-03-06 is counted under
     G3.1 and G3.3; AT-03-12 and AT-03-13 have tests and no gate item.
+- **For the Phase 3 gate review** (the build run of 2026-12-11 is done):
+  - **The four N-mutation trials of PLAN.md section 6 are NOT RUN** (BLOCKED B11). The
+    review starts cold on them. What the build run meant to try, each once: move the
+    position update in front of the velocity update in
+    `crates/phys_dynamics/src/integrate.rs` (AT-03-01); write a constant for one field
+    in the image writer of `crates/phys_world/src/state.rs` (AT-03-08); make `det::sin`
+    call `f32::sin` (AT-03-09 and the lint; by row K20 the test is expected NOT to fail
+    on one computer, and the lint and the CI job are); take the finite check out of
+    `set_gravity_scale` (AT-03-12).
+  - **D-038, a to s, is not approved**, and the review checks each choice. Point b is
+    row K21.
+  - **The dependencies between the core crates** are now `phys_collision` on
+    `phys_math`; `phys_dynamics` on `phys_math`; `phys_world` on all three. `Cargo.lock` was edited by hand for each (with the Edit tool, so that
+    `--locked` stays in every command), and for the new package `phys_bench`.
+  - **`tools/bench` is a new workspace member** (`phys_bench`; agreed in D-033, point
+    15). It is not a core crate: it uses the clock.
 - In Phase 3 (the plan run and the plan fix run are done; "Reminders for the Phase 3
   build run" at the top of this file has what the build run must do):
   - AT-03-06 checks the rotation rule of D-011, which you approved "with caution"

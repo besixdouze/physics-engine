@@ -177,9 +177,18 @@ and 24% at 240 Hz.
   flip interval (AT-03-04). A first-order update with normalisation turns the same
   `2 atan(a / 2)`, so the angle alone does not tell the two apart (fix run, R14).
 - **Sources.** Splitting the free rigid body into three axis turns is a known method in
-  the numerical literature (McLachlan 1993; Reich 1994; Hairer, Lubich and Wanner,
-  "Geometric Numerical Integration"). **UNVERIFIED: I did not open these in this run.** The
-  derivation above does not depend on them. Phase 3's plan must open one before coding.
+  the numerical literature. **Opened and read in the Phase 3 plan run** (VERIFIED;
+  `docs/phases/phase-03/PLAN.md` section 11 has the full references): McLachlan 1993;
+  Reich 1994; Touma and Wisdom 1994; Celledoni, Fassò, Säfström and Zanna 2008; Laskar
+  and Vaillant 2019. They support the splitting into turns about the principal axes,
+  composed half, half, whole, half, half: a second-order method that keeps the world
+  angular momentum and has a bounded energy error. **The rational turn of this section
+  is in none of them: it is this project's own variant.** That the properties carry over
+  is INFERENCE from the derivation above. AT-03-04, AT-03-05 and AT-03-06 test it, and
+  the engine of the Phase 3 build run passes them. Not opened: Hairer, Lubich and Wanner,
+  "Geometric Numerical Integration" (UNVERIFIED). The derivation above does not depend
+  on any of them. (This paragraph said "UNVERIFIED: I did not open these in this run"
+  until the Phase 3 build run of 2026-12-11.)
 - **Not yet known.** How this behaves inside the contact solver. The solver's prediction of
   where a contact point will be assumes the body turns by `h w`; this rule turns it by an
   angle that differs at second order. I expect no problem (the usual update has an error of
