@@ -1,15 +1,16 @@
 [package]
 name = "phys_collision"
-description = "Shapes, broad-phase, narrow-phase, manifolds, continuous collision and queries. Empty scaffold."
+description = "Shapes, broad-phase, narrow-phase, manifolds, continuous collision and queries. Phase 3: shape data and convex hull assets; no collision yet."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# No dependencies yet: an empty crate uses none, and Cargo warns about a dependency that
-# is declared and not used. Each one is added with the first code that needs it.
+# Each dependency is added with the first code that needs it.
 # docs/spec/ARCHITECTURE.md section 1 allows: phys_math.
+# phys_math: the vector types, the mass properties and the hash (Phase 3, build step 6).
 [dependencies]
+phys_math = { path = "../phys_math" }
 
 # Clippy refuses `#[cfg(not(test))]` in this core crate: the code that the tests run is the
 # code that ships (CLAUDE.md, "Never" 8 and 15; docs/spec/ACCEPTANCE.md section 7;

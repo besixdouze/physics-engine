@@ -206,6 +206,9 @@ dependencies = [
 [[package]]
 name = "phys_collision"
 version = "0.0.0"
+dependencies = [
+ "phys_math",
+]
 
 [[package]]
 name = "phys_dynamics"

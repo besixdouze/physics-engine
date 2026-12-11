@@ -19,7 +19,32 @@ step, in debug and in release, on this PC (Windows 11, rustc 1.100.1).
 | 1 | `Vec3`, `Quat`, `Mat3` (`phys_math::types`) | `at_03_03_quaternion_and_matrix_helpers`, `at_03_03_body_point_moves_at_w_cross_r` | 068723f |
 | 2 | `det::min`, `max`, `clamp`, `sqrt` | `at_03_03_min_max_clamp_follow_the_one_rule` | 1b77e56 (**wrong message**, see "My slips") |
 | 3 | `det::sin`, `cos`, `sin_cos`, `tan`: port of FreeBSD `msun` | `at_03_03_sin_cos_tan_within_2_ulp` | 16090e2 |
-| 4 | `det::asin`, `acos`, `atan`, `atan2`, `exp`, `ln`: port of FreeBSD `msun` | `at_03_03_inverse_exp_ln_sqrt_within_their_ulp` | this one |
+| 4 | `det::asin`, `acos`, `atan`, `atan2`, `exp`, `ln`: port of FreeBSD `msun` | `at_03_03_inverse_exp_ln_sqrt_within_their_ulp` | 947d522 |
+| 5 | Mass properties (`phys_math::mass`): closed forms, a closed mesh by signed tetrahedra, the compound sum, the principal frame by 8 Jacobi sweeps | `at_03_02_inward_winding_is_refused` | dccecd7 |
+| 6 | `phys_collision`: `Geometry` (shape data), `HullAsset` (hull builder, content hash), exact side tests; `phys_math::fnv` | unit tests only (PLAN: the hull is reached through step 8) | the commit after dccecd7 |
+
+### Steps 5 and 6: evidence
+
+    $ cargo test -p phys_math -p phys_collision --locked        (and the same with --release)
+    test result: ok. 21 passed; 0 failed; 0 ignored      (phys_collision)
+    test result: ok. 55 passed; 0 failed; 0 ignored      (phys_math)
+    $ cargo test -p phys_acceptance --locked --test p03_mass -- inward_winding   (debug, then --release)
+    test at_03_02_inward_winding_is_refused ... ok
+    $ cargo clippy --workspace --all-targets --locked -- -D warnings      exit 0, no output
+
+How the hull builder is made, in short (the file's head has the rules):
+
+- **Exact side tests.** "Which side of this face is the point on" is answered exactly:
+  first in `f64` with an error bound that I derived in the file (`2^-49` of the sum of
+  the absolute terms), and inside that bound with whole numbers of up to 896 bits on the
+  stack. So a point in the plane of a face is "not outside" on every machine, and the
+  hull cannot come out open. No allocation in the test itself.
+- **Corners are counted, not points** (D-035): a point is a corner if faces of three or
+  more planes meet at it. The asset is then built again from the corners alone.
+- **Cost**: each point against every face so far. Fine for a collision mesh, slow for
+  100,000 points. Not measured.
+- `Cargo.lock` gained the line `phys_collision -> phys_math` (PLAN section 5), edited
+  with the Edit tool so that `--locked` stays in every command.
 
 ### Steps 2 to 4: evidence
 

@@ -1,11 +1,22 @@
 //! `phys_collision`: shapes, broad-phase, narrow-phase, manifolds, continuous collision and
 //! queries (`docs/BRIEF.md` section 12, `docs/spec/ARCHITECTURE.md` section 1).
 //!
-//! **Phase 2 scaffold. This crate is empty.** It has no types and no functions, and nothing
-//! in it may be said to work. Code arrives with the phase that first needs it
-//! (`docs/ROADMAP.md`).
+//! What is here since Phase 3 (`docs/phases/phase-03/PLAN.md`, step 6): [`Geometry`], the
+//! size data of a shape with its mass properties and its place in the portable image;
+//! [`HullAsset`], the convex hull of a point set with at most 64 corners, and its content
+//! hash; and [`exact`], the exact side tests the hull builder stands on. **Nothing here
+//! collides yet**: the broad-phase is Phase 4, contacts are Phases 6 and 7.
 //!
 //! Core crate: it forbids `unsafe` code, and the `clippy.toml` next to its `Cargo.toml` is an
 //! unchanged copy of `tools/gate/core-clippy.toml`. The gate checks both.
 
 #![forbid(unsafe_code)]
+
+pub mod exact;
+mod hull;
+mod shape;
+
+pub use hull::{
+    HULL_BUILDER_VERSION, HullAsset, HullError, MAX_HULL_CORNERS, MAX_HULL_TRIANGLES, content_hash,
+};
+pub use shape::{Geometry, NO_ASSET_SLOT};
