@@ -22,7 +22,97 @@ step, in debug and in release, on this PC (Windows 11, rustc 1.100.1).
 | 4 | `det::asin`, `acos`, `atan`, `atan2`, `exp`, `ln`: port of FreeBSD `msun` | `at_03_03_inverse_exp_ln_sqrt_within_their_ulp` | 947d522 |
 | 5 | Mass properties (`phys_math::mass`): closed forms, a closed mesh by signed tetrahedra, the compound sum, the principal frame by 8 Jacobi sweeps | `at_03_02_inward_winding_is_refused` | dccecd7 |
 | 6 | `phys_collision`: `Geometry` (shape data), `HullAsset` (hull builder, content hash), exact side tests; `phys_math::fnv` | unit tests only (PLAN: the hull is reached through step 8) | c1aebe9 |
-| 7 | `phys_dynamics`: the body records (`BodyHot`, `BodyCold`) and the integrator (`integrate`, `apply_impulse`, `add_force`, `add_torque`, origin and centre-of-mass conversion) | unit tests only (21, debug and release) | the commit after c1aebe9 |
+| 7 | `phys_dynamics`: the body records (`BodyHot`, `BodyCold`) and the integrator (`integrate`, `apply_impulse`, `add_force`, `add_torque`, origin and centre-of-mass conversion) | unit tests only (21, debug and release) | 4b39d1f |
+| 8 to 11, part 1 | `phys_collision`: `ShapeRecord`. `phys_dynamics`: `state_differs`, the measure of `WakeMode::Auto` | unit tests only (22 and 26) | ca8d88e |
+| 8 to 11, part 2 | `phys_world`, all of it: errors, config, handles, the world and its commands (8); `World::step`, forces, impulses, setters (9); schema, image, loader, hash, rollback, poison (10); `FixedStep` (11) | the 25 tests that were left; **31 of 31** | 1c1f279 |
+| 12 | `at_03_10_no_heap_allocation_in_step`, `at_03_09_same_hashes_run_against_run` | both passed on the code of 1c1f279 with no change | 1c1f279 |
+
+**Steps 8 to 11 are one commit, not four.** I wrote the world as one piece and compiled
+it once at the end, so I cannot show each step's tests turning green on their own. The
+commit message lists the 25 tests.
+
+**AT-03-09 first passed on this PC on 2026-12-11, in the first run of the acceptance
+tests after `phys_world` compiled.** The run stopped there to tell you, as the order
+says, so that you apply `docs/phases/phase-03/P03-ci.patch`. Still to do after that:
+step 13 (benchmarks), step 14 (README, STATUS, the spec lines for the port, the four
+N-mutation trials), and this file rewritten from the template.
+
+### Steps 8 to 12: evidence
+
+Windows 11, rustc 1.100.1, 2026-12-11. Each command was run as written.
+
+    $ cargo test -p phys_world -p phys_collision -p phys_dynamics --locked    (and with --release)
+    test result: ok. 22 passed; 0 failed; 0 ignored      (phys_collision)
+    test result: ok. 26 passed; 0 failed; 0 ignored      (phys_dynamics)
+    test result: ok. 65 passed; 0 failed; 0 ignored      (phys_world)
+
+    $ cargo test --workspace --locked --no-fail-fast          (debug; the acceptance lines)
+    test result: ok. 1 passed; 0 failed; 0 ignored; finished in 3.97s      p03_alloc
+    test result: ok. 1 passed; 0 failed; 0 ignored; finished in 27.40s     p03_determinism
+    test result: ok. 4 passed; 0 failed; 0 ignored; finished in 25.18s     p03_mass
+    test result: ok. 5 passed; 0 failed; 0 ignored; finished in 3.59s      p03_math
+    test result: ok. 13 passed; 0 failed; 0 ignored; finished in 6.06s     p03_motion
+    test result: ok. 7 passed; 0 failed; 0 ignored; finished in 14.92s     p03_state
+
+    $ cargo test --workspace --locked --no-fail-fast --release
+    test result: ok. 1 passed; 0 failed; 0 ignored; finished in 0.54s      p03_alloc
+    test result: ok. 1 passed; 0 failed; 0 ignored; finished in 2.46s      p03_determinism
+    test result: ok. 4 passed; 0 failed; 0 ignored; finished in 5.96s      p03_mass
+    test result: ok. 5 passed; 0 failed; 0 ignored; finished in 0.24s      p03_math
+    test result: ok. 13 passed; 0 failed; 0 ignored; finished in 1.57s     p03_motion
+    test result: ok. 7 passed; 0 failed; 0 ignored; finished in 1.92s      p03_state
+
+    $ cmp target/tmp/p03-hashes-windows-x86_64-debug.txt target/tmp/p03-hashes-windows-x86_64-release.txt
+    (no output: the two files are the same, byte for byte; 661 lines, 52,142 bytes each)
+
+    $ cargo fmt --all --check                                             exit 0
+    $ cargo clippy --workspace --all-targets --locked -- -D warnings      exit 0, no warning
+    $ python tools/gate/gate.py check --phase 3 --type build
+    VERDICT: GREEN
+    Lock code: fd92968bc282
+
+(The gate check was run on commit 1c1f279 with this file changed and nothing else. It
+runs again at the end of the run.)
+
+**The debug and release hash files agree on this PC.** That is one platform. The other
+two systems and the comparison between them are CI's, once the patch is applied. NOT
+RUN: any platform but Windows; wasm32.
+
+How `phys_world` is made, in short:
+
+- **One list of fields** (`snapshot.rs`). A macro makes each record's row type, its
+  schema table, its writer and its reader from one list. The image, the state hash, the
+  rollback snapshot and `image_schema()` all come from it, so a field cannot be in one
+  and missing in another.
+- **The state hash** is FNV-1a over the same bytes the image has in sections 2 to 10. A
+  unit test writes the image and hashes those bytes by hand to show it.
+- **The rollback snapshot** is those same bytes in a buffer it owns. It allocates while
+  the buffer grows, on the first save, and never after.
+- **The loader** (`state.rs`) reads untrusted bytes in the stages of `NETCODE.md` 6:
+  frame, counts against the bytes and the caller's limits before any memory is taken,
+  records, structure, and only then a new world. It checks canonical form by writing
+  each record back and comparing bytes. A unit test flips every byte of a sample image
+  three ways: every changed image is either refused or loads and writes back bit for
+  bit. (The one exception is the engine version in the header: the loader does not
+  judge it, as `NETCODE.md` 5 says, and the writer puts its own.)
+- **The step** does no allocation: every array is made in `World::new`. AT-03-10
+  measures it.
+- **Every command is all or nothing**: it works on a copy and stores it only if the
+  result is finite.
+
+**Choices I made where no document gives a rule: `docs/DECISIONS.md` D-038, points a to
+q.** You have not seen them. The ones I would look at first:
+
+1. A dynamic body with no shape falls under gravity and takes no force or impulse (b).
+2. A velocity given to a static body is checked and not stored (c).
+3. A push whose result would not be finite is refused with `InvalidArgument`; it does
+   not poison the world (d).
+4. At a restore the snapshot's assets must be the world's first assets, slot for slot
+   (l).
+5. The asset list grows as assets are registered and is not sized in `World::new`. This
+   departs from the letter of PLAN C9; a hull asset is about 1.3 kB (n).
+6. Default capacities 8,192 bodies, 16,384 shapes, 1,024 assets; default material
+   0.6 / 0.6 / 0 (a).
 
 ### Steps 5 and 6: evidence
 
@@ -155,8 +245,13 @@ quaternion's length scales its result. `turned` divides the product by its own l
 - Unit tests inside core crates cannot call `f64::max` or any `std` math: the gate's lint
   list applies to test code of a core crate too. They use identities, integers and
   hand-written helpers.
+- **PLAN C9, "every array is sized in `World::new`": the asset list is not** (D-038 n).
+- `Cargo.lock`: the entry of `phys_world` gained `phys_collision` and `phys_dynamics`,
+  written with the Edit tool, as in step 6. `cargo ... --locked` accepts the file.
+- The other choices of this run are D-038.
 
 ## BLOCKED
 
-None so far. B2 (the CI patch for the locked CI file) is open by design: yours to apply
-when AT-03-09 first passes on this PC; this run tells you the moment.
+None. **B2 (the CI patch for the locked CI file) is now yours:** AT-03-09 passed on
+this PC on 2026-12-11 (commit 1c1f279), in debug and in release. Until the patch is
+applied, CI prints each system's hashes and compares nothing between systems.
