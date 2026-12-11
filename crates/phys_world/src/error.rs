@@ -45,6 +45,70 @@ pub enum PhysError {
 impl PhysError {
     /// The fixed number of `ARCHITECTURE.md` section 7 (1 to 14).
     pub fn code(self) -> u32 {
-        unimplemented!()
+        match self {
+            PhysError::InvalidHandle => 1,
+            PhysError::InvalidArgument => 2,
+            PhysError::CapacityExceeded { .. } => 3,
+            PhysError::WorldPoisoned => 4,
+            PhysError::Busy => 5,
+            PhysError::BufferTooSmall { .. } => 6,
+            PhysError::BadImage { .. } => 7,
+            PhysError::VersionMismatch => 8,
+            PhysError::AssetMissing => 9,
+            PhysError::AssetMismatch => 10,
+            PhysError::NonFinite => 11,
+            PhysError::Panic => 12,
+            PhysError::FpEnvironment => 13,
+            PhysError::Unsupported => 14,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_codes_are_the_table_of_architecture_md_7() {
+        // Written out from the table: number, name.
+        let table = [
+            (1, PhysError::InvalidHandle),
+            (2, PhysError::InvalidArgument),
+            (
+                3,
+                PhysError::CapacityExceeded {
+                    kind: CapacityKind::Shapes,
+                    needed: 9,
+                },
+            ),
+            (4, PhysError::WorldPoisoned),
+            (5, PhysError::Busy),
+            (6, PhysError::BufferTooSmall { needed: 77 }),
+            (7, PhysError::BadImage { offset: 5 }),
+            (8, PhysError::VersionMismatch),
+            (9, PhysError::AssetMissing),
+            (10, PhysError::AssetMismatch),
+            (11, PhysError::NonFinite),
+            (12, PhysError::Panic),
+            (13, PhysError::FpEnvironment),
+            (14, PhysError::Unsupported),
+        ];
+        for (code, error) in table {
+            assert_eq!(error.code(), code, "{error:?}");
+        }
+        // What an error carries does not change its number.
+        for kind in [
+            CapacityKind::Bodies,
+            CapacityKind::Shapes,
+            CapacityKind::Assets,
+        ] {
+            for needed in [0, 1, u32::MAX] {
+                assert_eq!(PhysError::CapacityExceeded { kind, needed }.code(), 3);
+            }
+        }
+        for n in [0, 1, u64::MAX] {
+            assert_eq!(PhysError::BufferTooSmall { needed: n }.code(), 6);
+            assert_eq!(PhysError::BadImage { offset: n }.code(), 7);
+        }
     }
 }
