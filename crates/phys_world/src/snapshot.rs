@@ -965,6 +965,14 @@ impl RollbackSnapshot {
             state: Vec::new(),
         }
     }
+
+    /// The bytes of state the snapshot holds: 0 before the first save, and after a save
+    /// the length of sections 2 to 10 of the world's image. The buffer may have more room
+    /// than this. For measurements (`docs/benchmarks/BENCHMARKS.md`, row B5) and for a
+    /// host that wants to know what a rollback history costs.
+    pub fn size_bytes(&self) -> usize {
+        self.state.len()
+    }
 }
 
 impl Default for RollbackSnapshot {

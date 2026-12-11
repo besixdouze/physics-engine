@@ -1,0 +1,15 @@
+[package]
+name = "phys_bench"
+description = "The plain benchmark runner of docs/benchmarks/BENCHMARKS.md. It never ships."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Engine crates only, and no third-party crate (docs/DECISIONS.md D-033, point 15).
+# phys_world: the engine as a game uses it. phys_math: the det:: functions and the vector
+# types, which are timed one by one. phys_dynamics: the integrator, which is timed alone.
+[dependencies]
+phys_dynamics = { path = "../../crates/phys_dynamics" }
+phys_math = { path = "../../crates/phys_math" }
+phys_world = { path = "../../crates/phys_world" }

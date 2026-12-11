@@ -3875,7 +3875,17 @@ is about the lab, not the engine.**
     again after a restore or a load.
   - q) **Crates.** The shape record is in `phys_collision` and the wake measure in
     `phys_dynamics`, as PLAN.md section 5 and `ARCHITECTURE.md` 1 place them. The user's
-    order names "phys_math and phys_world".
+    order names "phys_math and phys_world". **The user, 2026-12-11: "following PLAN.md
+    (phys_collision and phys_dynamics too) is correct."**
+  - r) **One function more than the plan's signatures:
+    `RollbackSnapshot::size_bytes()`**, the bytes of state a snapshot holds. Added in
+    step 13, after the user had seen the points a to q, because row B5 of
+    `BENCHMARKS.md` asks for the size of the in-process snapshot and nothing public gave
+    it. It reads a length and changes nothing.
+  - s) **`tools/bench` depends on `phys_math` and `phys_dynamics` as well as
+    `phys_world`** (PLAN.md section 5 says "`phys_world` only"). The user's order asks
+    for timings of the `det::` functions and of the integrator, and `phys_world` does
+    not export them. All three are engine crates; there is no third-party crate.
 - Options considered:
   - c: store the velocity of a static body and never use it. Not taken: it would be
     state that changes the hash and does nothing.
@@ -3896,7 +3906,13 @@ is about the lab, not the engine.**
   needs a force on a shapeless body (b); Phase 4 needing the velocity of a static body
   (c); Phase 9 deciding the sleep rules (h); a netcode design that registers assets in
   another order on each peer (l).
-- Approved by user: **no.** Listed as questions in `docs/phases/phase-03/NOTES.md`.
+- Approved by user: **no**, except point q. The user's words of 2026-12-11, after
+  seeing the points a to q: "leave all 17 choices 'not approved'; the Phase 3 gate review
+  checks them and I decide after." The points r and s came after that message and the
+  user has not seen them. On point b the user wrote: "in Unity a Rigidbody with no
+  collider still responds to forces with its set mass, so this may need an explicit mass
+  in a later phase." (The user's message names it "a)"; it was the first item of the
+  list in the run's report, which is point b here.)
 
 ---
 

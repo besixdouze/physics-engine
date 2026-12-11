@@ -738,7 +738,7 @@ mod tests {
     use crate::body::{
         BodyDesc, BodyHandle, BodyState, ShapeDesc, ShapeHandle, ShapeKind, WakeMode,
     };
-    use crate::snapshot::image_schema;
+    use crate::snapshot::{END_LEN, image_schema};
     use phys_math::Quat;
     use phys_math::fnv::fnv1a;
 
@@ -994,8 +994,14 @@ mod tests {
     fn a_rollback_puts_every_bit_back() {
         let (mut world, bodies) = sample();
         let mut snapshot = RollbackSnapshot::new();
+        assert_eq!(snapshot.size_bytes(), 0);
         world.save_rollback(&mut snapshot).expect("usable");
         let saved = image(&world);
+        // What it holds is sections 2 to 10: the image without its header and its end.
+        assert_eq!(
+            snapshot.size_bytes(),
+            saved.len() - HEADER_LEN as usize - END_LEN as usize
+        );
         let room = snapshot.state.capacity();
         // The run that is to be repeated.
         let mut hashes = Vec::new();

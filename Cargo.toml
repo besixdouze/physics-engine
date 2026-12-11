@@ -3,6 +3,9 @@
 # tools/comparison is NOT a member. It is a separate Cargo workspace, the only place where
 # other physics engines may appear (BRIEF section 11), and it never ships. The folder does
 # not exist yet; the "exclude" line keeps it out from the day it does.
+#
+# tools/bench is a member since Phase 3 (docs/DECISIONS.md D-033, point 15): the plain
+# benchmark runner. It uses engine crates only, no third-party crate, and never ships.
 [workspace]
 resolver = "3"
 members = [
@@ -14,6 +17,7 @@ members = [
     "crates/phys_ffi",
     "crates/phys_wasm",
     "acceptance",
+    "tools/bench",
 ]
 exclude = ["tools/comparison"]
 
