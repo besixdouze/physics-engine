@@ -3791,6 +3791,113 @@ is about the lab, not the engine.**
   to o and the changed test code. The order says that there is no third review and that
   the tests are locked after this run; the lock is the user's step.
 
+### D-038: Phase 3 build run: what the world does where no document gives a rule (2026-12-11)
+- Phase: 3 (build run).
+- Decision: **none by the user yet.** Each point below is a choice the build run made
+  where PLAN.md and the specs give no rule, or leave room. Each is in the code with a
+  unit test in `crates/phys_world`. No locked test was changed, and none of these was
+  needed to get round a locked test. The user has not seen them.
+- The choices:
+  - a) **Defaults that no document gives numbers for.** `Capacities::default()`: 8,192
+    bodies, 16,384 shapes, 1,024 assets (2,654,208 bytes of body and shape arrays,
+    about 2.7 MB; a unit test holds the number). `Material::default()`:
+    static friction 0.6, kinetic friction 0.6, restitution 0. `ShapeDesc::default()`: a
+    sphere of radius 0.5 with density 1,000. Image format version, determinism version
+    and engine version are all 1.
+  - b) **A body that is not dynamic, and a dynamic body with no shape, stores no mass:**
+    inverse mass 0, inverse inertia 0, the identity as principal rotation, centre of
+    mass at the origin of the body (`MATH.md` 2.4 has "inverse mass 0 and `D = 0`" for
+    static and kinematic bodies). Mass properties are computed for dynamic bodies only:
+    on `create_shape`, on `destroy_shape` and on `set_body_type(Dynamic)`. **A dynamic
+    body with no shape falls under gravity and takes no force, torque or impulse.**
+  - c) **A static body has no velocity.** `create_body` and `set_body_state` check the
+    velocities they are given and do not store them on a static body;
+    `set_body_type(Static)` sets them to zero; the loader refuses an image with a static
+    body that has a velocity.
+  - d) **Every command is all or nothing.** It works on copies, checks the result and
+    then stores it. A command whose result would not be finite (`apply_force`,
+    `apply_torque`, `apply_impulse`, `set_body_state`, a new centre of mass) returns
+    `InvalidArgument` and changes nothing. The order of the checks is: poisoned world,
+    handle, arguments, capacity, mass. The arguments are checked before the rule "a
+    static, kinematic or disabled body ignores a push", so a NaN is refused on those
+    bodies too.
+  - e) **`CapacityExceeded.needed`** is the capacity plus one when a create call finds
+    the world full, and the count asked for when a restore or a loader finds too many.
+  - f) **Assets.** `create_shape` with a hull asset that is not registered:
+    `InvalidArgument`. Registering an ID again with the same points returns the same
+    hash and changes nothing; with other points it is `AssetMismatch`.
+  - g) **A shape that would leave a dynamic body without usable inertia is refused**
+    with `InvalidArgument`, in `create_shape`, in `destroy_shape` (for the shapes that
+    stay) and in `set_body_type(Dynamic)`. A static or kinematic body takes such a shape.
+  - h) **`WakeMode::Auto`** wakes the body if the new state differs from the old one by
+    more than `LINEAR_SLOP` (2 mm) in place or `SLEEP_SPEED` (0.05 m/s) in speed. A turn
+    counts by how far it moves the farthest point of the body's shapes. If that distance
+    cannot be computed, the body wakes. (`phys_dynamics::state_differs`.)
+  - i) **The tick counter does not wrap.** `step` at tick `u64::MAX` returns
+    `Unsupported` and changes nothing.
+  - j) **A poisoned world** answers `WorldPoisoned` to `step`, `state_hash`,
+    `write_image`, `save_rollback`, `register_hull` and every setter, create and destroy
+    call. It still answers `body_state`, `body_mass_properties`, `tick`, `config` and
+    `substep_seconds`. `restore_rollback` clears it. (PLAN C11 names `step`,
+    `state_hash`, the setters and the create calls; `write_image`, `save_rollback`,
+    `register_hull` and the destroy calls are this run's reading of "refuses everything
+    except restore, read-only state copies and destroy" in `ARCHITECTURE.md` 7.)
+  - k) **The rollback snapshot holds sections 2 to 10 as bytes**, written by the same
+    function that feeds the state hash and the image (PLAN C8: "written from one list of
+    fields"), plus the layout signature. A snapshot nothing was saved into:
+    `InvalidArgument`. A restore also brings back the tick length, the substeps and
+    gravity, because they are state (section 2).
+  - l) **Assets at a restore: a prefix rule.** The snapshot's assets must be the world's
+    first assets, slot for slot, with the same ID and hash. An ID that is not registered
+    is `AssetMissing`; an ID with another hash or in another slot is `AssetMismatch`.
+    The world keeps assets registered after the save (`NETCODE.md` 2), so with such
+    assets the hash after the restore is not the hash at the save.
+  - m) **What the loader accepts.** Beyond the frame, the counts and canonical form: the
+    flags use bits 0 to 3 and the type is not 3; a body that is not dynamic has inverse
+    mass 0 and inverse inertia 0; a dynamic body has a finite inverse mass that is not
+    negative, and inverse moments that are all zero or all positive; a slot in use has a
+    generation that is neither 0 nor `u32::MAX`; a free slot is on the free list exactly
+    once unless its generation is `u32::MAX` (retired); dampings are not negative;
+    shapes have valid sizes, a positive density, a valid material and links inside the
+    arrays; every shape list ends, and every shape in use is on the list of the body it
+    names; every asset has kind 0 and an ID of its own. **Not checked:** the mass against the shapes (the locked test
+    `at_03_08_hash_covers_every_field_of_the_schema` needs that), a force or torque on a
+    body that is not dynamic, how far away a position is.
+  - n) **The asset list grows as assets are registered** and takes no room in
+    `World::new`. A hull asset has a fixed size of about 1.3 kB, so 2^24 of them would be
+    22 GB. **This departs from the letter of PLAN C9** ("Every array is sized in
+    `World::new`"). `step` never touches the list, and the locked allocation test passes.
+  - o) **Pending force and torque are kept as they are when a shape moves the centre of
+    mass in the same tick.** The torque stays the one computed when the force was
+    applied.
+  - p) **`retired_slots`** counts slots whose generation reached `u32::MAX`
+    (`ARCHITECTURE.md` 3). It is derived data: not in the image or the hash, and counted
+    again after a restore or a load.
+  - q) **Crates.** The shape record is in `phys_collision` and the wake measure in
+    `phys_dynamics`, as PLAN.md section 5 and `ARCHITECTURE.md` 1 place them. The user's
+    order names "phys_math and phys_world".
+- Options considered:
+  - c: store the velocity of a static body and never use it. Not taken: it would be
+    state that changes the hash and does nothing.
+  - d: let a push with a non-finite result through and poison the world at the next
+    step. Not taken: the caller can be told at once, and the world stays usable.
+  - k: copies of the arrays as Rust values, with a second list of fields. Not taken:
+    two lists can drift apart, and PLAN C8 asks for one.
+  - l: match assets by ID and rewrite the slot numbers in the shapes. Not taken: the
+    restored state would differ from the saved bytes.
+  - n: reserve the whole list in `World::new`. Not taken for the size above; it is one
+    line to change.
+- Why: each choice is the smallest rule that keeps the state canonical and every
+  command total, in the sense of `ARCHITECTURE.md` 6 and 7.
+- Evidence: the unit tests of `crates/phys_world` (65) and the 31 locked acceptance
+  tests pass in debug and in release (`docs/phases/phase-03/NOTES.md` has the commands
+  and the output).
+- What would make us change it: the user deciding any point otherwise; a game that
+  needs a force on a shapeless body (b); Phase 4 needing the velocity of a static body
+  (c); Phase 9 deciding the sleep rules (h); a netcode design that registers assets in
+  another order on each peer (l).
+- Approved by user: **no.** Listed as questions in `docs/phases/phase-03/NOTES.md`.
+
 ---
 
 ## Questions to post to developers of co-op games

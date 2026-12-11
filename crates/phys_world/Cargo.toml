@@ -1,6 +1,6 @@
 [package]
 name = "phys_world"
-description = "The public API: world, fixed step, events, snapshots and the state hash. Phase 3 plan: signatures only, no implementation."
+description = "The public API: world, fixed step, events, snapshots and the state hash. Phase 3: bodies that move freely, snapshots and the hash; no collision yet."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,7 +9,11 @@ publish.workspace = true
 # Each dependency is added with the first code that needs it.
 # docs/spec/ARCHITECTURE.md section 1 allows: phys_math, phys_collision, phys_dynamics.
 # phys_math: the vector types and the mass properties in the public signatures (Phase 3).
+# phys_collision: the shape records and the hull assets (Phase 3).
+# phys_dynamics: the body records and the integrator (Phase 3).
 [dependencies]
+phys_collision = { path = "../phys_collision" }
+phys_dynamics = { path = "../phys_dynamics" }
 phys_math = { path = "../phys_math" }
 
 # Clippy refuses `#[cfg(not(test))]` in this core crate: the code that the tests run is the
