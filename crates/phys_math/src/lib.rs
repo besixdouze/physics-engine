@@ -1,10 +1,12 @@
 //! `phys_math`: vectors, quaternions, matrices, AABB, mass properties and the deterministic
 //! math module (`docs/BRIEF.md` section 12, `docs/spec/ARCHITECTURE.md` section 1).
 //!
-//! **Phase 3 plan run. This crate has signatures and no implementation.** Every function
-//! body is `unimplemented!()`, so every call panics, and nothing in it may be said to work.
-//! The signatures are the ones the Phase 3 acceptance tests need
-//! (`docs/phases/phase-03/PLAN.md`). The build run writes the bodies.
+//! What is here since Phase 3 (`docs/phases/phase-03/PLAN.md`): [`Vec3`], [`Quat`] and
+//! [`Mat3`], whose sums of products are computed in `f64` and rounded once; [`det`], the
+//! deterministic math functions; and [`mass`], the mass properties of spheres, boxes,
+//! capsules, closed meshes and compounds. Nothing here depends on another crate or calls a
+//! `std` math function, so every result has the same bits on every platform
+//! (`docs/spec/DETERMINISM.md` 4). The AABB comes with the broad-phase (Phase 4).
 //!
 //! Core crate: it forbids `unsafe` code, and the `clippy.toml` next to its `Cargo.toml` is an
 //! unchanged copy of `tools/gate/core-clippy.toml`. The gate checks both.
