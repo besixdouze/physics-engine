@@ -158,7 +158,8 @@ engine code. Four are used by many tests:
 (`acceptance/README.md`). Two kinds appear below:
 - **Rounding bounds.** `ulp(x)` is the gap between neighbouring `f32` values at size `x`.
 - **Method bounds.** Where the integrator has a known error order, the tolerance is a stated
-  number per step size, and the error must shrink when the step is halved.
+  number per step size, and the error must shrink when the step is halved, until it reaches
+  the rounding floor of the stored `f32` state.
 
 **Units.** SI, radians, right-handed, Y up (`MATH.md` 1).
 
@@ -691,16 +692,22 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Setup: the functions `sin, cos, sin_cos, tan, asin, acos, atan, atan2, exp, ln, sqrt`, the
   engine's own `min, max, clamp`, and the quaternion and matrix helpers, called directly.
 - Step and platforms: no stepping; all four.
-- Ranges: 1e5 seeded inputs per function over its whole domain, plus the special points
+- Ranges: 1e5 seeded inputs per function over its whole domain (measured at every finite
+  `f32` at which the function has a real value; at an infinity the result is exact and
+  AT-03-09 compares it; `DETERMINISM.md` 4 has the list), plus the special points
   (0, -0, the ends of the domain, multiples of pi/2, subnormals).
 - Expected: the correctly rounded value, computed in the support folder with `f64` and
   rounded to `f32`. Also: rotating a vector by `q` gives `R(q) v`; `q` and `-q` give the
   same rotation; a rotation about a non-principal axis moves a body point at `w x r`
   (`MATH.md` 2.3; check script section B).
-- Tolerance: at most 2 ulp. `sqrt`: 0 ulp (IEEE). `min, max, clamp`: exact, with the fixed
+- Tolerance: at most 2 ulp from the true value and from the true value rounded to `f32` (the
+  first implies the second). `sqrt`: 0 ulp from the root rounded to `f32` (IEEE).
+  `min, max, clamp`: exact, with the fixed
   rule for zeros (`DETERMINISM.md` rule 9). Quaternion products: 4 ulp of the largest term.
   Reason: 2 ulp is what a short polynomial in `f32` can keep without extended precision.
-- Catches: body-frame and world-frame conventions mixed up; std math called directly.
+- Catches: body-frame and world-frame conventions mixed up; a `sqrt` that is not the
+  language's. Std math called directly is caught by AT-03-09 and by the lint (G2.4), not
+  here: an accurate platform library passes this test.
 - Negative check: N-oracle with the right-multiplied quaternion derivative.
 
 **AT-03-04. Intermediate-axis flip** (G3.4)
@@ -777,24 +784,35 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Step and platforms: defaults (section 1); all four.
 - Ranges: 1 to 200 bodies; save tick T up to 300; K from 1 to 300 ticks after it.
 - Expected: save at tick T, run K ticks, hash; restore, replay the same inputs, hash; equal.
-  The same through the portable image and the in-process snapshot. Hash coverage: for
+  The same through the portable image and the in-process snapshot. The same when a force
+  and a torque were applied before the save and have not acted yet. The image has the byte
+  layout of `SNAPSHOT.md` 4. Hash coverage: for
   every field of the state listed in `NETCODE.md` 3, changing only that field changes the
-  hash. The list of fields is read from the snapshot schema, so a new field without hash
-  coverage fails the test.
+  hash (a changed link, count, asset reference or type bit may be refused by the loader
+  instead; a static body made kinematic may not). The list of fields is read from the
+  snapshot schema, so a new field without hash coverage fails the test.
 - Tolerance: none. Reason: restore must give the same bits, or replay diverges.
 - Catches: state left out of the snapshot or the hash; raw memory hashed with padding.
 - Negative check: N-mutation: drop one field from the snapshot writer.
 
 **AT-03-09. One deterministic math module; same hashes everywhere** (G3.7, E5)
-- Setup: the scenes of AT-03-01, 04, 05 and 08 run for 600 ticks; each platform writes its
+- Setup: the scenes of AT-03-01, 04, 05 and 08 run for 600 ticks, and every function of the
+  math module over the seeded inputs of AT-03-03 and over NaNs, the infinities and inputs
+  outside its domain, one hash line for each; each platform writes its
   hashes to a file; a CI job compares the files.
 - Step and platforms: 60 Hz; all four, each in debug and in release.
 - Ranges: those of the named tests, 3 seeds each.
 - Expected: identical on all four platforms, and identical between debug and release
-  builds. Missing platforms are listed by name in the job's output.
+  builds. Missing platforms are listed by name in the job's output. Outside its domain (a
+  NaN argument, or an input with no defined result) every function of the math module
+  returns the one NaN with the bits `0x7FC00000`. At an infinity, and for `ln` at zero, it
+  returns the exact result that IEEE 754 or the mathematical limit gives, where there is
+  one (`DETERMINISM.md` 4). The test compares the bits of both. wasm32 is built in CI and
+  not run there until a test runner for it exists; it is listed by name.
 - Tolerance: none. Reason: this is the determinism claim itself. Hashes are compared run
   against run and never against a stored value.
-- Catches: std math, fused multiply-add, platform differences.
+- Catches: std math (through the comparison between platforms; on one computer it is the
+  lint of G2.4 that refuses it), fused multiply-add, platform differences.
 - Negative check: N-mutation: call `f32::sin` once (the lint must also refuse it: G2.4).
 
 **AT-03-10. No heap allocation in `World::step()`** (E6)
@@ -812,9 +830,12 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Setup: one free body, no contacts; gravity on only for the gravity-scale case.
 - Step and platforms: defaults; all four.
 - Ranges: mass 0.01 to 1e4 kg; any inertia from AT-03-02; impulse at a random point;
-  gravity scale -2 to 2.
+  gravity scale -2 to 2; `N` from 1 to 8 substeps.
 - Expected: `dv = P / m`, `dw = I_world^-1 (r x P)`; a force `F` for `N` steps gives
   `v0 + N h F / m`; gravity scale `s` gives `g s` (Newton's second law for a rigid body).
+  A force, a torque or an impulse on a sleeping dynamic body clears its sleep flag and acts
+  as on the same body awake. On a static or a kinematic body, and on a disabled body of any
+  type, each is ignored and returns `Ok` (D-034, D-035, D-036).
 - Tolerance: 8 ulp of the largest term. Reason: a handful of multiplications and one
   matrix product per result.
 - Catches: local and world inertia mixed up, impulse applied at the centre only.
@@ -824,11 +845,16 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Setup: a world from AT-03-08; every public setter and create call.
 - Step and platforms: defaults; all four.
 - Ranges: each argument in turn set to NaN, +infinity, -infinity and its out-of-range
-  values (negative mass, zero quaternion, negative friction, `mu_k > mu_s`).
+  values (negative mass, zero quaternion, negative friction, `mu_k > mu_s`, restitution
+  outside 0 to 1, a hull with fewer than 4 points, with no volume or with more than 64
+  corners (counted on the corners of the hull, whatever the number of points given), a
+  capacity above the format's limit).
 - Expected: an error code; state unchanged; hash unchanged. A world forced into a
-  non-finite state (a test-only snapshot image with a huge velocity, loaded through the
-  normal loader) reports `NonFinite` on the next step and refuses further steps until
-  restored. No NaN ever reaches the hash.
+  non-finite state (a test-only snapshot image with a huge velocity and gravity scale on a
+  body at the origin, `linear_velocity.y = -f32::MAX` and `gravity_scale = f32::MAX`, loaded
+  through the normal loader) reports `NonFinite` on the next step, at 30, 60, 120 and
+  240 Hz with the default substep count and with 1, 2, 4 and 8, and refuses further steps
+  until restored. No NaN ever reaches the hash.
 - Tolerance: none. Reason: an invalid value is either refused or it is not.
 - Catches: a NaN stored silently; a setter that validates after it has written.
 - Negative check: N-mutation: remove the validation from one setter; the test must fail
