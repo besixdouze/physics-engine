@@ -16,20 +16,26 @@ What it changes (docs/research/BRIEF_CHANGES.md has each item with its reason):
          removed from a moving body (m2). One [PROPOSED] limit: 8 ulp for the velocity, 3 for
          the origin.
 
+The user's decision of 2026-12-10 (D-037): "not applied; keep it for the Phase 3 gate review
+to judge." The plan fix run 4 changed no word of it. It moved the patch onto the rewritten
+P03-accept.patch: the two checksums below, the "index" line and the line numbers of the
+second and third hunk (three lines further down). The rule for a shape on a moving body
+that BC-48 quotes is decided since D-037; the two limits next to it are still [PROPOSED].
+
 sha256 of docs/spec/ACCEPTANCE.md, LF line ends:
-  before  314e9a2c0e9cd1ba580d982839f76e94b7d5fe3969853bc723698b0bc49f54b9  (P03-accept.patch applied)
-  after   b98354e71fad6499c51171c542e064a438a5bff7a84548ed14bffc5f196f8120
+  before  0da9e6c6ad73c80af7c3363dca1b6a35c5fa6a84e6c663da458a30c93ec65157  (P03-accept.patch applied)
+  after   7e1e04dfaafe479ae0c210492d29a0d195770633b438de5c86306407542d5d6e
 
 To apply (the user's step; the file is locked), after P03-accept.patch:
   git apply --check docs/phases/phase-03/P03-accept-more.patch
   git apply docs/phases/phase-03/P03-accept-more.patch
 
-Checked in the run that wrote it: in a clone of commit 3d7b39f outside the project, with
+Checked in the run that moved it: in a clone of commit 65894e6 outside the project, with
 P03-accept.patch applied first, both commands pass on this file as it is here, and the
 patched file has the sha256 "after".
 
 diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
-index 9268b15..e51a564 100644
+index 09cfb32..e9dc8b2 100644
 --- a/docs/spec/ACCEPTANCE.md
 +++ b/docs/spec/ACCEPTANCE.md
 @@ -680,11 +680,17 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
@@ -52,7 +58,7 @@ index 9268b15..e51a564 100644
  - Negative check: N-oracle with the bounding-box tensor for a hull; a mesh with inward
    winding must be refused with an error, not accepted with negative mass.
 
-@@ -814,13 +820,16 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+@@ -817,13 +823,16 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 
  **AT-03-10. No heap allocation in `World::step()`** (E6)
  - Setup: a counting global allocator in the test binary; 10 warm-up ticks, then 1,000
@@ -71,7 +77,7 @@ index 9268b15..e51a564 100644
  - Negative check: N-oracle: a step wrapper that allocates once must be counted.
 
  **AT-03-11. Forces and impulses** (G3.1)
-@@ -833,9 +842,17 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+@@ -836,9 +845,17 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
    A force, a torque or an impulse on a sleeping dynamic body clears its sleep flag and acts
    as on the same body awake. On a static or a kinematic body, and on a disabled body of any
    type, each is ignored and returns `Ok` (D-034, D-035, D-036).

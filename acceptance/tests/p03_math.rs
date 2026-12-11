@@ -14,9 +14,11 @@
 //! are one: the expected value is the rounded root and the limit is 0.
 //!
 //! **Which inputs** (review finding m2): `support/p03_det_inputs.rs` says what "its whole
-//! domain" is for each function. Inputs outside it (NaN, infinities, `asin(2)`, `ln(0)`)
-//! are not measured here; AT-03-09 gives them to the engine and requires the same result
-//! on every platform (`p03_determinism.rs`).
+//! domain" is for each function. The 2 ulp are measured here at the finite inputs of the
+//! domain. A NaN, the infinities, `ln(0)` and the inputs outside the domain (`asin(2)`)
+//! are not measured here: their results are prescribed bit for bit (the fixed NaN, or the
+//! exact value at an infinity; the user's decisions of 2026-12-10, D-036 and D-037), and
+//! AT-03-09 gives them to the engine and compares the bits (`p03_determinism.rs`).
 //!
 //! The world-level part of AT-03-03's last line ("a rotation about a non-principal axis
 //! moves a body point at `w x r`", for a body with unequal moments stepped by the engine)

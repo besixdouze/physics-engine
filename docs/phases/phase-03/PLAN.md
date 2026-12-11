@@ -41,6 +41,13 @@
   fakes and all seventeen new ones fail at least one. **The eleventh, a math module
   made of `std` calls, fails no test on one computer** (R15; BLOCKED B6 in NOTES.md).
   HEAD at the start of that run: 3d7b39f.
+- **Changed in the plan fix run 4 of 2026-12-10**, the last before the lock, on your
+  decisions of that day (D-037). **Section 17 has the list.** In short: an infinity is
+  not outside a `det::` function's domain; where IEEE 754 or the limit gives an exact
+  result the function returns it, and only a NaN argument or an input with no defined
+  result gives the fixed NaN. AT-03-09 compares both, bit for bit. B6 is accepted as a
+  known limit. The shape rule of `ARCHITECTURE.md` 6 is decided. No test is new: 31, as
+  before. HEAD at the start of that run: 65894e6.
 - Words in quotation marks after a file name and line are copied from that file.
 
 ## 0. What the review must check hardest
@@ -84,11 +91,13 @@
    which does not exist. Twelve choices of mine (a to l of D-036) are in them. The ones
    with most weight:
    - an infinity is outside every `det::` function's domain, so `exp(-inf)` and
-     `min(1.0, inf)` must be the fixed NaN (choice b);
+     `min(1.0, inf)` must be the fixed NaN (choice b). **Replaced by your decision of
+     D-037: an infinity is not outside the domain; `exp(-inf)` is 0 and `min(1.0, inf)`
+     is 1 (section 17);**
    - three new limits, one of them 8 to 10 times wider than anything measured
      (choice d);
    - the [PROPOSED] rule for a shape attached to a moving body is now in a test that
-     gets locked (choice e);
+     gets locked (choice e). **Decided as written by you (D-037);**
    - a force lasts one tick on every body, also one that was put to sleep after the
      call (choice g).
 
@@ -337,7 +346,9 @@ By your answer 2 (D-033): **run against run, and no reference file of hashes any
   - **Since the fix run (M2, D-034) the file starts with the math module's own lines:**
     for each seed and each of the 14 functions, one line `at-03-03-det ... fn=<name>
     inputs=<count> hash=<FNV-1a of the result bits>` over the function's AT-03-03 inputs
-    and one line `at-03-03-det-outside ...` over inputs outside its domain. Both are
+    and one line `at-03-03-det-outside ...` over inputs outside its domain (**since the
+    fix run 4, D-037: `at-03-03-det-edge ...`, over NaNs, the infinities and inputs
+    outside its domain**). Both are
     computed twice in the process and compared. The inputs come from
     `support/p03_det_inputs.rs`, which uses the generator's integers and `+ - * /` only.
     Before the engine is called, the test shows on its own models that one result moved
@@ -404,10 +415,10 @@ that is reported is an acceptable end of a run.
 | R7 | AT-03-12's poison case needs a state that turns non-finite in one tick. The image sets position and velocity to `f32::MAX`, so `x + h v` overflows in the first substep. If the loader's rules ever refuse huge finite values, the case cannot be built | `NETCODE.md` line 171 says validation does not judge "whether the state is sensible", so the loader accepts it. A change there is a spec change and yours. **Decided by you on 2026-12-09 (D-034, review finding M1): Phase 3 has no world bound; the test stays as written.** See R12 |
 | R12 | **The world bound of Phase 4 against this locked test.** `NETCODE.md` 6 now says that the bound (4 km, D-016) is enforced from Phase 4. A loader that enforces it refuses a body at `f32::MAX`, and `at_03_12_non_finite_state_poisons_the_world` requires that image to load | The Phase 4 plan run proposes another way to poison a world and the change of this test; the unlock is yours (BC-43; STATUS.md, "Reminders by phase"). **Checked in the fix run 2 at your order (D-035, point 7): the test cannot be changed now so that it survives.** A velocity alone, with the body inside 4 km, forces no non-finite state within one tick (section 15). One way for Phase 4 that keeps the body inside 4 km is a pending force of `f32::MAX` on a body lighter than `h` kg; it needs other words than the locked "a huge velocity". **Closed in the fix run 3 (D-036, review 2, finding M3): the second review found an image inside 4 km that a velocity and a gravity scale poison in the first kick. The test uses it at twenty combinations of rate and substep count, the body stays at the origin, and no unlock is planned.** What remains: a later phase that gives `gravity_scale` a range would refuse this image; nothing bounds it today (section 16) |
 | R13 | **`Quat::rotate` and `to_mat3` then `mul_vec3` have little room.** The reference model (sums in `f64`, rounded once, the unit quaternion not normalised again) measures 5.239 and 7.479 ulp against the limit of 8, which you kept (D-034). An engine that orders the operations otherwise may measure more | Measure in step 1. Above 8: BLOCKED with the numbers; the limit is not touched |
-| R14 | **The 14 "outside the domain" lines of AT-03-09** ask that `det::asin(2)` or `det::exp(NaN)` give the same result on every platform [PROPOSED, D-034]. The ported kernels were not written for such inputs | Give every function a first branch for inputs outside its domain, with a fixed result. If a platform still differs: BLOCKED with the line. **Since the fix run 3 (D-036) the fixed result is prescribed: the NaN with the bits `0x7FC00000`, written as `f32::from_bits`, for every input outside the list of `DETERMINISM.md` 4, an infinity included.** The test checks the bits on one computer, so this no longer waits for CI |
-| R15 | **A math module made of `std` calls fails no test on one computer** (review 2, finding m3; RUN in the fix run 3: 31 of 31 pass in debug and release). Only two things stop it: the lint list (RUN: Clippy names each of the fake's nine `std` calls as a disallowed method) and the CI job `hashes`, which is not applied and which compares Windows, Linux and macOS only | The build run does not rely on a test here: step 3 and 4 port the routines and the lint stays on. If you want a test to catch it on one computer, the ways are in NOTES.md, BLOCKED B6; each is a decision of yours |
+| R14 | **The 14 "outside the domain" lines of AT-03-09** ask that `det::asin(2)` or `det::exp(NaN)` give the same result on every platform [PROPOSED, D-034]. The ported kernels were not written for such inputs | Give every function a first branch for inputs outside its domain, with a fixed result. If a platform still differs: BLOCKED with the line. **Since the fix run 3 (D-036) the fixed result is prescribed: the NaN with the bits `0x7FC00000`, written as `f32::from_bits`, for every input outside the list of `DETERMINISM.md` 4, an infinity included.** The test checks the bits on one computer, so this no longer waits for CI. **Since the fix run 4 (D-037): an infinity is not outside the domain. The first branch returns the exact limit value where there is one and the fixed NaN otherwise, and it must not hand a NaN argument back. Measured in that run: a test of the input written with float comparisons in front of `x.sqrt()` is removed by the optimizer in release, and the processor's NaN comes out. The branch tests the bits (section 17)** |
+| R15 | **A math module made of `std` calls fails no test on one computer** (review 2, finding m3; RUN in the fix run 3: 31 of 31 pass in debug and release). Only two things stop it: the lint list (RUN: Clippy names each of the fake's nine `std` calls as a disallowed method) and the CI job `hashes`, which is not applied and which compares Windows, Linux and macOS only | The build run does not rely on a test here: step 3 and 4 port the routines and the lint stays on. If you want a test to catch it on one computer, the ways are in NOTES.md, BLOCKED B6; each is a decision of yours. **Accepted by you (D-037): "The guards against a std-math det module are the lint and the cross-platform CI comparison (P03-ci.patch, applied when AT-03-09 first passes)." Known limit K20 in STATUS.md** |
 | R16 | **Three limits are new and no engine of this project has met them** (D-036, choice d): the angular momentum within 8 ulp and 5 more for each substep; after a shape change the velocity within 8 ulp and the origin within 3. The reviewer's throwaway engine meets them with room (3.06 of 28; 0.91 of 8; 1.00 of 3). **The origin's 3 ulp has the least room** | Measure in the build run. Above a limit: BLOCKED with the numbers; the limit is not touched |
-| R17 | **The fixed NaN changes what engine code may pass to `det::`.** `det::min(x, f32::INFINITY)` and `det::clamp(x, 0.0, f32::INFINITY)` return the NaN (D-036, choice b). Code that uses an infinity as "no limit" would poison a world | In the build run no call site passes an infinity; where "no limit" is needed the code branches before the call. If you read "outside its domain" otherwise, the test's list of inputs changes before the lock |
+| R17 | **The fixed NaN changes what engine code may pass to `det::`.** `det::min(x, f32::INFINITY)` and `det::clamp(x, 0.0, f32::INFINITY)` return the NaN (D-036, choice b). Code that uses an infinity as "no limit" would poison a world | In the build run no call site passes an infinity; where "no limit" is needed the code branches before the call. If you read "outside its domain" otherwise, the test's list of inputs changes before the lock. **Closed by your decision of D-037: you read it otherwise. `det::min(x, f32::INFINITY)` is `x` and `det::clamp(x, 0.0, f32::INFINITY)` clamps from below only, so an infinity may stand for "no limit". What remains of the risk: `clamp` with `lo > hi` and any NaN argument still give the fixed NaN** |
 | R8 | Test time. Debug run of all Phase 3 tests today, with every engine part missing: 34 s (mass sampling 25 s). With an engine the 200-body replay cases and 1,000-tick allocation scenes are added | Measure in the build run. If CI's 30 minutes are at risk, report it; cases are not cut |
 | R9 | The CI patch has never run | The first push after you apply it is its test. A failure of the job itself (not of the comparison) is reported with the log |
 | R10 | The tests get locked with my readings of section 10 in them. A wrong reading locks a wrong test | That is why section 10 quotes each one. Change any of them before you lock |
@@ -730,7 +741,7 @@ The five changed tests:
 | `at_03_04_intermediate_axis_flip` | The engine's shrink check runs from 60 to 120 Hz; the reference model's at all three rates. The model also runs with its state stored as `f32` and must meet every per-case limit | B1 |
 | `at_03_10_no_heap_allocation_in_step` | Section 7: every step counted from the first; guest bodies come and go; an eighth world; four buffer models | M1 |
 | `at_03_12_non_finite_state_poisons_the_world` | The image: the body's centre of mass at the origin, `linear_velocity.y = -f32::MAX`, `gravity_scale = f32::MAX`; at 30, 60, 120 and 240 Hz, each with the default substep count and with 1, 2, 4 and 8. A model of the first kick runs first; its control is the old kind of image (a velocity alone), which stays finite | M3 |
-| `at_03_09_same_hashes_run_against_run` | Every result outside a function's domain must have the bits `0x7FC00000`, in the model and in the engine. Three wrong modules are refused: another NaN, `exp(-inf) = 0`, `min(1, inf) = 1` | m4; your decision on the NaN |
+| `at_03_09_same_hashes_run_against_run` | Every result outside a function's domain must have the bits `0x7FC00000`, in the model and in the engine. Three wrong modules are refused: another NaN, `exp(-inf) = 0`, `min(1, inf) = 1`. **Replaced in the fix run 4 (D-037, section 17): the last two are now the right answers, and the modules that return the NaN there are the ones refused** | m4; your decision on the NaN |
 | `at_03_08_hash_covers_every_field_of_the_schema` | An image in which one bit makes a static body kinematic must load, and each seed must hold such a case | m5 |
 
 Also changed: the replay inputs of the state world (`support/p03_scenes.rs`) destroy and
@@ -739,7 +750,9 @@ attach shapes, so AT-03-07 to AT-03-10 see those calls too (m1).
 **What the build run has to do that it did not have to do before** (each is in a stub's
 comment, in `ARCHITECTURE.md` 6 or in `DETERMINISM.md` 4):
 - every `det::` function starts with a test of its input and returns
-  `f32::from_bits(0x7FC0_0000)` outside its domain, an infinity included (R14, R17);
+  `f32::from_bits(0x7FC0_0000)` outside its domain, an infinity included (R14, R17).
+  **Replaced in the fix run 4 (D-037): an infinity is not included; section 17 has the
+  rule as it is now;**
 - `apply_force` adds `r x F` with `r` from the centre of mass at the time of the call;
   `apply_torque` takes world axes; both sums are cleared at the end of every tick on
   every body, also on one that was not simulated;
@@ -766,7 +779,8 @@ copied into the project. Results, in debug and in release (NOTES.md has the tabl
   31, so AT-03-12 holds with a world bound.
 
 **What I chose inside your decisions, and you have not seen** (D-036, a to l): the bits
-of the NaN; that an infinity is outside every function's domain; world axes for force
+of the NaN; that an infinity is outside every function's domain (**you decided
+otherwise, D-037**); world axes for force
 and torque; three new limits; a test for the [PROPOSED] shape rule; the static body made
 kinematic; that a force lasts one tick on every body; what the wake modes do with the
 `asleep` field; a world is ready when it is created; the twenty combinations of
@@ -785,4 +799,107 @@ AT-03-12; `InvalidHandle` for a dead shape handle; some words in the patch.
 **The patch for the locked `ACCEPTANCE.md`** is written, at your order:
 `docs/phases/phase-03/P03-accept.patch` (your sentence for section 1, and BC-40 to
 BC-44). A second file, `P03-accept-more.patch`, holds three proposals you did not order
-(BC-46 to BC-48). Both are for you to apply at approval.
+(BC-46 to BC-48). Both are for you to apply at approval. **Since the fix run 4
+(D-037):** the first is rewritten in three places; the second is not applied and is kept
+for the Phase 3 gate review to judge.
+
+## 17. The plan fix run 4 of 2026-12-10: your decisions before the lock
+
+Your decisions are D-037. There was no review file. No tolerance was changed and no
+engine code was written in the project. **31 tests, as before: none is new, one is
+changed** (`at_03_09_same_hashes_run_against_run`), with its support file
+`support/p03_det_inputs.rs`; one comment changed in `p03_math.rs`.
+
+**What you decided.**
+- B6 is accepted: the lint and the CI comparison are the guards against a `std` math
+  module (R15; row K20 of STATUS.md).
+- **An infinity is not outside a `det::` function's domain.** Where IEEE 754 or the
+  mathematical limit gives an exact result, the function returns it. Only a NaN
+  argument, or an input with no defined result, gives the fixed NaN `0x7FC00000`.
+- The shape rule of `ARCHITECTURE.md` 6 is decided as written.
+- `P03-accept-more.patch` is not applied and is kept for the gate review.
+- No third review; the tests are locked after this run.
+- During the run: `atan2(±inf, ±inf)` follows IEEE 754 (`±pi/4`, `±3 pi/4`); "inf-inf
+  cases" meant the subtraction of infinities.
+
+**The rule, as the test has it** (`DETERMINISM.md` 4 has the table). Three kinds of
+input:
+
+| Kind of input | What the function returns | Which test |
+|---|---|---|
+| A finite input at which the function has a real value | within 2 ulp (`sqrt`: 0 ulp; `min`, `max`, `clamp`: exact) | AT-03-03, unchanged |
+| An infinity, and `ln` at a zero, where IEEE 754 or the limit gives an exact result | that result, bit for bit: `exp(-inf) = +0`; `exp(+inf)`, `ln(+inf)`, `sqrt(+inf)` are `+inf`; `ln(±0) = -inf`; `atan(±inf) = ±pi/2` as the nearest `f32`; `atan2` as IEEE 754 lists it; `min`, `max`, `clamp` by the rule of row 9 with an infinity ordered like any number | AT-03-09 |
+| A NaN in any argument; `sin`, `cos`, `sin_cos`, `tan` of an infinity; `asin`, `acos` of `\|x\| > 1`; `ln`, `sqrt` of a negative number; `clamp` with `lo > hi` | the NaN with the bits `0x7FC00000`, whatever the sign or payload of a NaN that came in | AT-03-09 |
+
+**What changed in AT-03-09.**
+- The oracle `prescribed` (`support/p03_det_inputs.rs`) gives the bits for every edge
+  input: the fixed NaN, or the limit value. It is written from the table, not from any
+  engine.
+- The edge inputs: NaNs with five bit patterns and both infinities in every place of
+  every function; the fixed inputs outside a domain of the run 3; 1,000 seeded pairs
+  with one infinity; 1,000 seeded `clamp` triples with an infinite bound or value.
+  10,580 results for each seed: 6,361 the fixed NaN, 4,219 a limit value.
+- Before the engine is called, the test checks its oracle: the four constants for
+  `pi/4`, `pi/2`, `3 pi/4` and `pi` are the nearest `f32`; every function has inputs of
+  each kind it should have; the platform's `f64` library agrees on the 8,439 edge
+  inputs it has a say on. Then ten wrong modules of the test's own are each refused:
+  another NaN; the NaN for `exp`, `min` and `sqrt` at an infinity, for `ln(0)` and for
+  `atan2` of two infinities; `atan(+inf)` one `f32` too low; `atan2(-1, +inf) = +0`; a
+  NaN handed back; an infinite value left unclamped.
+- The engine's results at the edge inputs are compared with the oracle, all 32 bits,
+  for three seeds.
+- The hash line of these inputs is named `at-03-03-det-edge` (it was `-outside`). Still
+  28 lines for each seed; `P03-ci.patch` is unchanged.
+
+**What the build run has to do that it did not have to do before.** This replaces the
+first item of the list in section 16.
+- Every `det::` function tests its input first. A NaN in any argument: return
+  `f32::from_bits(0x7FC0_0000)`, never the NaN that came in. An input with no defined
+  result: the same. An infinity where the table has a limit value: return that value
+  exactly, with its sign.
+- `min`, `max` and `clamp` need no branch for an infinity: the rule of row 9 already
+  gives the result. Engine code may pass an infinity as "no limit" (R17 is closed).
+- **A guard in front of an operation that itself makes a NaN for the guarded inputs is
+  written on the bits.** Measured in this run (rustc 1.100.1, x86_64): in a release
+  build the optimizer removes `if x.is_nan() || x < 0.0 { return THE_NAN; }` in front
+  of `x.sqrt()`, and the processor's NaN comes out (the argument's own bits for a NaN,
+  `0xFFC00000` for a negative number); a debug build keeps the guard. The same test on
+  `x.to_bits()` with integer comparisons holds in both builds. NOTES.md has the probe's
+  output.
+- **AT-03-09 sees that fault in a release build only.** The build run runs the
+  acceptance tests in release as well as in debug before it calls a function done.
+
+**How the tests were tried.** The scratch copy of the reviewer's throwaway engine (from
+`D:\dev\phase-03-evidence\fix-3`), its math module updated to the rule, outside the
+project (NOTES.md has the tables):
+- it passes 31 of 31 in debug and in release;
+- a module that returns the NaN for every infinity fails AT-03-09; so does each of six
+  modules that get one limit wrong, a module that hands a NaN back, and the module the
+  run 3's tests asked for: in debug and in release;
+- the float guard of `sqrt` fails AT-03-09 in release and passes all 31 in debug;
+- the run 3's fakes on the changed tests: the two of the NaN rule fail; the 25 of the
+  world fail the same tests as before (release only); `fake_std_f32` passes (K20).
+
+**What I chose inside your decisions** (D-037, a to o). Choice a is confirmed by you.
+The others you have not seen: which inputs with an infinity have no defined result;
+`ln(-0) = -inf`; the signs (`exp(-inf) = +0`, the zero's sign in `atan2`); five NaN
+patterns and no NaN handed back; `min`, `max`, `clamp` by row 9 and not by IEEE 754's
+`minimum`; the line's name; the check against the platform's library inside the test;
+the bit checks kept in AT-03-09; the model's constants passed through `black_box`; the
+torque in world axes kept; the three limits of the run 3 kept as written; the fakes of
+this run not copied anywhere; the words in the patch.
+
+**What this run could not show.**
+- The check of the table against the platform's library on Linux and macOS: it has run
+  on Windows only. It runs in CI on the first push, before the test reaches its stub.
+- wasm32, and the comparison across platforms: not run.
+- That a `std` math module fails a test: it does not (K20, accepted).
+- Nothing in the project's own engine: it is still stubs.
+
+**Not answered, and pinned by no test** (question 6 of the run 3; D-037, choice n): a
+force, then sleep, then a wake before the step. It is a rule of sleeping and is noted
+for the Phase 9 plan run in STATUS.md.
+
+**The run stopped once**, when the guard refused a folder copy in the scratch folder
+(NOTES.md, B10). You answered, and gave a rule for copies of a scratch clone (STATUS.md,
+"Rules for every run").
