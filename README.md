@@ -100,8 +100,7 @@ There are no contacts, no joints and no sleeping rules. What exists is the layer
   `at_03_09_same_hashes_run_against_run` writes 661 lines of hashes over math results and
   scene states. The CI job `hashes` compares the files of Windows (x86_64), Linux (x86_64)
   and macOS (arm64), each in a debug and a release build: all six were identical in CI run
-  48838042546, on commit 34447c1. The engine's code has changed since then (the fixes of
-  2026-12-13); `docs/STATUS.md` records the CI run of the newest commit. **Limits:** these
+  49194628139, on commit f4cbe34 (the code with the fixes of 2026-12-13). **Limits:** these
   are scenes without contacts and the inputs the test draws; wasm32 is built and never
   run; no other system or processor was compared.
 - **Bad input is refused, not stored.** A value that is not a number, a negative radius, a
