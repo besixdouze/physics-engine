@@ -166,11 +166,11 @@ fn offset_of(fields: &[FieldSchema], name: &str) -> usize {
 /// canonical check of the caller. A slot in use: a generation a live slot can have; flag
 /// bits that exist and a type that exists; every float finite; both quaternions of unit
 /// length within 1e-3; no negative damping; and a possible combination of type and
-/// numbers: a body that is not dynamic has inverse mass 0 and inverse moments 0, a static
-/// body has no velocity, and a dynamic body's inverse moments are all zero or all
-/// positive. Whether the mass fits the shapes is not judged (`NETCODE.md` 6: "What
-/// validation does not judge"), and neither is any position (D-034: no world bound in
-/// Phase 3).
+/// numbers: a body that is not dynamic has inverse mass 0, inverse moments 0 and no
+/// force or torque waiting, a static body has no velocity either, and a dynamic body's
+/// inverse moments are all zero or all positive. Whether the mass fits the shapes is not
+/// judged (`NETCODE.md` 6: "What validation does not judge"), and neither is any position
+/// (D-034: no world bound in Phase 3).
 fn check_body(row: &BodyRow, shapes: u32) -> Result<(), &'static str> {
     if row.generation == 0 {
         return Err("generation");
@@ -241,6 +241,18 @@ fn check_body(row: &BodyRow, shapes: u32) -> Result<(), &'static str> {
         }
         if !is_zero(row.angular_velocity) {
             return Err("angular_velocity");
+        }
+    }
+    // A static or a kinematic body takes no force and no torque, and `set_body_type`
+    // drops the sums, so the engine never holds one there (the gate review's finding m7;
+    // `docs/DECISIONS.md` D-039). A dynamic body may hold them, asleep or disabled too:
+    // the sums wait for the end of the tick.
+    if !dynamic {
+        if !is_zero(row.force) {
+            return Err("force");
+        }
+        if !is_zero(row.torque) {
+            return Err("torque");
         }
     }
     Ok(())
@@ -586,8 +598,15 @@ impl World {
     ///   with the same ID and hash: an ID that is not registered is `AssetMissing`, an ID
     ///   with another hash or in another slot is `AssetMismatch`.
     ///
-    /// A restore changes neither the capacities nor the assets: assets registered after
-    /// the save stay registered. It does not allocate.
+    /// A restore gives back exactly the saved state, the asset table included (the user's
+    /// decision of 2026-12-13, `docs/DECISIONS.md` D-039): **an asset registered after
+    /// the save is removed**, and the host registers it again if it still needs it. So
+    /// the state hash after a restore is the hash at the save, and a peer that never
+    /// registered the asset has the same hash. No shape of the restored state can name a
+    /// removed asset: the shapes are the saved ones.
+    ///
+    /// A restore does not change the capacities and does not allocate; it frees the
+    /// hulls of the assets it removes.
     pub fn restore_rollback(&mut self, from: &RollbackSnapshot) -> Result<(), PhysError> {
         if from.signature == 0 {
             return Err(PhysError::InvalidArgument);
@@ -625,6 +644,9 @@ impl World {
                 _ => return Err(PhysError::AssetMissing),
             }
         }
+        // Every check has passed. The assets of the save are this world's first assets;
+        // the ones registered after it go, so that section 3 is the saved one again.
+        self.assets.truncate(counts.assets);
         self.fill(&parts);
         Ok(())
     }
@@ -1019,28 +1041,16 @@ mod tests {
         world.register_hull(5, &cube_points(2.0)).expect("room");
         world.restore_rollback(&snapshot).expect("its own snapshot");
         assert_eq!(world.tick(), 3);
-        // The asset registered after the save is still there, so the image has it too.
-        assert_eq!(world.assets.rows().len(), 2);
-        let (state, _) = read_frame(&saved).expect("a frame");
-        let (old, _) = walk(state).expect("parts");
-        let now = image(&world);
-        let (state, _) = read_frame(&now).expect("a frame");
-        let (new, _) = walk(state).expect("parts");
-        for part in [
-            PART_WORLD,
-            PART_BODIES,
-            PART_BODY_FREE,
-            PART_SHAPES,
-            PART_SHAPE_FREE,
-        ] {
-            assert_eq!(new[part].records, old[part].records, "part {part}");
-        }
-        for want in hashes {
+        // The asset registered after the save is gone with everything else (D-039; it
+        // stayed before, and the hashes of the replay were not the saved run's): every
+        // byte of the image is the saved one, and the replay gives the same hashes.
+        assert_eq!(world.assets.rows().len(), 1);
+        assert_eq!(image(&world), saved);
+        for want in &hashes {
             world.step().expect("a tick");
-            // Not the saved run's hashes: the asset list is longer. The bodies are equal.
-            assert_ne!(world.state_hash(), Ok(want));
+            assert_eq!(world.state_hash(), Ok(*want));
         }
-        // Without the extra asset the replay gives the same hashes.
+        // A world that changed nothing but its ticks: the same, in the same buffer.
         let (mut world, _) = sample();
         world.save_rollback(&mut snapshot).expect("usable");
         assert_eq!(snapshot.state.capacity(), room);
@@ -1055,6 +1065,94 @@ mod tests {
             world.step().expect("a tick");
             assert_eq!(world.state_hash(), Ok(want));
         }
+    }
+
+    #[test]
+    fn a_restore_removes_the_assets_registered_after_the_save() {
+        // The gate review's finding M2 and the user's decision of 2026-12-13
+        // (`docs/DECISIONS.md` D-039): a restore gives back the saved state, the asset
+        // table included, so the hash after it is the hash at the save. Over several
+        // numbers of ticks before the save, between the save and the restore, and after.
+        let late = ShapeDesc {
+            kind: ShapeKind::Hull { asset: 5 },
+            ..ShapeDesc::default()
+        };
+        for (before, between, after) in [(0u32, 0u32, 1u32), (3, 4, 10), (7, 1, 5)] {
+            let (mut world, bodies) = sample();
+            // A peer that does the same and never registers the second asset.
+            let (mut peer, _) = sample();
+            for _ in 0..before {
+                world.step().expect("a tick");
+                peer.step().expect("a tick");
+            }
+            let mut snapshot = RollbackSnapshot::new();
+            world.save_rollback(&mut snapshot).expect("usable");
+            let saved_hash = world.state_hash().expect("usable");
+            let saved_image = image(&world);
+
+            // What a mispredicted input may do: a new asset, a body with a shape of it,
+            // and some ticks.
+            let late_hash = world.register_hull(5, &cube_points(2.0)).expect("room");
+            // The asset rows are state (`NETCODE.md` 3): the hash has changed already.
+            assert_ne!(world.state_hash(), Ok(saved_hash));
+            let extra = world.create_body(&BodyDesc::default()).expect("room");
+            world.create_shape(extra, &late).expect("registered");
+            for _ in 0..between {
+                world.step().expect("a tick");
+            }
+
+            world.restore_rollback(&snapshot).expect("its own snapshot");
+            // Every bit of the saved state: the asset registered after the save is gone.
+            assert_eq!(world.assets.rows().len(), 1);
+            assert_eq!(world.assets.hulls().len(), 1);
+            assert_eq!(world.assets.find(5), None);
+            assert_eq!(world.state_hash(), Ok(saved_hash));
+            assert_eq!(image(&world), saved_image);
+            assert_eq!(world.state_hash(), peer.state_hash());
+            // A shape cannot name the asset until the host registers it again, and the
+            // refused call changes nothing.
+            assert_eq!(
+                world.create_shape(bodies[0], &late),
+                Err(PhysError::AssetMissing)
+            );
+            assert_eq!(world.state_hash(), Ok(saved_hash));
+
+            // The world goes on as the peer that never had the asset.
+            for _ in 0..after {
+                world.step().expect("a tick");
+                peer.step().expect("a tick");
+                assert_eq!(world.state_hash(), peer.state_hash());
+            }
+            // Registered again, the asset has its slot and its hash again, and is usable.
+            assert_eq!(world.register_hull(5, &cube_points(2.0)), Ok(late_hash));
+            assert_eq!(world.assets.find(5), Some(1));
+            world
+                .create_shape(bodies[0], &late)
+                .expect("registered again");
+            // A second restore of the same snapshot removes it once more.
+            world.restore_rollback(&snapshot).expect("its own snapshot");
+            assert_eq!(world.state_hash(), Ok(saved_hash));
+            assert_eq!(image(&world), saved_image);
+        }
+
+        // A world that had no asset at the save has none after the restore.
+        let mut world = World::new(&WorldConfig {
+            capacities: LIMITS,
+            ..WorldConfig::default()
+        })
+        .expect("a world");
+        let body = world.create_body(&BodyDesc::default()).expect("room");
+        world
+            .create_shape(body, &ShapeDesc::default())
+            .expect("room");
+        let mut snapshot = RollbackSnapshot::new();
+        world.save_rollback(&mut snapshot).expect("usable");
+        let saved_hash = world.state_hash().expect("usable");
+        world.register_hull(77, &cube_points(1.0)).expect("room");
+        world.register_hull(5, &cube_points(2.0)).expect("room");
+        world.restore_rollback(&snapshot).expect("its own snapshot");
+        assert!(world.assets.rows().is_empty() && world.assets.hulls().is_empty());
+        assert_eq!(world.state_hash(), Ok(saved_hash));
     }
 
     #[test]
@@ -1322,6 +1420,46 @@ mod tests {
                 Some(PhysError::BadImage { offset: at as u64 }),
                 "part {part}, record {record}, {name}"
             );
+        }
+    }
+
+    #[test]
+    fn a_force_or_a_torque_on_a_body_that_is_not_dynamic_is_refused() {
+        // The gate review's finding m7 (`docs/DECISIONS.md` D-039): a static or a kinematic
+        // body takes no force and no torque, and `set_body_type` drops the sums, so an
+        // image that holds one there is not a state the engine can be in. It is refused
+        // at the field, as a static body's velocity is. A dynamic body may hold one,
+        // asleep or disabled too: the sums wait for the end of the tick.
+        let (world, _) = sample();
+        let good = image(&world);
+        // Body slots: 1 dynamic, 2 kinematic, 3 static, 4 asleep, 5 disabled; 4 and 5 are
+        // dynamic.
+        let records = [(1, false), (2, true), (3, true), (4, false), (5, false)];
+        for value in [1.0f32, -0.5, 1.0e-30, 3.0e38] {
+            for component in 0..3 {
+                for name in ["force", "torque"] {
+                    for (record, refused) in records {
+                        let mut bytes = good.clone();
+                        let at = field_at(&bytes, PART_BODIES, record, name);
+                        put(&mut bytes, at + 4 * component, &value.to_le_bytes());
+                        let what = format!("{name}[{component}] = {value} on body slot {record}");
+                        match load(&bytes) {
+                            Ok(loaded) => {
+                                assert!(!refused, "{what} was taken");
+                                assert_eq!(image(&loaded), bytes, "{what}");
+                            }
+                            Err(why) => {
+                                assert!(refused, "{what} was refused with {why:?}");
+                                assert_eq!(
+                                    why,
+                                    PhysError::BadImage { offset: at as u64 },
+                                    "{what}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

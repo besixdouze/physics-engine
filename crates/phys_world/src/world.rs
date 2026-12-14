@@ -180,6 +180,17 @@ fn is_zero(v: Vec3) -> bool {
     v.x == 0.0 && v.y == 0.0 && v.z == 0.0
 }
 
+/// True for a body that no force, torque or impulse can move: its inverse mass and its
+/// three inverse moments are all zero (`Derived::NONE`). Every dynamic body with no shape
+/// is one, and a dynamic body with a shape never is when the engine made it (`derive`
+/// takes only positive inverses). The rule looks at the stored numbers and not at the
+/// shape list, so it stays right for an image whose mass was not judged against its
+/// shapes (`NETCODE.md` 6) and for a mass that is set without a shape, when that exists
+/// (`docs/DECISIONS.md` D-039).
+fn has_no_mass(hot: &BodyHot) -> bool {
+    hot.inverse_mass == 0.0 && is_zero(hot.inverse_inertia)
+}
+
 impl World {
     /// Makes an empty world at tick 0. May allocate. A zero tick or substep count, a
     /// gravity that is not finite, or a capacity above the format's limit (2^24 bodies,
@@ -389,14 +400,21 @@ impl World {
     ///
     /// An ID that is registered already: the same points return the same hash and change
     /// nothing; other points are `AssetMismatch`. A full asset table is
-    /// `CapacityExceeded`. Assets are never unregistered.
+    /// `CapacityExceeded`.
+    ///
+    /// No call unregisters one asset. A rollback restore takes the table back to the
+    /// assets of the save, so an asset registered after that save is gone after the
+    /// restore and is registered again by the host if it is still needed
+    /// (`restore_rollback`; `docs/DECISIONS.md` D-039).
     pub fn register_hull(&mut self, id: AssetId, points: &[Vec3]) -> Result<AssetHash, PhysError> {
         self.usable()?;
         self.assets.register_hull(id, points)
     }
 
     /// Makes a body with no shapes. A dynamic body has no mass until it has a shape:
-    /// until then gravity moves it, and forces, torques and impulses do not.
+    /// until then gravity moves it, and a force, a torque or an impulse on it is refused
+    /// with `Unsupported` (`apply_force`; `docs/DECISIONS.md` D-039). A mass that is set
+    /// by the host, without a shape, is planned and not built (`docs/STATUS.md`, K21).
     ///
     /// `InvalidArgument` and nothing changes if a number is not finite, if the rotation's
     /// length is not within 1e-3 of 1, or if a damping is negative. A static body does
@@ -478,11 +496,15 @@ impl World {
     /// (`ARCHITECTURE.md` section 6; pinned by
     /// `at_03_02_a_part_attached_or_removed_keeps_the_motion`).
     ///
-    /// `InvalidArgument` and nothing changes if a number of `desc` is out of range, if a
-    /// hull's asset is not registered in this world, or if the body is dynamic and its
-    /// shapes together would have no usable mass or inertia (`MATH.md` 4.6). Only a
-    /// dynamic body has mass properties; they are computed when the body becomes dynamic
-    /// (`set_body_type`).
+    /// `InvalidArgument` and nothing changes if a number of `desc` is out of range, or if
+    /// the body is dynamic and its shapes together would have no usable mass or inertia
+    /// (`MATH.md` 4.6). Only a dynamic body has mass properties; they are computed when
+    /// the body becomes dynamic (`set_body_type`).
+    ///
+    /// `AssetMissing` and nothing changes if a hull's asset is not registered in this
+    /// world (`docs/DECISIONS.md` D-039; it was `InvalidArgument` before). That includes
+    /// an asset a rollback restore has removed (`restore_rollback`). A number of `desc`
+    /// that is out of range is reported first, and the lack of room last.
     pub fn create_shape(
         &mut self,
         body: BodyHandle,
@@ -490,6 +512,16 @@ impl World {
     ) -> Result<ShapeHandle, PhysError> {
         self.usable()?;
         let index = self.body_index(body)?;
+        // The numbers that need nothing of the world first: a bad argument is reported
+        // before a missing asset, as it is before the lack of room.
+        let numbers_ok = desc.local_position.is_finite()
+            && is_unit_within_tolerance(desc.local_rotation)
+            && desc.density.is_finite()
+            && desc.density > 0.0
+            && desc.material.is_valid();
+        if !numbers_ok {
+            return Err(PhysError::InvalidArgument);
+        }
         let geometry = match desc.kind {
             ShapeKind::Sphere { radius } => Geometry::Sphere { radius },
             ShapeKind::Box { half_extents } => Geometry::Box { half_extents },
@@ -502,16 +534,10 @@ impl World {
             },
             ShapeKind::Hull { asset } => match self.assets.find(asset) {
                 Some(slot) => Geometry::Hull { slot },
-                None => return Err(PhysError::InvalidArgument),
+                None => return Err(PhysError::AssetMissing),
             },
         };
-        let numbers_ok = geometry.sizes_are_valid()
-            && desc.local_position.is_finite()
-            && is_unit_within_tolerance(desc.local_rotation)
-            && desc.density.is_finite()
-            && desc.density > 0.0
-            && desc.material.is_valid();
-        if !numbers_ok {
+        if !geometry.sizes_are_valid() {
             return Err(PhysError::InvalidArgument);
         }
         let capacity = self.config.capacities.shapes;
@@ -734,6 +760,12 @@ impl World {
     /// The copies a force, a torque or an impulse works on, or `None` if the body takes
     /// none: it is static, kinematic or disabled. The arguments are checked first, on
     /// every kind of body.
+    ///
+    /// A dynamic, enabled body with no mass (`has_no_mass`: what a dynamic body with no
+    /// shape is) is `Unsupported`, and nothing is stored: the push could not act, and
+    /// the call must not report success for it (the gate review's finding M3; the user's
+    /// decision of 2026-12-13, `docs/DECISIONS.md` D-039). The order is: a poisoned
+    /// world, the handle, the numbers, a body that takes no pushes, a body with no mass.
     fn pushed(
         &self,
         body: BodyHandle,
@@ -745,7 +777,13 @@ impl World {
             return Err(PhysError::InvalidArgument);
         }
         let hot = self.hot[index];
-        Ok(hot.takes_pushes().then_some((index, hot, self.cold[index])))
+        if !hot.takes_pushes() {
+            return Ok(None);
+        }
+        if has_no_mass(&hot) {
+            return Err(PhysError::Unsupported);
+        }
+        Ok(Some((index, hot, self.cold[index])))
     }
 
     /// Stores the result of a force, a torque or an impulse, and wakes the body. If the
@@ -789,6 +827,12 @@ impl World {
     ///
     /// `InvalidArgument` and nothing changes if a number is not finite, or if a sum
     /// would no longer be a finite `f32`.
+    ///
+    /// `Unsupported` and nothing changes, the sleep flag included, if the body is
+    /// dynamic and enabled and has no mass: a dynamic body has none until it has a shape
+    /// (`create_body`). The engine has no way yet to give a body a mass without a shape,
+    /// so the push cannot act, and the call says so (D-039). The same holds for
+    /// `apply_impulse` and `apply_torque`.
     pub fn apply_force(
         &mut self,
         body: BodyHandle,
@@ -804,7 +848,8 @@ impl World {
 
     /// Changes the velocities at once: `dv = P / m`, `dw = I_world^-1 (r x P)` with `r`
     /// from the centre of mass to the world point. Wakes a sleeping dynamic body; ignored
-    /// on a static, a kinematic or a disabled body, as `apply_force`.
+    /// on a static, a kinematic or a disabled body, and `Unsupported` on a dynamic body
+    /// with no mass, as `apply_force`.
     pub fn apply_impulse(
         &mut self,
         body: BodyHandle,
@@ -821,7 +866,7 @@ impl World {
     /// Adds a torque for the next tick, as `apply_force`. The torque is a vector in world
     /// axes, as the angular velocity is (`MATH.md` 2.3), whatever the body's rotation
     /// (D-036). Wakes a sleeping dynamic body; ignored on a static, a kinematic or a
-    /// disabled body.
+    /// disabled body; `Unsupported` on a dynamic body with no mass, as `apply_force`.
     pub fn apply_torque(&mut self, body: BodyHandle, torque: Vec3) -> Result<(), PhysError> {
         let Some((index, hot, mut cold)) = self.pushed(body, [torque, Vec3::ZERO])? else {
             return Ok(());
@@ -1476,8 +1521,8 @@ mod tests {
             |d| d.material.static_friction = -0.25,
             |d| d.material.restitution = 1.25,
             |d| d.material.restitution = -0.25,
-            // An asset that was never registered.
-            |d| d.kind = ShapeKind::Hull { asset: 8 },
+            // A hull of an asset that was never registered is `AssetMissing` since D-039:
+            // `a_hull_whose_asset_is_not_registered_is_asset_missing`.
         ] {
             let mut desc = ShapeDesc::default();
             change(&mut desc);
@@ -1975,15 +2020,189 @@ mod tests {
         }
         assert_eq!(world.state_hash(), Ok(before));
         assert!(world.body_state(off).expect("alive").asleep);
-        // A dynamic body with no shape has no mass: it takes the call and does not move.
+        // A dynamic body with no shape has no mass: the call is refused by name and the
+        // body does not move (D-039; it returned `Ok` before. The whole rule is in
+        // `a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing`).
         let bare = world.create_body(&BodyDesc::default()).expect("valid");
-        world
-            .apply_impulse(bare, v(1.0, 2.0, 3.0), p)
-            .expect("valid");
+        assert_eq!(
+            world.apply_impulse(bare, v(1.0, 2.0, 3.0), p),
+            Err(PhysError::Unsupported)
+        );
         assert_eq!(
             world.body_state(bare).expect("alive").linear_velocity,
             Vec3::ZERO
         );
+    }
+
+    #[test]
+    fn a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing() {
+        // The gate review's finding M3 and the user's decision of 2026-12-13
+        // (`docs/DECISIONS.md` D-039): a dynamic body with no shape has no mass, so a
+        // force, a torque or an impulse cannot act on it, and the call says so instead of
+        // `Ok`. Over several pushes, awake and asleep.
+        let refused = Err(PhysError::Unsupported);
+        let bad = v(f32::NAN, 0.0, 0.0);
+        for (push, point) in [
+            (v(1.0, 2.0, 3.0), v(0.0, 0.0, 0.0)),
+            (v(-250.0, 0.0, 0.5), v(0.5, -1.0, 2.0)),
+            (v(0.0, 1.0e6, 0.0), v(-3.0, 0.25, 0.0)),
+        ] {
+            for asleep in [false, true] {
+                let mut world = world();
+                let bare = world
+                    .create_body(&BodyDesc {
+                        position: v(0.0, 10.0, 0.0),
+                        ..BodyDesc::default()
+                    })
+                    .expect("valid");
+                world.set_asleep(bare, asleep).expect("alive");
+                let before = world.state_hash().expect("hash");
+                assert_eq!(world.apply_force(bare, push, point), refused);
+                assert_eq!(world.apply_impulse(bare, push, point), refused);
+                assert_eq!(world.apply_torque(bare, push), refused);
+                // Nothing is stored, the body is not woken, and no bit of the state changes.
+                assert_eq!(world.state_hash(), Ok(before));
+                assert_eq!(world.cold[0].force, Vec3::ZERO);
+                assert_eq!(world.cold[0].torque, Vec3::ZERO);
+                assert_eq!(world.body_state(bare).expect("alive").asleep, asleep);
+                // A bad number is still the first thing reported.
+                assert_eq!(
+                    world.apply_force(bare, bad, point),
+                    Err(PhysError::InvalidArgument)
+                );
+                assert_eq!(
+                    world.apply_impulse(bare, push, bad),
+                    Err(PhysError::InvalidArgument)
+                );
+                assert_eq!(
+                    world.apply_torque(bare, bad),
+                    Err(PhysError::InvalidArgument)
+                );
+
+                // With a shape the body has a mass, takes the same calls and wakes.
+                let shape = world.create_shape(bare, &sphere(1.0)).expect("valid");
+                world.apply_force(bare, push, point).expect("it has a mass");
+                world
+                    .apply_impulse(bare, push, point)
+                    .expect("it has a mass");
+                world.apply_torque(bare, push).expect("it has a mass");
+                assert!(!world.body_state(bare).expect("alive").asleep);
+                assert_ne!(world.cold[0].force, Vec3::ZERO);
+                // Without its last shape it has no mass again.
+                world.destroy_shape(shape).expect("alive");
+                let before = world.state_hash().expect("hash");
+                assert_eq!(world.apply_force(bare, push, point), refused);
+                assert_eq!(world.apply_impulse(bare, push, point), refused);
+                assert_eq!(world.apply_torque(bare, push), refused);
+                assert_eq!(world.state_hash(), Ok(before));
+
+                // A body that takes no pushes at all is ignored as before, with or without
+                // a shape: disabled, kinematic or static (D-034, D-035).
+                world.set_enabled(bare, false).expect("alive");
+                let before = world.state_hash().expect("hash");
+                world.apply_force(bare, push, point).expect("ignored");
+                world.apply_impulse(bare, push, point).expect("ignored");
+                world.apply_torque(bare, push).expect("ignored");
+                assert_eq!(world.state_hash(), Ok(before));
+                world.set_enabled(bare, true).expect("alive");
+                for body_type in [BodyType::Kinematic, BodyType::Static] {
+                    world
+                        .set_body_type(bare, body_type)
+                        .expect("no mass needed");
+                    let before = world.state_hash().expect("hash");
+                    world.apply_force(bare, push, point).expect("ignored");
+                    world.apply_impulse(bare, push, point).expect("ignored");
+                    world.apply_torque(bare, push).expect("ignored");
+                    assert_eq!(world.state_hash(), Ok(before));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_rule_for_a_push_looks_at_the_mass_the_body_has() {
+        // The rule of D-039 is about the mass, not about the shapes: what a body with no
+        // shape lacks is the inverse mass and the inverse inertia. An image may hold a
+        // body whose mass does not fit its shapes (`NETCODE.md` 6: not judged), so both
+        // cases are built here by writing the stored numbers.
+        let refused = Err(PhysError::Unsupported);
+        let p = v(0.0, 10.0, 0.0);
+        for inverse_mass in [0.5f32, 2.0, 1.0e-3] {
+            for impulse in [v(4.0, 0.0, 0.0), v(-1.0, 8.0, 2.0)] {
+                // A body with no shape that has a mass takes the impulse at its centre:
+                // dv = P / m, one product for each component, and no turn.
+                let mut bare_world = World::new(&config(8, 16, 4)).expect("a world");
+                let bare = bare_world
+                    .create_body(&BodyDesc {
+                        position: p,
+                        ..BodyDesc::default()
+                    })
+                    .expect("valid");
+                bare_world.hot[0].inverse_mass = inverse_mass;
+                bare_world.apply_impulse(bare, impulse, p).expect("a mass");
+                let state = bare_world.body_state(bare).expect("alive");
+                assert_eq!(state.linear_velocity, impulse.scale(inverse_mass));
+                assert_eq!(state.angular_velocity, Vec3::ZERO);
+
+                // A body with a shape whose stored mass and inertia are zero takes none.
+                let mut world = World::new(&config(8, 16, 4)).expect("a world");
+                let (body, _) = ball(&mut world);
+                world.hot[0].inverse_mass = 0.0;
+                world.hot[0].inverse_inertia = Vec3::ZERO;
+                let before = world.state_hash().expect("hash");
+                assert_eq!(world.apply_force(body, impulse, p), refused);
+                assert_eq!(world.apply_impulse(body, impulse, p), refused);
+                assert_eq!(world.apply_torque(body, impulse), refused);
+                assert_eq!(world.state_hash(), Ok(before));
+            }
+        }
+    }
+
+    #[test]
+    fn a_hull_whose_asset_is_not_registered_is_asset_missing() {
+        // D-038 f as the gate review recommends and D-039 records: the error names what
+        // is missing. A bad number of the same call is reported first, as it is before the
+        // lack of room.
+        let hull = |asset: u64| ShapeDesc {
+            kind: ShapeKind::Hull { asset },
+            ..ShapeDesc::default()
+        };
+        for body_type in [BodyType::Dynamic, BodyType::Kinematic, BodyType::Static] {
+            let mut world = world();
+            world.register_hull(7, &cube_points(1.0)).expect("room");
+            let body = world
+                .create_body(&BodyDesc {
+                    body_type,
+                    ..BodyDesc::default()
+                })
+                .expect("valid");
+            let before = world.state_hash().expect("hash");
+            for asset in [0u64, 8, 77, u64::MAX] {
+                assert_eq!(
+                    world.create_shape(body, &hull(asset)),
+                    Err(PhysError::AssetMissing),
+                    "asset {asset}"
+                );
+                for change in [
+                    (|d: &mut ShapeDesc| d.density = -1.0) as fn(&mut ShapeDesc),
+                    |d| d.local_position.x = f32::NAN,
+                    |d| d.local_rotation.w = 2.0,
+                    |d| d.material.restitution = 1.25,
+                ] {
+                    let mut desc = hull(asset);
+                    change(&mut desc);
+                    assert_eq!(
+                        world.create_shape(body, &desc),
+                        Err(PhysError::InvalidArgument),
+                        "{desc:?}"
+                    );
+                }
+            }
+            assert_eq!(world.state_hash(), Ok(before));
+            assert!(world.shapes.is_empty());
+            // The asset that is registered is taken.
+            world.create_shape(body, &hull(7)).expect("registered");
+        }
     }
 
     #[test]
@@ -2311,6 +2530,15 @@ mod tests {
         assert!(!state.linear_velocity.is_finite());
         assert!(world.body_mass_properties(body).is_ok());
         assert_eq!(world.config().substeps, 4);
+        assert_eq!(world.tick(), 0);
+        assert!(world.substep_seconds() > 0.0);
+        // A restore that is refused leaves the world poisoned (`ARCHITECTURE.md` 7).
+        assert_eq!(
+            world.restore_rollback(&crate::RollbackSnapshot::new()),
+            Err(PhysError::InvalidArgument)
+        );
+        assert_eq!(world.step(), Err(PhysError::WorldPoisoned));
+        assert_eq!(world.state_hash(), Err(PhysError::WorldPoisoned));
         // The restore is the way out.
         world.restore_rollback(&saved).expect("the way out");
         assert_eq!(world.state_hash(), Ok(hash));

@@ -105,9 +105,9 @@ the number of slots ever used.
 | 36 | `orientation` | Quat | body axes to world axes |
 | 52 | `linear_velocity` | Vec3 | of the centre of mass |
 | 64 | `angular_velocity` | Vec3 | world axes |
-| 76 | `force` | Vec3 | force sum for the next tick |
-| 88 | `torque` | Vec3 | torque sum for the next tick |
-| 100 | `inverse_mass` | F32 | 0 for a static or kinematic body |
+| 76 | `force` | Vec3 | force sum for the next tick. 0 on a static or kinematic body |
+| 88 | `torque` | Vec3 | torque sum for the next tick. 0 on a static or kinematic body |
+| 100 | `inverse_mass` | F32 | 0 for a static or kinematic body, and for a dynamic body with no shape |
 | 104 | `inverse_inertia` | Vec3 | inverse principal moments (`MATH.md` 2.4) |
 | 116 | `principal_rotation` | Quat | `q_p`, principal axes to body axes |
 | 132 | `center_of_mass` | Vec3 | offset of the centre of mass from the body's origin, body axes |
@@ -116,6 +116,12 @@ the number of slots ever used.
 | 152 | `angular_damping` | F32 | per second |
 
 The sleep timer and the bullet flag of `NETCODE.md` 3, row 4, come with Phases 9 and 10.
+
+A static or a kinematic body takes no force and no torque, so the engine never stores one
+there, and the loader refuses an image that holds one (`BadImage` at the field), as it
+refuses a velocity on a static body (added in the Phase 3 fix run after the gate review,
+finding m7; `docs/DECISIONS.md` D-039). A dynamic body may hold both sums, asleep or
+disabled too: they wait for the end of the tick.
 
 **Section 5, `body_free`.** One counted part `body_free`, 4 bytes: `slot` (U32), the free
 body slots in stack order.

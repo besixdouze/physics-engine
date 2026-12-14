@@ -453,6 +453,63 @@ mod tests {
         assert_eq!(big.length(), 3.0e38);
     }
 
+    /// `2^n` as an `f32`, for an exponent of a normal number. Exact: only the exponent
+    /// field is set.
+    fn pow2_f32(n: i32) -> f32 {
+        f32::from_bits(((n + 127) as u32) << 23)
+    }
+
+    /// `2^n` as an `f64`, for an exponent of a normal number.
+    fn pow2_f64(n: i32) -> f64 {
+        f64::from_bits(((n + 1023) as u64) << 52)
+    }
+
+    #[test]
+    fn a_dot_product_that_cancels_is_the_f64_sum_rounded_once() {
+        // The gate review's finding M1 (`docs/DECISIONS.md` D-039): the 4 units in the
+        // last place of AT-03-03 are units of the largest term of the sum, not of the
+        // exact value. A family where the two differ, worked out by hand:
+        //   a = (2^e + 2^(e-23), 2^k, 2^e)
+        //   b = (2^e + 2^(e-23), 2^k, -(2^e + 2^(e-22)))
+        //   a.x b.x =   2^(2e) + 2^(2e-22) + 2^(2e-46)      (46 bits: exact in f64)
+        //   a.y b.y =   2^(2k)
+        //   a.z b.z = -(2^(2e) + 2^(2e-22))
+        // so a . b = 2^(2e-46) + 2^(2k) exactly. In f64 the first product has its last
+        // place at 2^(2e-52), so for 2k < 2e - 53 adding the second product changes
+        // nothing, and the sum in the order written is 2^(2e-46): a power of two, which
+        // is an f32 without rounding. The term that is lost is 2^(2k - 2e + 69) units in
+        // the last place of the exact value (2^(2e-69) each): 8 for k = e - 33 and
+        // 32,768 for k = e - 27. Of the largest term (units of 2^(2e-23)) it is
+        // 2^(2k - 2e + 23) units, never more than 2^-31.
+        for e in -40..=63i32 {
+            for k in (e - 33)..=(e - 27) {
+                let above = f32::from_bits(pow2_f32(e).to_bits() + 1);
+                let two_above = f32::from_bits(pow2_f32(e).to_bits() + 2);
+                let a = Vec3::new(above, pow2_f32(k), pow2_f32(e));
+                let b = Vec3::new(above, pow2_f32(k), -two_above);
+                let got = a.dot(b);
+                assert_eq!(got, pow2_f32(2 * e - 46), "e = {e}, k = {k}");
+                let exact = pow2_f64(2 * e - 46) + pow2_f64(2 * k);
+                let off = exact - f64::from(got);
+                let of_the_exact_value = off / pow2_f64(2 * e - 69);
+                let of_the_largest_term = off / pow2_f64(2 * e - 23);
+                assert_eq!(of_the_exact_value, pow2_f64(2 * k - 2 * e + 69));
+                assert!(of_the_exact_value >= 8.0, "e = {e}, k = {k}");
+                assert!(of_the_largest_term <= pow2_f64(-31), "e = {e}, k = {k}");
+            }
+        }
+        // The review's own case is e = 15, k = -18: the engine's result and the f32
+        // nearest to the exact value are 8 units apart.
+        let above = f32::from_bits(pow2_f32(15).to_bits() + 1);
+        let two_above = f32::from_bits(pow2_f32(15).to_bits() + 2);
+        assert_eq!((above, two_above), (32768.004, 32768.008));
+        let a = Vec3::new(above, pow2_f32(-18), 32768.0);
+        let b = Vec3::new(above, pow2_f32(-18), -two_above);
+        assert_eq!(a.dot(b).to_bits(), 0x3780_0000);
+        let exact = pow2_f64(-16) + pow2_f64(-36);
+        assert_eq!((exact as f32).to_bits(), 0x3780_0008);
+    }
+
     #[test]
     fn vector_sums_are_component_by_component() {
         let mut rng = Rng(2);

@@ -82,7 +82,7 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
   Phase 0), and in an editor that closes the editor.
 - On a caught panic: the world involved is marked **poisoned**, the message is stored, and
   the call returns `Panic`. A poisoned world accepts only restore, read-only copies and
-  destroy. Other worlds are unaffected.
+  destroy (`ARCHITECTURE.md` 7 has the exact list of calls). Other worlds are unaffected.
 - **`phys_debug_force_panic(world)`** exists in every build, including release. It panics
   inside the guarded region and does nothing else. It is how gate G5.2 tests the shipped
   binary and not a special test build (CLAUDE.md rule 15).

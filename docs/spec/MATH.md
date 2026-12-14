@@ -76,6 +76,11 @@ body axes. (Jolt stores it the same way: INFERENCE.) Then
 
 It is recomputed from `q` whenever `q` changes. A diagonal tensor is used **only** in the
 principal frame (BRIEF 5.6.1). A static or kinematic body has inverse mass 0 and `D = 0`.
+So does a dynamic body that has no shape yet (what the Phase 3 code does,
+`docs/DECISIONS.md` D-038 b): its mass comes from its shapes, and it has none. Gravity
+still moves it, since `v' = v + h g s` needs no mass; a force, a torque or an impulse on
+it is refused with `Unsupported` (`ARCHITECTURE.md` 6; D-039). A mass that the host sets
+without a shape is planned, not built (`docs/STATUS.md`, known limit K21).
 
 ## 3. Integration
 
@@ -132,6 +137,16 @@ world axes: with `t = h w / 2`, `q <- (t, 1) * q / sqrt(1 + |t|^2)`, and `w` doe
 change. Five turns would keep `w` too, but their error would depend on how `w` lies to
 axes that 4.5 picked arbitrarily: 0.23% to 0.91% of the angle at 20 rad/s and 60 Hz in
 the model. One turn gives 0.91% about every axis.
+
+**The stored turn is normalised** (what the Phase 3 code does, `Quat::turned`; written
+here in the fix run after the gate review, `docs/DECISIONS.md` D-039). The product
+`(t, 1) * q` is divided by its own length, which is `sqrt(1 + |t|^2) |q|`. For a `q` of
+length 1 that is the line above. A stored `q` has length 1 only to `f32` rounding, and
+for it the same division is also the `q <- q / |q|` that 2.2 asks for after every update,
+in one rounding. For the same reason `Quat::rotate` and `Quat::to_mat3` keep the division
+by `|q|^2` of `q^-1 = conjugate(q) / |q|^2` (2.2): they give the rotation of `q / |q|`,
+so a length that is off by rounding does not scale the vector. It is a repair of
+rounding inside the formulas for a unit quaternion, not a change of the physics.
 
 Why it is good (DERIVED, check script C):
 - `R P`, the angular momentum in world axes, is **exactly** unchanged by every turn, because

@@ -28,7 +28,8 @@ pub enum PhysError {
     BadImage { offset: u64 },
     /// 8: image format, determinism or layout version not supported.
     VersionMismatch,
-    /// 9: an asset the image names is not registered.
+    /// 9: an asset that an image, a rollback snapshot or a hull shape names is not
+    /// registered.
     AssetMissing,
     /// 10: same asset ID, different content hash.
     AssetMismatch,
@@ -38,7 +39,8 @@ pub enum PhysError {
     Panic,
     /// 13: the calling thread's float settings would change results (FFI).
     FpEnvironment,
-    /// 14: a valid request this build cannot do.
+    /// 14: a valid request this build cannot do. Today: a step at the last tick number,
+    /// and a force, a torque or an impulse on a dynamic body with no mass.
     Unsupported,
 }
 
