@@ -680,11 +680,17 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Expected: sphere `2/5 m r^2`; box `m (b^2 + c^2) / 12`; capsule formulas of `MATH.md` 4.2;
   hull and compound against the support folder's own signed-tetrahedron integration in
   `f64`, plus a seeded point-sampling check (1e6 points) as a second, cruder oracle.
+  After `destroy_shape` a body has the mass properties of the shapes that are left. A
+  shape attached to or removed from a moving body leaves its origin, its rotation and its
+  angular velocity as they were, and the velocity of the new centre of mass is
+  `v + w x (x_com_new - x_com_old)` (`ARCHITECTURE.md` 6).
 - Tolerance: mass, centre and principal moments within 1e-4 relative of the `f64` oracle
   (`f32` input vertices; about 200 terms); within 1% of the sampling oracle (its own noise).
-  Principal axes compared only when the moments differ by more than 1%.
+  Principal axes compared only when the moments differ by more than 1%. [PROPOSED] After a
+  shape is attached or removed: the velocity within 8 ulp of the largest term, the origin
+  within 3 ulp of the largest position involved.
 - Catches: scalar inertia, a diagonal tensor in a non-principal frame, missing parallel-axis
-  shift, wrong winding.
+  shift, wrong winding, a `destroy_shape` that does nothing.
 - Negative check: N-oracle with the bounding-box tensor for a hull; a mesh with inward
   winding must be refused with an error, not accepted with negative mass.
 
@@ -817,13 +823,16 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 
 **AT-03-10. No heap allocation in `World::step()`** (E6)
 - Setup: a counting global allocator in the test binary; 10 warm-up ticks, then 1,000
-  measured.
+  measured. The warm-up ticks are counted too and held to the same zero, the first step of
+  a world included: a world is ready when it is created. Between steps bodies are created
+  and destroyed, so that their number rises to the world's capacity, falls and rises again.
 - Step and platforms: defaults; the three native platforms (wasm32 has its own allocator
   and is counted the same way where the test harness allows; otherwise listed as not run).
 - Ranges: worlds from every scene of this phase. Each later phase adds its scenes.
 - Expected: 0 allocations, 0 frees, 0 reallocations inside `step`.
 - Tolerance: none. Reason: the requirement is zero (BRIEF section 8).
-- Catches: a hidden `Vec` growth.
+- Catches: a hidden `Vec` growth, also of a buffer that is made by the first step, that
+  grows only when the number of bodies does, or that sits behind a lazy static.
 - Negative check: N-oracle: a step wrapper that allocates once must be counted.
 
 **AT-03-11. Forces and impulses** (G3.1)
@@ -836,9 +845,17 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
   A force, a torque or an impulse on a sleeping dynamic body clears its sleep flag and acts
   as on the same body awake. On a static or a kinematic body, and on a disabled body of any
   type, each is ignored and returns `Ok` (D-034, D-035, D-036).
+  A force `F` at a point and a torque `T`, both in world axes, change the angular momentum
+  about the centre of mass by `N h (r x F + T)` over a tick of `N` substeps, `r` from the
+  centre of mass to the point at the time of the call (Euler's law for a rigid body). A
+  force or a torque is cleared at the end of its tick on every body, simulated or not.
+  `set_body_state` wakes a body as its mode says (`MATH.md` 12).
 - Tolerance: 8 ulp of the largest term. Reason: a handful of multiplications and one
-  matrix product per result.
-- Catches: local and world inertia mixed up, impulse applied at the centre only.
+  matrix product per result. [PROPOSED] For the angular momentum over a tick: 8 ulp of the
+  largest term and 5 more for each substep. Reason: every substep stores the orientation
+  and the angular velocity as `f32` again.
+- Catches: local and world inertia mixed up, impulse applied at the centre only, a force
+  at a point with no `r x F`, a torque applied in the wrong frame.
 - Negative check: N-oracle with `dw = (r x P) / I_scalar`.
 
 **AT-03-12. Bad numbers are refused** (BC-16; found missing)
