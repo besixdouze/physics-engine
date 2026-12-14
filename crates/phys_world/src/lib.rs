@@ -8,15 +8,21 @@
 //! fixed-step accumulator. **Nothing collides yet:** there is no broad-phase, no
 //! narrow-phase and no solver. Those are Phases 4 to 8.
 //!
+//! **Phase 4 plan run** (`docs/phases/phase-04/PLAN.md`): the signatures of the
+//! broad-phase views, the capacities and the queries exist (`broadphase.rs`, `query.rs`)
+//! and every one of them is `unimplemented!()`.
+//!
 //! Core crate: it forbids `unsafe` code, and the `clippy.toml` next to its `Cargo.toml` is an
 //! unchanged copy of `tools/gate/core-clippy.toml`. The gate checks both.
 
 #![forbid(unsafe_code)]
 
 mod body;
+mod broadphase;
 mod config;
 mod error;
 mod host;
+mod query;
 mod snapshot;
 mod state;
 mod world;
@@ -25,11 +31,13 @@ pub use body::{
     BodyDesc, BodyHandle, BodyState, BodyType, Material, ShapeDesc, ShapeHandle, ShapeKind,
     WakeMode,
 };
+pub use broadphase::{ShapeAabb, ShapePair};
 pub use config::{Capacities, WorldConfig};
 pub use error::{CapacityKind, PhysError};
 pub use host::{FixedStep, FrameTicks};
 pub use phys_math::mass::MassProperties;
-pub use phys_math::{Mat3, Quat, Vec3};
+pub use phys_math::{Aabb, Mat3, Quat, Vec3};
+pub use query::{QueryFilter, Ray, RayHit};
 pub use snapshot::{
     AssetHash, AssetId, AssetTable, FieldKind, FieldSchema, PartSchema, RollbackSnapshot,
     SectionSchema, image_schema,

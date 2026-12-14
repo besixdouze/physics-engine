@@ -772,6 +772,7 @@ mod tests {
         bodies: 8,
         shapes: 8,
         assets: 2,
+        pairs: 64,
     };
 
     fn cube_points(side: f32) -> Vec<Vec3> {
@@ -1185,6 +1186,7 @@ mod tests {
                     bodies,
                     shapes,
                     assets: 2,
+                    ..LIMITS
                 },
                 ..WorldConfig::default()
             })
@@ -1318,6 +1320,7 @@ mod tests {
             bodies: 6,
             shapes: 6,
             assets: 1,
+            ..LIMITS
         };
         assert!(World::read_image(&bytes, &table(), &tight).is_ok());
     }
