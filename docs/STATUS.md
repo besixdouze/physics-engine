@@ -3,7 +3,8 @@
 - Current phase: 3 (math, mass, bodies, integration, state). **Built, reviewed and
   fixed. The gate review of 2026-12-13 says PASS with no blocker; the fix run of the same
   day handled its three major findings and its minor ones by your decisions (D-039). All
-  31 locked acceptance tests pass on this PC, in debug and in release, unchanged. Next,
+  31 locked acceptance tests pass unchanged, in debug and in release, on this PC and in
+  CI on Windows, Linux and macOS (run 49194628139, state hashes identical). Next,
   yours: read the eleven choices the fix run made inside your decisions (D-039), apply
   `P03-accept-more.patch` if you approve, run your outside gate (E1), and approve
   Phase 3 or order another run.** The engine code: `phys_math` (types, the
@@ -58,8 +59,13 @@
     green CI run 48838042546 (the code before the fix).
   - **The gate check** (`python tools/gate/gate.py check --phase 3 --type fix`):
     `VERDICT: GREEN`, lock code c6ca78bcc4cf.
-  - **CI of the fix run:** NOT RUN when this text was written; the commit has to be
-    pushed first. The result is added by a second commit, as the build run did.
+  - **CI of the fix run: green.** Run 49194628139 on commit f4cbe34 (the fix, pushed
+    on 2026-12-13): all four jobs `success`. Windows, Linux and macOS each passed
+    format, lint, the tests in debug and in release, the wasm32 build and the gate
+    self-test (`113/113 checks passed`). The job `hashes`: `OK: 6 files, 661 lines
+    each, identical line by line.` No job was cancelled; nothing was rerun. wasm32 is
+    listed as not run (row K18). The commit that records this line changes documents
+    only and starts one more run; its result is in the run's closing message.
 - Before it: the Phase 3 **gate review** (2026-12-13), by another model (Claude Opus
   5.5), in `docs/phases/phase-03/P03-gate-REVIEW.md`. It edited nothing but its own file.
   - **Verdict: PASS.** No blocker; three major findings (M1, M2, M3) and ten minor.
@@ -75,7 +81,10 @@
     48839682033) was red.** GitHub cancelled `checks (macos-latest)`, so the job
     `hashes` failed for lack of the macOS files. Windows and Linux passed. That commit
     changed only README.md, this file and NOTES.md, so its engine code is the code of
-    the green run 48838042546.
+    the green run 48838042546. **The run after it is green:** run 49183886177 on commit
+    6fcbb62 (the gate review's commit, your push; the same engine code), all four jobs
+    `success`, the job `hashes` among them. So the code the review judged has a green
+    run on its last commit, and nothing was left to rerun.
 - Before it: Phase 3 **build run** (2026-12-11), on your order of that day (lock code
   fd92968bc282 at the start, c6ca78bcc4cf at the end). Its report is
   `git show 6fcbb62:docs/phases/phase-03/NOTES.md`; the choices it made are D-038 in

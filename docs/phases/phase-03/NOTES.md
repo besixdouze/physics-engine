@@ -18,7 +18,8 @@
    a unit test that failed before the change.
 2. **All 31 locked tests pass unchanged, in debug and in release, on this PC.** No locked
    file, test or tolerance was touched. The gate check says `VERDICT: GREEN`, lock code
-   c6ca78bcc4cf.
+   c6ca78bcc4cf. **CI on the pushed commit f4cbe34 is green on Windows, Linux and macOS,
+   and the state hashes of the three are identical** (run 49194628139).
 3. **Eleven choices of mine inside your decisions wait for you** (D-039; "Questions for
    the user" below). The one to look at first: the error for a push on a body with no
    mass is `Unsupported`, not the review's `InvalidArgument`.
@@ -38,12 +39,12 @@ file under `acceptance/tests/`.
 | G3.4 intermediate-axis flip; drift | `at_03_04_intermediate_axis_flip`, `at_03_05_free_rotation_keeps_energy_and_momentum` | MET on this PC, debug and release |
 | G3.5 fixed-step accumulator | `at_03_07_fixed_step_accumulator` | MET on this PC, debug and release |
 | G3.6 state hash and first snapshot | The four `at_03_08_*` tests. New in this run, unit tests only: a restore removes the assets registered after the save (`phys_world` `state::tests::a_restore_removes_the_assets_registered_after_the_save`) | MET on this PC, debug and release |
-| G3.7 one math module; hashes equal across the CI platforms | The lint (exit 0). `at_03_09_same_hashes_run_against_run`. This PC's two hash files with the fixed code are byte for byte the six files of the green CI run 48838042546 ("Evidence", item 6). CI of this run's commit: "CI", below | MET for Windows, Linux and macOS on the code before the fix (run 48838042546). For this run's commit: see "CI". wasm32: NOT RUN (row K18) |
+| G3.7 one math module; hashes equal across the CI platforms | The lint (exit 0). `at_03_09_same_hashes_run_against_run`. This PC's two hash files with the fixed code are byte for byte the six files of the green CI run 48838042546 ("Evidence", item 6). CI of this run's commit: "CI", below | **MET for Windows, Linux and macOS on this run's commit** (CI run 49194628139: six files, 661 lines each, identical). wasm32: NOT RUN (row K18) |
 | E1 the report of your outside gate has no RED | Yours. Mine: `python tools/gate/gate.py check --phase 3 --type fix` ("Evidence", item 7) | NOT RUN (yours) |
-| E2 all earlier tests still pass in debug and release | The two commands above: every test of the workspace passes in both | MET |
+| E2 all earlier tests still pass in debug and release | The two commands above: every test of the workspace passes in both. CI run 49194628139: debug and release tests pass on Windows, Linux and macOS; gate self-test `113/113 checks passed` on each | MET |
 | E3 every criterion maps to a named test, command or section | This table | MET |
 | E4 save, restore and replay covers every new piece of state | No new state in this run. The review's exception ("except assets registered after a save", M2) is closed by your decision: the restore gives back the saved asset table. Unit test as in G3.6 | MET on this PC; the new rule has a unit test and **no locked test** |
-| E5 hashes match on every CI platform; missing ones listed | The CI job `hashes`; wasm32 is listed as not run | See "CI" |
+| E5 hashes match on every CI platform; missing ones listed | The CI job `hashes`, run 49194628139 on f4cbe34: `OK: 6 files, 661 lines each, identical line by line.` It lists wasm32 as not run | **MET for Windows, Linux and macOS.** Missing platform, listed: wasm32 |
 | E6 no heap allocation in `World::step()` | `at_03_10_no_heap_allocation_in_step`. `World::step` was not changed in this run | MET on this PC, debug and release |
 | E7 hot-path changes have benchmarks | `restore_rollback` changed (one `truncate` of the asset list). **Not measured again**: "Benchmarks", below | NOT RUN for the changed restore |
 | E8 known limits written; README matches what exists | README: M1 fixed and every other claim of the Phase 3 section checked against its test ("Review findings handled", M1). Limits: "Known limits" below, STATUS K21 | MET, as far as my own check goes; the review did not read the new text |
@@ -91,7 +92,7 @@ assertions of the test it names.
 | 9 | Kinematic and static bodies listed next to tests that do not show them (m1) | Two unit tests show them | Unit tests named; "No locked test checks these two yet" |
 | 10 | `FixedStep`: "the same ticks give the same state hash" | 600 ticks | "Over 600 ticks" |
 | 11 | Restore | New rule (M2), unit test | Added, with the unit test |
-| 12 | Hashes "identical in CI run 48838042546" | That run was on commit 34447c1; the code changed today | Says so and points to STATUS for the newest run |
+| 12 | Hashes "identical in CI run 48838042546" | That run was on commit 34447c1; the code changed today | Names the run of the fixed code: 49194628139 on f4cbe34 (written in the second commit, after that run had passed) |
 | 13 | "a hull turned inside out: the call returns an error and the world is unchanged" | `at_03_02_inward_winding_is_refused` is about the mass function of a triangle mesh, not a world call. AT-03-12 compares the state hash | Two sentences, each with its test |
 | 14 | "No memory is allocated inside a step" | 10 + 1,000 ticks, bodies added and removed | Says so |
 | 15 | Benchmarks | Measured on 2026-12-11 at c4ef6c2; the restore changed since | Date and commit; "not measured again" |
@@ -196,7 +197,8 @@ comparisons say identical.** Both of this PC's files have 661 lines and 52,142 b
 the fix changed no bit of that test's math results and scenes.
 
 **7. The gate check, alone, on the final tree** (run once more after its own output was
-written into this file; both runs print the same):
+written into this file, and a third time on the files of the second commit, which holds
+the CI result; all three runs print the same):
 
     $ python tools/gate/gate.py check --phase 3 --type fix
       running format: cargo fmt --all --check
@@ -381,5 +383,40 @@ exactly what a broken ("poisoned") world still answers.
 
 ## CI
 
-**NOT RUN when this file was first committed:** the commit has to be pushed first. The
-result is added here by the second commit.
+**Run 49194628139 on commit f4cbe34 (this run's commit, pushed on 2026-12-13): success.
+All four jobs passed. No job was cancelled, so nothing was rerun.**
+
+    $ gh run view 49194628139 --json jobs       (name | status | conclusion)
+    checks (ubuntu-latest) | completed | success
+    checks (macos-latest) | completed | success
+    checks (windows-latest) | completed | success
+    state hashes equal on every platform | completed | success
+
+- **Each of the three `checks` jobs ran every step, and every step passed:** Format,
+  Lint, Tests (debug), Tests (release), Upload the state hashes, Build for wasm32, Gate
+  self-test. The self-test printed `113/113 checks passed` on each system.
+- **The job `hashes`**, its own lines:
+
+        present     p03-hashes-windows-x86_64-debug.txt  (52142 bytes)
+        present     p03-hashes-windows-x86_64-release.txt  (52142 bytes)
+        present     p03-hashes-linux-x86_64-debug.txt  (52142 bytes)
+        present     p03-hashes-linux-x86_64-release.txt  (52142 bytes)
+        present     p03-hashes-macos-aarch64-debug.txt  (52142 bytes)
+        present     p03-hashes-macos-aarch64-release.txt  (52142 bytes)
+        NOT RUN     wasm32, debug and release: built by the checks job, never run (no test runner in CI)
+        identical   p03-hashes-linux-x86_64-release.txt  and  p03-hashes-linux-x86_64-debug.txt  (661 lines)
+        identical   p03-hashes-macos-aarch64-debug.txt  and  p03-hashes-linux-x86_64-debug.txt  (661 lines)
+        identical   p03-hashes-macos-aarch64-release.txt  and  p03-hashes-linux-x86_64-debug.txt  (661 lines)
+        identical   p03-hashes-windows-x86_64-debug.txt  and  p03-hashes-linux-x86_64-debug.txt  (661 lines)
+        identical   p03-hashes-windows-x86_64-release.txt  and  p03-hashes-linux-x86_64-debug.txt  (661 lines)
+      OK: 6 files, 661 lines each, identical line by line.
+
+- **What this does not show:** wasm32 (row K18); any system outside these three; the
+  four new rules of this run, which are in unit tests and not in the hash lines. CI runs
+  the unit tests on all three systems (they are part of "Tests").
+- **m4, for the record:** the run before this one, 49183886177 on commit 6fcbb62 (the
+  gate review's commit, your push), is green too, all four jobs. So the red run of
+  f81ee13 (48839682033, macOS cancelled) is followed by a green run of the same engine
+  code, and I reran nothing.
+- The commit that records this result (README, STATUS, this file) starts one more CI
+  run. It changes documents only. Its result is in my closing message, not in this file.
