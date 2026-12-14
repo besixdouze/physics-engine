@@ -43,10 +43,31 @@ ones (RESEARCH.md section 11; BC-02).
   never changes a capacity. If a snapshot's counts are above the target world's
   capacities, `restore_rollback` returns `CapacityExceeded` with the kind and the count,
   and the world is unchanged. Assets: every asset the snapshot refers to (section 3) must
-  be registered in the target world with the same ID and hash, as for an image (section
-  4); assets registered after the save stay registered. Not yet covered by a test of its
+  be registered in the target world in the same slot with the same ID and hash
+  (`AssetMissing` if the ID is not registered, `AssetMismatch` if it is with another hash
+  or in another slot), as for an image (section 4). Not yet covered by a test of its
   own: AT-14-01 and AT-14-07 restore into the same world without a `reserve` in between.
   Listed in NOTES.md as an open point.
+- **A restore returns the world exactly to the saved state, the asset table included**
+  (changed in the Phase 3 fix run after the gate review, finding M2; the user's decision
+  of 2026-12-13, `docs/DECISIONS.md` D-039).
+  - An asset registered after the save is **removed** by the restore. The host registers
+    it again if it still needs it; registered in the same order, it gets the slot and
+    the hash it had.
+  - So the state hash after a restore equals the hash at the save, and a peer that never
+    registered the asset has the same hash. Section 3 puts the asset rows in the hash,
+    and AT-03-08 says "restore must give the same bits, or replay diverges": both hold
+    only with this rule.
+  - No shape of the restored state can name a removed asset, because the shapes are the
+    saved ones. Until the asset is registered again, `create_shape` with it returns
+    `AssetMissing`.
+  - The first text said "assets registered after the save stay registered". Then a peer
+    that registered an asset on a mispredicted input and rolled back had the right
+    bodies and another hash: a false desync (gate review, probe `assets`).
+  - Unit test: `phys_world`,
+    `state::tests::a_restore_removes_the_assets_registered_after_the_save`. No locked
+    test registers an asset between a save and a restore yet (`docs/STATUS.md`,
+    reminders for the Phase 4 plan).
 - "Only what changed" snapshots (Photon Quantum 3.1 has such a mode, RESEARCH.md section
   11) are **not in version 1**. They are an optimisation to consider with phase 14's
   numbers.
@@ -155,7 +176,9 @@ loop or an unbounded allocation (BRIEF section 6; PROBLEMS.md P11).
    limit allows.
 3. **Records.** Every float is finite. Quaternions have unit length within 1e-3. Enums
    are in range. Every index is in range and points at a slot that is in use. Generations
-   are not zero. Flag combinations are possible ones (a static body has inverse mass 0).
+   are not zero. Flag combinations are possible ones (a static body has inverse mass 0;
+   since the Phase 3 fix run, D-039: a static or a kinematic body has no force and no
+   torque waiting, as a static body has no velocity).
    Positions lie within a stated world bound.
    **Phase 3 has no world bound** (the user's decision of 2026-12-09,
    `docs/DECISIONS.md` D-034). The loader of image format version 1 requires a position

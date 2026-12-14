@@ -192,12 +192,6 @@ impl<'a> Reader<'a> {
             }
         }
     }
-
-    /// The bytes not read yet.
-    #[cfg(test)]
-    fn left(&self) -> usize {
-        self.bytes.len()
-    }
 }
 
 /// A type that can be a field of a record.
@@ -819,8 +813,10 @@ pub(crate) fn walk(
 // ---- Assets --------------------------------------------------------------------------------
 
 /// The assets of one world, or of one loader's table: for each slot the ID, the content
-/// hash and the hull itself. Slots are given in the order of registration and never
-/// freed, so the list is state only through its (ID, hash) rows (`NETCODE.md` 4).
+/// hash and the hull itself. Slots are given in the order of registration, and no single
+/// asset is ever unregistered, so the list is state only through its (ID, hash) rows
+/// (`NETCODE.md` 4). The one way the list gets shorter is a rollback restore, which takes
+/// it back to the assets of the save (`truncate`; `docs/DECISIONS.md` D-039).
 ///
 /// The list grows as assets are registered, up to its capacity. A hull asset has a fixed
 /// size of about 1.3 kB, so the room is not taken in advance; registering is never part
@@ -914,6 +910,16 @@ impl AssetList {
         self.hulls.push(hull.clone());
         Ok(())
     }
+
+    /// Keeps the first `count` assets and removes the ones registered after them: what a
+    /// rollback restore does with the assets registered since the save (`NETCODE.md` 2;
+    /// the user's decision of 2026-12-13, `docs/DECISIONS.md` D-039). A list that has
+    /// `count` assets or fewer is unchanged. Nothing is allocated; the removed hulls are
+    /// freed.
+    pub(crate) fn truncate(&mut self, count: u32) {
+        self.rows.truncate(count as usize);
+        self.hulls.truncate(count as usize);
+    }
 }
 
 /// The assets a loader of a portable image may use: every asset an image names must be
@@ -984,6 +990,16 @@ impl Default for RollbackSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only the tests ask a reader how much is left. The method stood on `Reader` itself
+    /// under `cfg(test)`; `ACCEPTANCE.md` section 7 allows `cfg(test)` in a core crate
+    /// only on a unit-test module (the gate review's finding m6).
+    impl Reader<'_> {
+        /// The bytes not read yet.
+        fn left(&self) -> usize {
+            self.bytes.len()
+        }
+    }
 
     /// `SNAPSHOT.md` 4, written out by hand: section, part, record length, and the fields
     /// with their offsets.
@@ -1633,6 +1649,59 @@ mod tests {
             })
         );
         assert!(none.list().rows().is_empty());
+    }
+
+    #[test]
+    fn a_list_cut_back_keeps_its_first_assets_and_takes_the_others_again() {
+        // What a rollback restore does with the assets registered since the save
+        // (D-039), for every length a list of four can be cut back to.
+        let sides = [1.0f32, 2.0, 3.0, 4.0];
+        for keep in 0..=6u32 {
+            let mut list = AssetList::new(4);
+            let hashes: Vec<AssetHash> = sides
+                .iter()
+                .enumerate()
+                .map(|(k, side)| {
+                    list.register_hull(70 + k as u64, &cube(*side))
+                        .expect("room")
+                })
+                .collect();
+            let rows = list.rows().to_vec();
+            list.truncate(keep);
+            // A count beyond the list changes nothing.
+            let kept = (keep as usize).min(4);
+            assert_eq!(list.rows(), &rows[..kept]);
+            assert_eq!(list.hulls().len(), kept);
+            for (k, hash) in hashes.iter().enumerate() {
+                let id = 70 + k as u64;
+                if k < kept {
+                    assert_eq!(list.find(id), Some(k as u32));
+                    assert_eq!(
+                        list.hull(k as u32).map(HullAsset::content_hash),
+                        Some(*hash)
+                    );
+                } else {
+                    assert_eq!(list.find(id), None);
+                    assert!(list.hull(k as u32).is_none());
+                }
+            }
+            // The room is there again: the removed assets, registered in the same order,
+            // get the slots and the hashes they had.
+            for (k, side) in sides.iter().enumerate().skip(kept) {
+                assert_eq!(
+                    list.register_hull(70 + k as u64, &cube(*side)),
+                    Ok(hashes[k])
+                );
+            }
+            assert_eq!(list.rows(), &rows[..]);
+            assert_eq!(
+                list.register_hull(99, &cube(5.0)),
+                Err(PhysError::CapacityExceeded {
+                    kind: CapacityKind::Assets,
+                    needed: 5
+                })
+            );
+        }
     }
 
     #[test]

@@ -109,6 +109,14 @@ An arrow points at what a crate may use. Nothing points the other way, and nothi
 
 Plain arrays indexed by slot, sized once from the capacities (section 8).
 
+**One exception: the asset list** (what the Phase 3 code does, `docs/DECISIONS.md` D-038
+n; accepted in D-039 after the gate review, finding m8). It takes no room in `World::new`
+and grows as assets are registered, up to the `assets` capacity. A hull asset has a fixed
+size of about 1.3 kB, so a table of 2^24 of them would take 22 GB if the room were taken at
+once. Registering an asset is never part of a step, so `step()` still allocates nothing
+(AT-03-10). A rollback restore can make the list shorter (`NETCODE.md` 2); it never makes
+it longer.
+
 | Array | Per entry | Notes |
 |---|---|---|
 | body, hot | position, orientation, linear and angular velocity, inverse mass, inverse principal moments, flags | what the solver touches |
@@ -308,6 +316,32 @@ world.debug_contacts() / debug_islands() / debug_aabbs() / debug_joint_errors() 
     decides (the run's reading; D-036). Test:
     `at_03_11_set_body_state_wakes_as_its_mode_says`, with a position and a velocity
     changed by ten times and by a tenth of the two limits.
+- **Added in the Phase 3 fix run of 2026-12-13, after the gate review**
+  (`docs/DECISIONS.md` D-039, the user's decisions; unit tests of `phys_world` pin each
+  line, no locked test does yet):
+  - **A force, a torque or an impulse on a dynamic body that has no mass returns
+    `Unsupported`.** Nothing is stored, no flag changes (a sleeping body stays asleep) and
+    the state hash does not change. A dynamic body has no mass until it has a shape: the
+    engine cannot yet be given a mass without one, so the push could not act, and the
+    call does not report success for it. Gravity still moves such a body. The order of
+    the checks is: a poisoned world, the handle, the numbers (`InvalidArgument`), a body
+    that takes no pushes (static, kinematic or disabled: ignored, `Ok`, as above), a body
+    with no mass (`Unsupported`). "No mass" is read from what the body stores: inverse
+    mass 0 and inverse inertia 0. Unit test:
+    `world::tests::a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing`.
+    **Planned, not built:** a mass that the host sets on a body, with or without shapes,
+    as Unity's `Rigidbody.mass` (`docs/STATUS.md`, known limit K21). When it exists, a
+    body with a set mass takes the three calls.
+  - **`create_shape` with a hull whose asset is not registered in the world returns
+    `AssetMissing`** (it was `InvalidArgument`), the same error the loader and the
+    restore give for the same fact. A number of the description that is out of range is
+    reported first (`InvalidArgument`), the lack of room last. Unit test:
+    `world::tests::a_hull_whose_asset_is_not_registered_is_asset_missing`.
+  - **A rollback restore removes the assets registered after the save** (`NETCODE.md` 2).
+  - **The loader of a portable image refuses a force or a torque on a static or a
+    kinematic body** (`BadImage` at the field), as it refuses a velocity on a static
+    body: such a body takes none, and the engine never stores one there. Unit test:
+    `state::tests::a_force_or_a_torque_on_a_body_that_is_not_dynamic_is_refused`.
 - **Where the Phase 3 plan's API differs from the block above** (`state_hash` and
   `save_rollback` return a `Result`; `substep_seconds`, `body_mass_properties`,
   `set_asleep`, a density on `ShapeDesc`, `image_schema`): the table in
@@ -334,17 +368,38 @@ One enum, with fixed numbers that the C ABI reuses (`FFI.md` 3).
 | 6 | `BufferTooSmall` | carries the size needed |
 | 7 | `BadImage` | portable image failed validation; carries where |
 | 8 | `VersionMismatch` | image or ABI version not supported |
-| 9 | `AssetMissing` | an asset the image names is not registered |
+| 9 | `AssetMissing` | an asset that an image, a rollback snapshot or a hull shape names is not registered |
 | 10 | `AssetMismatch` | same ID, different content hash |
 | 11 | `NonFinite` | a state value became NaN or infinite |
 | 12 | `Panic` | a Rust panic was caught at the boundary (FFI) |
 | 13 | `FpEnvironment` | the calling thread's float settings would change results (FFI) |
 | 14 | `Unsupported` | valid request this build cannot do |
 
+Where the Phase 3 code returns `Unsupported` (`docs/DECISIONS.md` D-038 i and D-039):
+`step` at tick `u64::MAX` (the tick counter does not wrap), and a force, a torque or an
+impulse on a dynamic body with no mass (section 6).
+
 A **poisoned** world refuses everything except restore, read-only state copies and
 destroy. An error never leaves a usable world half changed: every call either does all of
 its work or none. The two exceptions are `Panic` and `NonFinite`. They can happen part-way
 through a tick, so the world is poisoned, and its state must not be trusted until a restore.
+
+**The exact list for the Phase 3 API** (`docs/DECISIONS.md` D-038 j, accepted in D-039
+after the gate review, finding m9; unit test
+`world::tests::a_non_finite_state_poisons_the_world_until_it_is_restored`). A later phase
+that adds a call puts it into one of these lists in the same run.
+
+| A poisoned world | Calls |
+|---|---|
+| answers `WorldPoisoned` and changes nothing | `step`, `state_hash`, `write_image`, `save_rollback`, `register_hull`; the create and destroy calls: `create_body`, `destroy_body`, `create_shape`, `destroy_shape`; every setter and command: `set_body_state`, `set_body_type`, `set_gravity_scale`, `set_damping`, `set_enabled`, `set_asleep`, `set_shape_material`, `apply_force`, `apply_impulse`, `apply_torque` |
+| still answers (read-only copies; the numbers may be non-finite and must not be trusted) | `body_state`, `body_mass_properties`, `tick`, `config`, `substep_seconds` |
+| is made usable again by | `restore_rollback` with a snapshot the world can take; a restore that is refused leaves it poisoned |
+| can always be | destroyed (in Rust: dropped) |
+
+- The hash and both kinds of save are refused, not only the calls that change the world:
+  a NaN must not reach a hash, an image or a snapshot.
+- `World::read_image`, `AssetTable` and `FixedStep` are not calls on a world; a poisoned
+  world does not affect them.
 
 ## 8. Capacity limits and what happens when one is full
 

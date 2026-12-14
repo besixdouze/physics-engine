@@ -3913,6 +3913,145 @@ is about the lab, not the engine.**
   collider still responds to forces with its set mass, so this may need an explicit mass
   in a later phase." (The user's message names it "a)"; it was the first item of the
   list in the run's report, which is point b here.)
+  **Decided on 2026-12-13, after the gate review: D-039.** Points b, f and l are changed
+  there, c and m are made to agree, and the other points are accepted.
+
+### D-039: Phase 3 gate review: the user's decisions on its findings and on D-038 (2026-12-13)
+- Phase: 3 (fix run after the gate review, `docs/phases/phase-03/P03-gate-REVIEW.md`).
+- Decision, the user's words of 2026-12-13:
+  - "M1: fix the README sentence so it claims exactly what the tests measure (4 ulp of
+    the largest term, not of the exact value). Check every other README claim against
+    its test the same way."
+  - "M2 (D-038 l): a restore returns the world exactly to the saved state, including the
+    asset table: assets registered after the save are removed by the restore, and the
+    host re-registers them if needed. The state hash after a restore equals the hash at
+    the save. Make NETCODE.md 2 consistent with this. Add a unit test in phys_world for
+    it (the locked tests must keep passing unchanged)."
+  - "M3 (D-038 b): a force, torque or impulse on a dynamic body with no shape returns an
+    error (a named error, not Ok) until an explicit-mass API exists. Record in STATUS.md
+    that an explicit mass (like Unity's Rigidbody.mass) is planned, with the phase."
+  - "D-038 f and j, and all other D-038 choices: as the review recommends; for j write
+    the exact list into ARCHITECTURE.md 7."
+  - "Minor findings: fix the ones that are code or docs; list in STATUS.md the ones for
+    later phases, including a locked test for kinematic motion in the Phase 4 plan."
+  - "STATUS.md: drop the stale item about P03-accept.patch (applied in 3165ff2)."
+  - "Do NOT apply P03-accept-more.patch; I apply it at approval."
+- What that makes of each point of D-038 (the review's table, section 6 of its file):
+
+  | Point | Now | Where it is written |
+  |---|---|---|
+  | a) defaults | accepted. The default sphere weighs 523.6 kg; say so in the binding's documents when there is a binding | `docs/STATUS.md`, reminders for Phase 5 |
+  | b) a dynamic body with no shape | **changed** (M3): a push on it is an error, not `Ok` | `ARCHITECTURE.md` 6, `MATH.md` 2.4 |
+  | c) a static body has no velocity | accepted; the loader now treats force and torque the same way (m7) | `SNAPSHOT.md` 4, `NETCODE.md` 6 |
+  | d) all or nothing | accepted | |
+  | e) `CapacityExceeded.needed` | accepted | |
+  | f) a hull whose asset is not registered | **changed**: `AssetMissing`, not `InvalidArgument` | `ARCHITECTURE.md` 6 and 7 |
+  | g) a shape with no usable inertia | accepted | |
+  | h) `WakeMode::Auto` | accepted until Phase 9 decides the sleep rules | `docs/STATUS.md`, reminders for Phase 9 |
+  | i) the tick counter does not wrap | accepted | `ARCHITECTURE.md` 7 |
+  | j) a poisoned world | accepted; the exact list is in the spec now (m9) | `ARCHITECTURE.md` 7 |
+  | k) the rollback snapshot is sections 2 to 10 | accepted | |
+  | l) assets at a restore | **changed** (M2): the restore removes the assets registered after the save. The prefix rule for the snapshot's own assets stays | `NETCODE.md` 2 |
+  | m) what the loader accepts | accepted; made to agree with c (m7): a force or a torque on a static or a kinematic body is refused | `SNAPSHOT.md` 4 |
+  | n) the asset list grows | accepted; the spec says so now (m8) | `ARCHITECTURE.md` 4.1 |
+  | o) pending force when the centre of mass moves | accepted | |
+  | p) `retired_slots` | accepted | |
+  | q) crates | approved on 2026-12-11 | |
+  | r) `RollbackSnapshot::size_bytes()` | accepted | |
+  | s) `tools/bench` depends on three engine crates | accepted; PLAN's wording is put right in a later plan | `docs/STATUS.md`, reminders for the Phase 4 plan |
+
+  Also accepted with the review: NOTES' deviations 2, 5, 6, 7 and 9 of the build run. For
+  deviation 5, `MATH.md` 3.3 now says that the stored turn is normalised.
+- **Choices the fix run made inside these decisions. The user has not seen them.**
+  1. **M3, the error is `Unsupported` (code 14).** The user asked for "a named error".
+     The review's example was `InvalidArgument`. `ARCHITECTURE.md` 7 gives code 14 the
+     meaning "valid request this build cannot do", which is this case: the arguments are
+     valid, and the engine cannot yet give the body a mass. With `InvalidArgument` a
+     caller could not tell a NaN from a body without a shape. A new code would change
+     the fixed table of 14 codes that the C ABI reuses.
+  2. **M3, "no mass" is read from the body's stored numbers:** inverse mass 0 and inverse
+     inertia 0. For every body the engine makes, that is the same as "dynamic and no
+     shape". It differs only for an image whose mass was not judged against its shapes
+     (`NETCODE.md` 6), and it stays right when a mass can be set without a shape.
+  3. **M3, the order of the checks:** poisoned world, handle, numbers
+     (`InvalidArgument`), a body that takes no pushes (static, kinematic or disabled:
+     ignored, `Ok`, as D-034 and D-035 say), then a body with no mass (`Unsupported`).
+     So a disabled body with no shape still answers `Ok`. Nothing is stored and the
+     sleep flag is not cleared when the call is refused. (Before, the force of such a
+     call was stored until the end of the tick, where it was in the state hash, and the
+     body was woken, though D-038 b says that such a body "takes no force". Found by
+     reading `pushed` and `store_pushed` in this run; the review's probe shows the `Ok`.)
+  4. **M3, gravity still moves a dynamic body with no shape.** The decision names
+     forces, torques and impulses only.
+  5. **M3, the phase of the explicit mass: Phase 5, proposed.** `ROADMAP.md` names no
+     phase for it. Phase 5 has the first C interface, and a set mass is new state in the
+     image and the hash (`SNAPSHOT.md` 4), which is cheaper to add before that interface
+     is fixed. It is written in `docs/STATUS.md` (known limit K21) as proposed, for the
+     user to confirm or move.
+  6. **M2, how.** The restore first checks the snapshot's assets against the world's
+     first assets, as before; then it cuts the world's asset list back to the
+     snapshot's count and fills the arrays. A restore that is refused changes nothing.
+     Restoring a snapshot into another world of the same layout that holds more assets
+     cuts that world's list back too. The removed hulls are freed; nothing is allocated.
+  7. **f, the order in `create_shape`:** a number of the description that is out of
+     range (`InvalidArgument`) is reported before a missing asset (`AssetMissing`), and
+     the lack of room (`CapacityExceeded`) after both.
+  8. **m7, which bodies:** static and kinematic. A dynamic body may hold a force or a
+     torque in an image, asleep or disabled too, because the sums wait for the end of
+     the tick. A zero of either sign counts as no force, as it does for a static body's
+     velocity.
+  9. **No version changes.** Image format version, determinism version and engine
+     version stay 1. No record layout changed and `World::step` was not touched. Two
+     things do differ from the code of the gate review for the same inputs: a push on a
+     dynamic body with no shape (it was stored for the tick and woke the body; now it is
+     refused), and an image with a force on a static or kinematic body (it loaded; now
+     it is refused). Version 1 has not left this repository, and Phase 3 is not
+     approved, so no replay or image of the old behaviour exists outside the tests. A
+     new determinism version is the user's to approve. RUN on 2026-12-13: the two files
+     of 661 hash lines that `at_03_09_same_hashes_run_against_run` wrote on this PC with
+     the fixed code (debug and release) are byte for byte the six files of CI run
+     48838042546, which ran the code before the fix. So for that test's math results and
+     scenes nothing changed. This says nothing about the two differences above; the unit
+     tests of this run are what shows them.
+  10. **m10 is not fixed in this run** (`World::new` with huge capacities ends the
+      process when memory runs out). The review places it "before the C ABI phase" and
+      did not run it. It needs an error code for "out of memory", which the table of
+      `ARCHITECTURE.md` 7 does not have, and a test of it would have to make an
+      allocation fail, which an operating system that hands out memory before it is
+      used may not do (INFERENCE; not tried). Listed in `docs/STATUS.md` for the Phase 5
+      plan.
+  11. **m1, m2, m3 need locked tests**, which are the user's. Listed in
+      `docs/STATUS.md` for the Phase 4 plan run. Unit tests cover all three today.
+- Options considered:
+  - M2: the review's option 1 (leave the asset table out of the hash and hash the
+    shapes' asset references) and option 3 (refuse `register_hull` after the first
+    save). The user chose option 2.
+  - M3: `InvalidArgument`; a new error code. See choice 1.
+  - M3: "no shape" read from the shape list. See choice 2.
+  - m7: the other way round, a loader that also takes a velocity on a static body. Not
+    taken: D-038 c is accepted, and state that does nothing would be in the hash.
+- Why: the hash after a restore must be the hash at the save, or two peers with the same
+  bodies report a desync (the review's probe `assets`). A call that cannot act must not
+  report success. One fact has one error name.
+- Evidence: unit tests written first and seen to fail, then the fixes
+  (`docs/phases/phase-03/NOTES.md` has the commands and the output):
+  `state::tests::a_restore_removes_the_assets_registered_after_the_save`,
+  `state::tests::a_force_or_a_torque_on_a_body_that_is_not_dynamic_is_refused`,
+  `world::tests::a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing`,
+  `world::tests::the_rule_for_a_push_looks_at_the_mass_the_body_has`,
+  `world::tests::a_hull_whose_asset_is_not_registered_is_asset_missing`,
+  `snapshot::tests::a_list_cut_back_keeps_its_first_assets_and_takes_the_others_again`
+  in `phys_world`, and
+  `types::tests::a_dot_product_that_cancels_is_the_f64_sum_rounded_once` in `phys_math`.
+  The 31 locked tests pass unchanged in debug and in release. Three older unit tests
+  held the choices that were replaced (b, f and l) and were changed with them; NOTES
+  names them.
+- What would make us change it: the user choosing another error name, another rule for
+  "no mass" or another phase for the explicit mass; an explicit mass on `BodyDesc`
+  (then a body with a set mass takes pushes, and the limit K21 goes); a netcode design
+  that must keep assets across a restore (then the review's option 1).
+- Approved by user: the seven quoted lines are the user's own decisions. The eleven
+  choices of the fix run are **not** approved; the user has not seen them.
 
 ---
 
