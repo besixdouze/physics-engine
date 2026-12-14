@@ -1,5 +1,5 @@
 {
-  "created": "2026-12-11T13:05:32-04:00",
+  "created": "2026-12-13T22:24:26-04:00",
   "files": {
     ".claude/settings.json": "dc7a776806a110e556d8cd6bfc4684a82b49878fb30db7de543101519dd25006",
     ".gitattributes": "23302dd90b8bb74b44d365fafef8df20f809b61cb347023951ecf60a88a29651",
@@ -33,7 +33,7 @@
     "crates/phys_world/clippy.toml": "ba0cba3fe29045924916867ee1a6dd2054ae5fea7fac1699521e75a346eac8b1",
     "docs/BRIEF.md": "43db1838c3664a70e989d80801831446b6bd932b8c1d6f8c86bd7590af80ff7d",
     "docs/ROADMAP.md": "bb8c13b9a6df6c28339d218868b8babd9aeff7860c466bb9053d34580ee9e6a8",
-    "docs/spec/ACCEPTANCE.md": "0da9e6c6ad73c80af7c3363dca1b6a35c5fa6a84e6c663da458a30c93ec65157",
+    "docs/spec/ACCEPTANCE.md": "7e1e04dfaafe479ae0c210492d29a0d195770633b438de5c86306407542d5d6e",
     "rust-toolchain.toml": "68b2688179fc870f62ff0f846837330c26a90683f1b10d33aa54a001862e7a63",
     "tools/gate/core-clippy.toml": "ba0cba3fe29045924916867ee1a6dd2054ae5fea7fac1699521e75a346eac8b1",
     "tools/gate/gate.json": "2cd95a117274928a9b6bb42962230f7142f9d5b8b537104e1e9632ebccac8dec",
