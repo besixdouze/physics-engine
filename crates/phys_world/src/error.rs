@@ -6,6 +6,9 @@ pub enum CapacityKind {
     Bodies,
     Shapes,
     Assets,
+    /// Candidate pairs of one step (`ARCHITECTURE.md` section 8). Added in the Phase 4
+    /// plan run; no call returns it until the build run.
+    Pairs,
 }
 
 /// Every way a call can fail. The numbers of `ARCHITECTURE.md` section 7 are fixed and the

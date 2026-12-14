@@ -1,0 +1,105 @@
+{
+  "verdict": "GREEN",
+  "red": [],
+  "approval": [],
+  "warn": [],
+  "lock_code": "379150d4eb76",
+  "saved_code": "379150d4eb76",
+  "script_matches": true,
+  "locked_test_count": 31,
+  "new_tests": [],
+  "modified": [],
+  "deleted": [],
+  "added": [],
+  "forbidden": [],
+  "core": [],
+  "markers": [],
+  "notes_hash": "ce4653e5ae6d4e307c7037b7a714f2d73462ae1abee0597c5655f38088a59920",
+  "commands": [
+    {
+      "name": "format",
+      "argv": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit": 0,
+      "seconds": 0.9,
+      "totals": null
+    },
+    {
+      "name": "clippy",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit": 0,
+      "seconds": 0.3,
+      "totals": null
+    },
+    {
+      "name": "workspace-tests",
+      "argv": [
+        "cargo",
+        "test",
+        "--workspace",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 0,
+      "seconds": 87.0,
+      "totals": {
+        "passed": 214,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0
+      }
+    },
+    {
+      "name": "acceptance-debug",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "phys_acceptance",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 0,
+      "seconds": 79.4,
+      "totals": {
+        "passed": 31,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0
+      }
+    },
+    {
+      "name": "acceptance-release",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "phys_acceptance",
+        "--release",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 0,
+      "seconds": 12.8,
+      "totals": {
+        "passed": 31,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0
+      }
+    }
+  ]
+}

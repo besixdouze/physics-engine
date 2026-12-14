@@ -4051,7 +4051,47 @@ is about the lab, not the engine.**
   (then a body with a set mass takes pushes, and the limit K21 goes); a netcode design
   that must keep assets across a restore (then the review's option 1).
 - Approved by user: the seven quoted lines are the user's own decisions. The eleven
-  choices of the fix run are **not** approved; the user has not seen them.
+  choices of the fix run are **not** approved; the user has not seen them. **Answered on
+  2026-12-13: D-040.**
+
+### D-040: Phase 3 is approved; the user's answers to the fix run's questions (2026-12-13)
+- Phase: 3 (its approval) and 4 (recorded first in the Phase 4 plan run, on the user's
+  order).
+- Decision, the user's words of 2026-12-13 (the order of the Phase 4 plan run):
+  - "Lock code 379150d4eb76; Phase 3 is approved and tagged phase-03-approved."
+  - "Unsupported (code 14) for a push on a body with no mass: accepted."
+  - "A disabled body with no shape answers Ok to a push: accepted."
+  - "Explicit mass in Phase 5: accepted."
+  - "m10 and the out-of-memory error code: Phase 5 plan."
+  - "New locked tests owed from Phase 3 go into Phase 4's test files (no unlock)."
+  - "B11: closed by the gate review's mutation trials."
+- What that makes of the eleven choices of D-039:
+
+  | Choice of D-039 | Now |
+  |---|---|
+  | 1. the error for a push on a body with no mass is `Unsupported` (code 14) | **accepted** |
+  | 2. "no mass" is read from the stored inverse mass and inverse inertia | not named in the answers; it stands as the fix run wrote it |
+  | 3. the order of the checks, so a disabled body with no shape answers `Ok` | **accepted** |
+  | 4. gravity still moves a dynamic body with no shape | not named; stands |
+  | 5. the explicit mass comes in Phase 5 | **accepted** (known limit K21 is no longer "proposed") |
+  | 6. how the restore cuts the asset list back | not named; stands |
+  | 7. the order of the errors in `create_shape` | not named; stands |
+  | 8. the loader refuses a force or a torque on static and kinematic bodies | not named; stands |
+  | 9. no version changed in the fix run | not named; stands. Phase 4 proposes new versions for its own reasons (D-041) |
+  | 10. m10 (`World::new` with huge capacities ends the process) is not fixed | **the Phase 5 plan**, with the error code for "out of memory" |
+  | 11. m1, m2 and m3 need locked tests | **in Phase 4's test files; no Phase 3 file is unlocked** |
+
+- Also part of the approval (the user's commit ec4e945, "P03 approved"): it changed
+  `docs/spec/ACCEPTANCE.md` by 25 lines added and 8 removed and the lock list, which is
+  `P03-accept-more.patch` (BC-46 to BC-48) applied by the user. RUN on 2026-12-13:
+  `git show --stat ec4e945`.
+- Options considered: none in this run; these are the user's answers.
+- Why: the user's. For the tests: a Phase 3 file stays locked as it was approved, and
+  the new tests are reviewed and locked with Phase 4's.
+- Evidence: the order itself; the tag `phase-03-approved` is in `git tag --list`.
+- What would make us change it: the user.
+- Approved by user: yes, these are the user's words. The rows marked "not named" are
+  **not** answered; they stand as written until the user says otherwise.
 
 ---
 

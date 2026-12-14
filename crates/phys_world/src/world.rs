@@ -27,6 +27,14 @@ pub struct StepReport {
     /// Body and shape slots whose generation reached `u32::MAX`: they are never used
     /// again (`ARCHITECTURE.md` section 3).
     pub retired_slots: u32,
+    /// The candidate pairs stage 1 of this tick found (`MATH.md` 5.3). **Phase 4 plan
+    /// run: the field only. `step` writes 0 here until the build run**; the acceptance
+    /// tests of Phase 4 fail on it.
+    pub pairs: u32,
+    /// Enabled bodies whose stored position lies outside the working range at the end of
+    /// the tick (`docs/phases/phase-04/PLAN.md`, the world bound; proposed in
+    /// `docs/DECISIONS.md` D-041). **Phase 4 plan run: the field only; `step` writes 0.**
+    pub out_of_range_bodies: u32,
 }
 
 /// One simulated world. It owns every array; several worlds share nothing.
@@ -369,6 +377,10 @@ impl World {
         Ok(StepReport {
             awake_bodies,
             retired_slots: self.retired_slots,
+            // Not counted yet: the broad-phase and the world bound are the Phase 4 build
+            // run. These two zeros are placeholders, not results.
+            pairs: 0,
+            out_of_range_bodies: 0,
         })
     }
 
@@ -1003,6 +1015,7 @@ mod tests {
                 bodies,
                 shapes,
                 assets,
+                ..Capacities::default()
             },
             ..WorldConfig::default()
         }
@@ -2410,7 +2423,9 @@ mod tests {
                     report,
                     StepReport {
                         awake_bodies: 2,
-                        retired_slots: 0
+                        retired_slots: 0,
+                        pairs: 0,
+                        out_of_range_bodies: 0
                     }
                 );
                 assert_eq!(world.tick(), u64::from(tick) + 1);

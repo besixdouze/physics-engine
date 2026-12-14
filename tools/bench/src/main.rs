@@ -807,6 +807,7 @@ fn build_scene(bodies: u32) -> Scene {
         bodies,
         shapes: bodies * 2,
         assets: 1,
+        ..Capacities::default()
     };
     let config = WorldConfig {
         capacities,
@@ -933,6 +934,7 @@ fn versions() -> (u32, u32, u32) {
             bodies: 0,
             shapes: 0,
             assets: 0,
+            ..Capacities::default()
         },
         ..WorldConfig::default()
     };

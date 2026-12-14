@@ -20,13 +20,14 @@ impl BodyHandle {
         BodyHandle(pack(index, generation))
     }
 
-    /// The slot the handle names.
-    pub(crate) fn index(self) -> u32 {
+    /// The slot the handle names. Public since the Phase 4 plan run: the body index is
+    /// what the documented orders are written in (`docs/spec/MATH.md` 5.3 and 5.4).
+    pub fn index(self) -> u32 {
         self.0 as u32
     }
 
     /// The generation the slot had when the handle was issued.
-    pub(crate) fn generation(self) -> u32 {
+    pub fn generation(self) -> u32 {
         (self.0 >> 32) as u32
     }
 }
@@ -43,11 +44,15 @@ impl ShapeHandle {
         ShapeHandle(pack(index, generation))
     }
 
-    pub(crate) fn index(self) -> u32 {
+    /// The shape index: the slot the handle names. The pair key of `MATH.md` 5.3 is
+    /// `(A << 32) | B` of two shape indices, and query results are ordered by it
+    /// (`MATH.md` 5.4). Public since the Phase 4 plan run.
+    pub fn index(self) -> u32 {
         self.0 as u32
     }
 
-    pub(crate) fn generation(self) -> u32 {
+    /// The generation the slot had when the handle was issued.
+    pub fn generation(self) -> u32 {
         (self.0 >> 32) as u32
     }
 }
