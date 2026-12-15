@@ -7,7 +7,8 @@
 //! `docs/DECISIONS.md` D-042, point 5; `docs/research/BRIEF_CHANGES.md` BC-52).
 //!
 //! This file is a test binary of its own with one test in it: `support/p04_counting.rs`
-//! replaces the global allocator and counts for the whole process.
+//! replaces the global allocator and counts every thread of the process but the test
+//! harness's own.
 //!
 //! Tolerance: none. "Reason: refused means unchanged, bit for bit."
 //!
