@@ -4093,6 +4093,104 @@ is about the lab, not the engine.**
 - Approved by user: yes, these are the user's words. The rows marked "not named" are
   **not** answered; they stand as written until the user says otherwise.
 
+### D-041: Phase 4 plan run: proposals that wait for the user (2026-12-14)
+- Phase: 4 (plan run; `docs/phases/phase-04/PLAN.md`).
+- Decision: **none by the user yet.** Each point is a proposal of the plan run where the
+  specs give no rule, or where two documents cannot both hold. Each is already in a test
+  that is written and not locked. Nothing here is built. A point the user decides
+  otherwise changes its tests before the lock.
+- **1. The enlarged boxes of the broad-phase and the locked image format: option A or B.**
+  `MATH.md` 5.2: "The enlarged boxes are simulation state (they depend on history) and are
+  in snapshots." `SNAPSHOT.md` 4 says they come in Phase 4 "with a new format version".
+  Two locked helpers of Phase 3 hold format version 1
+  (`acceptance/tests/support/p03_image.rs`, line 57; `p03_layout.rs`, `SHAPE_LEN` 80 and
+  the list of shape fields), so an engine that saves the boxes fails AT-03-08 until the
+  user changes them.
+  - **A.** A box with no history: the reach box moved outward to a grid of `AABB_MARGIN`.
+    No new state, format version 1 stays, no locked file changes. It changes `MATH.md` 5.2
+    and `NETCODE.md` 3 (row 6), and from Phase 10 the stage 6 of `ARCHITECTURE.md` 5 (the
+    box of a motion inside a tick becomes scratch). A body on a grid line can change its
+    box in every tick: time, not a wrong result.
+  - **B.** The spec as written: the boxes are saved and hashed; image format version 2; a
+    shape record of 104 bytes. The user applies a patch to the two helpers. Proposed form
+    of the patch: the helpers know both versions, so it can be applied before the build
+    run and no test is red in between.
+  - **The plan run recommends B.** Reasons: it is what the approved specs say; the Phase 10
+    sweep reads boxes that cover a whole tick (`MATH.md` 5.2, 10.2), which A takes away;
+    the format change was foreseen and no image of version 1 exists outside this
+    repository's tests. Against B: a locked file changes, and a snapshot grows by 24 bytes
+    for each shape.
+  - A third way (boxes built fresh when an image is loaded) fails AT-04-02 and is not
+    offered.
+  - The Phase 4 tests hold under A and under B. The decision is needed before the build
+    run, not before the tests are reviewed.
+- **2. The world bound** (the user's decision D-034: enforced from this phase; where and
+  how is the plan's; proposed AT-04-05, BC-51; PLAN.md section 5).
+  - a) Inside means: every coordinate within 4,000 m of zero, 4,000 m included. A cube.
+  - b) `create_body` and `set_body_state` refuse a position outside with
+    `InvalidArgument` and change nothing.
+  - c) The loader refuses it with `BadImage` at the field.
+  - d) **A body that leaves during a step is counted and not touched.** The step
+    succeeds; `StepReport.out_of_range_bodies` counts the bodies in use, enabled or not,
+    whose stored position is outside, in every tick. Options not taken: a step error (one
+    body that flies away would freeze the world); stopping, clamping or disabling the body
+    (CLAUDE.md, never 2: it hides the bug that threw it).
+  - e) Open consequences, for the user to accept or change: a world with a body outside
+    writes an image that the loader refuses (the other choice: `write_image` refuses as
+    well); `set_body_state` cannot change the velocity of a body that is outside without
+    moving it inside; the bound is on the stored position, which is the centre of mass,
+    and `create_shape` can move a centre of mass across the face without being refused (no
+    test holds a body whose origin and centre of mass are on different sides).
+  - f) `World::shift_origin` is in `ARCHITECTURE.md` 4.2 and 6 and in no roadmap phase.
+    With an enforced bound a world larger than 8 km needs it. Which phase builds it?
+- **3. Disabled and sleeping bodies.** The shapes of a disabled body are in no pair and no
+  query finds them; they keep their boxes. A sleeping body is found by queries like an
+  awake one. In AT-04-01, AT-04-03 and the proposed AT-04-06.
+- **4. Queries** (proposed AT-04-06, BC-50). Shapes are solid for a ray: a ray that starts
+  inside hits at distance 0 with the normal against the ray. The direction must be of
+  length 1 within 1e-3 and is then normalised. `max_distance` is finite and not negative.
+  Anything else is `InvalidArgument`. A buffer that is too small is `BufferTooSmall` with
+  the count. Touching counts as an overlap. **An overlap query takes a sphere or a box; a
+  capsule or a hull as the query volume returns `Unsupported` until the narrow-phase
+  exists (Phase 6).** `ray_cast`, `ray_cast_all` and `overlap` return a `Result`, where
+  `ARCHITECTURE.md` 6 has plain values. `shape_cast` and `closest_point` are not planned
+  for Phase 4.
+- **5. Capacities.** The default pair capacity is 65,536 (four for each shape of the
+  default shape capacity; about 1 MB). `in_use(Pairs)` is the number of pairs of the last
+  completed step. **`ARCHITECTURE.md` 8 has no upper limit for the pair capacity**: a
+  `reserve` of 2^32 - 1 pairs would end the process when the memory is not there. Should
+  pairs get a fixed limit like bodies and shapes (2^24), refused with `InvalidArgument`?
+  Not tested either way.
+- **6. New public calls and fields that no spec has:** `World::debug_pairs` (AT-04-01
+  compares "the engine's pair list" and no call returned it); `BodyHandle::index`,
+  `ShapeHandle::index` and both `generation` (the documented orders are written in shape
+  indices); `StepReport.out_of_range_bodies`.
+- **7. Tolerances that are new** (each a named constant with its reason in the test
+  files): a new enlarged box may be larger than "reach box plus `AABB_MARGIN`" by 1e-5 m
+  plus 1e-5 of its size and distance from the origin; a hit point may be 4 `f32` steps
+  from `origin + distance * direction`; a hit normal has length 1 within 1e-3.
+- **8. The hash comparison in CI** (gate item E5). The Phase 4 test writes
+  `target/tmp/p04-hashes-<os>-<arch>-<profile>.txt`. The locked workflow uploads and
+  compares `p03-hashes-*` only. The change it needs is in PLAN.md section 8; the build run
+  brings it as a patch when the test first passes, as `P03-ci.patch` came in Phase 3.
+- **9. The viewer's dependencies** (PLAN.md section 6): `wgpu` 30.x, `winit` 0.30.13,
+  `egui`, `egui-wgpu` and `egui-winit` 0.38.0, `bytemuck`, `pollster`; all MIT, Apache-2.0
+  or Zlib. `apps/sandbox_desktop` becomes a member of the engine workspace, so CI builds
+  it on the three systems. Whether the Linux runner can build it with no added system
+  package is UNVERIFIED.
+- **10. The tests owed from Phase 3** are in `acceptance/tests/p04_owed.rs` (the user's
+  order, D-040). Their lines for `ACCEPTANCE.md` are proposed as AT-03-14 to AT-03-17
+  (BC-49). They pass today, because the code they hold in place exists.
+- Options considered: with each point above.
+- Why: each rule is needed to write a test that can be locked; without a stated rule the
+  test would take whatever the engine does.
+- Evidence: `docs/phases/phase-04/PLAN.md` sections 0, 5, 11 and 13;
+  `docs/phases/phase-04/NOTES.md`. RUN on 2026-12-14: the 31 locked tests of Phase 3 pass
+  in debug and in release; the 15 Phase 4 tests fail at the stubs or at the missing
+  bound; the 7 owed tests pass.
+- What would make us change it: the user's answers; the test review.
+- Approved by user: **no.** Proposed.
+
 ---
 
 ## Questions to post to developers of co-op games
