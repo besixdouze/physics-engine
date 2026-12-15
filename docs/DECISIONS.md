@@ -4191,7 +4191,96 @@ is about the lab, not the engine.**
   in debug and in release; the 15 Phase 4 tests fail at the stubs or at the missing
   bound; the 7 owed tests pass.
 - What would make us change it: the user's answers; the test review.
-- Approved by user: **no.** Proposed.
+- Approved by user: **answered on 2026-12-14, see D-042**, which is right where the two
+  differ: point 1 is option B; point 2 c and e, and point 5, changed. The text above is
+  the proposal as it was made.
+
+### D-042: The user's answers to the Phase 4 plan (2026-12-14)
+- Phase: 4 (plan fix run). The answers are the user's, given in the order of the plan fix
+  run. Words in quotation marks are theirs. Where the run had to fill a gap, it says so:
+  "**Run's reading**". Those lines are not approved yet.
+- **1. Enlarged boxes: "option B. Snapshot format version 2 as MATH.md 5.2 says."**
+  - The boxes are saved, hashed and restored. A shape record grows from 80 to 104 bytes:
+    `aabb_min` (Vec3) at 80, `aabb_max` (Vec3) at 92 (`SNAPSHOT.md` 4).
+  - The two locked helpers change through `docs/phases/phase-04/P04-locked.patch`, which
+    the user applies. They then know versions 1 and 2, so the 31 tests of Phase 3 pass
+    before and after the build run. They do not say which version the engine must write;
+    `acceptance/tests/p04_image.rs` does: version 2.
+  - **Run's reading: the loader does not judge whether a stored box holds its shape.**
+    PLAN.md C3 said that it refuses a box that does not. That rule cannot stay: with it
+    AT-03-08 and AT-03-12, both locked, fail (RUN on 2026-12-15 with a throwaway engine;
+    NOTES.md), because they change a position in an image and leave the rest. The rule now:
+    - The loader refuses a box only if a number is not finite, if a minimum is above its
+      maximum, or if a slot not in use holds anything but zeros. It keeps the bytes it
+      reads.
+    - **The box the broad-phase uses** for a shape is the stored box if that holds the
+      reach box, and else the box a refit gives. Both follow from state alone, so a world
+      and its loaded copy find the same pairs, and no pair is missed. The stored box is
+      replaced at the next refit, as always. `debug_aabbs` lists the box that is used.
+    - An image the engine wrote always has boxes that hold their shapes.
+    - A bound of a box that no `f32` can hold is stored as the largest finite `f32`, so the
+      engine never writes an image its own loader refuses.
+- **2. The world bound: "accept the 4,000 m cube, InvalidArgument from commands, and
+  counting (not touching) a body that leaves during a step."**
+  - **"CHANGE: any image the engine writes, its loader must accept. The loader accepts
+    bodies outside the bound and counts them like step does; it refuses only non-finite
+    values and the other BadImage cases."** So `BadImage` for a position outside
+    (D-041, 2 c) is gone, and the first open consequence of 2 e with it.
+  - **Run's reading of "counts them like step does":** `read_image` returns a world and no
+    report, so the count needs a place. New read-only call
+    `World::out_of_range_bodies(&self) -> u32`: how many bodies in use, enabled or not,
+    are stored outside the bound now. Right after a load it is the loader's count; after a
+    step it is the number in `StepReport`. It is computed from state, is not state, and
+    answers in a poisoned world too, where the number must not be trusted.
+  - "Any image the engine writes, its loader must accept" is a test of its own:
+    `at_04_05_the_loader_takes_every_image_the_engine_writes`.
+  - Still as proposed: the bound is on the stored position, the centre of mass; a command
+    that keeps a body outside is refused (so `set_body_state` cannot change the velocity
+    of such a body without moving it inside).
+- **3. Disabled and sleeping bodies: "accepted"** (D-041, 3).
+- **4. Queries: "accepted (capsule/hull overlap Unsupported until Phase 6)"** (D-041, 4).
+- **5. Pairs: "default 65,536; a fixed upper limit of 2^24 like bodies, with the
+  documented status when exceeded."** The status is `InvalidArgument`, from `World::new`
+  and from `reserve`; nothing is allocated and nothing changes (`ARCHITECTURE.md` 8).
+  Tested in `acceptance/tests/p04_reserve.rs`. The line of AT-04-04 that names bodies and
+  shapes gets "or pairs": BC-52.
+  - Consequence: a step that needs more than 2^24 pairs is refused, and no `reserve` can
+    meet it. `CapacityExceeded` carries the exact count, so the host can see that.
+- **6. CI: "the Phase 4 hash change comes as a patch in the build run, as in Phase 3."**
+- **7. The viewer: "wgpu 30.x, winit 0.30.13, egui 0.38.0, apps/sandbox_desktop as a
+  workspace member: accepted."** "Core crates must not depend on them (the gate checks)."
+  - The licences were checked as ordered, transitive packages included: PLAN.md section
+    6.2. No package is under a copyleft licence alone. **One is not MIT, Apache-2.0, BSD,
+    Zlib or similar:** `epaint_default_fonts` 0.38.0, `(MIT OR Apache-2.0) AND OFL-1.1 AND
+    Ubuntu-font-1.0`: the fonts that egui draws its text with. **Open question for the
+    user:** are the font licences accepted for the viewer? Without this package egui shows
+    no text unless the viewer brings a font of its own.
+- **8. `World::shift_origin`: "not now; the Phase 13 plan decides."** Noted in STATUS.md,
+  and in `ARCHITECTURE.md` 4.2 and 6. Until then a game whose world is larger than the cube
+  has no way to keep its bodies inside.
+- **9. BC-49 to BC-51: written as `docs/phases/phase-04/P04-accept.patch`;** "I apply it
+  when the Phase 4 tests are locked." **BC-52** (point 5) is not named in the order, so it
+  is a file of its own, `P04-accept-more.patch`; without it the locked text of AT-04-04
+  names bodies and shapes only, and its test checks pairs too.
+- Points of D-041 that the order does not name: 6 (new public calls and fields), 7 (new
+  tolerances) and 10 (the owed tests, which BC-49 writes down). They are in the tests, and
+  locking the tests accepts them.
+- **A correction of the run in its own, unlocked test support:** the counting allocator of
+  `p04_alloc.rs` and `p04_reserve.rs` counted the test harness's own thread, which
+  allocates when it prints that a test runs for more than 60 seconds. An engine that
+  allocates nothing then failed on a slow computer. That one thread is now kept apart; every
+  other thread is still counted, with a check for each direction. **The locked
+  `p03_alloc.rs` has the same weakness and was not touched:** it takes 4.1 s in debug on
+  this PC, so it would need a computer some 15 times slower.
+- Options considered: with each point of D-041. For the box that does not hold its shape:
+  refuse the image (fails two locked tests); refit at load (the loader would change bits it
+  read, against `SNAPSHOT.md` 1, and "write, read, write" would not give the same bytes);
+  use the stored box as it is (a missing pair without a word, which BRIEF 8.1 forbids).
+- Why: the user's answers. For the run's readings: stated with each.
+- Evidence: `docs/phases/phase-04/NOTES.md` has the commands and their output.
+- What would make us change it: the user; the review of the tests.
+- Approved by user: **points 1 to 9 yes, these are the user's words. The lines marked
+  "Run's reading", the font licences and BC-52 are not answered yet.**
 
 ---
 

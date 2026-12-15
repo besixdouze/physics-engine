@@ -918,7 +918,16 @@ file has the sha256 written at the top of each patch (`0da9e6c6...5157` after th
   `acceptance/tests/p03_mass.rs`; `at_03_02_a_part_attached_or_removed_keeps_the_motion`
   in `acceptance/tests/p03_motion.rs`.
 
-### BC-49 to BC-51. `docs/spec/ACCEPTANCE.md`: tests that the Phase 4 plan run adds (proposed in the Phase 4 plan run of 2026-12-14; no patch written; not applied)
+### BC-49 to BC-52. `docs/spec/ACCEPTANCE.md`: tests of the Phase 4 plan (two patches in `docs/phases/phase-04/`; not applied)
+
+**The user's order of 2026-12-14 (`docs/DECISIONS.md` D-042, point 9):** "BC-49 to BC-51:
+write them as docs/phases/phase-04/P04-accept.patch for ACCEPTANCE.md; I apply it when the
+Phase 4 tests are locked." That patch holds the exact text of the three below. **BC-52 is
+added by the plan fix run and is not named in the order:** one sentence of AT-04-04 that
+the user's limit for pairs (D-042, point 5) changes. It is a file of its own,
+`P04-accept-more.patch`. The rules of BC-50 and BC-51 are the user's
+decisions now (D-042, points 2 to 4). The paragraph that follows is the plan run's, kept
+as written.
 
 `ACCEPTANCE.md` is locked, so nothing in it was changed. The tests exist in
 `acceptance/tests/p04_*.rs` and are not locked. Each quotes the document that states its
@@ -931,7 +940,7 @@ first)"). BC-50 and BC-51 hold rules that are the plan run's proposals
 test change.** If the user wants the lines, the next run writes them as one patch in a
 clone outside the project.
 
-### BC-49. Phase 3: four tests the gate review found missing, AT-03-14 to AT-03-17 (proposed)
+### BC-49. Phase 3: four tests the gate review found missing, AT-03-14 to AT-03-17 (in `P04-accept.patch`)
 - What is wrong (`docs/phases/phase-03/P03-gate-REVIEW.md`, findings m1, m2 and m3, and
   the four rules of D-039): the review's mutations M16 (gravity and damping on kinematic
   bodies), M08b (`dot` summed in `f32`) and M13 (free lists first in, first out) pass all
@@ -1017,12 +1026,12 @@ clone outside the project.
 - No table of gate items in `ACCEPTANCE.md` needs a new row: these are Phase 3 rules
   (G3.3, G3.1, G3.6) with tests in a Phase 4 file.
 
-### BC-50. Phase 4: AT-04-06, query arguments (proposed; the rules are D-041, points 3 and 4)
+### BC-50. Phase 4: AT-04-06, query arguments (in `P04-accept.patch`; the rules are accepted: D-042, points 3 and 4)
 - What is wrong: AT-04-03 compares valid queries with brute force. No test says what a
   query does with a ray that is not valid, with a buffer that is too small, with a query
   volume the engine cannot test yet, or with a disabled or sleeping body. BRIEF 8.1:
   "[REQ] No silent loss."
-- Change, exact text: after AT-04-04 (or after AT-04-05, if BC-51 is taken), add:
+- Change, exact text: after AT-04-05 (BC-51), add:
 
   ```
   **AT-04-06. Query arguments** (G4.3, G4.5; found missing in the Phase 4 plan run)
@@ -1050,42 +1059,49 @@ clone outside the project.
     made good and must then return the hits the brute-force oracle gives.
   ```
 - The test: `at_04_06_query_arguments` in `acceptance/tests/p04_queries.rs`.
-- **Every rule in it is a proposal** (D-041). `ARCHITECTURE.md` 6 gives `ray_cast` and
-  `overlap` plain return values with no error; the plan makes them a `Result`.
+- The rules were proposals of the plan run (D-041) and are accepted (D-042, points 3 and
+  4: "accepted (capsule/hull overlap Unsupported until Phase 6)"). `ARCHITECTURE.md` 6
+  gave `ray_cast` and `overlap` plain return values with no error; they are a `Result`.
 
-### BC-51. Phase 4: AT-04-05, the world bound (proposed; the user's decision D-034; the rules are D-041, point 2)
+### BC-51. Phase 4: AT-04-05, the world bound (in `P04-accept.patch`; the user's decisions D-034 and D-042, point 2)
 - What is wrong: the user decided on 2026-12-09 that the bound "is enforced from the phase
-  that adds the broad-phase" (D-034; known limit K19 in `docs/STATUS.md`). `NETCODE.md` 6,
-  stage 3: "Positions lie within a stated world bound". No test names the bound, and
-  `ARCHITECTURE.md` 4.2 says "Beyond it the engine still runs".
+  that adds the broad-phase" (D-034; known limit K19 in `docs/STATUS.md`). No test names
+  the bound.
+- **Changed in the plan fix run by the user's answer** (D-042, point 2): "any image the
+  engine writes, its loader must accept. The loader accepts bodies outside the bound and
+  counts them like step does; it refuses only non-finite values and the other BadImage
+  cases." The plan run's text had the loader refuse a position outside.
 - Change, exact text: after AT-04-04, add:
 
   ```
   **AT-04-05. The world bound** (D-034; found missing)
   - Setup: bodies of the three types at, inside and outside the working range of
-    `ARCHITECTURE.md` 4.2; bodies that leave it during a run; a broad-phase scene with
-    bodies far outside it.
+    `ARCHITECTURE.md` 4.2; bodies that leave it during a run; images of such worlds, and
+    images whose positions were changed; a broad-phase scene with bodies far outside.
   - Step and platforms: 60 and 120 Hz; all four.
   - Ranges: positions on each face of the cube of 4,000 m, and outside it from the first
     `f32` beyond 4,000 m to `f32::MAX`, on each axis and side; leaving speeds up to
     1e30 m/s.
   - Expected: a position is inside if every coordinate is within 4,000 m of zero, 4,000 m
     included. `create_body` and `set_body_state` refuse a position outside with
-    `InvalidArgument` and change nothing. The loader of an image refuses it with
-    `BadImage` at the field. A body that leaves during a step moves on by the rules of
-    `MATH.md` 3: it is not stopped, clamped, put to sleep or disabled. The step succeeds,
-    and `StepReport` counts, after every tick, the bodies in use, enabled or not, whose
-    position is outside. With bodies far outside, the pair list is still the brute-force
-    finder's (AT-04-01). The check for a state that is not finite comes first
-    (AT-03-12).
+    `InvalidArgument` and change nothing. A body that leaves during a step moves on by
+    the rules of `MATH.md` 3: it is not stopped, clamped, put to sleep or disabled. The
+    step succeeds, and `StepReport` counts, after every tick, the bodies in use, enabled
+    or not, whose position is outside. **The loader accepts every image the engine
+    writes** and has no bound: it takes a body outside as it is, and the loaded world
+    counts it like the step does (`World::out_of_range_bodies`). It refuses a position
+    that is not finite with `BadImage` at the field. With bodies far outside, the pair
+    list is still the brute-force finder's (AT-04-01). The check for a state that is not
+    finite comes first (AT-03-12).
   - Tolerance: none for the answers of the commands and the loader, and none for the
     pairs. For the positions of the leaving bodies: AT-03-01's bound. For the count: it
     may differ from the formula's only for a body that is within that bound of a face,
     and it always equals the number of stored positions that are outside.
   - Catches: no bound; a bound that is a ball; a bound without its own edge; a body
     stopped or clamped at the bound; a count that leaves out kinematic or disabled
-    bodies or that is kept from tick to tick and not corrected; a broad-phase that fails
-    when one body is far away.
+    bodies or that is kept from tick to tick and not corrected; a loader that refuses a
+    world the engine saved, or takes it and does not count; a broad-phase that fails when
+    one body is far away.
   - Negative check: N-oracle: the same calls with the coordinate on the face must be
     taken and store the position bit for bit. N-oracle: models that clamp, stop, count
     nothing, count the face, count the leaving tick only, skip kinematic bodies or count
@@ -1093,12 +1109,28 @@ clone outside the project.
   ```
 - The tests, in `acceptance/tests/p04_bound.rs`:
   `at_04_05_commands_refuse_a_position_outside_the_bound`,
-  `at_04_05_the_loader_refuses_a_position_outside_the_bound`,
+  `at_04_05_the_loader_takes_a_position_outside_the_bound_and_counts_it`,
+  `at_04_05_the_loader_takes_every_image_the_engine_writes`,
   `at_04_05_a_body_that_leaves_the_bound_is_counted_and_not_touched`,
   `at_04_05_pairs_with_bodies_far_outside_the_bound`.
-- Also needed if the item is taken: in `ARCHITECTURE.md` 4.2, in place of "Beyond it the
-  engine still runs; contacts get visibly noisier, and the README says so.", the rule
-  above (not a locked file; the build run edits it after the user's decision).
-  `ROADMAP.md` has no gate item for the bound; whether it gets one is the user's to say.
-- **Open inside the item** (D-041, point 2 e): an image of a world with a body outside is
-  written and then refused by the loader; the point of a body the bound is on.
+- `ARCHITECTURE.md` 4.2 and `NETCODE.md` 6 say the same since the plan fix run (neither is
+  locked). `ROADMAP.md` has no gate item for the bound; whether it gets one is the user's
+  to say.
+- `World::out_of_range_bodies` is the plan fix run's reading of "counts them like step
+  does" (D-042, point 2) and not the user's words.
+
+### BC-52. Phase 4: AT-04-04, the fixed limit holds for pairs too (added by the plan fix run; in `P04-accept-more.patch`; NOT named in the user's order; not applied)
+- What is wrong: the user decided "a fixed upper limit of 2^24 like bodies, with the
+  documented status when exceeded" for pairs (D-042, point 5). AT-04-04 names bodies and
+  shapes only: "A `WorldConfig`, or a `reserve`, that asks for more than 2^24 bodies or
+  more than 2^24 shapes returns `InvalidArgument`". `ARCHITECTURE.md` 8 has the limit
+  since the plan fix run.
+- Change, exact text. In AT-04-04, "Expected", in place of `that asks for more than 2^24
+  bodies or more than 2^24 shapes returns `InvalidArgument``: `that asks for more than
+  2^24 bodies, more than 2^24 shapes or more than 2^24 pairs returns `InvalidArgument``.
+- It adds a check and takes none away.
+- The test: `at_04_04_a_request_above_the_limit_allocates_nothing` in
+  `acceptance/tests/p04_reserve.rs`.
+- **No line is proposed for `at_03_08_the_image_holds_the_enlarged_boxes`**
+  (`acceptance/tests/p04_image.rs`): `ACCEPTANCE.md` section 5 asks for it in E4,
+  "AT-03-08's schema-driven coverage, extended by each phase's own restore test".

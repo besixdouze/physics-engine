@@ -179,18 +179,21 @@ loop or an unbounded allocation (BRIEF section 6; PROBLEMS.md P11).
    are not zero. Flag combinations are possible ones (a static body has inverse mass 0;
    since the Phase 3 fix run, D-039: a static or a kinematic body has no force and no
    torque waiting, as a static body has no velocity).
-   Positions lie within a stated world bound.
-   **Phase 3 has no world bound** (the user's decision of 2026-12-09,
-   `docs/DECISIONS.md` D-034). The loader of image format version 1 requires a position
-   to be finite and checks nothing else about it. The bound is the documented working
-   range, 4 km from the origin (D-016; `ARCHITECTURE.md` 4), and it is enforced from
-   Phase 4, the phase that adds the broad-phase. Until then an image with a body at
-   `f32::MAX` is loaded. **No test relies on that** (the user's decision of 2026-12-10,
-   D-036): the image with which AT-03-12 makes a state non-finite keeps the body at the
-   origin, with a velocity of `-f32::MAX` and a gravity scale of `f32::MAX`. Both are
-   finite, so this stage takes them, with a world bound and without one, and the step
-   reports `NonFinite`. A flag change that makes a static body kinematic is a possible
-   combination (both have inverse mass 0) and is taken as well (AT-03-08).
+   **A position must be finite, and nothing else is asked of it.** The world bound
+   (`ARCHITECTURE.md` 4.2) is a rule for commands, not for images. **Any image the engine
+   writes, its loader must accept** (the user's decision of 2026-12-14,
+   `docs/DECISIONS.md` D-042, point 2): a body can leave the bound during a step, is
+   counted and not touched, and the image of that world must load. So the loader takes a
+   body outside the bound and counts it as the step does; the count is
+   `World::out_of_range_bodies` of the world it returns. (The first text said "Positions
+   lie within a stated world bound". Phase 3 had no bound, D-034; the bound comes with the
+   Phase 4 build run.) The image with which AT-03-12 makes a state non-finite keeps its
+   body at the origin, with a velocity of `-f32::MAX` and a gravity scale of `f32::MAX`
+   (D-036). Both are finite, so this stage takes them, and the step reports `NonFinite`.
+   A flag change that makes a static body kinematic is a possible combination (both have
+   inverse mass 0) and is taken as well (AT-03-08).
+   **An enlarged box** (image format version 2, `SNAPSHOT.md` 4) has finite numbers and no
+   minimum above its maximum.
 4. **Structure.** Each free list contains exactly the free slots, each once (checked with
    a bit set, so a cycle cannot loop). Each body's shape list is acyclic and every shape
    on it names that body. Manifold keys are strictly ascending, name two live shapes on
@@ -205,6 +208,10 @@ loop or an unbounded allocation (BRIEF section 6; PROBLEMS.md P11).
 - **What validation does not judge:** whether the state is sensible. A hostile peer can
   send a well-formed world where everything moves at 10 km/s. The engine guarantees memory
   safety and termination. Whom to trust is the netcode's decision.
+  - **Nor whether a stored enlarged box holds its shape** (D-042, point 1; the run's
+    reading, not approved yet). Such a box is kept and not used: the broad-phase takes the
+    box a refit gives in its place (`MATH.md` 5.2), so a wrong box in an image costs no
+    pair. The engine's own images never have one.
 - **Fuzzing (gate G14.3; AT-14-03) [PROPOSED tools]:**
   - `cargo-fuzz` (libFuzzer) on the loader, on Linux CI. It needs a nightly toolchain
     (VERIFIED, its README), so it runs as a separate job outside the pinned build and can

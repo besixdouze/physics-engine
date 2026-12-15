@@ -1,69 +1,53 @@
 # Phase 4 plan: broad-phase, queries and a debug viewer
 
-- Run type: plan (resumed after a usage limit). Date: 2026-12-14. Lock code of the order:
-  379150d4eb76. HEAD at the start of the resumed run: e323747.
-- **Status: proposed. Nothing of this plan is approved and no Phase 4 test is locked.**
-  The tests in `acceptance/tests/p04_*.rs` are written. 15 of them fail at the engine's
-  `unimplemented!()` stubs or at the missing world bound; 7 pass, because they hold Phase 3
-  code in place (section 9). No engine code of Phase 4 exists.
-- **Five things wait for you before a build run can start.** They are D-041 in
-  `docs/DECISIONS.md`, and section 0 below says where each one sits in the tests:
-  the enlarged boxes and the locked image format (option A or B); the rules of the world
-  bound; the rules for query arguments; the change of the locked CI file for the hash
-  comparison; the viewer's dependencies.
+- Run type: plan (2026-12-14), then plan fix (2026-12-15) on your answers, which are
+  **D-042** in `docs/DECISIONS.md`. Lock code of both orders: 379150d4eb76.
+- **Status: your answers are in this plan and in the tests. No Phase 4 test is locked
+  yet.** The tests in `acceptance/tests/p04_*.rs` are written: 24. 17 of them fail at the
+  engine's `unimplemented!()` stubs, at the missing world bound, at the missing pair limit
+  or at image format version 1; 7 pass, because they hold Phase 3 code in place (section
+  9). No engine code of Phase 4 exists.
+- **What has to happen before a build run:** you review and lock the Phase 4 tests, apply
+  `P04-locked.patch` (two helpers of Phase 3) and `P04-accept.patch` (`ACCEPTANCE.md`), and
+  answer the font licence question of section 6.2. `P04-accept-more.patch`, one sentence
+  of AT-04-04 about pairs (BC-52), is offered and was not ordered.
 - Words in quotation marks after a file name are copied from that file.
 - Labels: RUN means I ran it in this run and saw the output. NOT RUN means I did not.
   VERIFIED, INFERENCE and UNVERIFIED are for claims about sources (section 12).
 
 ## 0. What the review must check hardest
 
-1. **The enlarged boxes are state, and the image format is pinned by locked Phase 3
-   files.** `docs/spec/MATH.md` 5.2: "The enlarged boxes are simulation state (they depend
-   on history) and are in snapshots." `docs/spec/SNAPSHOT.md` 4 foresaw it: the "enlarged
-   AABB of `NETCODE.md` 3, row 6, come with Phases 4 and 8". A new field is a new layout,
-   so a new format version (the same section says it for the world's fields: "added by
-   the phases that first use them, with a new format version"; that the same holds for a
-   shape field is my reading). But two locked helpers of Phase 3 hold format version 1:
-   `acceptance/tests/support/p03_image.rs` line 57, `if read_u32(bytes, 8) != 1`, and
-   `acceptance/tests/support/p03_layout.rs`, `SHAPE_LEN: u32 = 80` with the list of the
-   shape fields. An engine that writes the boxes into the image fails AT-03-08 until those
-   two files change. I cannot change them and did not try. (`ACCEPTANCE.md` section 5
-   has E4 as "AT-03-08's schema-driven coverage, extended by each phase's own restore
-   test": AT-03-08 reads its list of fields from the engine's schema. INFERENCE, not
-   tried: those checks would take a new field as it comes, and the version check and the
-   layout table are the two parts that would not.) Two ways out:
-   - **Option A: boxes without history.** The enlarged box is the reach box moved outward
-     to a grid of `AABB_MARGIN` (0.1 m). It follows from the pose alone, so it is not
-     state, nothing is added to the image and the format stays 1. It **changes
-     `MATH.md` 5.2** ("it changes only when the reach box leaves it") and, from Phase 10,
-     stage 6 of `ARCHITECTURE.md` 5: the box of a motion inside a tick becomes scratch.
-   - **Option B: the spec as written.** The boxes are saved and hashed. Image format
-     version 2; a shape record grows from 80 to 104 bytes. **You apply a patch to the two
-     locked helpers** (section 4, C3 has its three parts).
-   - A third way, to build the boxes fresh when an image is loaded, is not possible:
-     AT-04-02 compares the boxes and the pair lists after a restore with the
-     uninterrupted run.
-   - **The Phase 4 tests hold under A and under B.** I recommend B (D-041, point 1).
-2. **The world bound** (section 5; the proposed AT-04-05, four tests in `p04_bound.rs`).
-   You decided that the bound is enforced from this phase (D-034). Where, and what each
-   case returns, is my proposal: a cube and not a ball; 4,000 m itself is inside;
-   `InvalidArgument` from commands; `BadImage` from the loader; **a body that leaves
-   during a step is counted and not touched.** If you decide otherwise, these four tests
-   change before the lock.
-3. **Rules that no spec gives and that tests now hold** (the proposed AT-04-06, and parts
-   of AT-04-01 to AT-04-04; section 11 has all of them). The ones with most weight: a
+1. **The patch to the two locked helpers of Phase 3, `P04-locked.patch`** (D-042, point 1:
+   option B, the boxes are saved and hashed, image format version 2, a shape record of 104
+   bytes). The helpers, `acceptance/tests/support/p03_image.rs` and `p03_layout.rs`, then
+   know versions 1 and 2, each with its own table; nothing that they check of version 1
+   is looser. They do not say which version the engine must write. `p04_image.rs` does.
+   NOTES.md has what was run: the 31 tests of Phase 3 pass with the patch on today's
+   engine and on a throwaway engine that writes version 2, and three wrong version 2
+   engines are refused.
+   - **One rule here is mine and not yours yet: the loader does not judge whether a stored
+     box holds its shape** (C3). My first rule, to refuse such an image, fails two locked
+     tests.
+2. **The world bound** (section 5; AT-04-05, five tests in `p04_bound.rs`): your decisions
+   (D-042, point 2). **The loader takes a body outside and counts it.** My reading of
+   "counts them like step does" is a new read-only call, `World::out_of_range_bodies`,
+   because `read_image` returns a world and no report.
+3. **Rules that no spec gives and that tests now hold** (AT-04-06, and parts of AT-04-01 to
+   AT-04-04; section 11 has all of them). Accepted by you (D-042, points 3 and 4): a
    disabled body has no pairs and is not found by a query, a sleeping one is found; shapes
    are solid for a ray; an overlap query takes a sphere or a box, and a capsule or a hull
-   as the query volume is `Unsupported` until Phase 6; a new enlarged box may be at most
-   1e-5 m plus 1e-5 of its size and distance larger than "reach box plus `AABB_MARGIN`".
+   as the query volume is `Unsupported` until Phase 6. Not named in your answers: a new
+   enlarged box may be at most 1e-5 m plus 1e-5 of its size and distance larger than
+   "reach box plus `AABB_MARGIN`" (point 7 below).
 4. **CI does not compare the Phase 4 hash file.** The locked workflow takes
-   `p03-hashes-*` only. Gate item E5 for Phase 4's scenes needs a change of that file,
-   which is yours (section 8 has the exact change).
+   `p03-hashes-*` only. Gate item E5 for Phase 4's scenes needs a change of that file. It
+   comes as a patch in the build run (D-042, point 6; section 8 has the exact change).
 5. **Seven new tests pass before the build run** (`p04_owed.rs`). The gate check warns
    about each. That is as it must be: they are the locked tests the Phase 3 gate review
    found missing, for code that exists. Each runs wrong models of its rule first.
-6. **The 15 failing tests have never run past their first engine call.** Their pass rules
-   ran on models (section 13). A rule can still be wrong where no model reached.
+6. **Four of the 17 failing tests have never met an engine that could pass them:** the
+   three query tests and the E5 test, which asks queries. Their pass rules ran on models
+   (section 13). The other 13 passed on a throwaway engine in the plan fix run.
 7. **New tolerances.** Every one is a named constant with its reason beside it:
    `bp::BOX_SLACK_ABS` and `BOX_SLACK_REL` (1e-5); `POINT_GAPS` (4 `f32` steps),
    `NORMAL_LENGTH` and `NORMAL_AGAINST` (1e-3) in `p04_queries.rs`. AT-04-03's own
@@ -101,13 +85,13 @@ debug and in release. A unit test of a formula covers a range of inputs.
 
 | # | Step | Passes when it is done |
 |---|---|---|
-| 0 | **Yours, before the run:** the answers to D-041; the review of the tests; the lock. Under option B also the patch of the two Phase 3 helpers (C3) | |
+| 0 | **Yours, before the run:** the review of the tests; `P04-locked.patch` and `P04-accept.patch`; the lock; the font licences (6.2) | the 31 tests of Phase 3 pass with the patch |
 | 1 | `phys_math::Aabb`: join, grow, overlap, contains. `phys_collision`: the tight box of a sphere, a box, a capsule and a hull at a pose; the reach box; the box of a motion. Computed as C2 says | unit tests: every box holds every corner and extreme point of its shape, over random poses and sizes from 0.01 to 100 m |
 | 2 | The dynamic tree in `phys_collision` (C1): node pool, insert, remove, move, walk with a fixed stack, rebuild in ascending shape index | unit tests: every leaf is reachable once; a parent holds its children; a box query equals a loop over all leaves; the height stays under the stack's room |
-| 3 | The broad-phase in `phys_world`: a box for every shape; commands that create, move or remove a shape update the tree in the same call; stage 1 finds and sorts the pairs (C4, C5); the refit of stages 6 and 8; `StepReport.pairs`; `debug_pairs`, `debug_aabbs`, `in_use`, `capacity`, `rebuild_broadphase` | `at_04_01_pairs_equal_brute_force`; `at_04_02_pair_order_restore_and_rebuild` (under B: its restore part passes after step 4) |
-| 4 | **Option B only:** the boxes in the image, the rollback snapshot and the hash; format version 2; `SNAPSHOT.md` 4. Under A: `MATH.md` 5.2 and `NETCODE.md` 3 say that the boxes are derived | all of AT-03-08 again (with your patch under B); AT-04-02 complete |
-| 5 | `reserve` for bodies, shapes, assets and pairs; the pair capacity | `at_04_04_body_capacity`, `at_04_04_shape_capacity`, `at_04_04_pair_capacity`, `at_04_04_a_request_above_the_limit_allocates_nothing` |
-| 6 | The world bound: commands, loader, the count in `StepReport` (section 5) | `at_04_05_commands_refuse_a_position_outside_the_bound`, `at_04_05_the_loader_refuses_a_position_outside_the_bound`, `at_04_05_a_body_that_leaves_the_bound_is_counted_and_not_touched`, `at_04_05_pairs_with_bodies_far_outside_the_bound` (its pairs need step 3, its count this step) |
+| 3 | The broad-phase in `phys_world`: a box for every shape; commands that create, move or remove a shape update the tree in the same call; stage 1 finds and sorts the pairs (C4, C5); the refit of stages 6 and 8; `StepReport.pairs`; `debug_pairs`, `debug_aabbs`, `in_use`, `capacity`, `rebuild_broadphase` | `at_04_01_pairs_equal_brute_force`; `at_04_02_pair_order_restore_and_rebuild` (its restore part passes after step 4) |
+| 4 | The boxes in the image, the rollback snapshot and the hash; format version 2; the rule for the box that is used (C3) | all of AT-03-08 again, with your patch; `at_03_08_the_image_holds_the_enlarged_boxes`; AT-04-02 complete |
+| 5 | `reserve` for bodies, shapes, assets and pairs; the pair capacity and its limit of 2^24 | `at_04_04_body_capacity`, `at_04_04_shape_capacity`, `at_04_04_pair_capacity`, `at_04_04_a_request_above_the_limit_allocates_nothing` |
+| 6 | The world bound: commands, the count in `StepReport` and in `World::out_of_range_bodies`; the loader stays without a bound (section 5) | `at_04_05_commands_refuse_a_position_outside_the_bound`, `at_04_05_the_loader_takes_a_position_outside_the_bound_and_counts_it`, `at_04_05_the_loader_takes_every_image_the_engine_writes`, `at_04_05_a_body_that_leaves_the_bound_is_counted_and_not_touched`, `at_04_05_pairs_with_bodies_far_outside_the_bound` (its pairs need step 3, its count this step) |
 | 7 | Queries: `ray_cast`, `ray_cast_all`, `overlap` (C8 to C10) | `at_04_03_rays_equal_brute_force`, `at_04_03_overlaps_equal_brute_force`, `at_04_06_query_arguments` |
 | 8 | E5 and E6 on the Phase 4 scenes; the patch for the CI file, made in a clone outside the project, when the hash test first passes on this PC (as in Phase 3, D-033) | `at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4`, `at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4` |
 | 9 | Benchmarks of the new hot path in `tools/bench` (E7): pairs for N shapes, refit, ray casts; machine, command, raw output | `docs/benchmarks/` has the raw output |
@@ -127,7 +111,8 @@ writes 0 to both** (`crates/phys_world/src/world.rs`). The Phase 4 tests fail on
 |---|---|---|
 | `World::reserve(kind, count) -> Result<(), PhysError>` | the same | none |
 | `World::capacity(kind) -> u32`, `World::in_use(kind) -> u32` | the same | `in_use(Pairs)` is the number of pairs of the last completed step: my reading (U14) |
-| `CapacityKind::Pairs`; `Capacities.pairs`, default 65,536 | "candidate pairs" in section 8 | the default is my proposal (D-041, point 5): four pairs for each shape of the default shape capacity |
+| `CapacityKind::Pairs`; `Capacities.pairs`, default 65,536, at most 2^24 | "candidate pairs" in section 8 | the default is four pairs for each shape of the default shape capacity; more than 2^24 is `InvalidArgument` (D-042, point 5) |
+| `World::out_of_range_bodies() -> u32` | nothing | **new** (plan fix run; D-042, point 2, the run's reading): the number of bodies outside the world bound now. After a load it is the loader's count. Computed from state, not state; answers in a poisoned world |
 | `World::rebuild_broadphase() -> Result<(), PhysError>` | `rebuild_broadphase()` with no result | a `Result`, so that a poisoned world answers as `ARCHITECTURE.md` 7 says |
 | `World::debug_aabbs(out: &mut [ShapeAabb]) -> Result<u32, PhysError>` | `debug_aabbs()` with no signature | the caller's buffer, and `BufferTooSmall` with the count |
 | `World::debug_pairs(out: &mut [ShapePair]) -> Result<u32, PhysError>` | nothing | **new.** AT-04-01 compares "the engine's pair list", and no call returned it (U12). A debug view: the pairs are scratch and not state |
@@ -138,7 +123,7 @@ writes 0 to both** (`crates/phys_world/src/world.rs`). The Phase 4 tests fail on
 | `BodyHandle::index()`, `generation()`; `ShapeHandle::index()`, `generation()` | not named | were `pub(crate)`. The pair key and the order of query results are written in shape indices (`MATH.md` 5.3, 5.4), so a test must read them |
 | `phys_math::Aabb { min, max }` | named in BRIEF section 12 | the type only; its operations are step 1 |
 | `StepReport.pairs` | "pairs" among the counters | placeholder 0 |
-| `StepReport.out_of_range_bodies` | nothing | **new, proposed** (section 5). Placeholder 0 |
+| `StepReport.out_of_range_bodies` | nothing | **new** (section 5; D-042, point 2). Placeholder 0 |
 
 Not added: `shape_cast`, `closest_point`, `shift_origin`, `debug_contacts`,
 `debug_islands`, `debug_joint_errors`, `counters`.
@@ -175,23 +160,24 @@ times the tick), which is never less than the angle the integrator turns by.
 Alternative: `f32` with an error bound added. Rejected: the bound would have to be
 derived for every shape kind, and a mistake in it is a missed pair.
 
-**C3. The enlarged boxes: option A or B** (section 0, point 1; your decision).
-- Under B the patch to the locked helpers has three parts: (1) `p03_image.rs`,
-  `parse_frame`: the version check; (2) `p03_layout.rs`: two fields more in `SHAPES`
-  (`aabb_min` at offset 80 and `aabb_max` at 92, both Vec3), `SHAPE_LEN` 104, and
-  `write_model` and `check` for them; (3) `SNAPSHOT.md` 4 (not locked; the build run
-  edits it). **I propose that the patched helpers know both versions**, 1 and 2, each
-  with its own table. Then the patch can be applied before the build run and no test is
-  red in between; an engine that stays at version 1 still passes Phase 3's tests and
-  fails AT-04-02. The patch is made in a clone outside the project and comes to you as a
-  file. Under B the loader refuses a stored box that does not contain the shape's reach
-  box (`BadImage`): a too-small box is a missed pair. It keeps any larger box as stored,
-  so that an image stays canonical.
-- Under A the box of a shape is `floor` and `ceil` of the reach box on the 0.1 m grid,
-  pushed outward as in C2. It is never more than `AABB_MARGIN` larger than the reach box,
-  so it passes the same rule. Cost: a body that rests on a grid line can change its box,
-  and its place in the tree, in every tick. That is time, not a wrong result.
-- The rest of the design is the same under both.
+**C3. The enlarged boxes are saved and hashed** (D-042, point 1: option B; `MATH.md` 5.2;
+`SNAPSHOT.md` 4).
+- Image format version 2: a shape record has `aabb_min` at offset 80 and `aabb_max` at 92,
+  both Vec3, and is 104 bytes long. The engine's loader lists version 2 only.
+- `P04-locked.patch` changes the two locked helpers. They know both versions, each with
+  its own table, so the patch can be applied before the build run and no test is red in
+  between. An engine that stays at version 1 fails `p04_image.rs`.
+- **The loader does not judge whether a stored box holds its shape.** It refuses a number
+  that is not finite, a minimum above a maximum and a box in a free slot, and keeps the
+  bytes of every other box. (This plan said before that it refuses a box that does not
+  hold the reach box. With that rule two locked tests fail: AT-03-08, "no change of
+  bodies.position was accepted by the loader in any of the worlds", and AT-03-12.)
+- **The box the broad-phase uses** is the stored one if it holds the reach box, and else
+  the box a refit gives. So a wrong box in an image costs no pair, and a world and its
+  loaded copy find the same pairs. One comparison for each shape that is walked; the
+  build run measures it (E7). The tree leaf holds the box that is used.
+- A bound that no finite `f32` can hold is stored as the largest finite `f32`: the engine
+  must never write an image its loader refuses (D-042, point 2).
 
 **C4. Each pair is found exactly once, by a fixed rule.** The shapes of awake dynamic
 bodies and of moving kinematic bodies ask the trees, in ascending shape index. A moving
@@ -219,8 +205,8 @@ with a body that is dynamic and awake or kinematic and moving (`MATH.md` 5.3).
 
 **C7. `reserve`** grows the arrays and the node pools, between ticks only, and never
 shrinks. Capacities are not state and are not hashed: AT-04-04, "equals a run that had
-the larger capacity from the start". A request above 2^24 bodies or shapes is refused
-before anything is allocated.
+the larger capacity from the start". A request above 2^24 bodies, shapes or pairs is
+refused with `InvalidArgument` before anything is allocated, in `World::new` too.
 
 **C8. Queries test the real shapes** (CLAUDE.md, never 1). The trees only choose which
 shapes to test. A ray against a sphere: the quadratic; a capsule: the cylinder and the
@@ -248,7 +234,7 @@ Reason: capsule against hull needs the general distance of two convex shapes.
 
 **C12. The viewer is not part of the engine:** section 6.
 
-**C13. New state, the snapshot and the hash** (CLAUDE.md, "Determinism"). Under B the
+**C13. New state, the snapshot and the hash** (CLAUDE.md, "Determinism"). The
 enlarged boxes are new state and go into the image, the rollback snapshot and the hash
 in the same step that makes them state (step 4). Pairs, motion boxes and the trees are
 scratch or derived. The count of bodies outside the bound is derived from the positions.
@@ -262,14 +248,15 @@ bound is enforced (`create_body`, `set_body_state`, a body that flies out during
 and what each case returns." `ARCHITECTURE.md` 4.2: "documented working range: within
 4 km of the origin".
 
-What I propose, and the four tests of AT-04-05 hold:
+The rules, accepted or changed by you (D-042, point 2). The five tests of AT-04-05 hold
+them:
 
 | Where | Rule | Returns |
 |---|---|---|
 | What "inside" is | every coordinate of the position is within 4,000 m of zero; 4,000 m itself is inside | |
 | `create_body` | a position outside is refused; nothing changes, no slot is taken | `InvalidArgument`, the code it already gives for a number that is not finite |
 | `set_body_state` | the same | `InvalidArgument` |
-| the loader of an image | a body's `position` outside is refused | `BadImage` at the field |
+| the loader of an image | **"any image the engine writes, its loader must accept."** A body outside is taken as it is and counted: `World::out_of_range_bodies` of the loaded world. Only a position that is not finite is refused | `Ok`; `BadImage` at the field for NaN and infinity |
 | a body that leaves during a step | **the step succeeds. The body is not stopped, clamped, moved back, put to sleep or disabled.** `StepReport.out_of_range_bodies` is the number of bodies in use, enabled or not, whose stored position is outside at the end of the tick; in every tick, for as long as they are | `Ok` with the count |
 | the check for numbers that are not finite | comes first and is unchanged; AT-03-12 stays as it is (D-036) | `NonFinite`, poisoned |
 
@@ -281,15 +268,14 @@ Reasons.
   (CLAUDE.md, never 2), and disabling it would drop it from the world without the host's
   word. A step error would freeze every body because one flew away. The host knows what
   the body is and decides: destroy it, move it back, shift the world.
-- **The count covers disabled bodies.** Then the count is above zero exactly when the
-  image of the world would be refused by the loader.
+- **The count covers disabled bodies.** A disabled body that is outside is outside, and
+  it comes back into the simulation there when it is enabled.
 - The broad-phase must go on working with bodies far outside: the test has bodies at
   1e30 m/s and 1e6 m/s, and every pair of the others must still be found.
 
-Open, and asked in D-041 (point 2):
-1. **A world with a body outside writes an image that the loader refuses.** The
-   alternative is that `write_image` refuses too; then a host cannot save such a world at
-   all.
+Known consequences, named to you in D-041 (point 2 e) and not changed by your answer:
+1. A loaded world can hold bodies outside that no command could have put there. The
+   commands keep their bound in such a world (tested).
 2. **`set_body_state` cannot change the velocity of a body that is outside** without
    also moving it inside: it takes the whole state.
 3. **Which point of a body the bound is on.** The image holds the centre of mass, and the
@@ -324,30 +310,55 @@ state hash: that is how a run without a screen, and CI, can exercise the scenes.
 
 ### 6.2 Dependencies
 
-Versions as crates.io showed them on 2026-12-14. **I did not open these pages myself: a
-sub-agent of this run fetched them and reported** (so: UNVERIFIED by me). The build run
-checks each again and pins it with `=` in the package's `Cargo.toml`; `Cargo.lock` pins
-the rest.
+**Accepted by you** (D-042, point 7). The versions were resolved, downloaded and compiled
+in the plan fix run, in a test package outside the project (below). The build run pins
+each with `=` in the package's `Cargo.toml`; `Cargo.lock` pins the rest.
 
 | Crate | Version | Licence | Why | Effect on determinism |
 |---|---|---|---|---|
-| `wgpu` | **the newest 30.x** | MIT OR Apache-2.0 | drawing (BRIEF section 8: "[PROPOSED] One wgpu + egui renderer for desktop and web") | none: no engine crate depends on it |
+| `wgpu` | 30.0.2, the newest 30.x | MIT OR Apache-2.0 | drawing (BRIEF section 8: "[PROPOSED] One wgpu + egui renderer for desktop and web") | none: no engine crate depends on it |
 | `winit` | 0.30.13 | Apache-2.0 | window and input | none |
 | `egui`, `egui-wgpu`, `egui-winit` | 0.38.0 | MIT OR Apache-2.0 | the panels: buttons, stats | none |
 | `bytemuck` | 1.25.2 | Zlib OR Apache-2.0 OR MIT | vertex and instance data as bytes, without `unsafe` | none |
 | `pollster` | 1.0.3 | MIT OR Apache-2.0 | waits for the graphics device at start | none |
 
 - **`wgpu` is 30.x and not the newest 31.0.1**, because `egui-wgpu` 0.38.0 asks for
-  `wgpu` `^30.0`. The exact 30.x number was not looked up.
+  `wgpu` `^30.0`.
+- **`egui` needs its feature `default_fonts` named**, or a font of the viewer's own: in
+  0.38.0 the default features are empty, and without a font no text is drawn.
 - `egui-winit`'s default features are `clipboard`, `links`, `wayland`, `x11` and winit's
   defaults. The plan turns the defaults off and takes `wayland` and `x11` only: clipboard
   and links pull more crates and the viewer needs neither.
 - The pinned toolchain is Rust 1.100.1; the highest minimum that was reported for these
   crates is 1.95 (egui).
-- All licences are compatible with this project's MIT OR Apache-2.0 (D-027).
-  **The licences of the crates these five pull in were not checked** (a few hundred).
-  The build run lists every one with `cargo tree -p sandbox_desktop --format "{p} {l}"`
-  in NOTES and stops if one is not compatible.
+- **The licences, transitive crates included** (your order; VERIFIED on 2026-12-15 from
+  the `Cargo.lock` of the test package and the `license` field of each crate's own
+  `Cargo.toml`, through `cargo metadata`). `Cargo.lock` names 322 crates for all systems;
+  built on Windows 131, Linux 160, macOS 125.
+  - 313 of them can be used under MIT, Apache-2.0, BSD, Zlib, ISC or 0BSD alone. Two of
+    these offer a copyleft licence as one choice, and the project takes the other:
+    `self_cell` 1.3.0 (Apache-2.0 OR GPL-2.0-only), `r-efi` 7.2.0 (MIT OR Apache-2.0 OR
+    LGPL-2.1-or-later).
+  - **Not MIT, Apache-2.0, BSD or Zlib:**
+
+    | Crate | Licence | What it is |
+    |---|---|---|
+    | **`epaint_default_fonts` 0.38.0** | (MIT OR Apache-2.0) **AND OFL-1.1 AND Ubuntu-font-1.0** | **the fonts egui draws text with.** Font licences: free to use and to ship inside a program, with conditions: the licence text goes with the fonts, they may not be sold by themselves, and a changed font needs another name |
+    | `yoke`, `yoke-derive` 0.8.4; `zerofrom`, `zerofrom-derive` 0.1.8 | Unicode-3.0 | permissive, in the manner of MIT |
+    | `unicode-ident` 1.0.27, `unicode-properties` 0.1.5 | (MIT OR Apache-2.0) AND Unicode-3.0 | the same, for the Unicode tables |
+    | `clipboard-win` 5.5.0, `error-code` 3.4.0 | BSL-1.0 (Boost) | permissive. Named in `Cargo.lock` and built on none of the three systems |
+
+  - **Asked: are OFL-1.1 and the Ubuntu font licence accepted for the viewer?** I recommend
+    yes: the viewer is a tool, and no engine crate sees the fonts. What the three licences
+    say is from memory and not from their texts: UNVERIFIED. The other way: a font file
+    under a licence you choose, given to egui by the viewer.
+  - 50 crates have no licence file in their package, only the field (all of the egui
+    family and the macOS `objc2` family among them). That matters when a binary of the
+    viewer is given to others: the notices have to be collected from the repositories.
+  - The build run makes the list again from the real `Cargo.lock` and stops if a crate is
+    new to it.
+- The test package compiled on this PC in about a minute and found a graphics adapter. It
+  was built for Windows only; Linux and macOS are resolved, not compiled (R3).
 - **No physics or collision library** (CLAUDE.md, never 16). `cargo tree` shows it.
 - The engine crates have no dependency outside the workspace today (RUN:
   `cargo tree -p phys_world --locked` shows `phys_collision`, `phys_dynamics` and
@@ -397,8 +408,9 @@ phase builds. NOTES of the build run repeats the list with the keys.
 
 ## 8. Gate items and what proves each
 
-Test names are `file::function` in `acceptance/tests/`. "Proposed" means: its line in
-`ACCEPTANCE.md` is a proposal in `docs/research/BRIEF_CHANGES.md` (BC-49 to BC-51).
+Test names are `file::function` in `acceptance/tests/`. "Proposed" means: its line is not
+in `ACCEPTANCE.md` yet. It is in `P04-accept.patch` (BC-49 to BC-51 of
+`docs/research/BRIEF_CHANGES.md`), which you apply when the Phase 4 tests are locked.
 
 | Item | What proves it | State now |
 |---|---|---|
@@ -410,7 +422,7 @@ Test names are `file::function` in `acceptance/tests/`. "Proposed" means: its li
 | E1 outside gate | yours | |
 | E2 earlier tests pass, debug and release | the gate check and CI: the 31 tests of Phase 3 | RUN now: 31 of 31, debug and release |
 | E3 every criterion maps to a test | this table, repeated in NOTES of the build run | |
-| E4 restore covers every new piece of state | under B: AT-03-08 with the patched helpers, and the restore part of AT-04-02 (boxes and lists after a restore, both snapshot kinds). Under A: there is no new state; AT-04-02 shows that boxes and lists after a restore are the uninterrupted run's | |
+| E4 restore covers every new piece of state | AT-03-08 with the patched helpers; `p04_image::at_03_08_the_image_holds_the_enlarged_boxes`; the restore part of AT-04-02 (boxes and lists after a restore, both snapshot kinds) | written; the last two fail (format version 1; a stub) |
 | E5 hashes equal on every CI platform | `p04_determinism::at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4` writes `target/tmp/p04-hashes-<os>-<arch>-<profile>.txt`. **CI compares it only after the workflow changes** (below) | written; fails at a stub |
 | E6 no heap allocation in `step()` | `p04_alloc::at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4`; Phase 3's `p03_alloc` unchanged | written; fails at a stub |
 | E7 benchmarks of hot-path changes | step 9: `tools/bench`, machine, command, raw output | build run |
@@ -437,7 +449,7 @@ against release by hand.
 
 ## 9. Tests
 
-22 new tests in 8 files; under `acceptance/tests/support/` the module file `p04.rs`, 5
+24 new tests in 9 files; under `acceptance/tests/support/` the module file `p04.rs`, 5
 helper files and one allocator. Seeds: `p03::rng::seeds()`, which is the three fixed seeds
 and one more from `PHYS_ACCEPT_SEED` when the gate review sets it, as in Phase 3. Every oracle works in `f64` and imports nothing from the engine. Every
 N-oracle runs before the first engine call, so it runs today.
@@ -451,9 +463,11 @@ N-oracle runs before the first engine call, so it runs today.
 | G4.3, G4.5 (proposed AT-04-06) | `at_04_06_query_arguments` | directions that are not unit, NaN, infinite; negative and infinite lengths; a buffer one short; capsule and hull volumes; a disabled, a sleeping and a filtered body | fixed answers: `InvalidArgument`, `BufferTooSmall` with the count, `Unsupported`; the row of shapes is first checked with the oracle | a NaN that reaches the tree; a direction used without normalising; hits dropped when the buffer is full |
 | G4.5 | `at_04_04_body_capacity`, `at_04_04_shape_capacity` | capacities 16 to 4,096 and 16 to 8,192, both ends and four between, log-uniform | filled to the capacity the API reports, then one more: `CapacityExceeded` with the kind and the number; image and hash unchanged; after `reserve` the call succeeds | a hidden larger buffer; a refusal that takes a slot; success for a shape that is not stored |
 | G4.5 | `at_04_04_pair_capacity` | pair room 16 to 65,536, both ends and four between | the scene is built so that the brute-force finder counts exactly one pair more than the room; refused twice with that number; image, hash and tick unchanged; after `reserve` the run equals a world that had twice the room from the start | a list cut off at the capacity; a step that is half done; `needed` that is the capacity plus one |
-| G4.5 | `at_04_04_a_request_above_the_limit_allocates_nothing` | 2^24 + 1 up to `u32::MAX`, for bodies and shapes, in `WorldConfig` and in `reserve` | a counting allocator: zero allocations; state and capacity unchanged. A request that can be met must be counted | an allocation before the check |
+| E4 | `at_03_08_the_image_holds_the_enlarged_boxes` (`p04_image.rs`) | for each seed two scenes of AT-04-01's generator, 10 shapes at 60 Hz and 100 at 120 Hz, 60 ticks with commands; then in the image of a small world the stored box made larger, grown over another shape, collapsed to a point, and left behind by a moved body; non-finite numbers, minimum above maximum, a box in a free slot | the test's own offsets: version 2, the boxes of `debug_aabbs` in the records; a larger box is used after a load; a box that does not hold its shape is kept in the bytes and not used; the bad ones are `BadImage` | version 1; boxes not saved, or in another order; a loader that refuses, refits or believes a stale box |
+| G4.5 | `at_04_04_a_request_above_the_limit_allocates_nothing` | 2^24 + 1 up to `u32::MAX`, for bodies, shapes and pairs, in `WorldConfig` and in `reserve` | a counting allocator: zero allocations; state and capacity unchanged. A request that can be met must be counted | an allocation before the check |
 | world bound (proposed AT-04-05) | `at_04_05_commands_refuse_a_position_outside_the_bound` | 3 body types; 6 positions on the faces (accepted); 18 outside, from the first `f32` beyond to `f32::MAX` | fixed answers; the accepted position is stored bit for bit | no bound; a ball; a bound without its edge; a bound on one axis |
-| world bound | `at_04_05_the_loader_refuses_a_position_outside_the_bound` | the `position` field of 6 bodies set outside on each axis and side | `BadImage` at the field | a loader that takes it |
+| world bound | `at_04_05_the_loader_takes_a_position_outside_the_bound_and_counts_it` | images with 1 to 6 bodies set outside on each axis and side, from the first `f32` beyond to `f32::MAX`; on a face; NaN and both infinities | taken, the bytes kept, the count right after the load and after a step equal to the number of bodies moved; on a face: not counted; not finite: `BadImage` at the field; the commands keep their bound after the load | a loader that refuses, or takes and does not count; one that takes NaN |
+| world bound | `at_04_05_the_loader_takes_every_image_the_engine_writes` | worlds whose bodies leave the bound, at 60 and 120 Hz, the image taken whenever the count changes; the scene with bodies at 1e30 m/s | the loaded world has the same hash and count, and steps like the first one for 10 ticks | a loader with a bound; a count that starts at the first step; a box too large for an `f32` |
 | world bound | `at_04_05_a_body_that_leaves_the_bound_is_counted_and_not_touched` | 12 bodies for each case: at rest on a face, moving in, kinematic and dynamic ones that leave, one that falls out, one thrown out and back; 60 and 120 Hz | the free-fall table of AT-03-01 for the positions; the count between "outside for certain" and "outside at the most", and equal to the stored positions | models rejected: clamped, stopped, counts nothing, counts the face, counts only the tick of leaving, skips kinematic bodies, counts by distance |
 | G4.1, world bound | `at_04_05_pairs_with_bodies_far_outside_the_bound` | 8 balls, among them 1e30 m/s, 1e6 m/s and a kinematic one at 1e5 m/s; 120 ticks | the brute-force finder | a broad-phase that finds nothing once a body is far away |
 | E5 | `at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4` | the scenes of AT-04-01; 300 ticks; 200 rays and 200 overlaps at five moments | two runs compared; every 60th tick against the brute-force finder | models: an unsorted list changes the pair lines only; huge boxes change the box lines and no state line |
@@ -469,8 +483,8 @@ The rule for all of them: if a test cannot pass with honest code, the build run 
 BLOCKED in NOTES with the evidence and stops. It does not change a test, a tolerance or a
 range, and it does not detect a scene.
 
-- **R1. The locked image format** (section 0, point 1). Under B the build run cannot
-  finish G4.2 without your patch.
+- **R1. The locked image format** (section 0, point 1). The build run cannot write format
+  version 2 without your patch: AT-03-08 would fail.
 - **R2. Time in CI.** The job limit is 30 minutes for format, lint, tests in debug and in
   release. Today the debug tests of Phase 3 take about 90 s here (RUN). The oracle of
   AT-04-01 looks at every pair of up to 2,000 shapes at every tick; my estimate for its
@@ -500,19 +514,20 @@ range, and it does not detect a scene.
 
 ## 11. Unclear or contradictory text in the specs
 
-Each reading decided how a test is written. The ones I ask you about are in D-041.
+Each reading decided how a test is written. Your answers to the ones I asked about are
+in D-042.
 
-- **U1.** `MATH.md` 5.2 and `SNAPSHOT.md` 4 (boxes in the image, new format version)
-  against the locked helpers that hold version 1. Section 0, point 1.
-- **U2.** `ARCHITECTURE.md` 4.2: "Beyond it the engine still runs". D-034: the bound "is
-  enforced". Reading: commands and the loader refuse; the step still runs and counts.
-- **U3.** `World::shift_origin` is in the API block of `ARCHITECTURE.md` 6 and 4.2 ("an
-  ordinary, snapshotted state change"). No roadmap phase names it and no test asks for
-  it. Not planned for Phase 4. With an enforced bound a large world needs it: asked.
-- **U4.** `ARCHITECTURE.md` 8 gives a fixed limit for bodies and shapes (2^24) and none
-  for pairs. `reserve(Pairs, u32::MAX)` would ask for tens of gigabytes (8 bytes for each pair)
-  and end the process when the memory is not there (the same gap as finding m10, which you put into the Phase 5 plan).
-  Not tested. Asked: a limit for pairs too?
+- **U1. Answered** (D-042, point 1). `MATH.md` 5.2 and `SNAPSHOT.md` 4 (boxes in the
+  image, new format version) against the locked helpers that hold version 1: option B and
+  `P04-locked.patch`.
+- **U2. Answered** (point 2). `ARCHITECTURE.md` 4.2: "Beyond it the engine still runs".
+  D-034: the bound "is enforced". Commands refuse; the step and the loader count.
+- **U3. Answered** (point 8): `World::shift_origin` is not built now; the Phase 13 plan
+  decides. It is in the API block of `ARCHITECTURE.md` 6 and in 4.2.
+- **U4. Answered** (point 5). `ARCHITECTURE.md` 8 had no fixed limit for pairs: it is 2^24
+  now, `InvalidArgument` above it. Pairs of exactly 2^24 take 134 MB for each key buffer,
+  by arithmetic (8 bytes for each pair); a computer without that memory ends the process,
+  as with bodies and shapes (finding m10, which you put into the Phase 5 plan).
 - **U5.** AT-04-01: "nothing else than pairs whose enlarged AABBs overlap or that a
   motion box gives" says nothing if a box may be anything. Reading: the three rules of
   `bp::check_boxes` (one box for each shape in use; it contains the reach box; a new or
@@ -553,8 +568,9 @@ Each reading decided how a test is written. The ones I ask you about are in D-04
   and sections 1, 4, 5 and 7), `MATH.md` 5, `ARCHITECTURE.md` 4.2, 5, 6 and 8, `SNAPSHOT.md`,
   `NETCODE.md` 3 and 6, `BRIEF.md` 8, 8.1 and 12, the locked Phase 3 helpers and the CI
   file. VERIFIED.
-- crates.io pages of the viewer's crates: read by a fetch sub-agent on 2026-12-14, not by
-  me. UNVERIFIED by me.
+- The viewer's crates: their own `Cargo.toml` files, downloaded by Cargo on 2026-12-15
+  (versions, `license` fields, egui's feature list). VERIFIED. The texts of the licences
+  OFL-1.1, Ubuntu-font-1.0, Unicode-3.0 and BSL-1.0: not opened. UNVERIFIED.
 - C. Ericson, "Real-Time Collision Detection" (2005), named in `p04_geom.rs` for the slab
   test, the closest point on a triangle and the separating axes. **Not opened in this
   run.** The code was written from the mathematics; the section numbers in the file's
@@ -567,21 +583,33 @@ Each reading decided how a test is written. The ones I ask you about are in D-04
 All RUN on this PC (Windows 11, Rust 1.100.1), in debug and in release.
 
 - **The whole workspace, `cargo test --workspace --locked --no-fail-fast`, debug and
-  release: 221 tests pass and 15 fail, the same in both.** The 31 locked tests of Phase 3
-  pass (1 + 1 + 4 + 5 + 13 + 7). The 183 unit tests pass (`phys_math` 56, `phys_world` 71,
-  `phys_collision` 22, `phys_dynamics` 26, `phys_bench` 8). The 7 owed tests pass. The 15
-  Phase 4 tests fail, each for its reason:
+  release, in the plan fix run: 221 tests pass and 17 fail, the same in both.** The 31
+  locked tests of Phase 3 pass (1 + 1 + 4 + 5 + 13 + 7). The 183 unit tests pass
+  (`phys_math` 56, `phys_world` 71, `phys_collision` 22, `phys_dynamics` 26, `phys_bench`
+  8). The 7 owed tests pass. The 17 Phase 4 tests fail, each for its reason:
 
   | Tests | Fail at |
   |---|---|
   | `at_04_01`, `at_04_02`, the E5 test, the E6 test, `at_04_05_pairs_…` | `broadphase.rs:48`, "not implemented: Phase 4 build run: World::in_use" |
-  | the three `at_04_04_*` of `p04_capacity`, and `p04_reserve` | `broadphase.rs:41`, "… World::capacity" |
+  | the three `at_04_04_*` of `p04_capacity` | `broadphase.rs:41`, "… World::capacity" |
+  | `at_04_05_the_loader_takes_a_position…`, `at_04_05_the_loader_takes_every_image…` | `broadphase.rs:57`, "… World::out_of_range_bodies" |
   | `at_04_03_rays…`, `at_04_06` | `query.rs:80`, "… World::ray_cast_all" |
   | `at_04_03_overlaps…` | `query.rs:99`, "… World::overlap" |
   | `at_04_05_commands…` | `create_body` outside the bound returned `Ok` where `InvalidArgument` is expected |
-  | `at_04_05_the_loader…` | "the loader took the image; the bound is 4000 m" |
   | `at_04_05_a_body_that_leaves…` | "0 bodies reported outside the bound; by the formula 5 are outside for certain and 6 at the most" |
+  | `p04_reserve` | a world with room for 2^24 + 1 pairs is made where `InvalidArgument` is expected |
+  | `p04_image` | "the image has format version 1, expected 2: the enlarged boxes are state and are not in it" |
 
+- **A throwaway engine** (plan fix run; in a clone outside the project, never in it):
+  every pair of boxes compared by brute force, format version 2, the bound, `reserve`,
+  and no queries. In release the 31 tests of Phase 3 pass on it, and 13 of the 17 Phase 4
+  tests that fail here: all but the three query tests and the E5 test, which stop at the
+  query stubs. So those 13 can be passed. It also found a fault in the counting allocator
+  (D-042, "A correction"), which is corrected.
+- **Five wrong versions of that engine** are refused by `p04_image` or `p04_bound`: a
+  loader with a bound; one that does not count; one that refits the boxes it reads; a
+  broad-phase that believes a stored box that does not hold its shape; a loader that
+  refuses such a box.
 - **Pairs.** The pass rules accept a model that follows `MATH.md` 5.2 and 5.3 at 60 and
   120 Hz and reject seven wrong models. With the pair rule alone, the model that enlarges
   the tight box is missing "two shapes 15 mm apart" in some tick, in AT-04-01's own words.
@@ -605,16 +633,14 @@ All RUN on this PC (Windows 11, Rust 1.100.1), in debug and in release.
 - **Owed tests.** Each rejects its wrong models (gravity and damping on a kinematic body;
   sums in `f32`; first in, first out) before it asks the engine.
 
-## 14. What this run did not do
+## 14. What the plan run and the plan fix run did not do
 
-- No engine code. No locked file, test, tolerance or config changed.
-- **No Phase 4 test ran past its first engine call** (there is no engine to call).
-- No mutation of the engine (the N-mutations of AT-04-01, 02 and 04 are the gate
+- No engine code in the project. No locked file, test, tolerance or config changed.
+- **The query tests and the E5 test never ran past their first query** (no engine has
+  queries).
+- No mutation of a real engine (the N-mutations of AT-04-01, 02 and 04 are the gate
   review's).
-- The patch for the locked Phase 3 helpers (option B) and the patch for the CI file are
-  described, not made.
-- The viewer: nothing built; its crates were not downloaded or compiled; the licences of
-  the crates they pull in were not checked.
+- The three patches are made and not applied; that is yours. The patch for the CI file is
+  described, not made: it comes in the build run (D-042, point 6).
+- The viewer: nothing of it is built. Its crates were compiled on Windows only.
 - No benchmark.
-- `ACCEPTANCE.md` has no line yet for AT-03-14 to AT-03-17, AT-04-05 and AT-04-06: the
-  proposals are BC-49 to BC-51.
