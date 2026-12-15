@@ -6,7 +6,7 @@
 //! Tolerance: none. "Reason: refused means unchanged, bit for bit."
 //!
 //! The part of AT-04-04 about requests above 2^24 says "allocates nothing". That needs a
-//! counting allocator, which counts for a whole process, so it is in `p04_alloc.rs`.
+//! counting allocator, which counts for a whole process, so it is in `p04_reserve.rs`.
 //!
 //! `docs/spec/ACCEPTANCE.md` section 7: "the tests read the capacity through the API and
 //! fill to exactly one past it".
