@@ -1,7 +1,7 @@
 //! AT-04-03: ray casts and overlap queries against a brute-force test of every shape
 //! (gate item G4.3). `docs/spec/ACCEPTANCE.md`, section 3, Phase 4; `docs/spec/MATH.md`
-//! 5.4 and 14. And AT-04-06 (proposed, `docs/research/BRIEF_CHANGES.md` BC-50): what a
-//! query does with arguments it cannot take.
+//! 5.4 and 14. And AT-04-06 (`docs/research/BRIEF_CHANGES.md` BC-50; the rules are accepted,
+//! `docs/DECISIONS.md` D-042, point 4): what a query does with arguments it cannot take.
 //!
 //! The oracle is `support/p04_query.rs`: every query against every shape, with the real
 //! shapes in `f64` (`support/p04_geom.rs`), no tree and no boxes.
@@ -476,7 +476,7 @@ fn row_of_bodies() -> (World, Vec<BodyHandle>) {
     (world, bodies)
 }
 
-// AT-04-06 (proposed, BC-50; the rules are the plan's, `docs/DECISIONS.md` D-041): a ray
+// AT-04-06 (BC-50; the rules: `docs/DECISIONS.md` D-042, point 4): a ray
 // whose direction is not a unit vector within 1e-3, or with a number that is not finite,
 // or with a negative length, is `InvalidArgument`; so is a query volume with a size that
 // is not positive or a rotation that is not a unit quaternion. A capsule or a hull as a

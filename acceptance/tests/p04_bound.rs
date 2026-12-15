@@ -1,22 +1,24 @@
-//! AT-04-05 (proposed: `docs/research/BRIEF_CHANGES.md` BC-51; the rules are the plan's,
-//! `docs/phases/phase-04/PLAN.md` and `docs/DECISIONS.md` D-041): the world bound.
+//! AT-04-05 (`docs/research/BRIEF_CHANGES.md` BC-51, for `docs/spec/ACCEPTANCE.md`): the
+//! world bound. The rules are the user's decision of 2026-12-14 (`docs/DECISIONS.md` D-042,
+//! point 2).
 //!
-//! The user's decision (`docs/DECISIONS.md` D-034): the bound is the working range of
-//! `docs/spec/ARCHITECTURE.md` 4.2, 4 km from the origin, and it "is enforced from the
-//! phase that adds the broad-phase". `docs/STATUS.md`: "The plan run says where else the
-//! bound is enforced (`create_body`, `set_body_state`, a body that flies out during a
-//! step) and what each case returns." What the plan proposes, and these tests hold:
+//! The bound is the working range of `docs/spec/ARCHITECTURE.md` 4.2, 4 km from the origin,
+//! and it is enforced from the phase that adds the broad-phase (D-034). Where, and how:
 //!
 //! - A position is inside if every coordinate of the body's origin is within 4,000 m of
 //!   zero, 4,000 m itself included. That is a cube, not a ball: the gap between two `f32`
 //!   values, which is the reason for the bound, depends on each coordinate alone.
 //! - `create_body` and `set_body_state` refuse a position outside with `InvalidArgument`
 //!   and change nothing, as they refuse a number that is not finite.
-//! - The loader of an image refuses it with `BadImage` at the field.
 //! - A body that leaves during a step is not stopped, clamped, moved back, put to sleep or
 //!   disabled (`CLAUDE.md`, never 2). The step succeeds, and `StepReport` counts the
 //!   bodies in use whose position is outside, in every tick, for as long as they are.
 //!   The host decides what to do with them.
+//! - "Any image the engine writes, its loader must accept. The loader accepts bodies outside
+//!   the bound and counts them like step does; it refuses only non-finite values and the
+//!   other BadImage cases" (D-042, point 2). So the loader has no bound. The count can be
+//!   read at any time with `World::out_of_range_bodies`, which is how these tests see that
+//!   a loaded world counts before its first step.
 //!
 //! The step's check for numbers that are not finite comes first and is not changed:
 //! AT-03-12 stays as it is.
@@ -32,20 +34,23 @@ use p03::rigid::{self, FallCase, FallRow};
 use p03::rng::{Rng, seeds};
 use p03::scenes as base;
 use p04::bp::{self, ModelBody, ModelBroadPhase, ModelKind, ModelWorld, Observation, Subject};
-use p04::scene::{EngineSubject, Scene};
+use p04::scene::{self, EngineSubject, Scene};
 use phys_world::{
-    AssetTable, BodyDesc, BodyHandle, BodyType, PhysError, RollbackSnapshot, WakeMode, World,
-    image_schema,
+    AssetTable, BodyDesc, BodyHandle, BodyType, Capacities, PhysError, RollbackSnapshot, WakeMode,
+    World, image_schema,
 };
 
 /// The working range: "within 4 km of the origin" (`ARCHITECTURE.md` 4.2; D-016, D-034).
 const WORLD_BOUND: f64 = 4000.0;
 /// Cases for each seed in the tests of the commands and of the step.
 const CASES: usize = 8;
-/// Cases for each seed in the test of the loader: each has 6 bodies, 3 axes and 2 sides.
+/// Cases for each seed in the tests of the loader: each has 6 bodies, 3 axes and 2 sides,
+/// or is one run with bodies that leave.
 const LOADER_CASES: usize = 4;
 /// Ticks of the run with bodies far outside the bound.
 const FAR_TICKS: u64 = 120;
+/// Ticks that a loaded world runs beside the world it was written from.
+const SIDE_BY_SIDE: u64 = 10;
 
 const KINDS: [BodyType; 3] = [BodyType::Static, BodyType::Kinematic, BodyType::Dynamic];
 
@@ -235,104 +240,297 @@ fn field_of(bytes: &[u8], name: &str, record: usize) -> image::FieldAt {
         .unwrap_or_else(|| panic!("the image has no field bodies.{name} of record {record}"))
 }
 
-// AT-04-05, the loader: "From Phase 4 the loader of an image refuses a position outside
-// it" (`docs/STATUS.md`; `docs/spec/NETCODE.md` 6, stage 3: "Positions lie within a stated
-// world bound"): `BadImage` with an offset inside the position field of the body.
-// For the three body types, with a shape and without one.
-// Catches: a loader with no bound (Phase 3's), one that checks only bodies with shapes
-// (through their boxes) or only dynamic ones, a refusal with another code or at another
-// field, a bound that leaves out its own edge.
-// Negative check (N-oracle): the same field set to exactly 4,000 m must be taken and the
-// bytes kept; it runs first, for every seed. It is asked of the bodies with no shape:
-// moving a body in an image moves its shapes too, and if the enlarged boxes become part
-// of the image (PLAN.md, section 0, option B) a loader may refuse boxes that no longer
-// hold their shapes. A body with no shape has no box.
+/// Loads an image and holds the loader to what it says of every image it takes: writing
+/// the new world gives the bytes that were read (`SNAPSHOT.md` 1: "The loader keeps the
+/// bits it reads").
+fn load_and_keep(bytes: &[u8], assets: &AssetTable, caps: &Capacities, at: &str) -> World {
+    let loaded = World::read_image(bytes, assets, caps)
+        .unwrap_or_else(|why| panic!("{at}: the loader refused the image with {why:?}"));
+    assert!(
+        base::image_of(&loaded) == bytes,
+        "{at}: the loader did not keep the bytes"
+    );
+    loaded
+}
+
+/// Six bodies inside the bound, at rest, in a world with no gravity: the three types, each
+/// without a shape and with one. Nothing moves, so a position that is different after a
+/// step was changed by something that should not have touched it.
+fn bodies_at_rest(rng: &mut Rng, disabled: bool, caps: Capacities) -> (World, Vec<BodyHandle>) {
+    let mut world = base::new_world(&base::config(base::tick_nanos(60), None, [0.0; 3], caps));
+    let mut bodies = Vec::new();
+    for with_shape in [false, true] {
+        for kind in KINDS {
+            let body = world
+                .create_body(&body_at(kind, inside(rng)))
+                .expect("create_body refused a body inside the bound");
+            if with_shape {
+                world
+                    .create_shape(body, &base::default_shape())
+                    .expect("create_shape refused a valid shape");
+            }
+            if disabled {
+                world.set_enabled(body, false).expect("set_enabled");
+            }
+            bodies.push(body);
+        }
+    }
+    (world, bodies)
+}
+
+/// The bytes of every position field of the bodies of an image.
+fn position_bytes(bytes: &[u8], bodies: &[BodyHandle]) -> Vec<u8> {
+    bodies
+        .iter()
+        .flat_map(|b| {
+            let at = field_of(bytes, "position", b.index() as usize).at;
+            bytes[at..at + 12].to_vec()
+        })
+        .collect()
+}
+
+/// An image with `outside` bodies beyond the bound: it is taken, counted before and after
+/// a step, not touched, and what the stepped world writes is taken as well.
+fn taken_and_counted(
+    bytes: &[u8],
+    bodies: &[BodyHandle],
+    outside: u32,
+    assets: &AssetTable,
+    caps: &Capacities,
+    at: &str,
+) {
+    let mut loaded = load_and_keep(bytes, assets, caps, at);
+    assert_eq!(
+        loaded.out_of_range_bodies(),
+        outside,
+        "{at}: bodies counted outside the bound right after the load"
+    );
+    let report = loaded
+        .step()
+        .unwrap_or_else(|why| panic!("{at}: the step after the load failed with {why:?}"));
+    assert_eq!(
+        (report.out_of_range_bodies, loaded.out_of_range_bodies()),
+        (outside, outside),
+        "{at}: bodies counted outside the bound by the step after the load, and after it"
+    );
+    let stepped = base::image_of(&loaded);
+    assert!(
+        position_bytes(&stepped, bodies) == position_bytes(bytes, bodies),
+        "{at}: the step moved a body that is at rest"
+    );
+    let again = load_and_keep(
+        &stepped,
+        assets,
+        caps,
+        &format!("{at}, written after a step"),
+    );
+    assert_eq!(
+        again.out_of_range_bodies(),
+        outside,
+        "{at}: bodies counted after the second load"
+    );
+}
+
+// AT-04-05, the loader, with images the test has changed: a finite position outside the
+// bound, from the first `f32` beyond 4,000 m to the largest `f32`, is taken, its bytes are
+// kept, and it is counted as `step` counts it: before the first step, by that step, and
+// after it. One to six bodies at once; the three body types, enabled and disabled, with a
+// shape and without one. A position that is not finite is `BadImage` at the field.
+// Catches: a loader that refuses such a body (PLAN.md's first version), moves it to the
+// bound or drops it; a count that starts at 0 after a load, that says only whether there is
+// such a body, or that leaves out static, disabled or shapeless ones; a step after the load
+// that overflows the box of a shape at 3.4e38 m, and an engine that then writes an image
+// its own loader refuses; a loader with no check of the position at all.
+// Negative checks (N-oracle): the unchanged image, and the same field set to exactly 4,000
+// m, must count nobody: a count that is always 1, or a bound without its own edge, fails.
+// The refusals are asked in the same loop and at the same fields as the acceptances.
 #[test]
-fn at_04_05_the_loader_refuses_a_position_outside_the_bound() {
-    for refuse in [false, true] {
-        for seed in seeds() {
-            for case in 0..LOADER_CASES {
-                let mut rng = Rng::new(seed, 0x1405 + case as u64);
-                let caps = base::capacities(8, 8, 1);
-                let mut world = base::new_world(&base::config(
-                    base::tick_nanos(60),
-                    None,
-                    [0.0, -9.81, 0.0],
-                    caps,
-                ));
-                let mut slots = Vec::new();
-                for with_shape in [false, true] {
-                    for kind in KINDS {
-                        let body = world
-                            .create_body(&body_at(kind, inside(&mut rng)))
-                            .expect("create_body refused a body inside the bound");
-                        if with_shape {
-                            world
-                                .create_shape(body, &base::default_shape())
-                                .expect("create_shape refused a valid shape");
+fn at_04_05_the_loader_takes_a_position_outside_the_bound_and_counts_it() {
+    for seed in seeds() {
+        for case in 0..LOADER_CASES {
+            let mut rng = Rng::new(seed, 0x1405 + case as u64);
+            let caps = base::capacities(8, 8, 1);
+            let assets = AssetTable::new(1).expect("an asset table");
+            let disabled = case % 2 == 1;
+            let (world, bodies) = bodies_at_rest(&mut rng, disabled, caps);
+            let original = base::image_of(&world);
+            let at = format!("seed {seed:#x}, case {case}, disabled {disabled}");
+            taken_and_counted(
+                &original,
+                &bodies,
+                0,
+                &assets,
+                &caps,
+                &format!("N-oracle, {at}, the unchanged image"),
+            );
+            for (k, body) in bodies.iter().enumerate() {
+                let field = field_of(&original, "position", body.index() as usize);
+                let who = format!(
+                    "{at}: the {:?} body with {}",
+                    KINDS[k % 3],
+                    if k < 3 { "no shape" } else { "one shape" }
+                );
+                for axis in 0..3 {
+                    let place = field.at + 4 * axis;
+                    for sign in [-1.0f32, 1.0] {
+                        let mut changed = original.clone();
+                        let value = sign * WORLD_BOUND as f32;
+                        image::write_f32(&mut changed, place, value);
+                        let what = format!("N-oracle, {who}, position[{axis}] = {value}");
+                        taken_and_counted(&changed, &bodies, 0, &assets, &caps, &what);
+                        for value in coordinates_outside(&mut rng) {
+                            let mut changed = original.clone();
+                            image::write_f32(&mut changed, place, sign * value);
+                            let what = format!("{who}, position[{axis}] = {:e}", sign * value);
+                            taken_and_counted(&changed, &bodies, 1, &assets, &caps, &what);
                         }
-                        slots.push((kind, with_shape, body.index() as usize));
                     }
-                }
-                let original = base::image_of(&world);
-                let assets = AssetTable::new(1).expect("an asset table");
-                World::read_image(&original, &assets, &caps)
-                    .expect("the loader refused the engine's own image");
-                for (kind, with_shape, slot) in &slots {
-                    let field = field_of(&original, "position", *slot);
-                    for axis in 0..3 {
-                        for sign in [-1.0f32, 1.0] {
-                            let shape = if *with_shape { "one shape" } else { "no shape" };
-                            let at = format!(
-                                "seed {seed:#x}, case {case}: bodies.position[{axis}] of the \
-                                 {kind:?} body with {shape}"
-                            );
-                            if !refuse {
-                                if *with_shape {
-                                    continue;
-                                }
-                                let mut changed = original.clone();
-                                let value = sign * WORLD_BOUND as f32;
-                                image::write_f32(&mut changed, field.at + 4 * axis, value);
-                                let loaded = World::read_image(&changed, &assets, &caps)
-                                    .unwrap_or_else(|why| {
-                                        panic!(
-                                            "N-oracle, {at} set to {value}: the loader refused \
-                                             it with {why:?}; the bound itself is inside"
-                                        )
-                                    });
-                                assert!(
-                                    base::image_of(&loaded) == changed,
-                                    "{at} set to {value}: the loader did not keep the bytes"
-                                );
-                                continue;
-                            }
-                            for value in coordinates_outside(&mut rng) {
-                                let value = sign * value;
-                                let mut changed = original.clone();
-                                image::write_f32(&mut changed, field.at + 4 * axis, value);
-                                match World::read_image(&changed, &assets, &caps) {
-                                    Err(PhysError::BadImage { offset }) => assert!(
-                                        (field.at..field.at + 12).contains(&(offset as usize)),
-                                        "{at} set to {value}: refused at byte {offset}; the \
-                                         field is at bytes {} to {}",
-                                        field.at,
-                                        field.at + 11
-                                    ),
-                                    Err(other) => panic!(
-                                        "{at} set to {value}: refused with {other:?}, expected \
-                                         BadImage at the field"
-                                    ),
-                                    Ok(_) => panic!(
-                                        "{at} set to {value}: the loader took the image; the \
-                                         bound is {WORLD_BOUND} m"
-                                    ),
-                                }
-                            }
+                    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+                        let mut changed = original.clone();
+                        image::write_f32(&mut changed, place, bad);
+                        match World::read_image(&changed, &assets, &caps) {
+                            Err(PhysError::BadImage { offset }) => assert!(
+                                (field.at..field.at + 12).contains(&(offset as usize)),
+                                "{who}, position[{axis}] = {bad}: refused at byte {offset}; the \
+                                 field is at bytes {} to {}",
+                                field.at,
+                                field.at + 11
+                            ),
+                            other => panic!(
+                                "{who}, position[{axis}] = {bad}: expected BadImage at the \
+                                 field, got {:?}",
+                                other.map(|_| "a world")
+                            ),
                         }
                     }
                 }
             }
+            // One more body outside each time, until all six are.
+            let mut changed = original.clone();
+            for (k, body) in bodies.iter().enumerate() {
+                let field = field_of(&original, "position", body.index() as usize);
+                let value = rng.sign() as f32 * coordinates_outside(&mut rng)[k % 3];
+                let axis = rng.int(0, 2) as usize;
+                image::write_f32(&mut changed, field.at + 4 * axis, value);
+                let outside = k as u32 + 1;
+                let what = format!("{at}, {outside} bodies outside");
+                taken_and_counted(&changed, &bodies, outside, &assets, &caps, &what);
+            }
+            // The commands keep their bound in a loaded world: a body that is outside can
+            // be moved back inside, and not to a place outside, its own included.
+            let mut loaded = load_and_keep(&changed, &assets, &caps, &at);
+            for (k, body) in bodies.iter().enumerate() {
+                let mut state = loaded.body_state(*body).expect("body_state");
+                assert_eq!(
+                    loaded.set_body_state(*body, &state, WakeMode::Keep),
+                    Err(PhysError::InvalidArgument),
+                    "{at}: set_body_state to the place outside the bound where body {k} is"
+                );
+                state.position = base::vec3(inside(&mut rng));
+                loaded
+                    .set_body_state(*body, &state, WakeMode::Keep)
+                    .expect("set_body_state refused to move a body back inside the bound");
+                assert_eq!(
+                    loaded.out_of_range_bodies() as usize,
+                    bodies.len() - 1 - k,
+                    "{at}: bodies counted after body {k} was moved back inside"
+                );
+            }
+        }
+    }
+}
+
+/// A world and the world that was loaded from its image take the same step: the same
+/// report and, after it, the same image.
+fn same_step(world: &mut World, twin: &mut World, at: &str) -> u32 {
+    let report = world.step().expect("World::step failed on a valid world");
+    assert_eq!(
+        twin.step(),
+        Ok(report),
+        "{at}: the step of the loaded world and the step of the world it was written from"
+    );
+    assert!(
+        base::image_of(twin) == base::image_of(world),
+        "{at}: the loaded world is not in the state of the world it was written from"
+    );
+    report.out_of_range_bodies
+}
+
+// AT-04-05, the loader, with images the engine wrote itself: "any image the engine writes,
+// its loader must accept". Bodies leave the bound by flying out during steps; whenever the
+// count changes, and at the end, the image of the world is loaded, must give the same bytes
+// and the same count, and must then step as the world it was written from. And the scene
+// with bodies at 100 km, 1,000 km and 1e28 m, with its pairs.
+// Catches: a late joiner, a replay file or a desync dump that cannot be loaded because one
+// body has flown off; a loader that puts that body back, or gives its shapes other boxes.
+// Negative check (N-oracle): the count the image is held to comes from the stored
+// positions, and every run must end with at least the three leavers of its case outside.
+#[test]
+fn at_04_05_the_loader_takes_every_image_the_engine_writes() {
+    let assets = AssetTable::new(1).expect("an asset table");
+    for seed in seeds() {
+        for case in 0..LOADER_CASES {
+            let c = draw_case(seed, case);
+            let (mut world, bodies) = build_the_case(&c);
+            let caps = world.config().capacities;
+            let mut twin: Option<World> = None;
+            let (mut last, mut loads) = (0, 0);
+            for tick in 1..=c.ticks {
+                let at = format!("seed {seed:#x}, case {case}, {} Hz, tick {tick}", c.rate_hz);
+                match twin.take() {
+                    Some(mut loaded) => {
+                        same_step(&mut world, &mut loaded, &at);
+                    }
+                    None => base::plain_step(&mut world),
+                }
+                let outside = stored_outside(&world, &bodies);
+                if outside == last && tick + 1 != c.ticks {
+                    continue;
+                }
+                last = outside;
+                loads += 1;
+                let loaded = load_and_keep(&base::image_of(&world), &assets, &caps, &at);
+                assert_eq!(
+                    (loaded.out_of_range_bodies(), world.out_of_range_bodies()),
+                    (outside, outside),
+                    "{at}: bodies counted outside the bound by the loaded world and by the world"
+                );
+                twin = Some(loaded);
+            }
+            assert!(
+                last as usize >= LEAVERS.len() && loads >= 2,
+                "N-oracle, seed {seed:#x}, case {case}: {loads} images, the last with {last} \
+                 bodies outside the bound"
+            );
+        }
+    }
+
+    for rate in base::DEFAULT_RATES_HZ {
+        let made = Scene::of_model(&far_bodies(), rate);
+        let (mut world, _) = made.build(made.pair_capacity());
+        for _ in 0..FAR_TICKS {
+            base::plain_step(&mut world);
+        }
+        let at = format!("the scene with bodies far outside the bound at {rate} Hz");
+        let caps = world.config().capacities;
+        let mut loaded = load_and_keep(&base::image_of(&world), &made.asset_table(), &caps, &at);
+        for _ in 0..SIDE_BY_SIDE {
+            assert_eq!(
+                loaded.out_of_range_bodies(),
+                3,
+                "{at}: bodies counted outside"
+            );
+            assert_eq!(
+                same_step(&mut world, &mut loaded, &at),
+                3,
+                "{at}: the report"
+            );
+            let (got, want) = (scene::pair_list(&loaded), scene::pair_list(&world));
+            assert!(
+                got == want && !want.is_empty(),
+                "{at}: the pairs of the loaded world are {got:?}, those of the world it was \
+                 written from are {want:?}"
+            );
         }
     }
 }
@@ -729,12 +927,19 @@ fn stored_outside(world: &World, bodies: &[BodyHandle]) -> u32 {
         .count() as u32
 }
 
-/// One step, with the count checked against the positions of the bodies in use.
+/// One step, with the count checked against the positions of the bodies in use: before the
+/// step by `World::out_of_range_bodies`, after it by that call and by the report.
 fn step_and_count(world: &mut World, bodies: &[BodyHandle], at: &str) -> u32 {
+    assert_eq!(
+        world.out_of_range_bodies(),
+        stored_outside(world, bodies),
+        "{at}: the bodies counted outside the bound before the step, and the stored positions \
+         that are"
+    );
     let report = world.step().expect("World::step failed on a valid world");
     assert_eq!(
-        report.out_of_range_bodies,
-        stored_outside(world, bodies),
+        (report.out_of_range_bodies, world.out_of_range_bodies()),
+        (stored_outside(world, bodies), stored_outside(world, bodies)),
         "{at}: the bodies reported outside the bound, and the stored positions that are"
     );
     report.out_of_range_bodies
@@ -852,6 +1057,11 @@ fn at_04_05_a_body_that_leaves_the_bound_is_counted_and_not_touched() {
             // The count belongs to the state: after a restore it is the count of that
             // state, whatever was counted since.
             world.restore_rollback(&saved).expect("restore_rollback");
+            assert_eq!(
+                world.out_of_range_bodies(),
+                stored_outside(&world, &bodies),
+                "{at}: the bodies counted right after the restore"
+            );
             let again = world.step().expect("World::step failed on a valid world");
             assert_eq!(again, plain, "{at}: the step after the restore");
             assert!(

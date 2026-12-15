@@ -3,8 +3,8 @@
 //! state and change nothing.
 //!
 //! **Phase 4 plan run: signatures only.** Every body is `unimplemented!()`. The rules
-//! written here are the plan's (`docs/phases/phase-04/PLAN.md`, section 3); the ones the
-//! specs do not give are proposals (`docs/DECISIONS.md` D-041).
+//! written here are the plan's (`docs/phases/phase-04/PLAN.md`, section 3); the user accepted
+//! the ones the specs did not give (`docs/DECISIONS.md` D-042, points 3 and 4).
 
 use crate::body::{BodyHandle, ShapeHandle, ShapeKind};
 use crate::error::PhysError;

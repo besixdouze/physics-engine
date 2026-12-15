@@ -187,7 +187,7 @@ impl PairStats {
 
 /// `MATH.md` 5.3, without the filter and the joints, which Phase 4 does not have: "the
 /// shapes are on different bodies; at least one body is dynamic and awake (or a moving
-/// kinematic one)". A disabled body has no pairs (`docs/DECISIONS.md` D-041, proposed).
+/// kinematic one)". A disabled body has no pairs (`docs/DECISIONS.md` D-042).
 fn eligible(a: &ShapeView, b: &ShapeView) -> bool {
     a.body != b.body && a.enabled && b.enabled && (a.active || b.active)
 }

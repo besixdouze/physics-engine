@@ -2,6 +2,9 @@
 //! or a `reserve`, that asks for more than 2^24 bodies or more than 2^24 shapes returns
 //! `InvalidArgument`, allocates nothing and changes nothing (`ARCHITECTURE.md` 8: no
 //! `reserve` can ever meet such a request)." `docs/spec/ACCEPTANCE.md`, section 3, Phase 4.
+//! The same for more than 2^24 pairs: "a fixed upper limit of 2^24 like bodies, with the
+//! documented status when exceeded" (the user's decision of 2026-12-14,
+//! `docs/DECISIONS.md` D-042, point 5; `docs/research/BRIEF_CHANGES.md` BC-52).
 //!
 //! This file is a test binary of its own with one test in it: `support/p04_counting.rs`
 //! replaces the global allocator and counts for the whole process.
@@ -21,15 +24,23 @@ use p03::rng::{Rng, seeds};
 use p03::scenes as base;
 use phys_world::{BodyDesc, CapacityKind, PhysError, World};
 
-/// The limit of the formats (`ARCHITECTURE.md` 8): an index has 24 bits.
+/// The limit of the formats (`ARCHITECTURE.md` 8): an index has 24 bits. For pairs the
+/// limit is a decision (D-042, point 5).
 const LIMIT: u32 = 1 << 24;
+const LIMITED: [CapacityKind; 3] = [
+    CapacityKind::Bodies,
+    CapacityKind::Shapes,
+    CapacityKind::Pairs,
+];
 const CASES: usize = 4;
 
 fn config_with(kind: CapacityKind, count: u32) -> phys_world::WorldConfig {
     let mut caps = base::capacities(16, 16, 1);
+    caps.pairs = 16;
     match kind {
         CapacityKind::Bodies => caps.bodies = count,
         CapacityKind::Shapes => caps.shapes = count,
+        CapacityKind::Pairs => caps.pairs = count,
         other => panic!("no limit is tested for {other:?}"),
     }
     base::config(base::tick_nanos(60), None, [0.0, -9.81, 0.0], caps)
@@ -54,7 +65,7 @@ fn at_04_04_a_request_above_the_limit_allocates_nothing() {
                 u32::MAX,
             ];
             // A `WorldConfig` above the limit.
-            for kind in [CapacityKind::Bodies, CapacityKind::Shapes] {
+            for kind in LIMITED {
                 for count in above {
                     let config = config_with(kind, count);
                     let (refused, counts) = watch(|| World::new(&config).err());
@@ -84,7 +95,7 @@ fn at_04_04_a_request_above_the_limit_allocates_nothing() {
             }
 
             // A `reserve` above the limit.
-            for kind in [CapacityKind::Bodies, CapacityKind::Shapes] {
+            for kind in LIMITED {
                 let room = world.capacity(kind);
                 assert_eq!(room, 16, "{at}: the capacity for {kind:?}");
                 for count in above {

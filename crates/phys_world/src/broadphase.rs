@@ -18,7 +18,7 @@ pub struct ShapePair {
     pub b: ShapeHandle,
 }
 
-/// The enlarged box of one shape, as the broad-phase holds it (`MATH.md` 5.2).
+/// The enlarged box of one shape, as the broad-phase uses it (`MATH.md` 5.2).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShapeAabb {
     pub shape: ShapeHandle,
@@ -28,8 +28,8 @@ pub struct ShapeAabb {
 impl World {
     /// Raises a capacity to at least `count`. May allocate; only between ticks
     /// (`ARCHITECTURE.md` section 8). A `count` at or below the capacity changes nothing
-    /// and is `Ok`. More than 2^24 bodies or shapes is `InvalidArgument`: nothing is
-    /// allocated and nothing changes. Capacities are not state and are not hashed.
+    /// and is `Ok`. More than 2^24 bodies, shapes or pairs is `InvalidArgument`: nothing
+    /// is allocated and nothing changes. Capacities are not state and are not hashed.
     pub fn reserve(&mut self, kind: CapacityKind, count: u32) -> Result<(), PhysError> {
         let _ = (kind, count);
         unimplemented!("Phase 4 build run: World::reserve")
@@ -46,6 +46,15 @@ impl World {
     pub fn in_use(&self, kind: CapacityKind) -> u32 {
         let _ = kind;
         unimplemented!("Phase 4 build run: World::in_use")
+    }
+
+    /// How many bodies in use, enabled or not, have a stored position with a coordinate
+    /// beyond the working range of 4,000 m, now: after a load or a restore the count of
+    /// that state, with no step needed. [`crate::StepReport::out_of_range_bodies`] is this
+    /// number at the end of a tick. It goes through the bodies at every call
+    /// (`docs/spec/ARCHITECTURE.md` 4.2; `docs/DECISIONS.md` D-042, point 2).
+    pub fn out_of_range_bodies(&self) -> u32 {
+        unimplemented!("Phase 4 build run: World::out_of_range_bodies")
     }
 
     /// Builds the broad-phase trees again from the stored boxes, in ascending shape index.
