@@ -1014,8 +1014,8 @@ clone outside the project.
   Phase 3's. Each runs its wrong models first.
 - **One tolerance is new: AT-03-14's `(N + 1) ulp(Xmax)`.** It is AT-03-01's own bound with
   one term left out, so it is tighter than the bound the user approved, not wider.
-- The gate's table in section 8 of `ACCEPTANCE.md` needs no new row: these are Phase 3
-  rules (G3.3, G3.1, G3.6) with tests in a Phase 4 file.
+- No table of gate items in `ACCEPTANCE.md` needs a new row: these are Phase 3 rules
+  (G3.3, G3.1, G3.6) with tests in a Phase 4 file.
 
 ### BC-50. Phase 4: AT-04-06, query arguments (proposed; the rules are D-041, points 3 and 4)
 - What is wrong: AT-04-03 compares valid queries with brute force. No test says what a
@@ -1098,8 +1098,7 @@ clone outside the project.
   `at_04_05_pairs_with_bodies_far_outside_the_bound`.
 - Also needed if the item is taken: in `ARCHITECTURE.md` 4.2, in place of "Beyond it the
   engine still runs; contacts get visibly noisier, and the README says so.", the rule
-  above (not a locked file; the build run edits it after the user's decision), and a row
-  for the bound in section 8 of `ACCEPTANCE.md` if the user wants it under a gate item
-  (`ROADMAP.md` has none for it).
+  above (not a locked file; the build run edits it after the user's decision).
+  `ROADMAP.md` has no gate item for the bound; whether it gets one is the user's to say.
 - **Open inside the item** (D-041, point 2 e): an image of a world with a body outside is
   written and then refused by the loader; the point of a body the bound is on.

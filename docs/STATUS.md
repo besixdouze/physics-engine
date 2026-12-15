@@ -52,7 +52,15 @@
   - **No locked file, test or tolerance was changed.** One slip: two read-only shell
     commands that named locked files were refused by the guard and redone with the Read
     and Grep tools (NOTES.md, "My slips").
-  - **CI of the plan run:** see the end of this entry's last line, added after the push.
+  - **CI of the plan run: red, for the expected reason and no other.** Run 49455491766 on
+    commit 1c2c5be: on Windows, Linux and macOS, Format and Lint succeed and "Tests
+    (debug)" has 221 tests `ok` and 15 `FAILED`, the same 15 new Phase 4 tests with the
+    same panic lines as on this PC. A failed step skips the later ones, so the release
+    tests, the wasm32 build and the gate self-test did not run in CI, and the job
+    `hashes` fails on three missing release files; the three debug hash files of Phase 3
+    are identical (661 lines). **CI stays red until the build run.** The commit that
+    records this line changes documents only and starts one more run; its result is in
+    the run's closing message.
 - Before it: Phase 3 **fix run** (2026-12-13), on your order of that day, for the
   findings of `docs/phases/phase-03/P03-gate-REVIEW.md` (lock code c6ca78bcc4cf at the
   start and at the end). Its report is `docs/phases/phase-03/NOTES.md`; your decisions

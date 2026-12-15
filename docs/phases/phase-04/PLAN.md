@@ -20,12 +20,18 @@
 1. **The enlarged boxes are state, and the image format is pinned by locked Phase 3
    files.** `docs/spec/MATH.md` 5.2: "The enlarged boxes are simulation state (they depend
    on history) and are in snapshots." `docs/spec/SNAPSHOT.md` 4 foresaw it: the "enlarged
-   AABB of `NETCODE.md` 3, row 6, come with Phases 4 and 8", "with a new format version".
-   But two locked helpers of Phase 3 hold format version 1:
+   AABB of `NETCODE.md` 3, row 6, come with Phases 4 and 8". A new field is a new layout,
+   so a new format version (the same section says it for the world's fields: "added by
+   the phases that first use them, with a new format version"; that the same holds for a
+   shape field is my reading). But two locked helpers of Phase 3 hold format version 1:
    `acceptance/tests/support/p03_image.rs` line 57, `if read_u32(bytes, 8) != 1`, and
    `acceptance/tests/support/p03_layout.rs`, `SHAPE_LEN: u32 = 80` with the list of the
    shape fields. An engine that writes the boxes into the image fails AT-03-08 until those
-   two files change. I cannot change them and did not try. Two ways out:
+   two files change. I cannot change them and did not try. (`ACCEPTANCE.md` section 5
+   has E4 as "AT-03-08's schema-driven coverage, extended by each phase's own restore
+   test": AT-03-08 reads its list of fields from the engine's schema. INFERENCE, not
+   tried: those checks would take a new field as it comes, and the version check and the
+   layout table are the two parts that would not.) Two ways out:
    - **Option A: boxes without history.** The enlarged box is the reach box moved outward
      to a grid of `AABB_MARGIN` (0.1 m). It follows from the pose alone, so it is not
      state, nothing is added to the image and the format stays 1. It **changes
@@ -163,8 +169,8 @@ one `f32` step.** Reason: the first rule of the pair test has no tolerance. The 
 computes the reach box in `f64` from the same stored numbers, and the engine's enlarged
 box must contain it. `SPECULATIVE_MARGIN` as an `f32` is 0.0199999996, which is less than
 0.02: an engine that added the `f32` constant would be short by 4.5e-10 m and fail. Only
-`+`, `-`, `*` and `sqrt` are needed, which IEEE 754 rounds the same way on every platform
-(`DETERMINISM.md` 4); no trigonometry. The turn of a motion box is `|w| T` (angular speed
+`+`, `-`, `*` and `sqrt` are needed, which IEEE 754 rounds the same way on every
+platform; no trigonometry. The turn of a motion box is `|w| T` (angular speed
 times the tick), which is never less than the angle the integrator turns by.
 Alternative: `f32` with an error bound added. Rejected: the bound would have to be
 derived for every shape kind, and a mistake in it is a missed pair.
@@ -299,7 +305,7 @@ Open, and asked in D-041 (point 2):
 ### 6.1 The package
 
 `apps/sandbox_desktop`, package name `sandbox_desktop`, a member of the engine workspace
-(BRIEF section 12 has the folder; `ACCEPTANCE.md` section 8 asks for
+(BRIEF section 12 has the folder; `ACCEPTANCE.md` section 4 asks for
 `cargo tree -p sandbox_desktop`, which needs a member). A binary. It depends on the engine
 crates of this workspace and on the crates of 6.2, and on nothing else.
 `#![forbid(unsafe_code)]`. It is not a core crate: it may read the clock (frame time and
@@ -358,8 +364,9 @@ calls per render pass").
 
 ### 6.4 The checklist for G4.4
 
-`ACCEPTANCE.md` section 8: "viewer checklist; `cargo tree -p sandbox_desktop` shows no
-physics code of its own; E10".
+`ACCEPTANCE.md` section 4: "viewer checklist; `cargo tree -p sandbox_desktop` shows no
+physics code of its own; E10". Section 5 has E10 as "the 'Scenes to open' list in
+NOTES.md, from phase 4".
 
 | # | Item of G4.4 | How it is shown |
 |---|---|---|
@@ -543,7 +550,7 @@ Each reading decided how a test is written. The ones I ask you about are in D-04
 ## 12. Sources opened in this run
 
 - The project's own documents, opened and quoted: `ROADMAP.md`, `ACCEPTANCE.md` (Phase 4
-  and sections 1, 7 and 8), `MATH.md` 5, `ARCHITECTURE.md` 4.2, 5, 6 and 8, `SNAPSHOT.md`,
+  and sections 1, 4, 5 and 7), `MATH.md` 5, `ARCHITECTURE.md` 4.2, 5, 6 and 8, `SNAPSHOT.md`,
   `NETCODE.md` 3 and 6, `BRIEF.md` 8, 8.1 and 12, the locked Phase 3 helpers and the CI
   file. VERIFIED.
 - crates.io pages of the viewer's crates: read by a fetch sub-agent on 2026-12-14, not by
