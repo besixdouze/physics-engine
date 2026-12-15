@@ -13,9 +13,7 @@
 //! kinematic body; bodies teleported, created and removed between ticks, shapes added
 //! and removed, bodies disabled, put to sleep, and changed in type.
 
-use super::bp::{
-    ModelBody, ModelKind, Observation, SPECULATIVE_MARGIN, ShapeView, Subject, slack,
-};
+use super::bp::{ModelBody, ModelKind, Observation, SPECULATIVE_MARGIN, ShapeView, Subject, slack};
 use super::geom::{Box3, Hull, Placed, Solid, motion_box};
 use super::query::{self, QueryShape};
 use super::stored::{self, Kind, Stored};
@@ -166,7 +164,8 @@ fn draw_body(rng: &mut Rng, size: f64, hulls: &[HullAsset], fastest: bool) -> Bo
         // A compound: one or two more shapes of a like size nearby. Like sizes keep the
         // smallest moment of inertia far above the engine's limit (`MATH.md` 4.6).
         for _ in 0..rng.int(1, 2) {
-            let (mut more, _) = shape_of_size(rng, size * rng.range(0.3, 1.0), hulls);
+            let smaller = size * rng.range(0.3, 1.0);
+            let (mut more, _) = shape_of_size(rng, smaller, hulls);
             offset_shape(rng, &mut more, size);
             shapes.push(more);
         }
@@ -192,7 +191,10 @@ fn draw_body(rng: &mut Rng, size: f64, hulls: &[HullAsset], fastest: bool) -> Bo
         }
         BodyType::Kinematic => {
             if rng.unit() < 0.8 {
-                linear = scale(rng.unit_vec(), rng.log_range(0.01, KINEMATIC_SPEED_MAX) * 0.999);
+                linear = scale(
+                    rng.unit_vec(),
+                    rng.log_range(0.01, KINEMATIC_SPEED_MAX) * 0.999,
+                );
             }
             if rng.unit() < 0.5 {
                 angular = scale(rng.unit_vec(), rng.range(0.0, 5.0));
@@ -284,11 +286,13 @@ impl Scene {
             count += body.shapes.len();
             bodies.push(body);
         }
-        // A cube whose volume is about four times the shapes' own, so that a shape
-        // overlaps a few others and not all of them.
+        // A cube whose volume is about that of the shapes' own boxes, so that a shape
+        // overlaps a few others and not all of them. (Counted in the plan run with the
+        // brute-force finder alone, 2,000 shapes: about 1,290 pairs in a tick; with 0.8
+        // in place of 0.5 it was about 360.)
         let volume: f64 = bodies.iter().map(|b| b.size.powi(3)).sum();
-        let half = (0.8 * volume.cbrt()).max(1.0);
-        let center = if number % 3 == 0 {
+        let half = (0.5 * volume.cbrt()).max(1.0);
+        let center = if number.is_multiple_of(3) {
             [0.0; 3]
         } else {
             r32v([
@@ -304,7 +308,7 @@ impl Scene {
             seed,
             number,
             rate_hz: base::DEFAULT_RATES_HZ[(number % 2) as usize],
-            gravity: if (number / 2) % 2 == 0 {
+            gravity: if (number / 2).is_multiple_of(2) {
                 [0.0, -9.81, 0.0]
             } else {
                 [0.0; 3]
@@ -593,8 +597,8 @@ pub fn commands(scene: &Scene, world: &mut World, book: &mut Book, tick: u64) {
                     && book.bodies[k].shapes.len() < 3
                 {
                     let size = book.bodies[k].size;
-                    let (mut desc, _) =
-                        shape_of_size(&mut rng, size * rng.range(0.3, 1.0), &scene.hulls);
+                    let smaller = size * rng.range(0.3, 1.0);
+                    let (mut desc, _) = shape_of_size(&mut rng, smaller, &scene.hulls);
                     offset_shape(&mut rng, &mut desc, size);
                     let shape = world
                         .create_shape(book.bodies[k].handle, &desc)
@@ -682,10 +686,9 @@ pub fn query_shapes(stored: &Stored, hulls: &[HullAsset]) -> Vec<QueryShape> {
             },
             3 => {
                 let id = stored.asset_ids[s.asset_slot as usize];
-                let hull = hulls
-                    .iter()
-                    .find(|h| h.id == id)
-                    .unwrap_or_else(|| panic!("shape {index} names asset {id}, which the test did not register"));
+                let hull = hulls.iter().find(|h| h.id == id).unwrap_or_else(|| {
+                    panic!("shape {index} names asset {id}, which the test did not register")
+                });
                 Solid::Hull(hull.oracle.clone())
             }
             other => panic!("shape {index} has kind {other}"),

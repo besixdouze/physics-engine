@@ -127,11 +127,15 @@ pub fn check_boxes(
                 s.reach
             ));
         }
-        let old = before.and_then(|o| o.find(index).filter(|&k| o.shapes[k].id == id).map(|k| (o, k)));
-        if let Some((o, k)) = old {
-            if o.boxes[k].2 == b {
-                continue;
-            }
+        let old = before.and_then(|o| {
+            o.find(index)
+                .filter(|&k| o.shapes[k].id == id)
+                .map(|k| (o, k))
+        });
+        if let Some((o, k)) = old
+            && o.boxes[k].2 == b
+        {
+            continue;
         }
         let around = match (since, old) {
             (Since::Step, Some((o, k))) => {
@@ -224,7 +228,9 @@ pub fn check_pairs(
             return Err(format!("the pair ({a}, {b}) does not have A < B"));
         }
         let (Some(i), Some(j)) = (obs.find(a), obs.find(b)) else {
-            return Err(format!("the pair ({a}, {b}) names a shape that is not in use"));
+            return Err(format!(
+                "the pair ({a}, {b}) names a shape that is not in use"
+            ));
         };
         let (sa, sb) = (&shapes[i], &shapes[j]);
         if !eligible(sa, sb) {
@@ -234,8 +240,10 @@ pub fn check_pairs(
             ));
         }
         let (ea, eb) = (&obs.boxes[i].2, &obs.boxes[j].2);
-        let by_motion = |m: &Option<Box3>, other: &Box3| m.as_ref().is_some_and(|m| m.overlaps(other));
-        if !(ea.overlaps(eb) || by_motion(&sa.motion_loose, eb) || by_motion(&sb.motion_loose, ea)) {
+        let by_motion =
+            |m: &Option<Box3>, other: &Box3| m.as_ref().is_some_and(|m| m.overlaps(other));
+        if !(ea.overlaps(eb) || by_motion(&sa.motion_loose, eb) || by_motion(&sb.motion_loose, ea))
+        {
             return Err(format!(
                 "the pair ({a}, {b}) is listed, but the enlarged boxes do not overlap and no \
                  motion box gives it"
@@ -247,7 +255,61 @@ pub fn check_pairs(
         listed: pairs.len() as u64,
         ..PairStats::default()
     };
-    // Every pair of shapes, with the exact boxes.
+    for (a, b, need) in required_pairs(shapes) {
+        stats.count(need);
+        if pairs.binary_search(&(a, b)).is_err() {
+            return Err(format!(
+                "the pair ({a}, {b}) is missing: {}",
+                match need {
+                    Need::Motion =>
+                        "the motion box of a moving kinematic shape overlaps the other's reach box",
+                    Need::Overlap => "the exact boxes overlap",
+                    Need::Margin =>
+                        "the reach boxes overlap (the shapes are inside the contact margin)",
+                }
+            ));
+        }
+    }
+    Ok(stats)
+}
+
+/// Why a pair must be in the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Need {
+    /// The exact boxes overlap.
+    Overlap,
+    /// Only the reach boxes do: the shapes are inside the contact margin.
+    Margin,
+    /// Only a moving kinematic shape's motion box gives the pair.
+    Motion,
+}
+
+impl PairStats {
+    fn count(&mut self, need: Need) {
+        self.must += 1;
+        match need {
+            Need::Overlap => {}
+            Need::Margin => self.margin_only += 1,
+            Need::Motion => self.motion_only += 1,
+        }
+    }
+
+    /// What a list must hold for these shapes, with nothing listed: for a test that asks
+    /// what its scene contains before any broad-phase is asked.
+    pub fn of_required(shapes: &[ShapeView]) -> PairStats {
+        let mut stats = PairStats::default();
+        for (_, _, need) in required_pairs(shapes) {
+            stats.count(need);
+        }
+        stats
+    }
+}
+
+/// The brute-force pair finder (`ACCEPTANCE.md` section 1): every pair of shapes that
+/// `MATH.md` 5.3 allows and whose reach boxes overlap, or that a moving kinematic shape's
+/// motion box makes with a reach box. All pairs, the exact boxes, in ascending key order.
+pub fn required_pairs(shapes: &[ShapeView]) -> Vec<(u32, u32, Need)> {
+    let mut out = Vec::new();
     for i in 0..shapes.len() {
         let a = &shapes[i];
         for b in &shapes[i + 1..] {
@@ -258,29 +320,17 @@ pub fn check_pairs(
             if !(reach || motion) || !eligible(a, b) {
                 continue;
             }
-            stats.must += 1;
-            if motion {
-                stats.motion_only += 1;
-            } else if !a.tight.overlaps(&b.tight) {
-                stats.margin_only += 1;
-            }
-            if pairs.binary_search(&(a.index, b.index)).is_err() {
-                return Err(format!(
-                    "the pair ({}, {}) is missing: {}",
-                    a.index,
-                    b.index,
-                    if motion {
-                        "the motion box of a moving kinematic shape overlaps the other's reach box"
-                    } else if a.tight.overlaps(&b.tight) {
-                        "the exact boxes overlap"
-                    } else {
-                        "the reach boxes overlap (the shapes are inside the contact margin)"
-                    }
-                ));
-            }
+            let need = if motion {
+                Need::Motion
+            } else if a.tight.overlaps(&b.tight) {
+                Need::Overlap
+            } else {
+                Need::Margin
+            };
+            out.push((a.index, b.index, need));
         }
     }
-    Ok(stats)
+    out
 }
 
 /// What the rules are run on: the engine, or a model.
@@ -292,13 +342,12 @@ pub trait Subject {
     fn step(&mut self) -> (Vec<(u32, u32)>, u32);
 }
 
-/// Runs `ticks` ticks under the rules above. `each` is called after every tick with the
-/// tick number and that tick's pair list, for the tests that also compare runs.
-pub fn drive(
-    subject: &mut dyn Subject,
-    ticks: u64,
-    each: &mut dyn FnMut(u64, &[(u32, u32)]),
-) -> Result<PairStats, String> {
+/// What a test does after every tick: it gets the tick number and that tick's pair list.
+pub type EachTick<'a> = &'a mut dyn FnMut(u64, &[(u32, u32)]);
+
+/// Runs `ticks` ticks under the rules above. `each` is called after every tick, for the
+/// tests that also compare runs.
+pub fn drive(subject: &mut dyn Subject, ticks: u64, each: EachTick) -> Result<PairStats, String> {
     let mut stats = PairStats::default();
     let mut before: Option<Observation> = None;
     for tick in 1..=ticks {

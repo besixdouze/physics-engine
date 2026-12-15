@@ -178,11 +178,7 @@ fn check_hit(truth: &[RayTruth], max: f64, index: u32, distance: f64) -> Result<
 /// there that may not be hit, each distance is the oracle's within the tolerance, and
 /// the list is in the documented order: by distance, then by shape index (`MATH.md` 5.4),
 /// judged on the numbers the engine itself reports.
-pub fn check_ray_all(
-    truth: &[RayTruth],
-    ray: &RayCase,
-    hits: &[(u32, f64)],
-) -> Result<(), String> {
+pub fn check_ray_all(truth: &[RayTruth], ray: &RayCase, hits: &[(u32, f64)]) -> Result<(), String> {
     for w in hits.windows(2) {
         let ((i0, d0), (i1, d1)) = (w[0], w[1]);
         if d0 > d1 || (d0 == d1 && i0 >= i1) {
@@ -242,7 +238,10 @@ pub fn check_ray_nearest(
 /// A query volume as the engine is given it.
 #[derive(Clone, Debug)]
 pub enum Volume {
-    Sphere { center: V3, radius: f64 },
+    Sphere {
+        center: V3,
+        radius: f64,
+    },
     /// A `Placed` whose solid is a box.
     Box(Placed),
 }
@@ -347,7 +346,10 @@ pub fn check_overlap(truth: &[OverlapTruth], got: &[u32]) -> Result<(), String> 
     }
     for t in truth.iter().filter(|t| t.must) {
         if got.binary_search(&t.index).is_err() {
-            return Err(format!("shape {} overlaps the volume and is not reported", t.index));
+            return Err(format!(
+                "shape {} overlaps the volume and is not reported",
+                t.index
+            ));
         }
     }
     Ok(())
@@ -475,7 +477,10 @@ pub fn draw_ray(rng: &mut Rng, shapes: &[QueryShape], center: V3, half: f64) -> 
         let s = &shapes[rng.int(0, shapes.len() as i64 - 1) as usize];
         let size = 2.0 * s.radius;
         if mode < 9 {
-            let target = add(s.placed.pos, scale(rng.unit_vec(), rng.range(0.0, 0.75 * size)));
+            let target = add(
+                s.placed.pos,
+                scale(rng.unit_vec(), rng.range(0.0, 0.75 * size)),
+            );
             let distance = rng.log_range(0.01 + 1.0e-3 * size, 1.0 + 3.0 * size);
             (
                 sub(target, scale(direction, distance)),
@@ -524,7 +529,10 @@ pub fn draw_volume(
         let s = &shapes[rng.int(0, shapes.len() as i64 - 1) as usize];
         let size = 2.0 * s.radius;
         (
-            add(s.placed.pos, scale(rng.unit_vec(), rng.range(0.0, 1.5 * size))),
+            add(
+                s.placed.pos,
+                scale(rng.unit_vec(), rng.range(0.0, 1.5 * size)),
+            ),
             (size * rng.log_range(0.1, 2.0)).max(0.01),
         )
     };

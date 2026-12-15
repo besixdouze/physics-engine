@@ -74,7 +74,11 @@ fn f32_at(bytes: &[u8], at: usize) -> f64 {
 }
 
 fn v3_at(bytes: &[u8], at: usize) -> V3 {
-    [f32_at(bytes, at), f32_at(bytes, at + 4), f32_at(bytes, at + 8)]
+    [
+        f32_at(bytes, at),
+        f32_at(bytes, at + 4),
+        f32_at(bytes, at + 8),
+    ]
 }
 
 fn q4_at(bytes: &[u8], at: usize) -> Q4 {
