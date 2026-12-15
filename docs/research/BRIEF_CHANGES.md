@@ -917,3 +917,189 @@ file has the sha256 written at the top of each patch (`0da9e6c6...5157` after th
 - The tests: `at_03_02_compound_without_a_destroyed_part` in
   `acceptance/tests/p03_mass.rs`; `at_03_02_a_part_attached_or_removed_keeps_the_motion`
   in `acceptance/tests/p03_motion.rs`.
+
+### BC-49 to BC-51. `docs/spec/ACCEPTANCE.md`: tests that the Phase 4 plan run adds (proposed in the Phase 4 plan run of 2026-12-14; no patch written; not applied)
+
+`ACCEPTANCE.md` is locked, so nothing in it was changed. The tests exist in
+`acceptance/tests/p04_*.rs` and are not locked. Each quotes the document that states its
+rule, so **no test depends on these lines being applied**; the lines make the locked text
+say what is tested. BC-49 is the user's order (`docs/DECISIONS.md` D-039 and D-040: "New
+locked tests owed from Phase 3 go into Phase 4's test files (no unlock)"; `docs/STATUS.md`:
+"Each needs its line in `ACCEPTANCE.md` (a proposal in `docs/research/BRIEF_CHANGES.md`
+first)"). BC-50 and BC-51 hold rules that are the plan run's proposals
+(`docs/DECISIONS.md` D-041): **if the user decides a rule otherwise, the item and its
+test change.** If the user wants the lines, the next run writes them as one patch in a
+clone outside the project.
+
+### BC-49. Phase 3: four tests the gate review found missing, AT-03-14 to AT-03-17 (proposed)
+- What is wrong (`docs/phases/phase-03/P03-gate-REVIEW.md`, findings m1, m2 and m3, and
+  the four rules of D-039): the review's mutations M16 (gravity and damping on kinematic
+  bodies), M08b (`dot` summed in `f32`) and M13 (free lists first in, first out) pass all
+  31 locked tests, and the four rules of D-039 have unit tests only.
+- Change, exact text: after AT-03-13, add:
+
+  ```
+  **AT-03-14. Kinematic motion** (found missing by the Phase 3 gate review, m1)
+  - Setup: a kinematic body with a linear and an angular velocity, a gravity scale and a
+    damping; a static body and a dynamic body in the same world; gravity on.
+  - Step and platforms: 60 and 120 Hz; all four.
+  - Ranges: speed 1 to 20 m/s; g 1 to 20 m/s^2; 0.25 to 4 s; start within 10 m of the
+    origin; damping 0.1 to 2 per second; gravity scale 0.5 to 2; angular speed 0 to
+    10 rad/s.
+  - Expected: after every tick the kinematic body is at `x0 + v t`, and its velocities are
+    the ones it was given, bit for bit. Its orientation is within AT-03-06's limits. The
+    static body does not move.
+  - Tolerance: `(N + 1) ulp(Xmax)` after `N` substeps. Reason: AT-03-01's bound without
+    its velocity term; a kinematic body's velocity is never written, so what is left is
+    one rounding of the position in every substep.
+  - Catches: gravity or damping acting on a kinematic body; a velocity that the step
+    rewrites; a static body that drifts.
+  - Negative check: N-oracle with gravity on the kinematic body, and one with its
+    damping, must each be rejected in every case.
+
+  **AT-03-15. Sums of products are rounded once** (found missing, m2; D-033, point 10)
+  - Setup: `Vec3::dot`, `Vec3::cross`, `Vec3::length`, `Mat3 * Vec3`, `Quat * Quat`, with
+    inputs that are whole numbers of at most 13 bits times a power of two.
+  - Step and platforms: no stepping; all four.
+  - Ranges: 2,000 cases for each helper and seed; cases whose large products cancel, and
+    cases with no plan.
+  - Expected: the exact value of the sum of products, rounded once to `f32`.
+  - Tolerance: none. Reason: every product and every sum of the inputs is exact in `f64`.
+  - Catches: a helper that sums its products in `f32`.
+  - Negative check: N-oracle with every product and sum in `f32` must give another result
+    in at least a quarter of the cancelling cases.
+  - Not covered: `Quat::rotate` and `Quat::to_mat3`, which are not one sum of products of
+    their inputs; AT-03-03 holds them to its own bound.
+
+  **AT-03-16. The free lists are stacks** (found missing, m3; `ARCHITECTURE.md` 3)
+  - Setup: a world with room for 24 bodies and shapes; bodies with one shape or none are
+    created and destroyed in a random order; the world is saved and restored twice on the
+    way.
+  - Step and platforms: defaults; all four.
+  - Ranges: 600 creates and destroys for each seed.
+  - Expected: every handle has the index and the generation of a model of
+    `ARCHITECTURE.md` 3: destroying pushes the index, creating pops the last one pushed or
+    takes the next unused index; generation 0 is never issued; a restore brings the lists
+    back.
+  - Tolerance: none. Reason: handles are whole numbers.
+  - Catches: a free list used first in, first out; a lowest-free-index rule; a generation
+    that is not bumped; a free list that a restore does not bring back.
+  - Negative check: N-oracle: a first-in-first-out model must disagree at some step.
+
+  **AT-03-17. The rules of D-039** (found missing by the Phase 3 gate review)
+  - Setup: small worlds; 12 cases for each rule and seed.
+  - Step and platforms: defaults; all four.
+  - Ranges: random bodies, shapes, forces and assets.
+  - Expected: (1) a rollback restore removes the assets registered after the save, and
+    the state hash is the hash at the save. (2) A force, a torque or an impulse on a
+    dynamic, enabled body with no mass returns `Unsupported`; nothing is stored and the
+    body is not woken; a number that is not finite is refused first. (3) `create_shape`
+    with a hull whose asset is not registered returns `AssetMissing` and changes nothing.
+    (4) The loader refuses a force or a torque sum on a static or a kinematic body with
+    `BadImage` at the field.
+  - Tolerance: none. Reason: refused means unchanged, bit for bit.
+  - Catches: a restore that keeps a later asset; a push that reports success on a body
+    that cannot take it; a shape stored with an asset slot that does not exist; a loader
+    that takes a force on a body that takes none.
+  - Negative check: N-oracle, for each rule: the same call in the valid case next to it
+    (the asset registered, the body with a shape, the same field of a dynamic body) must
+    succeed and change the image.
+  ```
+- The tests, all in `acceptance/tests/p04_owed.rs`: `at_03_14_kinematic_motion`;
+  `at_03_15_sums_of_products_are_rounded_once`; `at_03_16_free_lists_are_stacks`;
+  `at_03_17_restore_removes_later_assets`, `at_03_17_push_on_a_body_with_no_mass`,
+  `at_03_17_hull_shape_of_a_missing_asset`,
+  `at_03_17_loader_refuses_a_push_on_a_body_that_takes_none`.
+- **They pass today** (RUN, 2026-12-14, debug and release): the code they hold in place is
+  Phase 3's. Each runs its wrong models first.
+- **One tolerance is new: AT-03-14's `(N + 1) ulp(Xmax)`.** It is AT-03-01's own bound with
+  one term left out, so it is tighter than the bound the user approved, not wider.
+- The gate's table in section 8 of `ACCEPTANCE.md` needs no new row: these are Phase 3
+  rules (G3.3, G3.1, G3.6) with tests in a Phase 4 file.
+
+### BC-50. Phase 4: AT-04-06, query arguments (proposed; the rules are D-041, points 3 and 4)
+- What is wrong: AT-04-03 compares valid queries with brute force. No test says what a
+  query does with a ray that is not valid, with a buffer that is too small, with a query
+  volume the engine cannot test yet, or with a disabled or sleeping body. BRIEF 8.1:
+  "[REQ] No silent loss."
+- Change, exact text: after AT-04-04 (or after AT-04-05, if BC-51 is taken), add:
+
+  ```
+  **AT-04-06. Query arguments** (G4.3, G4.5; found missing in the Phase 4 plan run)
+  - Setup: a row of five bodies 10 m apart: a static box, a kinematic sphere, a dynamic
+    sphere, a sleeping dynamic sphere and a disabled one.
+  - Step and platforms: no stepping; all four.
+  - Ranges: a list of fixed cases. Rays: a direction of length 0, 0.99 and 1.01
+    (refused) and 0.9995 and 1.0005 (taken); a NaN in the direction; an infinite origin;
+    a length that is negative, infinite or NaN; a length of 0 (taken: a point). Volumes:
+    a radius of 0, negative or NaN; a box with a side of 0; a position that is not
+    finite; a rotation of length 2. An output buffer one short of the hits. The filter by
+    body type, and one body left out.
+  - Expected: a ray whose direction is not of length 1 within 1e-3, or with a number that
+    is not finite, or with a negative length, returns `InvalidArgument`; so does a query
+    volume with a size that is not positive or a rotation that is not a unit quaternion.
+    A buffer that is too small returns `BufferTooSmall` with the number of hits. A
+    capsule or a hull as a query volume returns `Unsupported` until the narrow-phase
+    exists. A disabled body is never found; a sleeping one is found like an awake one. A
+    ray that starts inside a shape hits it at distance 0. No query changes the world.
+  - Tolerance: AT-04-03's for the distances. Reason: the same.
+  - Catches: a NaN that reaches the tree walk; a direction used without being normalised;
+    hits left out when the buffer is full; a query volume replaced by its box or its
+    ball; a disabled body that answers queries.
+  - Negative check: N-oracle: each refused query is asked again with the one bad number
+    made good and must then return the hits the brute-force oracle gives.
+  ```
+- The test: `at_04_06_query_arguments` in `acceptance/tests/p04_queries.rs`.
+- **Every rule in it is a proposal** (D-041). `ARCHITECTURE.md` 6 gives `ray_cast` and
+  `overlap` plain return values with no error; the plan makes them a `Result`.
+
+### BC-51. Phase 4: AT-04-05, the world bound (proposed; the user's decision D-034; the rules are D-041, point 2)
+- What is wrong: the user decided on 2026-12-09 that the bound "is enforced from the phase
+  that adds the broad-phase" (D-034; known limit K19 in `docs/STATUS.md`). `NETCODE.md` 6,
+  stage 3: "Positions lie within a stated world bound". No test names the bound, and
+  `ARCHITECTURE.md` 4.2 says "Beyond it the engine still runs".
+- Change, exact text: after AT-04-04, add:
+
+  ```
+  **AT-04-05. The world bound** (D-034; found missing)
+  - Setup: bodies of the three types at, inside and outside the working range of
+    `ARCHITECTURE.md` 4.2; bodies that leave it during a run; a broad-phase scene with
+    bodies far outside it.
+  - Step and platforms: 60 and 120 Hz; all four.
+  - Ranges: positions on each face of the cube of 4,000 m, and outside it from the first
+    `f32` beyond 4,000 m to `f32::MAX`, on each axis and side; leaving speeds up to
+    1e30 m/s.
+  - Expected: a position is inside if every coordinate is within 4,000 m of zero, 4,000 m
+    included. `create_body` and `set_body_state` refuse a position outside with
+    `InvalidArgument` and change nothing. The loader of an image refuses it with
+    `BadImage` at the field. A body that leaves during a step moves on by the rules of
+    `MATH.md` 3: it is not stopped, clamped, put to sleep or disabled. The step succeeds,
+    and `StepReport` counts, after every tick, the bodies in use, enabled or not, whose
+    position is outside. With bodies far outside, the pair list is still the brute-force
+    finder's (AT-04-01). The check for a state that is not finite comes first
+    (AT-03-12).
+  - Tolerance: none for the answers of the commands and the loader, and none for the
+    pairs. For the positions of the leaving bodies: AT-03-01's bound. For the count: it
+    may differ from the formula's only for a body that is within that bound of a face,
+    and it always equals the number of stored positions that are outside.
+  - Catches: no bound; a bound that is a ball; a bound without its own edge; a body
+    stopped or clamped at the bound; a count that leaves out kinematic or disabled
+    bodies or that is kept from tick to tick and not corrected; a broad-phase that fails
+    when one body is far away.
+  - Negative check: N-oracle: the same calls with the coordinate on the face must be
+    taken and store the position bit for bit. N-oracle: models that clamp, stop, count
+    nothing, count the face, count the leaving tick only, skip kinematic bodies or count
+    by distance must each be rejected.
+  ```
+- The tests, in `acceptance/tests/p04_bound.rs`:
+  `at_04_05_commands_refuse_a_position_outside_the_bound`,
+  `at_04_05_the_loader_refuses_a_position_outside_the_bound`,
+  `at_04_05_a_body_that_leaves_the_bound_is_counted_and_not_touched`,
+  `at_04_05_pairs_with_bodies_far_outside_the_bound`.
+- Also needed if the item is taken: in `ARCHITECTURE.md` 4.2, in place of "Beyond it the
+  engine still runs; contacts get visibly noisier, and the README says so.", the rule
+  above (not a locked file; the build run edits it after the user's decision), and a row
+  for the bound in section 8 of `ACCEPTANCE.md` if the user wants it under a gate item
+  (`ROADMAP.md` has none for it).
+- **Open inside the item** (D-041, point 2 e): an image of a world with a body outside is
+  written and then refused by the loader; the point of a body the bound is on.
