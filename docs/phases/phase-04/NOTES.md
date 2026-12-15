@@ -68,7 +68,8 @@ Does not apply: a plan run.
 | 14b4c97 | E5 on Phase 4's scenes |
 | 08f2a5f | PLAN.md |
 | b21d3c1 | D-041; BC-49 to BC-51 |
-| this commit | NOTES.md, STATUS.md |
+| 1c2c5be | NOTES.md, STATUS.md; pushed |
+| the last commit | the CI result; three corrections of my own text, found on reading it again: in PLAN.md and D-041 a quotation of `SNAPSHOT.md` that joined two sentences; in PLAN.md, BC-49 and BC-51 a wrong section number of `ACCEPTANCE.md` (the table of gate items is section 4, not 8); in PLAN.md, C2, a reference to `DETERMINISM.md` 4 that I had not opened in this run, removed. And one sentence added to PLAN.md section 0 about E4, marked INFERENCE |
 
 Engine files this resumed run touched: **one doc comment**, of
 `StepReport::out_of_range_bodies` in `crates/phys_world/src/world.rs`. Everything else
@@ -207,6 +208,8 @@ Nothing blocked this run. **Two things will block the build run, and both are yo
    says. No other refusal happened.
 2. A comment in `p04_capacity.rs` named `p04_alloc.rs` where `p04_reserve.rs` is meant.
    Fixed in commit 08f2a5f.
+3. Three errors in documents I had already pushed, corrected in the last commit (the
+   table under "Progress" names them). No test and no number changed.
 
 ## Known limits
 
@@ -306,13 +309,31 @@ Three questions to check the understanding:
 
 ## CI and the last gate check
 
-Written before the push; the result of the pushed run is in STATUS.md and in the closing
-message of the run.
+**CI of the plan run: red, for the expected reason and no other.** Run 49455491766 on
+commit 1c2c5be (pushed `ec4e945..1c2c5be`; started 2026-12-15 03:30 UTC, under four
+minutes). RUN: `gh run view 49455491766` and its log.
 
-- Expected of CI: the jobs `checks` fail in "Tests (debug)" on the 15 new tests, on every
-  system. A failed step skips "Tests (release)", so no release hash file is written and
-  the job `hashes` reports three files missing. That is what a plan run with failing new
-  tests gives with this workflow; it says nothing about Phase 3's code.
+| Job | Result | What the log shows |
+|---|---|---|
+| `checks (windows-latest)` | failure | Format: success. Lint: success. **Tests (debug): 221 tests `ok`, 15 `FAILED`** |
+| `checks (ubuntu-latest)` | failure | the same: 221 `ok`, 15 `FAILED` |
+| `checks (macos-latest)` | failure | the same: 221 `ok`, 15 `FAILED` |
+| `state hashes equal on every platform` | failure | the three debug files of Phase 3 are present (52,142 bytes) and **identical, 661 lines**; the three release files are missing |
+
+- **The 15 failed tests are the same 15 on each system, with the same panic lines as on
+  this PC** ("Evidence", item 2): 5 at `World::in_use`, 4 at `World::capacity`, 2 at
+  `World::ray_cast_all`, 1 at `World::overlap`, and the three of `p04_bound.rs` at lines
+  205, 326 and 805. So every N-oracle of the new tests also passed on Linux and on macOS.
+- **All 31 locked tests of Phase 3, the unit tests and the 7 owed tests pass in debug on
+  the three systems.**
+- **NOT RUN in CI, because a failed step skips the ones after it:** "Tests (release)",
+  "Build for wasm32" and "Gate self-test". No release hash file was written, which is why
+  the job `hashes` reports three files missing. On this PC the release tests ran
+  ("Evidence", item 1).
+- This is what a plan run with failing new tests gives with this workflow. CI stays red
+  until the build run makes the Phase 4 tests pass.
+- The commit that records this table changes documents only and starts one more run; its
+  result is in the closing message of the run.
 - The gate check was run once more after this file was written (RUN):
   `VERDICT: PLAN: REVIEW THE TESTS`, lock code 379150d4eb76, the same warnings as under
   "Evidence", item 4, without the one about NOTES.md.

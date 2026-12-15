@@ -4101,7 +4101,9 @@ is about the lab, not the engine.**
   otherwise changes its tests before the lock.
 - **1. The enlarged boxes of the broad-phase and the locked image format: option A or B.**
   `MATH.md` 5.2: "The enlarged boxes are simulation state (they depend on history) and are
-  in snapshots." `SNAPSHOT.md` 4 says they come in Phase 4 "with a new format version".
+  in snapshots." `SNAPSHOT.md` 4 says the "enlarged AABB of `NETCODE.md` 3, row 6, come
+  with Phases 4 and 8"; a new field is a new layout and so a new format version (the
+  run's reading; the document says "with a new format version" for the world's fields).
   Two locked helpers of Phase 3 hold format version 1
   (`acceptance/tests/support/p03_image.rs`, line 57; `p03_layout.rs`, `SHAPE_LEN` 80 and
   the list of shape fields), so an engine that saves the boxes fails AT-03-08 until the
