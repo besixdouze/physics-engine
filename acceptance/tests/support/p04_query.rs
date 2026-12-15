@@ -68,7 +68,7 @@ impl Filter {
         exclude_body: 0,
     };
 
-    /// A disabled body is never found (`docs/DECISIONS.md` D-041, proposed).
+    /// A disabled body is never found (`docs/DECISIONS.md` D-042, point 4).
     fn takes(&self, s: &QueryShape) -> bool {
         s.enabled
             && s.body_id != self.exclude_body

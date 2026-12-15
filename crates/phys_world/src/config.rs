@@ -17,16 +17,17 @@ pub struct Capacities {
     pub assets: u32,
     /// Candidate pairs one step can hold (`ARCHITECTURE.md` section 8). Added in the
     /// Phase 4 plan run as a field only: nothing reads it until the build run. A step
-    /// that finds more pairs is refused with `CapacityExceeded` and the count needed.
+    /// that finds more pairs is refused with `CapacityExceeded` and the count needed. At
+    /// most 2^24, as for bodies; more is `InvalidArgument` (`docs/DECISIONS.md` D-042).
     pub pairs: u32,
 }
 
 /// The engine's default capacities: 8,192 bodies, 16,384 shapes, 1,024 assets
 /// (`docs/DECISIONS.md` D-038: the build run's choice; no document gave numbers). The
 /// body and shape arrays are made in `World::new`: 2,654,208 bytes for these numbers,
-/// about 2.7 MB (a unit test of `world.rs` holds the number). 65,536 candidate pairs is
-/// the Phase 4 plan's proposal (`docs/DECISIONS.md` D-041): four pairs for each shape of
-/// the default shape capacity.
+/// about 2.7 MB (a unit test of `world.rs` holds the number). 65,536 candidate pairs
+/// (`docs/DECISIONS.md` D-042, point 5): four pairs for each shape of the default shape
+/// capacity.
 impl Default for Capacities {
     fn default() -> Self {
         Capacities {
