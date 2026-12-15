@@ -33,7 +33,8 @@ const LIMITED: [CapacityKind; 3] = [
     CapacityKind::Shapes,
     CapacityKind::Pairs,
 ];
-const CASES: usize = 4;
+/// Cases for each seed (`ACCEPTANCE.md` section 1: "at least 100 cases per seed").
+const CASES: usize = 100;
 
 fn config_with(kind: CapacityKind, count: u32) -> phys_world::WorldConfig {
     let mut caps = base::capacities(16, 16, 1);

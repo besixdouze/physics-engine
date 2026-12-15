@@ -29,7 +29,7 @@ use phys_world::{
 
 /// Cases for each seed and tick rate. The first cases take the corners of every range
 /// (`p03_rng::Draw`).
-const KINEMATIC_CASES: usize = 40;
+const KINEMATIC_CASES: usize = 100;
 /// AT-04-01: "kinematic bodies at up to 20 m/s". From 1 m/s, so that in the shortest run
 /// the smallest damping below moves the wrong model out of the bound: `v c t^2 / 2` is
 /// 3 mm for 1 m/s, 0.1 per second and a quarter of a second, and the bound is below
@@ -840,7 +840,8 @@ fn at_03_16_free_lists_are_stacks() {
 
 // ---------------------------------------------------------------- AT-03-17, the rules of D-039
 
-const D039_CASES: usize = 12;
+/// Cases for each seed and rule (`ACCEPTANCE.md` section 1: "at least 100 cases per seed").
+const D039_CASES: usize = 100;
 
 fn register(world: &mut World, id: AssetId, points: &[V3]) -> phys_world::AssetHash {
     let points: Vec<Vec3> = points.iter().map(|p| base::vec3(*p)).collect();

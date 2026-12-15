@@ -200,7 +200,8 @@ fn scenes_of(seed: u64) -> Vec<Scene> {
 // that a motion box gives."
 // Catches: "a missed pair after a fast move, a stale enlarged box, a tree that loses
 // leaves, a pair inside the contact margin that is not reported, a fast kinematic body
-// whose pairs come a tick late"; and: a list that holds every pair, boxes far larger than
+// whose pairs come a tick late"; and: a finder that gives up on two shapes of very
+// different sizes (the count of such pairs has a floor, for every seed), a list that holds every pair, boxes far larger than
 // the shapes, pairs of two sleeping bodies, a pair of a disabled body, a wrong count in
 // the step's report.
 // Negative checks (N-oracle, in this test): model broad-phases with the tight box
@@ -259,6 +260,17 @@ fn at_04_01_pairs_equal_brute_force() {
             total.margin_only > 0 && total.motion_only > 0 && total.listed >= total.must,
             "seed {seed:#x}: the scenes hold no pair inside the contact margin, or no pair \
              that only a motion box gives: {total:?}"
+        );
+        // "sizes from 0.01 to 100 m in one scene (ratio 1e4)": the spheres at the two ends
+        // may be destroyed between ticks, so pairs of a very large and a very small shape
+        // are counted, over the whole run. Ten a tick at the least, in five scenes together;
+        // counted in the plan fix run 2 for the three fixed seeds: 350 a tick and more.
+        assert!(
+            total.large_ratio >= 10 * TICKS,
+            "seed {seed:#x}: the scenes hold only {} pairs of two shapes of which one is \
+             {} times as large as the other: {total:?}",
+            total.large_ratio,
+            bp::LARGE_RATIO
         );
     }
 }

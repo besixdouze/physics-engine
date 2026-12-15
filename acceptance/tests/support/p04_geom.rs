@@ -377,6 +377,69 @@ pub fn ray_entry(p: &Placed, origin: V3, direction: V3, offset: f64) -> Option<f
     }
 }
 
+/// Where the same ray leaves the grown shape for good: `None` if it misses. The shape is
+/// convex, so the way out is the way in of the ray that comes back from beyond it.
+pub fn ray_exit(p: &Placed, origin: V3, direction: V3, offset: f64) -> Option<f64> {
+    let enter = ray_entry(p, origin, direction, offset)?;
+    let back = scale(direction, -1.0);
+    // A grown box or hull has corners that reach farther than the shape and the offset
+    // together, so the start of the way back moves out until it is outside.
+    let mut far = norm(sub(p.pos, origin)) + p.farthest(p.pos) + offset.max(0.0) + 1.0;
+    while ray_entry(p, add(origin, scale(direction, far)), back, offset) == Some(0.0) {
+        far *= 2.0;
+    }
+    // A ray that only just touches may miss on the way back, by rounding: then it leaves
+    // where it enters.
+    let length = ray_entry(p, add(origin, scale(direction, far)), back, offset);
+    Some(length.map_or(enter, |l| (far - l).max(enter)))
+}
+
+/// The outward unit normals the surface of the shape has within `slack` metres of the
+/// world point `x`, a point of the surface. Each comes with how far it may turn there, as
+/// the length of the difference of two unit vectors:
+/// - on a ball and a capsule there is one normal, from the nearest point of the centre or
+///   of the axis segment, and over `slack` metres it turns by `slack / radius` at the most
+///   (`x` minus its nearest point of a convex set changes by no more than `x` does);
+/// - on a box and a hull it is the normal of every face whose plane is within `slack` of
+///   `x`, and it does not turn. Inside a face that is one; at an edge or a corner it is
+///   each face that meets there.
+pub fn surface_normals(p: &Placed, x: V3, slack: f64) -> Vec<(V3, f64)> {
+    let l = to_local(p, x);
+    let mut out: Vec<(V3, f64)> = Vec::new();
+    match &p.solid {
+        Solid::Sphere { radius } => out.push((unit(l), slack / radius)),
+        Solid::Box { half } => {
+            for axis in 0..3 {
+                for sign in [-1.0, 1.0] {
+                    if (sign * l[axis] - half[axis]).abs() <= slack {
+                        let mut n = [0.0; 3];
+                        n[axis] = sign;
+                        out.push((n, 0.0));
+                    }
+                }
+            }
+        }
+        Solid::Capsule {
+            half_height,
+            radius,
+        } => {
+            let nearest = [0.0, l[1].clamp(-half_height, *half_height), 0.0];
+            out.push((unit(sub(l, nearest)), slack / radius));
+        }
+        Solid::Hull(hull) => {
+            for (n, at) in &hull.planes {
+                if (dot(*n, l) - at).abs() <= slack {
+                    out.push((*n, 0.0));
+                }
+            }
+        }
+    }
+    for (n, _) in &mut out {
+        *n = mat_vec(p.rot, *n);
+    }
+    out
+}
+
 // ---------------------------------------------------------------- distances
 
 fn closest_on_triangle(p: V3, a: V3, b: V3, c: V3) -> V3 {
