@@ -359,6 +359,7 @@ pub enum ModelBroadPhase {
     IgnoresSleep,
 }
 
+#[derive(Clone)]
 pub struct ModelWorld {
     pub which: ModelBroadPhase,
     pub tick_seconds: f64,
