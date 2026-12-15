@@ -31,9 +31,10 @@ pub struct StepReport {
     /// run: the field only. `step` writes 0 here until the build run**; the acceptance
     /// tests of Phase 4 fail on it.
     pub pairs: u32,
-    /// Enabled bodies whose stored position lies outside the working range at the end of
-    /// the tick (`docs/phases/phase-04/PLAN.md`, the world bound; proposed in
-    /// `docs/DECISIONS.md` D-041). **Phase 4 plan run: the field only; `step` writes 0.**
+    /// Bodies in use, enabled or not, whose stored position has a coordinate beyond the
+    /// working range of 4,000 m at the end of the tick (`docs/phases/phase-04/PLAN.md`,
+    /// the world bound; proposed in `docs/DECISIONS.md` D-041; AT-04-05). **Phase 4 plan
+    /// run: the field only; `step` writes 0.**
     pub out_of_range_bodies: u32,
 }
 
