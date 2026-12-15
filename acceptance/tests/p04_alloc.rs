@@ -4,7 +4,8 @@
 //! moves, disables and wakes bodies between the steps.
 //!
 //! This file is a test binary of its own with one test in it: `support/p04_counting.rs`
-//! replaces the global allocator and counts for the whole process.
+//! replaces the global allocator and counts every thread of the process but the test
+//! harness's own, which allocates when it prints that a test is slow.
 //!
 //! Tolerance: none. "Reason: the requirement is zero (BRIEF section 8)."
 //!
@@ -197,4 +198,9 @@ fn at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4() {
             );
         }
     }
+    println!(
+        "E6 in Phase 4: kept apart and not counted: {:?} by threads that were there before \
+         the test started: [1, 1, 0] of the counter's own check, the rest of the test harness",
+        counting::of_the_harness()
+    );
 }
