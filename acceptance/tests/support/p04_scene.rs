@@ -869,6 +869,17 @@ impl Subject for EngineSubject<'_> {
     }
 }
 
+/// Random scenes for each seed. Scene 0 has 10 shapes and scene 1 has 2,000, the two ends
+/// of AT-04-01's range; the others have a number between, uniform in the logarithm.
+pub const SCENES: usize = 5;
+
+/// "The scenes of AT-04-01" for one seed, which AT-04-02 and AT-04-03 use again.
+pub fn scenes_of(seed: u64) -> Vec<Scene> {
+    (0..SCENES)
+        .map(|case| Scene::random(seed, case as u64, draw_shape_count(seed, case)))
+        .collect()
+}
+
 /// Draws the number of shapes of scene `case`, with both ends of the range always there
 /// (`ACCEPTANCE.md` section 1): case 0 has 10 shapes, case 1 has 2,000, and every other
 /// case a number between them, uniform in the logarithm.
