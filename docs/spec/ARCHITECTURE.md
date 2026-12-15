@@ -364,8 +364,11 @@ world.debug_contacts() / debug_islands() / debug_aabbs() / debug_joint_errors() 
   only until the build run).** The table in `docs/phases/phase-04/PLAN.md` section 3 is
   the API; where it differs from the block above, the table is right.
   - `ray_cast`, `ray_cast_all` and `overlap` return a `Result`. Shapes are solid for a
-    ray. An overlap query takes a sphere or a box; a capsule or a hull as the query volume
-    is `Unsupported` until Phase 6. `shape_cast` and `closest_point` come later.
+    ray. The normal of a hit is the shape's outward surface normal at the hit point; a ray
+    that starts inside a shape hits it at t = 0 with the normal against the ray (D-043,
+    points 2 and 4; a host layer may show its users another behaviour). An overlap query
+    takes a sphere or a box; a capsule or a hull as the query volume is `Unsupported` until
+    Phase 6. `shape_cast` and `closest_point` come later.
   - The shapes of a disabled body are in no pair and no query finds them. A sleeping body
     is found like an awake one.
   - `World::reserve`, `capacity`, `in_use`, `rebuild_broadphase`, `debug_pairs`,

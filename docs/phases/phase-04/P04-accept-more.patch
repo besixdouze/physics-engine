@@ -1,7 +1,8 @@
 P04-accept-more.patch: one sentence of the locked docs/spec/ACCEPTANCE.md. THE USER DID NOT
 ORDER THIS PATCH; their order names BC-49 to BC-51, which are P04-accept.patch. It is here
 because one of their decisions changes this sentence, and no further run is needed if they
-want the words. Written in the Phase 4 plan fix run. NOT APPLIED: the file is locked.
+want the words. Written in the Phase 4 plan fix run; in run 2 only the id below that goes
+with P04-accept.patch changed, because that patch did. NOT APPLIED: the file is locked.
 
 What it changes (docs/research/BRIEF_CHANGES.md, BC-52):
   AT-04-04, "Expected": a request for more than 2^24 pairs is refused like one for more than
@@ -14,7 +15,7 @@ quotes D-042, so it does not depend on this patch.
 git blob id of docs/spec/ACCEPTANCE.md (the `index` line below):
   before  e9dc8b224c66e257c0d77d25528bc1e8b7df53fd
   after   cf76ca94094b44e80bd93029beed6f181576063c  (alone)
-  after   de75e961e1e35cb9e95fcef8dbac43b92959ff88  (with P04-accept.patch, in any order)
+  after   a06c75868d1e49200c78d11a9ecbc70ae0e9132d  (with P04-accept.patch, in any order)
 
 To apply, in the project folder:
   git apply --check docs/phases/phase-04/P04-accept-more.patch

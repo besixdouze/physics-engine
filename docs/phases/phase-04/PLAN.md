@@ -1,16 +1,19 @@
 # Phase 4 plan: broad-phase, queries and a debug viewer
 
 - Run type: plan (2026-12-14), then plan fix (2026-12-15) on your answers, which are
-  **D-042** in `docs/DECISIONS.md`. Lock code of both orders: 379150d4eb76.
-- **Status: your answers are in this plan and in the tests. No Phase 4 test is locked
-  yet.** The tests in `acceptance/tests/p04_*.rs` are written: 24. 17 of them fail at the
-  engine's `unimplemented!()` stubs, at the missing world bound, at the missing pair limit
-  or at image format version 1; 7 pass, because they hold Phase 3 code in place (section
-  9). No engine code of Phase 4 exists.
-- **What has to happen before a build run:** you review and lock the Phase 4 tests, apply
-  `P04-locked.patch` (two helpers of Phase 3) and `P04-accept.patch` (`ACCEPTANCE.md`), and
-  answer the font licence question of section 6.2. `P04-accept-more.patch`, one sentence
-  of AT-04-04 about pairs (BC-52), is offered and was not ordered.
+  **D-042** in `docs/DECISIONS.md`, then plan fix run 2 (2026-12-15) on the test review
+  (`P04-test-REVIEW.md`) and your order, **D-043**. Lock code of the three orders:
+  379150d4eb76.
+- **Status: your answers and the review's findings are in this plan and in the tests. No
+  Phase 4 test is locked yet.** The tests in `acceptance/tests/p04_*.rs` are written: 24.
+  17 of them fail at the engine's `unimplemented!()` stubs, at the missing world bound, at
+  the missing pair limit or at image format version 1; 7 pass, because they hold Phase 3
+  code in place (section 9). No engine code of Phase 4 exists.
+- **What has to happen before a build run:** you lock the Phase 4 tests (a second look at
+  what run 2 changed is yours to order), and apply `P04-locked.patch` (two helpers of
+  Phase 3) and `P04-accept.patch` (`ACCEPTANCE.md`). The font licences are accepted for the
+  viewer only (D-043, point 5). `P04-accept-more.patch`, one sentence of AT-04-04 about
+  pairs (BC-52), is offered and was not ordered.
 - Words in quotation marks after a file name are copied from that file.
 - Labels: RUN means I ran it in this run and saw the output. NOT RUN means I did not.
   VERIFIED, INFERENCE and UNVERIFIED are for claims about sources (section 12).
@@ -23,8 +26,9 @@
    know versions 1 and 2, each with its own table; nothing that they check of version 1
    is looser. They do not say which version the engine must write. `p04_image.rs` does.
    NOTES.md has what was run: the 31 tests of Phase 3 pass with the patch on today's
-   engine and on a throwaway engine that writes version 2, and three wrong version 2
-   engines are refused.
+   engine and on a throwaway engine that writes version 2, and wrong version 2 engines are
+   refused. In run 2 its rule for a box became the loader's own, `min <= max` (D-043,
+   point 6).
    - **One rule here is mine and not yours yet: the loader does not judge whether a stored
      box holds its shape** (C3). My first rule, to refuse such an image, fails two locked
      tests.
@@ -45,13 +49,14 @@
 5. **Seven new tests pass before the build run** (`p04_owed.rs`). The gate check warns
    about each. That is as it must be: they are the locked tests the Phase 3 gate review
    found missing, for code that exists. Each runs wrong models of its rule first.
-6. **Four of the 17 failing tests have never met an engine that could pass them:** the
-   three query tests and the E5 test, which asks queries. Their pass rules ran on models
-   (section 13). The other 13 passed on a throwaway engine in the plan fix run.
+6. **All 24 tests have met an engine that passes them:** the reviewer's throwaway engine,
+   which has queries (section 13). It is one engine, written by one model. An engine that
+   works in another way and is right could still meet a rule that is too tight.
 7. **New tolerances.** Every one is a named constant with its reason beside it:
-   `bp::BOX_SLACK_ABS` and `BOX_SLACK_REL` (1e-5); `POINT_GAPS` (4 `f32` steps),
-   `NORMAL_LENGTH` and `NORMAL_AGAINST` (1e-3) in `p04_queries.rs`. AT-04-03's own
-   "1e-4 relative + 1e-5 m" is used as written.
+   `bp::BOX_SLACK_ABS` and `BOX_SLACK_REL` (1e-5); `query::POINT_GAPS` (4 `f32` steps) and
+   `query::NORMAL_TOLERANCE` (1e-3, new in run 2) in `p04_query.rs`; `NORMAL_LENGTH` and
+   `NORMAL_AGAINST` (1e-3) in `p04_queries.rs`. AT-04-03's own "1e-4 relative + 1e-5 m" is
+   used as written.
 
 ## 1. Goal, and what Phase 4 builds and does not
 
@@ -85,7 +90,7 @@ debug and in release. A unit test of a formula covers a range of inputs.
 
 | # | Step | Passes when it is done |
 |---|---|---|
-| 0 | **Yours, before the run:** the review of the tests; `P04-locked.patch` and `P04-accept.patch`; the lock; the font licences (6.2) | the 31 tests of Phase 3 pass with the patch |
+| 0 | **Yours, before the run:** `P04-locked.patch` and `P04-accept.patch`; the lock | the 31 tests of Phase 3 pass with the patch |
 | 1 | `phys_math::Aabb`: join, grow, overlap, contains. `phys_collision`: the tight box of a sphere, a box, a capsule and a hull at a pose; the reach box; the box of a motion. Computed as C2 says | unit tests: every box holds every corner and extreme point of its shape, over random poses and sizes from 0.01 to 100 m |
 | 2 | The dynamic tree in `phys_collision` (C1): node pool, insert, remove, move, walk with a fixed stack, rebuild in ascending shape index | unit tests: every leaf is reachable once; a parent holds its children; a box query equals a loop over all leaves; the height stays under the stack's room |
 | 3 | The broad-phase in `phys_world`: a box for every shape; commands that create, move or remove a shape update the tree in the same call; stage 1 finds and sorts the pairs (C4, C5); the refit of stages 6 and 8; `StepReport.pairs`; `debug_pairs`, `debug_aabbs`, `in_use`, `capacity`, `rebuild_broadphase` | `at_04_01_pairs_equal_brute_force`; `at_04_02_pair_order_restore_and_rebuild` (its restore part passes after step 4) |
@@ -220,7 +225,9 @@ distance and is in ascending shape index. Every function goes through the determ
 math module: a query result feeds game logic and is in the hash lines of E5.
 
 **C9. What a ray is** (AT-04-06, proposed). Shapes are solid: a ray that starts inside a
-shape hits it at distance 0, at its origin, with the normal against the ray. The
+shape hits it at distance 0, at its origin, with the normal against the ray (D-043, point
+4). Every other hit has the shape's outward surface normal at the hit point (D-043, point
+2); at an edge or a corner, that of any face that meets there. The
 direction must have a length within 1e-3 of 1 and is then normalised, as a rotation is
 (`ARCHITECTURE.md` 6). `max_distance` is finite and not negative; 0 is allowed. Anything
 else, and any NaN or infinity, is `InvalidArgument`. A buffer that is too small is
@@ -253,7 +260,7 @@ them:
 
 | Where | Rule | Returns |
 |---|---|---|
-| What "inside" is | every coordinate of the position is within 4,000 m of zero; 4,000 m itself is inside | |
+| What "inside" is | every coordinate of the stored position, the centre of mass, is within 4,000 m of zero; 4,000 m itself is inside | |
 | `create_body` | a position outside is refused; nothing changes, no slot is taken | `InvalidArgument`, the code it already gives for a number that is not finite |
 | `set_body_state` | the same | `InvalidArgument` |
 | the loader of an image | **"any image the engine writes, its loader must accept."** A body outside is taken as it is and counted: `World::out_of_range_bodies` of the loaded world. Only a position that is not finite is refused | `Ok`; `BadImage` at the field for NaN and infinity |
@@ -281,9 +288,10 @@ Known consequences, named to you in D-041 (point 2 e) and not changed by your an
 3. **Which point of a body the bound is on.** The image holds the centre of mass, and the
    loader and the count use it. `create_body` gets the origin, and a new body has no
    shape, so the two are the same point. For `set_body_state` on a body whose shapes put
-   its centre of mass away from its origin I propose the stored position too, so that one
-   rule holds everywhere. **No test holds this case**; and `create_shape` can still move
-   a centre of mass across the face, and is not refused.
+   its centre of mass away from its origin it is the stored position too, so that one rule
+   holds everywhere (D-042, point 2). **Tested since plan fix run 2** (finding m3), for the
+   command, the count and the loader. `create_shape` can still move a centre of mass
+   across the face, and is not refused; no test holds that.
 4. `gravity_scale` has no range (STATUS, the reminder for this phase): unchanged.
 
 ## 6. The viewer: package, dependencies and licences
@@ -348,10 +356,10 @@ each with `=` in the package's `Cargo.toml`; `Cargo.lock` pins the rest.
     | `unicode-ident` 1.0.27, `unicode-properties` 0.1.5 | (MIT OR Apache-2.0) AND Unicode-3.0 | the same, for the Unicode tables |
     | `clipboard-win` 5.5.0, `error-code` 3.4.0 | BSL-1.0 (Boost) | permissive. Named in `Cargo.lock` and built on none of the three systems |
 
-  - **Asked: are OFL-1.1 and the Ubuntu font licence accepted for the viewer?** I recommend
-    yes: the viewer is a tool, and no engine crate sees the fonts. What the three licences
-    say is from memory and not from their texts: UNVERIFIED. The other way: a font file
-    under a licence you choose, given to egui by the viewer.
+  - **"Fonts OFL-1.1 and the Ubuntu font licence: accepted for the viewer only"** (D-043,
+    point 5). No engine crate, and no binding, may depend on `epaint_default_fonts`. What
+    the licences say is from memory and not from their texts: UNVERIFIED. The build run
+    reads the texts and puts them beside the viewer.
   - 50 crates have no licence file in their package, only the field (all of the egui
     family and the macOS `objc2` family among them). That matters when a binary of the
     viewer is given to others: the notices have to be collected from the repositories.
@@ -388,7 +396,7 @@ NOTES.md, from phase 4".
 | 5 | AABB drawing | a switch; the boxes are `debug_aabbs`; pairs from `debug_pairs` are tinted |
 | 6 | stats | tick, bodies, awake and asleep, shapes, pairs, bodies outside the bound, physics milliseconds, draw calls and instances |
 | 7 | instancing | with 10 and with 2,000 copies of a sphere the pass has the same number of draw calls |
-| 8 | no physics code of its own | `cargo tree -p sandbox_desktop`; the viewer's source calls `phys_world` for every motion and query |
+| 8 | no physics code of its own | `cargo tree -p sandbox_desktop` shows no physics or collision library. **It cannot show code that the viewer writes itself, so the gate review reads the viewer's source as well** (finding m6): every motion comes from `World::step()`, every query from `phys_world`, and there is no integrator, no pair test and no ray test in it |
 
 ## 7. The scenes for E10
 
@@ -451,31 +459,34 @@ against release by hand.
 
 24 new tests in 9 files; under `acceptance/tests/support/` the module file `p04.rs`, 5
 helper files and one allocator. Seeds: `p03::rng::seeds()`, which is the three fixed seeds
-and one more from `PHYS_ACCEPT_SEED` when the gate review sets it, as in Phase 3. Every oracle works in `f64` and imports nothing from the engine. Every
-N-oracle runs before the first engine call, so it runs today.
+and one more from `PHYS_ACCEPT_SEED` when the gate review sets it, as in Phase 3. Every
+oracle works in `f64` and imports nothing from the engine. Every N-oracle runs before the
+first engine call, so it runs today. `ACCEPTANCE.md` section 1 asks for 100 cases for each
+seed "unless it says otherwise"; where a test has fewer, `P04-accept.patch` writes the real
+number and the reason into its text (D-043, point 3; BC-55).
 
 | Gate item | Test | Parameter ranges | Oracle or formula | Wrong implementation it catches |
 |---|---|---|---|---|
-| G4.1 | `at_04_01_pairs_equal_brute_force` | 5 scenes for each seed: 10, 2,000 and three counts between, log-uniform; sizes 0.01 to 100 m with one shape at each end; a kinematic body at 20 m/s; 60 and 120 Hz; 300 ticks; between ticks bodies are teleported, created, removed, disabled, put to sleep, changed in type. And a scene of 10 balls built by hand | every pair of shapes; the exact box of each in `f64` (`p04_bp.rs`, `p04_geom.rs`) | models rejected: tight box enlarged, no refit, no motion box, every pair listed, huge boxes, pairs of sleeping bodies |
+| G4.1 | `at_04_01_pairs_equal_brute_force` | 5 scenes for each seed: 10, 2,000 and three counts between, log-uniform; sizes 0.01 to 100 m with one shape at each end; a kinematic body at 20 m/s; 60 and 120 Hz; 300 ticks; between ticks bodies are teleported, created, removed, disabled, put to sleep, changed in type. And a scene of 10 balls built by hand | every pair of shapes; the exact box of each in `f64` (`p04_bp.rs`, `p04_geom.rs`) | models rejected: tight box enlarged, no refit, no motion box, every pair listed, huge boxes, pairs of sleeping bodies. Every seed must hold at least ten pairs a tick of two shapes of which one is 1,000 times as large as the other |
 | G4.2 | `at_04_02_pair_order_restore_and_rebuild` | the same scenes; restore tick and rebuild tick in 1 to 300, both ends among the first scenes | ascending key at every tick; state hash, pair list and boxes of every later tick equal the uninterrupted run's, after a rollback restore, after an image read into a new world, and after `rebuild_broadphase` | an unsorted list; a pair order that changes at a rebuild (a comparison of state hashes alone would pass it); boxes made anew at a restore |
-| G4.3 | `at_04_03_rays_equal_brute_force` | 10,000 rays for each scene, asked at 20 moments of its 300 ticks | every shape tested (`p04_query.rs`): nearest hit, distance within 1e-4 relative + 1e-5 m, all hits in the order distance then shape index; the hit point and the normal | first hit found in place of the nearest; hits in the order found; a shape tested as its box |
+| G4.3 | `at_04_03_rays_equal_brute_force` | 10,000 rays for each scene, asked at 20 moments of its 300 ticks | every shape tested (`p04_query.rs`): nearest hit, distance within 1e-4 relative + 1e-5 m, all hits in the order distance then shape index; the hit point; the normal is the shape's outward surface normal at the hit point within 1e-3 (on a round surface also `e / r`) | first hit found in place of the nearest; hits in the order found; a shape tested as its box; a normal that is always against the ray, points inwards, is not turned with the body or comes from the middle of the shape; a grazing hit before or after the shape |
 | G4.3 | `at_04_03_overlaps_equal_brute_force` | 10,000 spheres and boxes for each scene, at 20 moments | every shape tested: the set, in ascending shape index | a set from boxes; a tree walk that stops early; a wrong count |
-| G4.3, G4.5 (proposed AT-04-06) | `at_04_06_query_arguments` | directions that are not unit, NaN, infinite; negative and infinite lengths; a buffer one short; capsule and hull volumes; a disabled, a sleeping and a filtered body | fixed answers: `InvalidArgument`, `BufferTooSmall` with the count, `Unsupported`; the row of shapes is first checked with the oracle | a NaN that reaches the tree; a direction used without normalising; hits dropped when the buffer is full |
-| G4.5 | `at_04_04_body_capacity`, `at_04_04_shape_capacity` | capacities 16 to 4,096 and 16 to 8,192, both ends and four between, log-uniform | filled to the capacity the API reports, then one more: `CapacityExceeded` with the kind and the number; image and hash unchanged; after `reserve` the call succeeds | a hidden larger buffer; a refusal that takes a slot; success for a shape that is not stored |
-| G4.5 | `at_04_04_pair_capacity` | pair room 16 to 65,536, both ends and four between | the scene is built so that the brute-force finder counts exactly one pair more than the room; refused twice with that number; image, hash and tick unchanged; after `reserve` the run equals a world that had twice the room from the start | a list cut off at the capacity; a step that is half done; `needed` that is the capacity plus one |
+| G4.3, G4.5 (proposed AT-04-06) | `at_04_06_query_arguments` | directions that are not unit, NaN, infinite; negative and infinite lengths; a buffer one short; capsule and hull volumes; a disabled, a sleeping and a filtered body; four rays that start inside a shape | fixed answers: `InvalidArgument`, `BufferTooSmall` with the count, `Unsupported`; from inside a shape: distance 0, the point is the origin, the normal is against the ray; the row of shapes is first checked with the oracle | a NaN that reaches the tree; a direction used without normalising; hits dropped when the buffer is full; a start inside that misses, or that has a face's normal |
+| G4.5 | `at_04_04_body_capacity`, `at_04_04_shape_capacity` | capacities 16 to 4,096 and 16 to 8,192, 100 cases for each seed, both ends among them, log-uniform | filled to the capacity the API reports, then one more: `CapacityExceeded` with the kind and the number; image and hash unchanged; after `reserve` the call succeeds | a hidden larger buffer; a refusal that takes a slot; success for a shape that is not stored |
+| G4.5 | `at_04_04_pair_capacity` | pair room 16 to 65,536, both ends among them; for each seed 100 cases in which one pair is too many and 100 in which the last body adds many pairs at once | the scene is built so that the brute-force finder counts the number it plans, more than the room; in the second hundred it is more than the room plus one; refused twice with that number; image, hash and tick unchanged; after `reserve` the run equals a world that had twice the room from the start | a list cut off at the capacity; a step that is half done; `needed` that is the capacity plus one |
 | E4 | `at_03_08_the_image_holds_the_enlarged_boxes` (`p04_image.rs`) | for each seed two scenes of AT-04-01's generator, 10 shapes at 60 Hz and 100 at 120 Hz, 60 ticks with commands; then in the image of a small world the stored box made larger, grown over another shape, collapsed to a point, and left behind by a moved body; non-finite numbers, minimum above maximum, a box in a free slot | the test's own offsets: version 2, the boxes of `debug_aabbs` in the records; a larger box is used after a load; a box that does not hold its shape is kept in the bytes and not used; the bad ones are `BadImage` | version 1; boxes not saved, or in another order; a loader that refuses, refits or believes a stale box |
 | G4.5 | `at_04_04_a_request_above_the_limit_allocates_nothing` | 2^24 + 1 up to `u32::MAX`, for bodies, shapes and pairs, in `WorldConfig` and in `reserve` | a counting allocator: zero allocations; state and capacity unchanged. A request that can be met must be counted | an allocation before the check |
-| world bound (proposed AT-04-05) | `at_04_05_commands_refuse_a_position_outside_the_bound` | 3 body types; 6 positions on the faces (accepted); 18 outside, from the first `f32` beyond to `f32::MAX` | fixed answers; the accepted position is stored bit for bit | no bound; a ball; a bound without its edge; a bound on one axis |
+| world bound (proposed AT-04-05) | `at_04_05_commands_refuse_a_position_outside_the_bound` | 100 cases for each seed; 3 body types; 6 positions on the faces (accepted); 18 outside, from the first `f32` beyond to `f32::MAX`; and bodies whose centre of mass is 1 to 10 m from the origin, the two on different sides of a face | fixed answers; the accepted position is stored bit for bit; the centre of mass decides | no bound; a ball; a bound without its edge; a bound on one axis; a bound or a count on the origin |
 | world bound | `at_04_05_the_loader_takes_a_position_outside_the_bound_and_counts_it` | images with 1 to 6 bodies set outside on each axis and side, from the first `f32` beyond to `f32::MAX`; on a face; NaN and both infinities | taken, the bytes kept, the count right after the load and after a step equal to the number of bodies moved; on a face: not counted; not finite: `BadImage` at the field; the commands keep their bound after the load | a loader that refuses, or takes and does not count; one that takes NaN |
 | world bound | `at_04_05_the_loader_takes_every_image_the_engine_writes` | worlds whose bodies leave the bound, at 60 and 120 Hz, the image taken whenever the count changes; the scene with bodies at 1e30 m/s | the loaded world has the same hash and count, and steps like the first one for 10 ticks | a loader with a bound; a count that starts at the first step; a box too large for an `f32` |
 | world bound | `at_04_05_a_body_that_leaves_the_bound_is_counted_and_not_touched` | 12 bodies for each case: at rest on a face, moving in, kinematic and dynamic ones that leave, one that falls out, one thrown out and back; 60 and 120 Hz | the free-fall table of AT-03-01 for the positions; the count between "outside for certain" and "outside at the most", and equal to the stored positions | models rejected: clamped, stopped, counts nothing, counts the face, counts only the tick of leaving, skips kinematic bodies, counts by distance |
 | G4.1, world bound | `at_04_05_pairs_with_bodies_far_outside_the_bound` | 8 balls, among them 1e30 m/s, 1e6 m/s and a kinematic one at 1e5 m/s; 120 ticks | the brute-force finder | a broad-phase that finds nothing once a body is far away |
 | E5 | `at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4` | the scenes of AT-04-01; 300 ticks; 200 rays and 200 overlaps at five moments | two runs compared; every 60th tick against the brute-force finder | models: an unsorted list changes the pair lines only; huge boxes change the box lines and no state line |
 | E6 | `at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4` | the scenes of AT-04-01 with the host's commands; 10 + 1,000 ticks, the first step counted | a counting allocator around `step()`; the reported pairs are the list's length; scenes of 100 shapes or more must have pairs | models counted: a buffer that grows with the pairs, a stable sort, a stack made in every step |
-| owed (proposed AT-03-14) | `at_03_14_kinematic_motion` | 40 cases: speed 1 to 20 m/s, g 1 to 20, 0.25 to 4 s, damping 0.1 to 2, gravity scale 0.5 to 2, spin 0 to 10 rad/s | `x0 + v t` within AT-03-01's bound; the velocity unchanged, bit for bit; a static body does not move | gravity or damping on a kinematic body (the review's mutation M16) |
+| owed (proposed AT-03-14) | `at_03_14_kinematic_motion` | 100 cases for each seed, at both rates: speed 1 to 20 m/s, g 1 to 20, 0.25 to 4 s, damping 0.1 to 2, gravity scale 0.5 to 2, spin 0 to 10 rad/s | `x0 + v t` within AT-03-01's bound; the velocity unchanged, bit for bit; a static body does not move | gravity or damping on a kinematic body (the review's mutation M16) |
 | owed (proposed AT-03-15) | `at_03_15_sums_of_products_are_rounded_once` | 2,000 cases of sums that cancel and are exact in `f64` | the exact value | a sum in `f32` (mutation M08b) |
 | owed (proposed AT-03-16) | `at_03_16_free_lists_are_stacks` | 600 random creates and destroys, room for 24 | a model stack | first in, first out (mutation M13); lowest free index |
-| owed (proposed AT-03-17) | four tests `at_03_17_*` | 12 cases each | the rules of D-039: a restore removes later assets; a push on a body with no mass is `Unsupported`; a hull of a missing asset is `AssetMissing`; the loader refuses a push on a static or kinematic body | each rule left out |
+| owed (proposed AT-03-17) | four tests `at_03_17_*` | 100 cases each, for each seed | the rules of D-039: a restore removes later assets; a push on a body with no mass is `Unsupported`; a hull of a missing asset is `AssetMissing`; the loader refuses a push on a static or kinematic body | each rule left out |
 
 ## 10. Risks, and what happens if a test cannot pass honestly
 
@@ -486,12 +497,13 @@ range, and it does not detect a scene.
 - **R1. The locked image format** (section 0, point 1). The build run cannot write format
   version 2 without your patch: AT-03-08 would fail.
 - **R2. Time in CI.** The job limit is 30 minutes for format, lint, tests in debug and in
-  release. Today the debug tests of Phase 3 take about 90 s here (RUN). The oracle of
-  AT-04-01 looks at every pair of up to 2,000 shapes at every tick; my estimate for its
-  side alone is a few minutes in debug on this PC (not measured as a whole: the test
-  stops at the stub). The viewer's crates add build time in two profiles. If the job
-  does not fit, the answer is yours (the limit is in a locked file); the run does not
-  shorten a test.
+  release. **Measured in plan fix run 2 on the reviewer's throwaway engine:** the acceptance
+  crate takes 848 s in debug on this PC with nothing else running, of which 336 s are the
+  queries and 179 s the pairs. CI took 1.0 to 1.5 times this PC's time for the same Phase 3
+  test, so about 14 to 21 minutes of debug tests there (INFERENCE; the real engine has
+  other costs). The release tests and the viewer's crates in two profiles come on top. If
+  the job does not fit, the answer is yours (the limit is in a locked file); the run does
+  not shorten a test.
 - **R3. The viewer's crates on the Linux runner** may need system packages to build.
   UNVERIFIED either way. The workflow is locked and has no install step. The build run
   finds out in a scratch clone before it adds the package; if a package is needed, it
@@ -500,8 +512,9 @@ range, and it does not detect a scene.
 - **R5. A broad-phase without motion boxes is certain to be caught at 60 Hz only.** At
   120 Hz a body at 20 m/s moves 0.167 m in a tick, less than the margins of two fresh
   boxes together. The engine runs the scenes at both rates.
-- **R6. Rules that never met an engine** (section 0, point 6). The query band and the
-  4 `f32` steps of a hit point are the likeliest to be too tight or too loose.
+- **R6. Rules that have met one honest engine only** (section 0, point 6). That engine
+  computes its queries in its own way. The query band, the 4 `f32` steps of a hit point and
+  the normal near an edge are the likeliest to be too tight for another honest engine.
 - **R7. A hull with faces that are nearly in one plane**: the ray and the overlap of the
   engine and of the oracle may disagree inside the band's edge. The scenes draw hulls
   from random points; no test builds a degenerate one on purpose.
@@ -545,7 +558,8 @@ in D-042.
   distance, so ascending shape index.
 - **U10.** No text says whether a query finds a disabled or a sleeping body, or whether a
   disabled body has pairs. C6.
-- **U11.** No text says what a ray does that starts inside a shape. C9.
+- **U11. Answered** (D-043, point 4). No text said what a ray does that starts inside a
+  shape: it hits at t = 0 with the normal against the ray. C9; AT-04-06 in BC-50.
 - **U12.** No call returned "the engine's pair list". `debug_pairs` is new.
 - **U13.** AT-04-04's ranges are read as ranges of the capacity.
 - **U14.** `in_use(Pairs)`: the pairs of the last completed step.
@@ -620,26 +634,42 @@ All RUN on this PC (Windows 11, Rust 1.100.1), in debug and in release.
   A census with the oracle alone (temporary code, removed): of 10,000 rays of a scene
   2,041 to 4,319 hit a shape and 101 to 1,002 hit more than one; 1,813 to 4,009 of
   10,000 volumes touch a shape. So the scenes do exercise the rules.
-- **Capacity.** For all 18 cases the brute-force finder counts exactly the pairs the scene
-  was built for (room 16: 9 bodies, 17 pairs; room 65,536: 559 bodies, 65,537 pairs).
-- **World bound.** With the Phase 3 engine's own paths and the count taken from the
-  stored positions (temporary code, removed), the rule passes in all 24 cases; the worst
-  position error is 0.45 to 0.50 of what AT-03-01's bound allows. Seven wrong models of
-  the count are rejected. The first `f32` beyond 4,000 is asserted to be one gap away.
+- **Capacity.** For every case, now 200 for each seed, the brute-force finder counts
+  exactly the pairs the scene was built for. In the first hundred that is the room plus
+  one, in the second hundred more than that; the test asserts both before it asks the
+  engine.
+- **World bound** (plan run, with the 24 cases of that day). With the Phase 3 engine's own
+  paths and the count taken from the stored positions (temporary code, removed), the rule
+  passes in all 24 cases; the worst position error is 0.45 to 0.50 of what AT-03-01's
+  bound allows. Seven wrong models of the count are rejected. The first `f32` beyond
+  4,000 is asserted to be one gap away.
 - **No allocation.** The four pair models: the one sized at the start is not counted, the
   three others are. With the pair checks switched off (temporary, reverted) the Phase 3
   step ran the 15 scenes for 1,010 ticks each with the commands between the steps and
   allocated nothing, so the scenes and the counter work.
 - **Owed tests.** Each rejects its wrong models (gravity and damping on a kinematic body;
   sums in `f32`; first in, first out) before it asks the engine.
+- **Plan fix run 2, after the test review** (NOTES.md has the output). The workspace as
+  before: 221 pass, 17 fail, the same tests at the same places. On the reviewer's throwaway
+  engine, which has queries, all 55 acceptance tests pass, in debug and in release. Each
+  of the reviewer's 20 wrong engines is refused; two of them were not before (a number
+  needed that is always the capacity plus one; a normal that is always against the ray).
+  Three more wrong engines of this run are refused: zeros in place of the boxes in the
+  image; the bound on the body's origin; the count on the body's origin.
+- **The normal.** On 2,000 rays for each seed the rule accepts the reference in all 6,024
+  to 6,662 hits and rejects the direction against the ray in 858 to 1,031 of them, the
+  inward normal in 863 to 1,033, the normal not turned with the body in 863 to 1,033 and
+  the one from the middle of the shape in 583 to 762. The floor is 200. In each of the 15
+  scenes 867 to 1,864 hits of the engine are such that the direction against the ray would
+  be wrong.
 
-## 14. What the plan run and the plan fix run did not do
+## 14. What the plan run and the two plan fix runs did not do
 
 - No engine code in the project. No locked file, test, tolerance or config changed.
-- **The query tests and the E5 test never ran past their first query** (no engine has
-  queries).
-- No mutation of a real engine (the N-mutations of AT-04-01, 02 and 04 are the gate
-  review's).
+- The tests met one honest engine only, the reviewer's. It is a throwaway, with brute force
+  in place of trees.
+- No mutation of a real engine (the N-mutations of AT-04-01, 02 and 04 ran on throwaway
+  engines; on the real one they are the gate review's).
 - The three patches are made and not applied; that is yours. The patch for the CI file is
   described, not made: it comes in the build run (D-042, point 6).
 - The viewer: nothing of it is built. Its crates were compiled on Windows only.
