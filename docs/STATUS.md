@@ -1,15 +1,16 @@
 # Status
 
-- Current phase: 4 (broad-phase, queries and a debug viewer). **The plan run (2026-12-14)
-  and the plan fix run on your answers (2026-12-15, D-042) are done. No Phase 4 test is
-  locked and no Phase 4 code exists.** Phase 3 is approved and tagged `phase-03-approved`
-  (your words, D-040). **Next, yours, before the build run:**
-  1. have the Phase 4 tests reviewed;
+- Current phase: 4 (broad-phase, queries and a debug viewer). **The plan run (2026-12-14),
+  the plan fix run on your answers (D-042) and the plan fix run 2 on the test review
+  (D-043; both 2026-12-15) are done. No Phase 4 test is locked and no Phase 4 code
+  exists.** Phase 3 is approved and tagged `phase-03-approved` (your words, D-040).
+  **Next, yours, before the build run:**
+  1. if you want it, a second look at what run 2 changed in the tests (NOTES.md, "Review
+     findings handled");
   2. apply `docs/phases/phase-04/P04-locked.patch` (two locked helpers of Phase 3 learn
-     image format version 2) and `P04-accept.patch` (BC-49 to BC-51). Offered and not
-     ordered: `P04-accept-more.patch` (BC-52, one sentence about pairs);
-  3. lock;
-  4. answer the font licence question (D-042, point 7), before the viewer's step.
+     image format version 2) and `P04-accept.patch` (BC-49 to BC-51 and BC-53 to BC-55).
+     Offered and not ordered: `P04-accept-more.patch` (BC-52, one sentence about pairs);
+  3. lock.
 
   The engine code is Phase 3's: `phys_math` (types, the deterministic math
   module, mass properties), `phys_collision` (shape data and hull assets; no collision
@@ -19,10 +20,33 @@
   the broad-phase views and the queries in `crates/phys_world/src/broadphase.rs` and
   `query.rs`, ten functions, each `unimplemented!()`; and two fields of `StepReport`
   (`pairs`, `out_of_range_bodies`) to which `step` writes 0 as a placeholder.
-- Last run: Phase 4 **plan fix run** (2026-12-15), on your answers to D-041 (lock code
+- Last run: Phase 4 **plan fix run 2** (2026-12-15), on the test review
+  (`docs/phases/phase-04/P04-test-REVIEW.md`, verdict FAIL). Its report is
+  `docs/phases/phase-04/NOTES.md`; your order is **D-043** in `docs/DECISIONS.md`. What it
+  did:
+  - **The two major findings are fixed in the tests.** M1: `at_04_04_pair_capacity` has
+    cases where the last body adds many pairs at once. M2: the normal of a ray hit must be
+    the shape's outward surface normal at the hit point, within 1e-3.
+  - **Proof, RUN on the reviewer's throwaway engine in a clone:** the honest engine passes
+    all 55 acceptance tests, in debug and in release. All 20 of the reviewer's wrong engines
+    fail, the two that passed before among them; so do three more of this run (release).
+  - **RUN in the project, debug and release: 221 tests pass, 17 fail,** the same 17 as
+    before, at the same stubs and missing rules. The 31 tests of Phase 3 pass, also with
+    `P04-locked.patch` applied in a fresh clone.
+  - **The case counts** are written into the AT texts with their reasons (BC-55). Where 100
+    cases cost little the test now runs 100.
+  - **Choices of mine that you have not approved** (D-043, "Run's choice"): the tolerance
+    of the normal, what counts at an edge, what is not judged, and the raised counts.
+  - No engine code and no locked file was changed. Three patches changed and are not
+    applied. The gate check: "PLAN: REVIEW THE TESTS", no RED, lock code 379150d4eb76.
+  - **For the build run: CI's limit of 30 minutes may become tight.** The acceptance tests
+    take 848 s in debug on this PC with the throwaway engine (PLAN.md, R2).
+  - CI of this run was not read when this was committed; it is expected to be red on the
+    same 17 tests. CI stays red until the build run.
+- Before it: Phase 4 **plan fix run** (2026-12-15), on your answers to D-041 (lock code
   379150d4eb76 at the start and at the end). Its report is
-  `docs/phases/phase-04/NOTES.md`; your answers are **D-042** in `docs/DECISIONS.md`.
-  What it did:
+  `git show 3947192:docs/phases/phase-04/NOTES.md`; your answers are **D-042** in
+  `docs/DECISIONS.md`. What follows is as that run left it. What it did:
   - **The enlarged boxes are state: image format version 2** (your option B).
     `P04-locked.patch` changes the two locked helpers; they then know versions 1 and 2.
     RUN in a clone: `git apply --check` passes, and the 31 tests of Phase 3 pass with the
@@ -45,7 +69,7 @@
     broad-phase does not use such a box.
   - **The licences of the viewer's 322 crates were read** (PLAN.md 6.2). One is not of the
     kinds you named: the fonts in `epaint_default_fonts` (OFL-1.1 and the Ubuntu font
-    licence).
+    licence). Accepted since, for the viewer only (D-043, point 5).
   - **The counting allocator of Phase 4 had a fault** (D-042, "A correction"): it counted
     the test harness's own thread, so a test longer than 60 seconds could fail an honest
     engine. Fixed. **The locked `p03_alloc.rs` has it too and was not touched**; it takes
@@ -1100,8 +1124,9 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   - **The change of the locked CI file for the Phase 4 hash file comes as a patch in that
     run**, "as in Phase 3" (your words), when the E5 test first passes on this PC. The
     exact change is in PLAN.md section 8.
-  - The licence list of the viewer's crates is made again from the real `Cargo.lock`, and
-    the answer about the fonts is needed before step 10 (PLAN.md 6.2).
+  - The licence list of the viewer's crates is made again from the real `Cargo.lock`
+    (PLAN.md 6.2). **The fonts (OFL-1.1 and the Ubuntu font licence) are "accepted for the
+    viewer only"** (D-043, point 5): no engine crate and no binding may depend on them.
   - The new calls go into the table of `ARCHITECTURE.md` 7 and its unit test.
 - In Phase 7: the plan run names, in its PLAN.md, the gap of row K16 for AT-07-05's
   largest mesh (D-025).
@@ -1133,6 +1158,14 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
      names: `Unsupported` for a push on a body with no mass, `AssetMissing` for a hull
      whose asset is not registered (D-039). If you want other names, say so before the
      C header exists.
+  5. **A ray that starts inside a shape** (your order of 2026-12-15, D-043, point 4). The
+     engine reports a hit at t = 0 with the normal against the ray. **Unity's
+     `Physics.Raycast` ignores a collider it starts inside.** The Unity layer decides which
+     behaviour it exposes; the Phase 5 plan says which, and its test and its documents say
+     it too. The engine's rule stays (AT-04-06). To leave such hits out, the layer can ask
+     `ray_cast_all` and skip the hits at distance 0 (the run's suggestion, not tried). That
+     Unity does this is your statement; no run has tried it in Unity or opened its manual
+     for it.
 - **Before the Phase 8 plan run: REQUIRED, the 20-cube stack** (your condition of
   2026-12-08; D-031, point 1 a). The Phase 8 plan run does not start until this is done
   and reported to you. Nothing of it is done yet; you order it when you want it.
@@ -1482,7 +1515,9 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   did not order, in `P03-accept-more.patch`: **applied by you** at the approval of Phase 3
   (commit ec4e945; D-040). **BC-49 to BC-51** (the words for AT-03-14 to AT-03-17,
   AT-04-05 and AT-04-06) are in `docs/phases/phase-04/P04-accept.patch`, on your order
-  (D-042, point 9): **not applied; you apply it when the Phase 4 tests are locked.**
+  (D-042, point 9), and so are **BC-53 to BC-55** (the normal of a ray hit, many pairs at
+  once, the real case counts; your order D-043): **not applied; you apply it when the
+  Phase 4 tests are locked.**
   **BC-52** (AT-04-04 names pairs too) is in `P04-accept-more.patch`; you did not order
   it: **not applied.**
 - Evidence that is not in the project: the first Phase 0 run's saved page copies and its

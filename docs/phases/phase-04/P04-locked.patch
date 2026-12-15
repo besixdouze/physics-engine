@@ -1,6 +1,8 @@
 P04-locked.patch: the two locked helpers of Phase 3 learn image format version 2
-(docs/DECISIONS.md D-042, point 1: option B). Written in the Phase 4 plan fix run. NOT
-APPLIED: both files are locked, and only the user changes them.
+(docs/DECISIONS.md D-042, point 1: option B). Written in the Phase 4 plan fix run; one
+comparison changed in plan fix run 2 (D-043, point 6: `min <= max` in place of `min < max`,
+finding m4 of P04-test-REVIEW.md). NOT APPLIED: both files are locked, and only the user
+changes them.
 
 What it changes:
   1. acceptance/tests/support/p03_image.rs: `parse_frame` takes format versions 1 and 2 and
@@ -10,8 +12,8 @@ What it changes:
      offset 80) and `aabb_max` (Vec3, offset 92) at the end of a shape's record, 104 bytes in
      place of 80. The table of version 1 is not touched. A schema with the record of 104
      bytes is compared with version 2, part for part and field for field. In an image of
-     version 2 a shape in use must have a box (six finite numbers, min below max) and a free
-     slot must be zero over all 104 bytes.
+     version 2 a shape in use must have a box (six finite numbers, no min above its max: the
+     loader's own rule, NETCODE.md 6) and a free slot must be zero over all 104 bytes.
 No test file changes: p03_state.rs compiles and runs as it is. No tolerance, no count, no
 pass rule of version 1 changes. NETCODE.md, SNAPSHOT.md, MATH.md and ARCHITECTURE.md are not
 locked, so they are changed directly and are not in here.
@@ -25,15 +27,18 @@ Checked in a clone (the commands and their output are in NOTES.md):
   - with today's engine, which writes version 1: the 31 tests of Phase 3 pass;
   - with a throwaway engine that writes version 2 (it was never in the project): the 31 pass
     in debug and in release;
-  - three wrong engines are refused by at_03_08_image_layout_matches_snapshot_md: the record
-    of 104 bytes under version word 1; the two box fields in the other order; zeros in
-    place of the box.
+  - two wrong engines are refused by at_03_08_image_layout_matches_snapshot_md: the record
+    of 104 bytes under version word 1; the two box fields in the other order;
+  - a third, which writes zeros in place of the box, was refused there too while the rule
+    was `min < max`. Six zeros are a box by NETCODE.md 6, so this helper now takes them, and
+    at_03_08_the_image_holds_the_enlarged_boxes (p04_image.rs) refuses that engine: a box
+    must hold its shape.
 
 git blob ids (the `index` lines below; `git hash-object <file>` prints them):
   p03_image.rs   before 87b210c714324d94c2c4d181059c9789a8ec2013
                  after  96a21d6372b50148a009dda6a6dfe3e777ac3529
   p03_layout.rs  before b7fda733135494954d685e898019e29b59579a62
-                 after  193176441f06eb516c7ce98f07c42d78e76bdcfd
+                 after  56bcb4528cdeac4e784da0ee35ad762e5dfb1716
 
 When to apply: before the Phase 4 build run starts, best together with the lock of the Phase 4
 tests. Without it the build run goes red in Phase 3 tests as soon as the engine writes
@@ -131,7 +136,7 @@ index 87b210c714324d94c2c4d181059c9789a8ec2013..96a21d6372b50148a009dda6a6dfe3e7
      ("world", "tick"),
      ("world", "tick_nanos"),
 diff --git a/acceptance/tests/support/p03_layout.rs b/acceptance/tests/support/p03_layout.rs
-index b7fda733135494954d685e898019e29b59579a62..193176441f06eb516c7ce98f07c42d78e76bdcfd 100644
+index b7fda733135494954d685e898019e29b59579a62..56bcb4528cdeac4e784da0ee35ad762e5dfb1716 100644
 --- a/acceptance/tests/support/p03_layout.rs
 +++ b/acceptance/tests/support/p03_layout.rs
 @@ -1,8 +1,17 @@
@@ -299,14 +304,15 @@ index b7fda733135494954d685e898019e29b59579a62..193176441f06eb516c7ce98f07c42d78
      if own.len() != other.len() {
          return Err(format!(
              "{} parts, SNAPSHOT.md has {}",
-@@ -695,10 +786,14 @@ fn close(what: &str, got: f64, want: f64, allowed: f64) -> Result<(), String> {
+@@ -695,10 +786,15 @@ fn close(what: &str, got: f64, want: f64, allowed: f64) -> Result<(), String> {
  /// The pass rule of the layout test for an image: the test's own table tiles it, and every
  /// value the test put into the world is at the offset, of the size and in the byte order
  /// that `SNAPSHOT.md` gives, with the meaning it gives (the centre of mass in `position`,
 -/// links as slot numbers, free slots as zeros).
 +/// links as slot numbers, free slots as zeros). In format version 2 every shape in use also
-+/// has a box: six finite numbers, no side turned around. That the box is the right one is
-+/// not judged here: the Phase 4 tests compare it with the shape's exact box (AT-04-01).
++/// has a box by the rule of `NETCODE.md` 6: six finite numbers, no minimum above its
++/// maximum. That the box is the right one is not judged here: the Phase 4 test of the boxes
++/// in the image compares it with the shape's exact box (`acceptance/tests/p04_image.rs`).
  pub fn check(bytes: &[u8], want: &ExpectImage, limits: &Limits) -> Result<(), String> {
      let fields = image::walk(bytes, &SECTIONS)
          .map_err(|why| format!("the layout of SNAPSHOT.md does not fit the image: {why}"))?;
@@ -315,7 +321,7 @@ index b7fda733135494954d685e898019e29b59579a62..193176441f06eb516c7ce98f07c42d78
      let r = Reader { bytes, fields };
 
      // Section 2.
-@@ -790,11 +885,21 @@ pub fn check(bytes: &[u8], want: &ExpectImage, limits: &Limits) -> Result<(), St
+@@ -790,11 +886,21 @@ pub fn check(bytes: &[u8], want: &ExpectImage, limits: &Limits) -> Result<(), St
          }
          if r.u32("shapes", k, "in_use")? == 0 {
              let start = r.at("shapes", k, "in_use")? + 4;
@@ -329,7 +335,7 @@ index b7fda733135494954d685e898019e29b59579a62..193176441f06eb516c7ce98f07c42d78
 +            let min = r.floats("shapes", k, "aabb_min", 3)?;
 +            let max = r.floats("shapes", k, "aabb_max", 3)?;
 +            let is_box =
-+                (0..3).all(|i| min[i].is_finite() && max[i].is_finite() && min[i] < max[i]);
++                (0..3).all(|i| min[i].is_finite() && max[i].is_finite() && min[i] <= max[i]);
 +            if !is_box {
 +                return Err(format!(
 +                    "shape slot {k} is in use and its box is {min:?} to {max:?}"

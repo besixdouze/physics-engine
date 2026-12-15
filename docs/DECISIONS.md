@@ -4252,9 +4252,9 @@ is about the lab, not the engine.**
   - The licences were checked as ordered, transitive packages included: PLAN.md section
     6.2. No package is under a copyleft licence alone. **One is not MIT, Apache-2.0, BSD,
     Zlib or similar:** `epaint_default_fonts` 0.38.0, `(MIT OR Apache-2.0) AND OFL-1.1 AND
-    Ubuntu-font-1.0`: the fonts that egui draws its text with. **Open question for the
-    user:** are the font licences accepted for the viewer? Without this package egui shows
-    no text unless the viewer brings a font of its own.
+    Ubuntu-font-1.0`: the fonts that egui draws its text with. **Asked, and accepted for the
+    viewer only** (D-043, point 5). Without this package egui shows no text unless the
+    viewer brings a font of its own.
 - **8. `World::shift_origin`: "not now; the Phase 13 plan decides."** Noted in STATUS.md,
   and in `ARCHITECTURE.md` 4.2 and 6. Until then a game whose world is larger than the cube
   has no way to keep its bodies inside.
@@ -4280,7 +4280,74 @@ is about the lab, not the engine.**
 - Evidence: `docs/phases/phase-04/NOTES.md` has the commands and their output.
 - What would make us change it: the user; the review of the tests.
 - Approved by user: **points 1 to 9 yes, these are the user's words. The lines marked
-  "Run's reading", the font licences and BC-52 are not answered yet.**
+  "Run's reading" and BC-52 are not answered yet.** The font licences: accepted on
+  2026-12-15, D-043, point 5.
+
+### D-043: The test review of Phase 4: what changes before the lock (2026-12-15)
+- Phase: 4 (plan fix run 2). The order answers `docs/phases/phase-04/P04-test-REVIEW.md`
+  (verdict FAIL: findings M1 and M2, and m1 to m8). Words in quotation marks are the
+  user's. Where the run had to choose, it says "**Run's choice**"; those lines are not
+  approved yet.
+- **1. Pair capacity (M1).** "at_04_04_pair_capacity gets cases where the last body adds many
+  pairs at once; an engine that reports capacity+1 without counting must fail."
+  - In half of the cases the last body now adds many pairs at once. The test asserts that
+    the number needed is more than the capacity plus one in each of them, so "capacity plus
+    one" is the wrong number there. Text: BC-54.
+- **2. The normal of a ray hit (M2).** "the ray hit normal must equal the shape's outward
+  surface normal at the hit point (within a stated tolerance) [...]. An engine returning
+  -direction must fail." Text: BC-53, in AT-04-03.
+  - **Run's choice, the tolerance:** the length of the difference of the two unit vectors is
+    at most 1e-3 (0.06 degrees); on a ball or a capsule of radius `r`, 1e-3 + `e / r`, where
+    `e` is the distance the hit point itself may be off. Reason: 1e-3 is the engine's own
+    rule for a unit vector it is given; an `f32` normal is good to about 1e-6; a round
+    surface turns by `e / r` over the distance `e`.
+  - **Run's choice, edges and corners:** the normal of any face that meets there is right. A
+    face counts as meeting there if its plane is within the distance the hit point may be
+    off. The review warned that "a badly made fix would fail honest engines" here.
+  - **Run's choice, what is not judged:** a shape the ray only touches within the tolerance
+    of AT-04-03 may be reported or not; its normal is then held to length 1 and "against the
+    ray" only, as before.
+- **3. Case counts (m1).** "write each scene test's real case count and the reason into its AT
+  text (P04-accept.patch). No silent exemptions." Text: BC-55.
+  - **Run's choice: where 100 cases cost little, the test now runs 100 and needs no
+    exemption.** Raised to 100 for each seed: AT-03-14 (from 40), AT-03-17 (12), AT-04-04
+    (6, and 4 for the requests above the limit), AT-04-05 (8 and 4). No count was lowered.
+  - The scene tests keep their 5 scenes for each seed (2 for the boxes in the image), and
+    their texts say so, with the number of ticks, queries or images that are judged.
+- **4. A ray that starts inside a shape (m7).** "a ray that starts inside a shape hits it at
+  t = 0 with the normal against the ray": in AT-04-06 (BC-50). Unity's `Physics.Raycast`
+  ignores a collider it starts inside; "the Unity layer decides which behaviour it exposes"
+  (noted in STATUS.md for the Phase 5 plan run).
+- **5. The fonts of the viewer.** "Fonts OFL-1.1 and the Ubuntu font licence: accepted for the
+  viewer only." So `epaint_default_fonts` may be a dependency of `apps/sandbox_desktop` and
+  of nothing else. It answers the open question of D-042, point 7.
+- **6. The other minor findings.** "Fix all other minor findings that are test or doc fixes."
+  - m2: a hit that may be reported now has an upper bound as well: it is not later than the
+    place where the ray leaves the shape. Tried on 200 grazing rays for each seed.
+  - m3: the bound is on the stored position, the centre of mass. The comment is corrected,
+    and the test has bodies whose origin and centre lie on different sides of a face, for the
+    command, the count and the loader.
+  - m4: the patched layout helper takes a box with `min <= max`, as `NETCODE.md` 6 says.
+    **Consequence:** it no longer refuses an engine that writes six zeros for a box; the
+    Phase 4 test of the boxes in the image does, because a box must hold its shape.
+  - m5: no change. CI compares the Phase 4 hash file when the build run brings the patch
+    (D-042, point 6).
+  - m6: PLAN.md 6.4, item 8: the gate review reads the viewer's source as well; `cargo tree`
+    shows dependencies and not code the viewer writes itself.
+  - m8: for every seed the scenes must hold pairs of two shapes of which one is 1,000 times
+    as large as the other. The count has a floor of ten for each tick.
+- Options considered: for point 2, a tolerance from the ray's own distance error on every
+  shape (a flat face does not turn, so it would only be looser), and to skip every hit near
+  an edge (it would hide a wrong normal there). For point 3, to write down the low counts of
+  the fast tests too (an exemption without a need). For m4, to keep `min < max` (a second
+  rule for one field, against `NETCODE.md`).
+- Why: the user's order; for the run's choices, the reason stated with each.
+- Evidence: `docs/phases/phase-04/NOTES.md`: the reviewer's honest engine passes the whole
+  suite with the changed tests, and each of the reviewer's 20 wrong engines is refused.
+- What would make us change it: the user; a second review of the tests; an honest engine
+  that the rule for the normal refuses.
+- Approved by user: **points 1 to 6 yes, these are the user's words. The lines marked "Run's
+  choice" are not answered yet.**
 
 ---
 
