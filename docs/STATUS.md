@@ -50,6 +50,12 @@
     the test harness's own thread, so a test longer than 60 seconds could fail an honest
     engine. Fixed. **The locked `p03_alloc.rs` has it too and was not touched**; it takes
     4.1 s in debug on this PC, so it is far from that limit.
+  - **CI of this run: red, for the expected reason and no other.** Run 49548051989 on
+    commit e8dc0ad: on Windows, Linux and macOS, Format and Lint succeed and "Tests
+    (debug)" has 221 tests that pass and the same 17 that fail, with the same panic lines
+    as on this PC. The three debug hash files of Phase 3 are identical (661 lines). The
+    release tests, the wasm32 build and the gate self-test did not run in CI (a failed
+    step skips them). **CI stays red until the build run.**
 - Before it: Phase 4 **plan run** (2026-12-14), resumed after a usage limit, on your order
   of that day (lock code 379150d4eb76 at the start and at the end). Its report is
   `git show 41778ac:docs/phases/phase-04/NOTES.md`; the plan is

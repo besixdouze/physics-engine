@@ -198,11 +198,12 @@ as soon as the engine writes format version 2.
 
 ## My slips
 
-1. **Four shell commands were refused by the guard.** Nothing was written by any of them.
-   Three were read-only and fall under your rule: a `sed` and `grep` line that named the
+1. **Five shell commands were refused by the guard.** Nothing was written by any of them.
+   Four were read-only and fall under your rule: a `sed` and `grep` line that named the
    roadmap; a `sed` with a backslash and a star in its pattern, in the licence scratch
-   folder; a `sed` on a locked helper. Each was redone once the right way.
-   **The fourth held `git apply` for a scratch clone and began with `git clone`, so its
+   folder; a `sed` on a locked helper; and, after the push, a command that read the CI log
+   with such a pattern again. Each was redone once the right way.
+   **The fifth held `git apply` for a scratch clone and began with `git clone`, so its
    `cd` was not the first thing in the command**, and the guard could not know the folder.
    I took it as the slip "a second cd", as in the Phase 3 plan fix run 4 (B9), and redid
    it once as two commands. No locked file of the project was named or touched.
@@ -286,6 +287,20 @@ Three questions to check the understanding:
 
 ## CI
 
-The push of this run starts CI. It is expected to be red like the plan run's (run
-49455491766): the 17 new tests fail at "Tests (debug)", and a failed step skips the later
-ones. The result is in the run's closing message. CI stays red until the build run.
+**Red, for the expected reason and no other.** Run 49548051989 on commit e8dc0ad, read
+with `gh run view` and in its log:
+
+| System | Format, Lint | Tests (debug) |
+|---|---|---|
+| windows-latest | success | 221 passed, 17 failed |
+| macos-latest | success | 221 passed, 17 failed |
+| ubuntu-latest | success | 221 passed, 17 failed |
+
+The 17 are the tests of "Evidence", item 3, on every system, with the same panic lines.
+The job that compares the hashes: the three debug files of Phase 3 are identical (661
+lines each), and it fails because the three release files are missing. **NOT RUN in CI:**
+the release tests, the wasm32 build and the gate self-test, because a failed step skips
+the later ones. CI stays red until the build run.
+
+The commit that records this changes documents only and starts one more run. Nobody has
+read that run's result.
