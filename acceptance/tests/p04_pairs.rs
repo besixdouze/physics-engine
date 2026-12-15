@@ -23,9 +23,6 @@ use phys_world::{BodyType, RollbackSnapshot, ShapeKind, World};
 
 /// AT-04-01: "300 ticks".
 const TICKS: u64 = 300;
-/// Random scenes for each seed. Scene 0 has 10 shapes and scene 1 has 2,000, the two ends
-/// of AT-04-01's range; the others have a number between, uniform in the logarithm.
-const SCENES: usize = 5;
 /// Ticks of the scene that is built by hand (`probe_bodies`): the slow pair in it needs
 /// 2.0 s to come within 15 mm, which is 120 ticks at 60 Hz and 240 at 120 Hz.
 const PROBE_TICKS: u64 = 260;
@@ -161,12 +158,19 @@ fn check_the_rules_on_the_models() {
 
 /// The random scenes of one seed, with what AT-04-01's ranges ask of each.
 fn scenes_of(seed: u64) -> Vec<Scene> {
-    (0..SCENES)
-        .map(|case| {
-            let shapes = scene::draw_shape_count(seed, case);
-            let made = Scene::random(seed, case as u64, shapes);
+    scene::scenes_of(seed)
+        .into_iter()
+        .enumerate()
+        .map(|(case, made)| {
             let at = format!("seed {seed:#x}, scene {case}");
-            assert_eq!(made.shape_count(), shapes, "{at}: the number of shapes");
+            // "10 to 2,000 shapes": both ends are among the scenes of every seed.
+            if case < 2 {
+                assert_eq!(
+                    made.shape_count() as i64,
+                    [scene::SHAPES_MIN, scene::SHAPES_MAX][case],
+                    "{at}: the number of shapes"
+                );
+            }
             // "sizes from 0.01 to 100 m in one scene (ratio 1e4)": a sphere at each end.
             for (k, size) in [(0, scene::SIZE_MIN), (1, scene::SIZE_MAX)] {
                 assert_eq!(
