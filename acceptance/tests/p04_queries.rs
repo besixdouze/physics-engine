@@ -8,7 +8,9 @@
 //!
 //! Tolerance (AT-04-03): "distance within 1e-4 relative + 1e-5 m. Reason: the engine works
 //! in `f32` and the oracle in `f64`." A ray that passes a surface within that band may be
-//! reported either way; `p04_query.rs` says how the band is taken.
+//! reported either way; `p04_query.rs` says how the band is taken. The normal of a hit is
+//! the shape's outward surface normal at the hit point, within `query::NORMAL_TOLERANCE`
+//! (`docs/DECISIONS.md` D-043, point 2).
 
 #[path = "support/p03.rs"]
 mod p03;
@@ -19,7 +21,7 @@ use p03::num::*;
 use p03::rng::{Rng, seeds};
 use p03::scenes as base;
 use p04::geom::{Placed, Solid};
-use p04::query::{self, Filter, QueryModel, QueryShape, RayCase, Volume};
+use p04::query::{self, Filter, NormalModel, QueryModel, QueryShape, RayCase, Volume};
 use p04::scene::{self, Book, Scene};
 use p04::stored;
 use phys_world::{
@@ -35,13 +37,19 @@ const QUERIES: usize = 10_000;
 const MOMENTS: usize = 20;
 /// Queries for each seed on which the rules are tried with models, before the engine.
 const MODEL_QUERIES: usize = 2_000;
-/// A hit's point is `origin + distance * direction`, stored in `f32`: beside the
-/// tolerance of the distance it may be off by this many gaps of an `f32` at the size of
-/// its largest coordinate. Reason: one rounding of the product, one of the sum and one of
-/// the stored value, each half a gap, and as much again for an origin given in `f32`.
-const POINT_GAPS: f64 = 4.0;
-/// A hit's normal has length 1 within this, the engine's own rule for a unit vector it
-/// is given (`BodyDesc::rotation`: "unit length within 1e-3").
+/// Rays for each seed that only graze a ball, for the rule of a hit that may be reported
+/// and need not be.
+const MODEL_GRAZES: usize = 200;
+/// The normals a wrong engine may report; `query::check_normal` must reject each.
+const WRONG_NORMALS: [NormalModel; 4] = [
+    NormalModel::AgainstTheRay,
+    NormalModel::Inward,
+    NormalModel::NotTurned,
+    NormalModel::FromTheMiddle,
+];
+/// Every hit's normal has length 1 within this, the engine's own rule for a unit vector it
+/// is given (`BodyDesc::rotation`: "unit length within 1e-3"), also where the ray only may
+/// hit the shape and the rule for the surface normal says nothing.
 const NORMAL_LENGTH: f64 = 1.0e-3;
 /// A ray enters a solid against the surface's outward normal: `normal . direction` is
 /// not above this. Reason: it is negative or zero in exact numbers; the bound is the
@@ -156,6 +164,8 @@ struct Rejected {
     found_order: usize,
     boxes_ray: usize,
     boxes_overlap: usize,
+    /// By model of `WRONG_NORMALS`, in hits.
+    normals: [usize; 4],
 }
 
 /// The rules on the models, with the shapes of a scene as it is planned (no engine): the
@@ -174,8 +184,10 @@ fn check_the_rules_on_the_models(seed: u64) {
         half: made.half * near,
         ..made
     };
+    check_the_rule_on_grazing_rays(seed);
     let mut rng = Rng::new(seed, 0x0403);
     let mut rejected = Rejected::default();
+    let mut normals_judged = 0;
     for k in 0..MODEL_QUERIES {
         let at = format!("the rules on the models, seed {seed:#x}, query {k}");
         let filter = query::draw_filter(&mut rng, &shapes);
@@ -195,6 +207,20 @@ fn check_the_rules_on_the_models(seed: u64) {
         rejected.found_order += usize::from(query::check_ray_all(&truth, &ray, &wrong).is_err());
         let wrong = all(QueryModel::BoxesForShapes);
         rejected.boxes_ray += usize::from(query::check_ray_all(&truth, &ray, &wrong).is_err());
+        for t in truth.iter().filter(|t| t.must) {
+            let s = &shapes[t.index as usize];
+            assert_eq!(s.index, t.index, "planned shapes are numbered in order");
+            let right = query::model_normal(s, t, &ray, NormalModel::Reference);
+            match query::check_normal(s, t, &ray, right) {
+                Ok(judged) => assert!(judged, "{at}: a hit that must be reported is not judged"),
+                Err(why) => panic!("{at}: the rule rejects the reference normal: {why}; {ray:?}"),
+            }
+            normals_judged += 1;
+            for (count, model) in rejected.normals.iter_mut().zip(WRONG_NORMALS) {
+                let wrong = query::model_normal(s, t, &ray, model);
+                *count += usize::from(query::check_normal(s, t, &ray, wrong).is_err());
+            }
+        }
 
         let (volume, _) = query::draw_volume(&mut rng, &shapes, made.center, made.half, k % 2 == 0);
         let truth = query::overlap_truth(&shapes, &filter, &volume);
@@ -226,6 +252,22 @@ fn check_the_rules_on_the_models(seed: u64) {
              {MODEL_QUERIES} queries"
         );
     }
+    // One hit for every ten queries at the least. Reason: a ray that starts inside a shape
+    // has its normal against the ray with every model, and these shapes are pulled so close
+    // together that most hits are of that kind. Counted in the plan fix run 2, for the three
+    // fixed seeds: 583 to 1,033 hits.
+    for (model, count) in WRONG_NORMALS.iter().zip(rejected.normals) {
+        assert!(
+            count >= MODEL_QUERIES / 10,
+            "N-oracle, seed {seed:#x}: the normal \"{model:?}\" is rejected in only {count} of \
+             {normals_judged} hits"
+        );
+    }
+    println!(
+        "AT-04-03 N-oracles, seed {seed:#x}: of {normals_judged} hits that must be reported the \
+         rule for the normal accepts the reference in all and rejects {WRONG_NORMALS:?} in {:?}",
+        rejected.normals
+    );
     println!(
         "AT-04-03 N-oracles, seed {seed:#x}: {MODEL_QUERIES} rays and volumes on {} planned \
          shapes: the reference passes all; rejected: the first hit found {}, hits in the order \
@@ -236,6 +278,60 @@ fn check_the_rules_on_the_models(seed: u64) {
         rejected.boxes_ray,
         rejected.boxes_overlap
     );
+}
+
+/// The rule for a hit that may be reported and need not be, on balls that a ray passes
+/// within half the band: a miss is accepted, and a hit where the ray touches; a hit one
+/// size of the ball before that, or one size after it, is not (the test review's m2).
+fn check_the_rule_on_grazing_rays(seed: u64) {
+    let mut rng = Rng::new(seed, 0x3403);
+    for k in 0..MODEL_GRAZES {
+        let size = rng.log_range(scene::SIZE_MIN, scene::SIZE_MAX);
+        let radius = f64::from((size / 2.0) as f32);
+        let placed = Placed {
+            solid: Solid::Sphere { radius },
+            pos: [0.0; 3],
+            rot: qmat(IDENTITY_Q),
+        };
+        let ball = QueryShape {
+            index: 0,
+            id: 1 << 32,
+            body_id: 1 << 32,
+            kind: query::Kind::Static,
+            enabled: true,
+            radius,
+            placed,
+        };
+        let direction = rng.unit_vec();
+        let aside = unit(cross(direction, rng.unit_vec()));
+        let passes = radius + rng.range(-0.5, 0.5) * query::tolerance(size);
+        let before = size * rng.range(1.5, 3.0);
+        let origin = add(scale(aside, passes), scale(direction, -before));
+        let ray = RayCase {
+            origin: base::v3(base::vec3(origin)),
+            direction: base::v3(base::vec3(direction)),
+            max_distance: 10.0 * size,
+        };
+        let at = format!("the rules on the models, seed {seed:#x}, grazing ray {k}");
+        let truth = query::ray_truth(&[ball], &Filter::ALL, &ray);
+        assert!(
+            truth.len() == 1 && !truth[0].must,
+            "{at}: the ball is not one the ray may hit and need not: {truth:?}"
+        );
+        let says = |hits: &[(u32, f64)]| query::check_ray_all(&truth, &ray, hits);
+        for right in [vec![], vec![(0, before)]] {
+            if let Err(why) = says(&right) {
+                panic!("{at}: the rule rejects {right:?}: {why}; {ray:?}");
+            }
+        }
+        for wrong in [before - size, before + size] {
+            assert!(
+                says(&[(0, wrong)]).is_err(),
+                "N-oracle, {at}: a hit at {wrong} m is accepted; the ray touches the ball of \
+                 {size} m at {before} m; {ray:?}"
+            );
+        }
+    }
 }
 
 /// What a test asks at one moment: it gets the world, the host's list, the shapes as the
@@ -264,13 +360,18 @@ fn at_moments(made: &Scene, ask: Ask) {
 }
 
 // AT-04-03, rays: "the same hit shape and distance as a brute-force test of every shape";
-// "results in the documented order (distance, then shape index)".
+// "results in the documented order (distance, then shape index)"; and the normal of a hit:
+// the shape's outward surface normal at the hit point, or, for a ray that starts inside
+// the shape, the direction against the ray (D-043, points 2 and 4).
 // Catches: "early exit that skips the nearest hit; order from tree layout"; a shape that
 // is tested as its box; a hit of a disabled or filtered body; a ray that starts inside a
 // shape and reports its far side; a hit beyond the ray's length; a count that is not the
-// number of hits; a nearest hit that is not the first of all hits.
+// number of hits; a nearest hit that is not the first of all hits; a normal that is always
+// the direction against the ray, that points into the shape, that is not turned with the
+// body, or that is a ball's on every shape.
 // Negative checks (N-oracle, in this test): "a query that returns the first hit it finds
-// must be rejected"; so must all hits in the order found, and rays against boxes.
+// must be rejected"; so must all hits in the order found, rays against boxes, each of the
+// four wrong normals, and a grazing hit reported before or after the ray is near the ball.
 #[test]
 fn at_04_03_rays_equal_brute_force() {
     for seed in seeds() {
@@ -278,6 +379,8 @@ fn at_04_03_rays_equal_brute_force() {
         for (case, made) in scene::scenes_of(seed).iter().enumerate() {
             let mut rng = Rng::new(seed, 0x1403 + case as u64);
             let (mut asked, mut hit, mut several) = (0usize, 0usize, 0usize);
+            // Normals judged, and those of them that a normal against the ray would fail.
+            let (mut judged, mut telling) = (0usize, 0usize);
             at_moments(made, &mut |world, book, shapes, count| {
                 for _ in 0..count {
                     let filter = query::draw_filter(&mut rng, shapes);
@@ -314,7 +417,8 @@ fn at_04_03_rays_equal_brute_force() {
                         let d = f64::from(h.distance);
                         let (point, normal) = (base::v3(h.point), base::v3(h.normal));
                         let off = norm(sub(point, add(ray.origin, scale(direction, d))));
-                        let allowed = query::tolerance(d) + POINT_GAPS * ulp32(max_abs(point));
+                        let allowed =
+                            query::tolerance(d) + query::POINT_GAPS * ulp32(max_abs(point));
                         assert!(
                             within(off, allowed),
                             "{at}: the point {point:?} of the hit on shape {} is {off:e} m from \
@@ -328,6 +432,21 @@ fn at_04_03_rays_equal_brute_force() {
                              vector against the ray",
                             shape.index
                         );
+                        let t = truth
+                            .iter()
+                            .find(|t| t.index == shape.index)
+                            .expect("checked by the rule above");
+                        match query::check_normal(shape, t, &ray, normal) {
+                            Ok(false) => {}
+                            Ok(true) => {
+                                judged += 1;
+                                let against = scale(direction, -1.0);
+                                telling += usize::from(
+                                    query::check_normal(shape, t, &ray, against).is_err(),
+                                );
+                            }
+                            Err(why) => panic!("{at}: {why}"),
+                        }
                     }
                     // The nearest hit is the first of all hits, bit for bit.
                     let nearest = world
@@ -357,9 +476,17 @@ fn at_04_03_rays_equal_brute_force() {
                 "seed {seed:#x}, scene {case}: of {QUERIES} rays, {hit} hit a shape and \
                  {several} hit more than one"
             );
+            // And the normals worth judging: a wrong one must be able to show. Counted in the
+            // plan fix run 2, for the 15 scenes of the three fixed seeds: 867 to 1,864.
+            assert!(
+                telling >= QUERIES / 50,
+                "seed {seed:#x}, scene {case}: of {judged} normals judged, a normal that is \
+                 always against the ray is wrong in only {telling}"
+            );
             println!(
                 "AT-04-03: seed {seed:#x}, scene {case} ({} shapes at the start): {QUERIES} \
-                 rays, {hit} with a hit, {several} with more than one",
+                 rays, {hit} with a hit, {several} with more than one; {judged} normals judged, \
+                 {telling} of them where a normal against the ray is wrong",
                 made.shape_count()
             );
         }
@@ -482,11 +609,14 @@ fn row_of_bodies() -> (World, Vec<BodyHandle>) {
 // is not positive or a rotation that is not a unit quaternion. A capsule or a hull as a
 // query volume is `Unsupported` until Phase 6. A disabled body is never found; a sleeping
 // one is. No query changes the world.
+// A ray that starts inside a shape hits it at distance 0 with the normal against the ray.
 // Catches: a NaN that reaches the tree walk, a direction that is used without being
 // normalised (the distances are then in other units), a query volume that is silently
-// replaced by its box or its ball, a disabled body that still answers queries.
+// replaced by its box or its ball, a disabled body that still answers queries, a ray from
+// inside a shape that misses it, finds its far side or has the normal of a face.
 // Negative check (N-oracle): each refused query is asked again with the one bad number
-// made good, and must then succeed with the hits written here.
+// made good, and must then succeed with the hits written here. Every ray from inside is
+// one for which no surface normal of its shape is near the direction against the ray.
 #[test]
 fn at_04_06_query_arguments() {
     check_the_row_with_the_oracle();
@@ -539,6 +669,21 @@ fn at_04_06_query_arguments() {
         hit.body == bodies[1] && hit.distance == 0.0,
         "a ray of length 0 from inside the kinematic sphere gave {hit:?}"
     );
+    // A ray that starts inside a shape hits it at distance 0, at its origin, with the
+    // normal against the ray (D-043, point 4): not the normal of the nearest face, not the
+    // face where the ray leaves, and no miss. For the box, the two spheres and the ray of
+    // length 0 above.
+    for (k, start, direction) in STARTS_INSIDE {
+        let ray = Ray {
+            origin: base::vec3(start),
+            direction: base::vec3(direction),
+            max_distance: 100.0,
+        };
+        check_the_hit_of_a_start_inside(&ray, &ray_all(&world, &ray, &all), bodies[k]);
+        let nearest = world.ray_cast(&ray, &all).expect("ray_cast");
+        check_the_hit_of_a_start_inside(&ray, nearest.as_slice(), bodies[k]);
+    }
+    check_the_hit_of_a_start_inside(&point, &[hit], bodies[1]);
 
     let bad_rays: [(&str, Ray); 8] = [
         (
@@ -743,6 +888,30 @@ fn at_04_06_query_arguments() {
     );
 }
 
+/// Rays that start inside a body of the row: the body's place in the row, the origin and
+/// the direction, which meets no other body.
+const STARTS_INSIDE: [(usize, V3, V3); 4] = [
+    (0, [0.1, 0.4, 0.0], [0.6, 0.8, 0.0]),
+    (0, [-0.45, 0.0, 0.1], [0.0, -0.6, 0.8]),
+    (1, [10.0, 0.25, 0.0], [0.6, 0.0, 0.8]),
+    (2, [20.0, 0.3, 0.2], [0.0, 0.6, -0.8]),
+];
+
+fn check_the_hit_of_a_start_inside(ray: &Ray, hits: &[RayHit], body: BodyHandle) {
+    let [hit] = hits else {
+        panic!("{ray:?} starts inside one body and meets no other; its hits: {hits:?}");
+    };
+    let (normal, against) = (base::v3(hit.normal), scale(base::v3(ray.direction), -1.0));
+    assert!(
+        hit.body == body && hit.distance == 0.0 && hit.point == ray.origin,
+        "{ray:?} starts inside {body:?} and must hit it at distance 0, at its origin: {hit:?}"
+    );
+    assert!(
+        within(norm(sub(normal, against)), query::NORMAL_TOLERANCE),
+        "{ray:?} starts inside {body:?}: the normal is {normal:?} and not against the ray"
+    );
+}
+
 /// The oracle's own geometry on the row of bodies, so that the numbers written in
 /// `at_04_06_query_arguments` (4.5 m, 14.5 m and so on) are not taken on trust.
 fn check_the_row_with_the_oracle() {
@@ -760,6 +929,27 @@ fn check_the_row_with_the_oracle() {
     for (k, placed) in row.iter().enumerate() {
         let entry = p04::geom::ray_entry(placed, [-5.0, 0.0, 0.0], [1.0, 0.0, 0.0], 0.0);
         assert_eq!(entry, Some(4.5 + 10.0 * k as f64), "body {k} of the row");
+    }
+    // A ray from inside starts in its body and meets no other. The surface normals where
+    // it leaves, and on its way back where it would have come in, are far from the answer.
+    for (k, start, direction) in STARTS_INSIDE {
+        for (other, placed) in row.iter().enumerate() {
+            assert_eq!(
+                p04::geom::ray_entry(placed, start, direction, 0.0),
+                (other == k).then_some(0.0),
+                "the ray from {start:?} and body {other}"
+            );
+        }
+        let against = scale(direction, -1.0);
+        for way in [direction, against] {
+            let out = p04::geom::ray_exit(&row[k], start, way, 0.0).expect("a way out");
+            let x = add(start, scale(way, out));
+            let normals = p04::geom::surface_normals(&row[k], x, 1.0e-9);
+            assert!(
+                !normals.is_empty() && normals.iter().all(|(n, _)| norm(sub(*n, against)) > 0.2),
+                "the ray from {start:?}: a surface normal of body {k} is the answer: {normals:?}"
+            );
+        }
     }
     let touches =
         |k: usize, x: f64, radius: f64| p04::geom::sphere_overlaps(&row[k], [x, 0.0, 0.0], radius);

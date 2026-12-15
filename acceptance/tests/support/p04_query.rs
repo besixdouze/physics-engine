@@ -14,7 +14,9 @@
 //! grown by the band (only then it **may** be reported). The band is AT-04-03's own
 //! tolerance taken on the shape's size.
 
-use super::geom::{Placed, Solid, box_overlaps, ray_entry, sphere_overlaps};
+use super::geom::{
+    Placed, Solid, box_overlaps, ray_entry, ray_exit, sphere_overlaps, surface_normals,
+};
 use crate::p03::num::*;
 use crate::p03::rng::Rng;
 
@@ -22,6 +24,20 @@ use crate::p03::rng::Rng;
 /// and the oracle in `f64`."
 pub const DISTANCE_REL: f64 = 1.0e-4;
 pub const DISTANCE_ABS: f64 = 1.0e-5;
+/// A hit's point is `origin + distance * direction`, stored in `f32`: beside the
+/// tolerance of the distance it may be off by this many gaps of an `f32` at the size of
+/// its largest coordinate. Reason: one rounding of the product, one of the sum and one of
+/// the stored value, each half a gap, and as much again for an origin given in `f32`.
+pub const POINT_GAPS: f64 = 4.0;
+/// AT-04-03 (`docs/DECISIONS.md` D-043, point 2): the normal of a hit is the shape's
+/// outward surface normal at the hit point. The length of the difference of the two
+/// vectors is within this, which is 0.06 degrees, and on a ball and a capsule within this
+/// and `e / r` together: a surface of radius `r` turns by that much over the distance `e`
+/// that the hit point itself may be off. Reason: 1e-3 is the engine's own rule for a unit
+/// vector it is given (`BodyDesc::rotation`: "unit length within 1e-3"). An `f32` normal
+/// turned by an `f32` rotation is good to about 1e-6, so an honest engine has room, and
+/// any other face, or the direction against the ray, is far outside.
+pub const NORMAL_TOLERANCE: f64 = 1.0e-3;
 
 /// The tolerance of a distance `d`.
 pub fn tolerance(d: f64) -> f64 {
@@ -89,6 +105,17 @@ pub struct RayCase {
     pub max_distance: f64,
 }
 
+/// Where a ray starts, as seen from one shape.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Start {
+    /// Inside the shrunk shape: the hit is at distance 0 with the normal against the ray.
+    Inside,
+    /// Within the band of the surface: inside or outside, the engine may see either.
+    AtTheSurface,
+    /// Outside the grown shape: the hit is where the ray enters.
+    Outside,
+}
+
 /// What the oracle knows about one ray and one shape the ray may hit.
 #[derive(Clone, Copy, Debug)]
 pub struct RayTruth {
@@ -99,6 +126,9 @@ pub struct RayTruth {
     pub must: bool,
     /// Where the ray enters the grown shape: no reported distance may be smaller.
     pub earliest: f64,
+    /// Where the ray leaves the grown shape: no reported distance may be larger.
+    pub latest: f64,
+    pub start: Start,
 }
 
 fn band(size: f64) -> f64 {
@@ -128,13 +158,21 @@ pub fn ray_truth(shapes: &[QueryShape], filter: &Filter, ray: &RayCase) -> Vec<R
             continue;
         }
         let exact = ray_entry(&s.placed, ray.origin, d, 0.0).filter(|t| *t <= max);
-        let must = exact.is_some()
-            && ray_entry(&s.placed, ray.origin, d, -b).is_some_and(|t| t <= max - tolerance(max));
+        let shrunk = ray_entry(&s.placed, ray.origin, d, -b);
+        let must = exact.is_some() && shrunk.is_some_and(|t| t <= max - tolerance(max));
         out.push(RayTruth {
             index: s.index,
             exact,
             must,
             earliest,
+            latest: ray_exit(&s.placed, ray.origin, d, b).unwrap_or(earliest),
+            start: if shrunk == Some(0.0) {
+                Start::Inside
+            } else if earliest > 0.0 {
+                Start::Outside
+            } else {
+                Start::AtTheSurface
+            },
         });
     }
     out
@@ -169,9 +207,56 @@ fn check_hit(truth: &[RayTruth], max: f64, index: u32, distance: f64) -> Result<
                     t.earliest
                 ));
             }
+            if distance > t.latest + tolerance(t.latest) {
+                return Err(format!(
+                    "shape {index}: distance {distance} is after the ray has left it ({})",
+                    t.latest
+                ));
+            }
         }
     }
     Ok(())
+}
+
+/// The pass rule for the normal of one hit, on a shape that `truth` is about: the shape's
+/// outward surface normal where the ray enters it, within `NORMAL_TOLERANCE`; at an edge
+/// or a corner that of any face that meets there; for a ray that starts inside the shape
+/// the direction against the ray. `Ok(false)` if the rule says nothing of this hit,
+/// because the ray only may hit the shape: there it may touch any part of the surface.
+///
+/// The point is the oracle's own (`RayTruth::exact`), and a face counts as meeting there if
+/// its plane is as near as a hit's point may be off: the tolerance of the distance and
+/// `POINT_GAPS` at the size of the numbers the engine works with.
+pub fn check_normal(
+    s: &QueryShape,
+    truth: &RayTruth,
+    ray: &RayCase,
+    normal: V3,
+) -> Result<bool, String> {
+    let direction = unit(ray.direction);
+    let mut right: Vec<(V3, f64)> = Vec::new();
+    if truth.start != Start::Outside {
+        right.push((scale(direction, -1.0), 0.0));
+    }
+    if truth.start != Start::Inside {
+        let Some(exact) = truth.exact.filter(|_| truth.must) else {
+            return Ok(false);
+        };
+        let x = add(ray.origin, scale(direction, exact));
+        let largest = max_abs(x).max(max_abs(s.placed.pos) + s.radius);
+        let slack = tolerance(exact) + POINT_GAPS * ulp32(largest);
+        right.extend(surface_normals(&s.placed, x, slack));
+    }
+    let close = |(n, turn): &(V3, f64)| within(norm(sub(normal, *n)), NORMAL_TOLERANCE + turn);
+    if right.iter().any(close) {
+        return Ok(true);
+    }
+    Err(format!(
+        "shape {}: the normal {normal:?} is not the outward normal of its surface where the \
+         ray enters it; right are {right:?} (a vector, and how far it may turn), each within \
+         {NORMAL_TOLERANCE:e}",
+        s.index
+    ))
 }
 
 /// The pass rule for "all hits": every shape that must be hit is there once, nothing is
@@ -426,6 +511,45 @@ pub fn model_ray_nearest(
         model
     };
     model_ray_all(shapes, filter, ray, found).first().copied()
+}
+
+/// What a model reports as the normal of a hit. `Reference` must pass `check_normal`; each
+/// of the others has one fault and must fail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NormalModel {
+    Reference,
+    /// The direction against the ray, for every hit. It is a unit vector against the ray,
+    /// so a rule that asks only for those two things accepts it (the test review's M2).
+    AgainstTheRay,
+    /// The surface normal, pointing into the shape.
+    Inward,
+    /// The surface normal in the shape's own frame, not turned into the world.
+    NotTurned,
+    /// From the middle of the shape to the hit point: right for a ball only.
+    FromTheMiddle,
+}
+
+/// The normal a model reports for a shape that the ray enters (`truth.exact` is there).
+pub fn model_normal(s: &QueryShape, truth: &RayTruth, ray: &RayCase, model: NormalModel) -> V3 {
+    let direction = unit(ray.direction);
+    let against = scale(direction, -1.0);
+    let exact = truth.exact.expect("a model is asked about a real hit");
+    if exact == 0.0 || model == NormalModel::AgainstTheRay {
+        return r32v(against);
+    }
+    let x = add(ray.origin, scale(direction, exact));
+    // Of the faces that meet at the point, the one that faces the ray most.
+    let outward = surface_normals(&s.placed, x, 1.0e-9 * (1.0 + exact + s.radius))
+        .into_iter()
+        .map(|(n, _)| n)
+        .min_by(|a, b| dot(*a, direction).total_cmp(&dot(*b, direction)))
+        .expect("the entry point is on the surface");
+    r32v(match model {
+        NormalModel::Inward => scale(outward, -1.0),
+        NormalModel::NotTurned => mat_vec(mat_t(s.placed.rot), outward),
+        NormalModel::FromTheMiddle => unit(sub(x, s.placed.pos)),
+        _ => outward,
+    })
 }
 
 pub fn model_overlap(

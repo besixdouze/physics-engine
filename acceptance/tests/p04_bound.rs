@@ -5,9 +5,13 @@
 //! The bound is the working range of `docs/spec/ARCHITECTURE.md` 4.2, 4 km from the origin,
 //! and it is enforced from the phase that adds the broad-phase (D-034). Where, and how:
 //!
-//! - A position is inside if every coordinate of the body's origin is within 4,000 m of
-//!   zero, 4,000 m itself included. That is a cube, not a ball: the gap between two `f32`
-//!   values, which is the reason for the bound, depends on each coordinate alone.
+//! - A position is inside if every coordinate of the body's stored position, its centre of
+//!   mass, is within 4,000 m of zero, 4,000 m itself included. That is a cube, not a ball:
+//!   the gap between two `f32` values, which is the reason for the bound, depends on each
+//!   coordinate alone. The API speaks of the body's origin (`ARCHITECTURE.md` 6). In most
+//!   tests here the two are one point: every shape is `default_shape()`, whose centre is
+//!   the origin. `check_the_bound_is_on_the_centre_of_mass` holds the bodies where they
+//!   are not.
 //! - `create_body` and `set_body_state` refuse a position outside with `InvalidArgument`
 //!   and change nothing, as they refuse a number that is not finite.
 //! - A body that leaves during a step is not stopped, clamped, moved back, put to sleep or
@@ -35,18 +39,18 @@ use p03::rng::{Rng, seeds};
 use p03::scenes as base;
 use p04::bp::{self, ModelBody, ModelBroadPhase, ModelKind, ModelWorld, Observation, Subject};
 use p04::scene::{self, EngineSubject, Scene};
+use p04::stored;
 use phys_world::{
-    AssetTable, BodyDesc, BodyHandle, BodyType, Capacities, PhysError, RollbackSnapshot, WakeMode,
-    World, image_schema,
+    AssetTable, BodyDesc, BodyHandle, BodyType, Capacities, PhysError, RollbackSnapshot, ShapeDesc,
+    WakeMode, World, image_schema,
 };
 
 /// The working range: "within 4 km of the origin" (`ARCHITECTURE.md` 4.2; D-016, D-034).
 const WORLD_BOUND: f64 = 4000.0;
-/// Cases for each seed in the tests of the commands and of the step.
-const CASES: usize = 8;
-/// Cases for each seed in the tests of the loader: each has 6 bodies, 3 axes and 2 sides,
-/// or is one run with bodies that leave.
-const LOADER_CASES: usize = 4;
+/// Cases for each seed (`ACCEPTANCE.md` section 1: "at least 100 cases per seed"), in the
+/// tests of the commands, of the step and of the loader. The scene with bodies far outside
+/// is one scene, built by hand, at two rates.
+const CASES: usize = 100;
 /// Ticks of the run with bodies far outside the bound.
 const FAR_TICKS: u64 = 120;
 /// Ticks that a loaded world runs beside the world it was written from.
@@ -132,13 +136,119 @@ fn same_bits(got: phys_world::Vec3, want: V3) -> bool {
         && got.z.to_bits() == want.z.to_bits()
 }
 
+/// "A body's stored position, its centre of mass" (`ARCHITECTURE.md` 4.2): a body whose one
+/// shape is 1 to 10 m from its origin, put where the origin and the centre of mass are on
+/// different sides of a face of the cube, by a command and by an image. The centre decides.
+/// Dynamic bodies only, enabled and disabled: the stored position of a static or a
+/// kinematic body is its origin, because the engine gives it no mass properties.
+/// Catches a bound, or a count, on the body's origin.
+fn check_the_bound_is_on_the_centre_of_mass(seed: u64, case: usize) {
+    let mut rng = Rng::new(seed, 0x4405 + case as u64);
+    let enabled = case.is_multiple_of(2);
+    let caps = base::capacities(1, 1, 1);
+    let mut world = base::new_world(&base::config(base::tick_nanos(60), None, [0.0; 3], caps));
+    let mut desc = body_at(BodyType::Dynamic, [0.0; 3]);
+    desc.rotation = base::quat(rng.quat());
+    desc.enabled = enabled;
+    let body = world.create_body(&desc).expect("create_body");
+    world
+        .create_shape(
+            body,
+            &ShapeDesc {
+                local_position: base::vec3(scale(rng.unit_vec(), rng.range(1.0, 10.0))),
+                ..base::default_shape()
+            },
+        )
+        .expect("create_shape refused a valid shape");
+    let centre = |world: &World| stored::read(&base::image_of(world)).bodies[0].pos;
+    // With the origin at zero the stored position is the way from the origin to the centre.
+    let arm = centre(&world);
+    let axis = (0..3)
+        .max_by(|a, b| arm[*a].abs().total_cmp(&arm[*b].abs()))
+        .expect("three axes");
+    assert!(
+        norm(arm) > 0.99 && arm[axis].abs() > 0.5,
+        "the centre of mass is {arm:?} from the origin"
+    );
+    let mut origin = [
+        r32(rng.range(-3000.0, 3000.0)),
+        r32(rng.range(-3000.0, 3000.0)),
+        r32(rng.range(-3000.0, 3000.0)),
+    ];
+    let half = 0.5 * arm[axis].abs();
+    let at = format!(
+        "seed {seed:#x}, case {case}, a dynamic body, enabled {enabled}, its centre of mass \
+         {arm:?} from its origin"
+    );
+
+    // The centre outside and the origin inside: refused, and nothing changes.
+    origin[axis] = r32(arm[axis].signum() * (WORLD_BOUND - half));
+    assert!(
+        is_outside(add(origin, arm)) && !is_outside(origin),
+        "N-oracle, {at}: the origin and the centre are on the same side"
+    );
+    let image = base::image_of(&world);
+    let modes = [WakeMode::Wake, WakeMode::Keep, WakeMode::Auto];
+    for mode in modes {
+        let mut state = world.body_state(body).expect("body_state");
+        state.position = base::vec3(origin);
+        assert_eq!(
+            world.set_body_state(body, &state, mode),
+            Err(PhysError::InvalidArgument),
+            "{at}: set_body_state with {mode:?} to the origin {origin:?}, which puts the centre \
+             of mass outside the bound"
+        );
+    }
+    assert!(
+        base::image_of(&world) == image,
+        "{at}: the refused command changed the world"
+    );
+    // The same place in an image: the loader takes it, and it is counted.
+    let mut changed = image;
+    let place = field_of(&changed, "position", 0).at;
+    for (i, x) in add(origin, arm).into_iter().enumerate() {
+        image::write_f32(&mut changed, place + 4 * i, x as f32);
+    }
+    let assets = AssetTable::new(1).expect("an asset table");
+    let what = format!("{at}, its origin inside the bound");
+    taken_and_counted(&changed, &[body], 1, &assets, &caps, &what);
+
+    // The centre inside and the origin outside: taken, and nobody is counted.
+    origin[axis] = r32(-arm[axis].signum() * (WORLD_BOUND + half));
+    assert!(
+        !is_outside(add(origin, arm)) && is_outside(origin),
+        "N-oracle, {at}: the origin and the centre are on the same side"
+    );
+    for mode in modes {
+        let mut state = world.body_state(body).expect("body_state");
+        state.position = base::vec3(origin);
+        world
+            .set_body_state(body, &state, mode)
+            .unwrap_or_else(|why| {
+                panic!(
+                    "{at}: set_body_state with {mode:?} to the origin {origin:?}, which puts the \
+                     centre of mass inside the bound: {why:?}"
+                )
+            });
+        assert!(!is_outside(centre(&world)), "{at}: the stored position");
+        assert_eq!(
+            world.out_of_range_bodies(),
+            0,
+            "{at}: bodies counted outside the bound with {mode:?}"
+        );
+    }
+    let what = format!("{at}, its origin outside the bound");
+    taken_and_counted(&base::image_of(&world), &[body], 0, &assets, &caps, &what);
+}
+
 // AT-04-05, the commands: `create_body` and `set_body_state` refuse a position with a
 // coordinate beyond 4,000 m with `InvalidArgument` and change nothing; 4,000 m itself is
-// inside. For the three body types, enabled and disabled, and the three wake modes.
+// inside. For the three body types, enabled and disabled, and the three wake modes. The
+// position is the centre of mass, also where the origin is on the other side of the bound.
 // Catches: no bound at all (the engine of Phase 3), a bound that is a ball (the corners
 // of the cube are then refused), a bound that leaves out its own edge, a bound on one
 // axis or on one sign, a bound that `set_body_state` does not have, a refusal that still
-// stores the position or takes a slot.
+// stores the position or takes a slot, a bound or a count on the body's origin.
 // Negative check (N-oracle): the same calls with the coordinate on the face of the cube
 // must be taken and must store the position bit for bit; they run first, for every seed.
 #[test]
@@ -228,6 +338,11 @@ fn at_04_05_commands_refuse_a_position_outside_the_bound() {
                     );
                 }
             }
+        }
+    }
+    for seed in seeds() {
+        for case in 0..CASES {
+            check_the_bound_is_on_the_centre_of_mass(seed, case);
         }
     }
 }
@@ -347,7 +462,7 @@ fn taken_and_counted(
 #[test]
 fn at_04_05_the_loader_takes_a_position_outside_the_bound_and_counts_it() {
     for seed in seeds() {
-        for case in 0..LOADER_CASES {
+        for case in 0..CASES {
             let mut rng = Rng::new(seed, 0x1405 + case as u64);
             let caps = base::capacities(8, 8, 1);
             let assets = AssetTable::new(1).expect("an asset table");
@@ -469,7 +584,7 @@ fn same_step(world: &mut World, twin: &mut World, at: &str) -> u32 {
 fn at_04_05_the_loader_takes_every_image_the_engine_writes() {
     let assets = AssetTable::new(1).expect("an asset table");
     for seed in seeds() {
-        for case in 0..LOADER_CASES {
+        for case in 0..CASES {
             let c = draw_case(seed, case);
             let (mut world, bodies) = build_the_case(&c);
             let caps = world.config().capacities;
@@ -919,7 +1034,8 @@ fn position_of(world: &World, body: BodyHandle) -> V3 {
     base::v3(world.body_state(body).expect("body_state").position)
 }
 
-/// The rule of the count on the positions a world reports for these bodies.
+/// The rule of the count on the positions a world reports for these bodies. It reports the
+/// origin; every body this is used for has its centre of mass there (`default_shape()`).
 fn stored_outside(world: &World, bodies: &[BodyHandle]) -> u32 {
     bodies
         .iter()

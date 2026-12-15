@@ -172,8 +172,22 @@ pub struct PairStats {
     pub margin_only: u64,
     /// Of those: only a kinematic shape's motion box gives the pair.
     pub motion_only: u64,
+    /// Of those: one shape is `LARGE_RATIO` times as large as the other, or more.
+    pub large_ratio: u64,
     /// Pairs listed, over all ticks.
     pub listed: u64,
+}
+
+/// The size ratio from which a pair counts as `PairStats::large_ratio`. AT-04-01: "sizes
+/// from 0.01 to 100 m in one scene (ratio 1e4)". A tenth of that: a shape of at most about
+/// 10 cm with one of at least about 10 m.
+pub const LARGE_RATIO: f64 = 1000.0;
+
+/// How many times as large the larger of the two shapes is, by the longest side of its
+/// exact box.
+fn size_ratio(a: &ShapeView, b: &ShapeView) -> f64 {
+    let (a, b) = (a.tight.extent(), b.tight.extent());
+    a.max(b) / a.min(b)
 }
 
 impl PairStats {
@@ -181,6 +195,7 @@ impl PairStats {
         self.must += o.must;
         self.margin_only += o.margin_only;
         self.motion_only += o.motion_only;
+        self.large_ratio += o.large_ratio;
         self.listed += o.listed;
     }
 }
@@ -251,12 +266,12 @@ pub fn check_pairs(
         }
     }
 
-    let mut stats = PairStats {
+    let required = required_pairs(shapes);
+    let stats = PairStats {
         listed: pairs.len() as u64,
-        ..PairStats::default()
+        ..PairStats::of_pairs(shapes, &required)
     };
-    for (a, b, need) in required_pairs(shapes) {
-        stats.count(need);
+    for (a, b, need) in required {
         if pairs.binary_search(&(a, b)).is_err() {
             return Err(format!(
                 "the pair ({a}, {b}) is missing: {}",
@@ -285,23 +300,29 @@ pub enum Need {
 }
 
 impl PairStats {
-    fn count(&mut self, need: Need) {
-        self.must += 1;
-        match need {
-            Need::Overlap => {}
-            Need::Margin => self.margin_only += 1,
-            Need::Motion => self.motion_only += 1,
+    /// The counts of these required pairs, with nothing listed.
+    fn of_pairs(shapes: &[ShapeView], required: &[(u32, u32, Need)]) -> PairStats {
+        let view = |index: u32| {
+            let k = shapes.binary_search_by_key(&index, |s| s.index);
+            &shapes[k.expect("a required pair names a shape in use")]
+        };
+        let mut stats = PairStats::default();
+        for &(a, b, need) in required {
+            stats.must += 1;
+            match need {
+                Need::Overlap => {}
+                Need::Margin => stats.margin_only += 1,
+                Need::Motion => stats.motion_only += 1,
+            }
+            stats.large_ratio += u64::from(size_ratio(view(a), view(b)) >= LARGE_RATIO);
         }
+        stats
     }
 
     /// What a list must hold for these shapes, with nothing listed: for a test that asks
     /// what its scene contains before any broad-phase is asked.
     pub fn of_required(shapes: &[ShapeView]) -> PairStats {
-        let mut stats = PairStats::default();
-        for (_, _, need) in required_pairs(shapes) {
-            stats.count(need);
-        }
-        stats
+        PairStats::of_pairs(shapes, &required_pairs(shapes))
     }
 }
 

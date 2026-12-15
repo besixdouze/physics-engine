@@ -30,8 +30,10 @@ use phys_world::{
 const BODIES: (i64, i64) = (16, 4096);
 const SHAPES: (i64, i64) = (16, 8192);
 const PAIRS: (i64, i64) = (16, 65536);
-/// Cases for each seed. The first two take the two ends of the range.
-const CASES: usize = 6;
+/// Cases for each seed and each of the three capacities (`ACCEPTANCE.md` section 1: "at
+/// least 100 cases per seed"), and for pairs as many again in which the last body adds many
+/// pairs at once. The first two take the two ends of the range.
+const CASES: usize = 100;
 /// Ticks both worlds are stepped on after the step that was refused and then allowed.
 const TICKS_AFTER: u64 = 5;
 
@@ -252,44 +254,80 @@ fn at_04_04_shape_capacity() {
     }
 }
 
-/// A scene that needs exactly `pairs` candidate pairs once its last body has arrived:
-/// a clump of `m` balls that all overlap each other, `m (m - 1) / 2` pairs, and a chain
-/// of balls that each overlap only the one before, one pair for each link. Everything
-/// that does not overlap is at least 0.8 m apart, far more than the margins of two boxes
-/// (0.24 m), so the pairs a broad-phase may list are exactly the pairs it must list.
-///
-/// The last body of the list is parked far away. `arrival` is where it goes; putting it
-/// there adds the last pairs.
-fn pair_scene(pairs: u32) -> (Scene, Vec3) {
+/// The largest number of balls that give no more than `pairs` pairs when they all overlap
+/// each other: the largest `m` with `m (m - 1) / 2 <= pairs`.
+fn clump_of(pairs: u32) -> u32 {
     let mut m = 2u32;
     while (m + 1) * m / 2 <= pairs {
         m += 1;
     }
-    let links = pairs - m * (m - 1) / 2;
-    let ball = |x: f64, y: f64, radius: f32| BodySpec {
-        desc: BodyDesc {
-            position: base::vec3([x, y, 0.0]),
-            ..BodyDesc::default()
-        },
-        shapes: vec![ShapeDesc {
-            kind: ShapeKind::Sphere { radius },
-            ..base::default_shape()
-        }],
-        asleep: false,
-        size: 2.0 * f64::from(radius),
-    };
-    // The clump: balls of 1 m radius within a few centimetres of each other.
-    let mut bodies: Vec<BodySpec> = (0..m)
-        .map(|k| ball(0.001 * f64::from(k % 100), 0.001 * f64::from(k / 100), 1.0))
-        .collect();
-    // The chain: balls of 0.5 m radius, 0.9 m apart, 10 m from the clump.
-    if links > 0 {
-        bodies.extend((0..=links).map(|k| ball(10.0 + 0.9 * f64::from(k), 0.0, 0.5)));
+    m
+}
+
+/// One case of the pair test.
+///
+/// The bodies are a clump of `m` balls that all overlap each other, `m (m - 1) / 2` pairs,
+/// and a chain of balls that each overlap only the one before, one pair for each link:
+/// together exactly `laid` pairs. Everything that does not overlap is at least 0.8 m
+/// apart, far more than the margins of two boxes (0.24 m), so the pairs a broad-phase may
+/// list are exactly the pairs it must list.
+#[derive(Clone, Copy, Debug)]
+struct PairCase {
+    /// The pair capacity.
+    room: u32,
+    /// The pairs of the clump and the chain.
+    laid: u32,
+    /// False: the last ball of the clump and the chain arrives last, and the buffer is one
+    /// short (AT-04-04). True: the clump and the chain fit, and one more ball arrives in
+    /// the clump. It adds a pair with each ball there, so the buffer is several short and
+    /// the number needed is not the capacity plus one.
+    many_at_once: bool,
+    /// How many ticks pass before the last body arrives.
+    ticks_before: u64,
+}
+
+impl PairCase {
+    /// The candidate pairs with every body in place.
+    fn needed(&self) -> u32 {
+        if self.many_at_once {
+            self.laid + clump_of(self.laid)
+        } else {
+            self.laid
+        }
     }
-    let last = bodies.last_mut().expect("a scene has bodies");
-    let arrival = last.desc.position;
-    last.desc.position = Vec3::new(0.0, 500.0, 0.0);
-    (Scene::fixed(60, [0.0; 3], bodies), arrival)
+
+    /// The scene, with the last body of the list parked far away, and the place where it
+    /// arrives.
+    fn scene(&self) -> (Scene, Vec3) {
+        let ball = |x: f64, y: f64, radius: f32| BodySpec {
+            desc: BodyDesc {
+                position: base::vec3([x, y, 0.0]),
+                ..BodyDesc::default()
+            },
+            shapes: vec![ShapeDesc {
+                kind: ShapeKind::Sphere { radius },
+                ..base::default_shape()
+            }],
+            asleep: false,
+            size: 2.0 * f64::from(radius),
+        };
+        // The clump: balls of 1 m radius within a few centimetres of each other.
+        let in_clump = |k: u32| ball(0.001 * f64::from(k % 100), 0.001 * f64::from(k / 100), 1.0);
+        let m = clump_of(self.laid);
+        let mut bodies: Vec<BodySpec> = (0..m).map(in_clump).collect();
+        // The chain: balls of 0.5 m radius, 0.9 m apart, 10 m from the clump.
+        let links = self.laid - m * (m - 1) / 2;
+        if links > 0 {
+            bodies.extend((0..=links).map(|k| ball(10.0 + 0.9 * f64::from(k), 0.0, 0.5)));
+        }
+        if self.many_at_once {
+            bodies.push(in_clump(m));
+        }
+        let last = bodies.last_mut().expect("a scene has bodies");
+        let arrival = last.desc.position;
+        last.desc.position = Vec3::new(0.0, 500.0, 0.0);
+        (Scene::fixed(60, [0.0; 3], bodies), arrival)
+    }
 }
 
 /// What the brute-force finder asks of a world, from its stored state.
@@ -311,28 +349,54 @@ fn arrive(world: &mut World, body: BodyHandle, arrival: Vec3) {
         .expect("apply_force refused a valid force");
 }
 
-/// The cases of one seed: the pair capacity, which is one short of what the step will
-/// need, and how many ticks pass before the last body arrives.
-fn pair_cases(seed: u64) -> Vec<(u32, u64)> {
+/// The cases of one seed: `CASES` with the buffer one short, then `CASES` with the buffer
+/// several short.
+fn pair_cases(seed: u64) -> Vec<PairCase> {
     let mut rng = Rng::new(seed, 0x2404);
-    (0..CASES)
+    let mut cases: Vec<PairCase> = (0..CASES)
         .map(|case| {
             let room = room_of(&mut rng, case, PAIRS);
-            (room, rng.int(1, 4) as u64)
+            PairCase {
+                room,
+                laid: room + 1,
+                many_at_once: false,
+                ticks_before: rng.int(1, 4) as u64,
+            }
         })
-        .collect()
+        .collect();
+    let mut rng = Rng::new(seed, 0x3404);
+    cases.extend((0..CASES).map(|case| {
+        let room = room_of(&mut rng, case, PAIRS);
+        // The room that is left before the last body arrives: from none to half of `m`,
+        // the largest clump that `room` pairs hold. The clump that `laid` pairs hold then
+        // has `m - 1` balls at the least, and the last body adds a pair with each of them:
+        // the step needs `room + m / 2 - 1` pairs or more, which is two more than there is
+        // room for at the smallest capacity (16 pairs: `m` is 6).
+        let left = rng.int(0, i64::from(clump_of(room)) / 2) as u32;
+        PairCase {
+            room,
+            laid: room - left,
+            many_at_once: true,
+            ticks_before: rng.int(1, 4) as u64,
+        }
+    }));
+    cases
 }
 
 /// The scene holds the case. Checked with the brute-force finder alone, on a world of its
 /// own and before the engine is asked anything about pairs: with the last body parked
-/// the scene needs at most `needed - 1` pairs, and with it in place exactly `needed`.
-fn check_the_scene(made: &Scene, arrival: Vec3, needed: u32, at: &str) {
+/// the scene fits in the pair capacity, and with it in place it needs exactly `needed`.
+/// Returns the pairs it needs before the last body arrives.
+fn check_the_scene(case: &PairCase, at: &str) -> u32 {
+    let (made, arrival) = case.scene();
+    let needed = case.needed();
     let (mut world, book) = made.build(2 * needed);
     let last = book.bodies.last().expect("a scene has bodies").handle;
     let before = required(&world).len() as u32;
     assert!(
-        before < needed,
-        "N-oracle, {at}: before the last body arrives the scene needs {before} pairs"
+        before <= case.room && case.room < needed,
+        "N-oracle, {at}: before the last body arrives the scene needs {before} pairs, and \
+         {needed} after it"
     );
     arrive(&mut world, last, arrival);
     let must = required(&world);
@@ -348,12 +412,15 @@ fn check_the_scene(made: &Scene, arrival: Vec3, needed: u32, at: &str) {
         must.iter().all(|p| p.2 == Need::Overlap),
         "N-oracle, {at}: the scene has pairs that are there for a margin or a motion only"
     );
+    before
 }
 
 // AT-04-04, pairs: "With the pair buffer one short, the step returns `CapacityExceeded`
 // with the kind and the number needed; the state hash is unchanged; after `reserve` with
 // that number the same step succeeds and equals a run that had the larger capacity from
-// the start."
+// the start." And the same with the buffer several short, because the last body adds many
+// pairs at once (D-043, point 1: with the buffer always one short, the number needed is
+// always the capacity plus one, and an engine that never counts is right every time).
 // The number needed is counted by the brute-force finder (`p04_bp.rs`) from the stored
 // state, never taken from the engine: the scene is built so that the pairs a broad-phase
 // may list are exactly the pairs it must list.
@@ -361,30 +428,42 @@ fn check_the_scene(made: &Scene, arrival: Vec3, needed: u32, at: &str) {
 // first N-mutation), a step that moves the bodies or clears the force sums or counts the
 // tick before it finds that the pairs do not fit, a `needed` that is the capacity plus
 // one and not the count, a run that differs after `reserve`.
-// Negative check (N-oracle): the brute-force count must be the number the scene was built
-// for, and one less before the last body arrives in a chain: the scene holds the case.
+// Negative checks (N-oracle): the brute-force count must be the number the scene was built
+// for, and within the capacity before the last body arrives: the scene holds the case. An
+// answer of "the capacity plus one" must be wrong in every case with many pairs at once.
 #[test]
 fn at_04_04_pair_capacity() {
     // The scenes first, for every seed and case, with the brute-force finder alone.
     for seed in seeds() {
-        for (case, (room, _)) in pair_cases(seed).into_iter().enumerate() {
-            let at = format!("seed {seed:#x}, case {case}, room for {room} pairs");
-            let (made, arrival) = pair_scene(room + 1);
-            check_the_scene(&made, arrival, room + 1, &at);
+        let mut caught = 0;
+        for (number, case) in pair_cases(seed).into_iter().enumerate() {
+            let (room, needed) = (case.room, case.needed());
+            let at = format!("seed {seed:#x}, case {number}, room for {room} pairs");
+            let before = check_the_scene(&case, &at);
+            assert!(
+                !case.many_at_once || needed > room + 1,
+                "N-oracle, {at}: the step needs {needed} pairs, so an engine that reports the \
+                 capacity plus one without counting is right"
+            );
+            caught += usize::from(needed != room + 1);
             println!(
-                "AT-04-04 N-oracle, {at}: {} bodies; the brute-force finder counts {} pairs \
-                 with the last body in place",
-                made.bodies.len(),
-                room + 1
+                "AT-04-04 N-oracle, {at}: {} bodies; the brute-force finder counts {before} \
+                 pairs before the last body arrives and {needed} with it in place",
+                case.scene().0.bodies.len()
             );
         }
+        assert_eq!(
+            caught, CASES,
+            "N-oracle, seed {seed:#x}: cases in which \"the capacity plus one\" is the wrong \
+             answer"
+        );
     }
     for seed in seeds() {
-        for (case, (room, ticks_before)) in pair_cases(seed).into_iter().enumerate() {
-            // The capacity is one short of what the step needs.
-            let needed = room + 1;
-            let at = format!("seed {seed:#x}, case {case}, room for {room} pairs");
-            let (made, arrival) = pair_scene(needed);
+        for (number, case) in pair_cases(seed).into_iter().enumerate() {
+            let (room, needed, ticks_before) = (case.room, case.needed(), case.ticks_before);
+            let at =
+                format!("seed {seed:#x}, case {number}, room for {room} pairs, {needed} needed");
+            let (made, arrival) = case.scene();
 
             // The run "that had the larger capacity from the start".
             let (mut large, book) = made.build(2 * needed);
@@ -394,7 +473,7 @@ fn at_04_04_pair_capacity() {
                 before <= room,
                 "N-oracle, {at}: before the last body arrives the scene needs {before} pairs"
             );
-            // The same scene with the pair buffer one short.
+            // The same scene with the pair buffer too short for the step to come.
             let (mut small, _) = made.build(room);
             assert_eq!(small.capacity(CapacityKind::Pairs), room, "{at}: capacity");
             for tick in 1..=ticks_before {
@@ -430,7 +509,7 @@ fn at_04_04_pair_capacity() {
                     kind: CapacityKind::Pairs,
                     needed
                 }),
-                "{at}: the step with the pair buffer one short"
+                "{at}: the step with the pair buffer too short"
             );
             assert!(
                 base::image_of(&small) == image && base::hash_of(&small) == hash,
