@@ -151,8 +151,21 @@ All state is `f32`. The gap between neighbouring `f32` values is 0.06 mm at 1 km
 **documented working range: within 4 km of the origin** [PROPOSED], tested at 4 km
 (AT-06-04). Beyond it the engine still runs; contacts get visibly noisier, and the README
 says so. Contact maths works in each pair's local frame (`MATH.md` 6.10), which removes the
-worst of it. A game with a larger world shifts its origin; the API has
-`World::shift_origin` for that (an ordinary, snapshotted state change).
+worst of it. A game with a larger world shifts its origin; the API is to have
+`World::shift_origin` for that (an ordinary, snapshotted state change). **It is not built,
+and the Phase 13 plan decides when it is** (the user's decision of 2026-12-14, D-042,
+point 8).
+
+**The world bound** (the user's decisions D-034 and D-042, point 2; enforced from the
+Phase 4 build run). The bound is a cube: every coordinate of a body's stored position, its
+centre of mass, is within 4,000 m of zero, 4,000 m included.
+- `create_body` and `set_body_state` refuse a position outside: `InvalidArgument`, and
+  nothing changes.
+- A body that leaves during a step is **counted and not touched**. The step succeeds, and
+  `StepReport.out_of_range_bodies` is the number of bodies in use, enabled or not, that
+  are outside.
+- The loader of an image takes a body outside and counts it the same way (`NETCODE.md` 6).
+- `World::out_of_range_bodies` gives the same count at any time.
 
 ## 5. One tick: the step order
 
@@ -347,6 +360,17 @@ world.debug_contacts() / debug_islands() / debug_aabbs() / debug_joint_errors() 
   `set_asleep`, a density on `ShapeDesc`, `image_schema`): the table in
   `docs/phases/phase-03/PLAN.md` section 3. The block above is not edited until the plan
   is approved.
+- **Phase 4 (the user's decisions of 2026-12-14, `docs/DECISIONS.md` D-042; signatures
+  only until the build run).** The table in `docs/phases/phase-04/PLAN.md` section 3 is
+  the API; where it differs from the block above, the table is right.
+  - `ray_cast`, `ray_cast_all` and `overlap` return a `Result`. Shapes are solid for a
+    ray. An overlap query takes a sphere or a box; a capsule or a hull as the query volume
+    is `Unsupported` until Phase 6. `shape_cast` and `closest_point` come later.
+  - The shapes of a disabled body are in no pair and no query finds them. A sleeping body
+    is found like an awake one.
+  - `World::reserve`, `capacity`, `in_use`, `rebuild_broadphase`, `debug_pairs`,
+    `debug_aabbs`, and `World::out_of_range_bodies` (section 4.2).
+  - `World::shift_origin` is not in Phase 4: section 4.2.
 - `StepReport` carries counters: pairs, manifolds, awake bodies, sweeps, iteration-limit
   hits, retired slots.
 - The host's fixed-step loop (accumulate frame time, run whole ticks, at most `N` per
@@ -398,6 +422,10 @@ that adds a call puts it into one of these lists in the same run.
 
 - The hash and both kinds of save are refused, not only the calls that change the world:
   a NaN must not reach a hash, an image or a snapshot.
+- **The Phase 4 calls** (planned; the build run puts them into the table and the unit
+  test). Answer `WorldPoisoned`: `reserve`, `rebuild_broadphase`, `ray_cast`,
+  `ray_cast_all`, `overlap`. Still answer: `capacity`, `in_use`, `out_of_range_bodies`,
+  `debug_pairs`, `debug_aabbs`.
 - `World::read_image`, `AssetTable` and `FixedStep` are not calls on a world; a poisoned
   world does not affect them.
 
@@ -410,7 +438,7 @@ Capacities are set in `WorldConfig` and can be raised with `reserve` between tic
 | bodies, shapes, joints, assets | a create call | the call returns `CapacityExceeded`; nothing changes |
 | candidate pairs, manifolds | inside `step()`, stages 1 and 2 | **the step is refused**: `CapacityExceeded` with the kind and the exact count needed; state and hash unchanged |
 | events, solver rows, tree nodes | never at run time | sized for the worst case from the other capacities |
-| hull vertices (64), mesh triangles (2^24), bodies and shapes (2^24) | at creation, in `WorldConfig` and in `reserve` | `InvalidArgument`; nothing changes and nothing is allocated. These are fixed limits of the formats, so no `reserve` can meet such a request. (The first text said "`InvalidArgument` or `CapacityExceeded`"; made exact in the fix run for review finding R20, tests AT-04-04 and AT-07-05; unreviewed) |
+| hull vertices (64), mesh triangles (2^24), bodies and shapes (2^24), **candidate pairs (2^24; the user's decision of 2026-12-14, D-042, point 5; the default is 65,536)** | at creation, in `WorldConfig` and in `reserve` | `InvalidArgument`; nothing changes and nothing is allocated. These are fixed limits of the formats (for pairs: a decision), so no `reserve` can meet such a request. (The first text said "`InvalidArgument` or `CapacityExceeded`"; made exact in the fix run for review finding R20, tests AT-04-04 and AT-07-05; unreviewed) |
 
 **The step is refused, never thinned out [PROPOSED]. This changes Phase 0's suggestion**
 (BC-25 proposed: finish the step, drop contacts in a fixed order, report). Reasons:

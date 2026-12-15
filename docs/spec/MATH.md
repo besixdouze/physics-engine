@@ -292,6 +292,15 @@ reach boxes that overlap. Its **enlarged box** is a reach box plus `AABB_MARGIN`
 changes only when the reach box leaves it. The enlarged boxes are simulation state (they
 depend on history) and are in snapshots. **The tree's shape is not state:** see 5.3.
 
+**The box that is used** (the user's option B, D-042, point 1; this rule is the plan fix
+run's and not approved yet). The enlarged box of 5.3 and 5.4 is the stored box if it holds
+the reach box, and else the box a refit gives now: the reach box plus `AABB_MARGIN`. In a
+world that was only stepped and commanded the stored box always holds the reach box, so
+the rule changes nothing. It matters for an image whose bytes were changed: the loader
+does not judge the box (`NETCODE.md` 6). The stored box itself changes only at a refit.
+A corner that no finite `f32` can hold (a shape near `f32::MAX`) is stored as the largest
+finite `f32`.
+
 **The box of a motion** from pose 0 to pose 1 is the reach box at pose 0, joined with the
 same box moved by `x1 - x0`, and grown by `r_max * angle(q0, q1)`: no point of a turning
 body is farther than that from where the straight move alone would put it. Stage 6 uses it

@@ -1,0 +1,39 @@
+P04-accept-more.patch: one sentence of the locked docs/spec/ACCEPTANCE.md. THE USER DID NOT
+ORDER THIS PATCH; their order names BC-49 to BC-51, which are P04-accept.patch. It is here
+because one of their decisions changes this sentence, and no further run is needed if they
+want the words. Written in the Phase 4 plan fix run. NOT APPLIED: the file is locked.
+
+What it changes (docs/research/BRIEF_CHANGES.md, BC-52):
+  AT-04-04, "Expected": a request for more than 2^24 pairs is refused like one for more than
+  2^24 bodies or shapes. The user's decision of 2026-12-14 (docs/DECISIONS.md D-042, point
+  5): "a fixed upper limit of 2^24 like bodies, with the documented status when exceeded."
+It adds a check and takes none away. The test checks it already
+(at_04_04_a_request_above_the_limit_allocates_nothing, acceptance/tests/p04_reserve.rs) and
+quotes D-042, so it does not depend on this patch.
+
+git blob id of docs/spec/ACCEPTANCE.md (the `index` line below):
+  before  e9dc8b224c66e257c0d77d25528bc1e8b7df53fd
+  after   cf76ca94094b44e80bd93029beed6f181576063c  (alone)
+  after   de75e961e1e35cb9e95fcef8dbac43b92959ff88  (with P04-accept.patch, in any order)
+
+To apply, in the project folder:
+  git apply --check docs/phases/phase-04/P04-accept-more.patch
+  git apply docs/phases/phase-04/P04-accept-more.patch
+
+diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
+index e9dc8b224c66e257c0d77d25528bc1e8b7df53fd..cf76ca94094b44e80bd93029beed6f181576063c 100644
+--- a/docs/spec/ACCEPTANCE.md
++++ b/docs/spec/ACCEPTANCE.md
+@@ -945,9 +945,9 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+   start. Added in the fix run for review finding R20 (unreviewed): adding one shape past
+   the shape capacity returns `CapacityExceeded` with the kind and the number needed, the
+   body it was meant for keeps exactly the shapes it had, and the state hash is unchanged.
+-  A `WorldConfig`, or a `reserve`, that asks for more than 2^24 bodies or more than 2^24
+-  shapes returns `InvalidArgument`, allocates nothing and changes nothing
+-  (`ARCHITECTURE.md` 8: no `reserve` can ever meet such a request).
++  A `WorldConfig`, or a `reserve`, that asks for more than 2^24 bodies, more than 2^24
++  shapes or more than 2^24 pairs returns `InvalidArgument`, allocates nothing and changes
++  nothing (`ARCHITECTURE.md` 8: no `reserve` can ever meet such a request).
+ - Tolerance: none. Reason: refused means unchanged, bit for bit.
+ - Catches: silent dropping; a partial step; a body left with half of its shapes; an index
+   that wraps at 24 bits.

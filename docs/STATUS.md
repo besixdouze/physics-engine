@@ -1,22 +1,60 @@
 # Status
 
-- Current phase: 4 (broad-phase, queries and a debug viewer). **The plan run is done
-  (2026-12-14). The plan and the tests are proposed; nothing is approved or locked, and
-  no Phase 4 code exists.** Phase 3 is approved and tagged `phase-03-approved` (your
-  words, D-040). **Next, yours: answer D-041 (point 1 first: the enlarged boxes and the
-  locked image format, option A or B), have the tests reviewed, lock them, and order the
-  build run.** The engine code is Phase 3's: `phys_math` (types, the deterministic math
+- Current phase: 4 (broad-phase, queries and a debug viewer). **The plan run (2026-12-14)
+  and the plan fix run on your answers (2026-12-15, D-042) are done. No Phase 4 test is
+  locked and no Phase 4 code exists.** Phase 3 is approved and tagged `phase-03-approved`
+  (your words, D-040). **Next, yours, before the build run:**
+  1. have the Phase 4 tests reviewed;
+  2. apply `docs/phases/phase-04/P04-locked.patch` (two locked helpers of Phase 3 learn
+     image format version 2) and `P04-accept.patch` (BC-49 to BC-51). Offered and not
+     ordered: `P04-accept-more.patch` (BC-52, one sentence about pairs);
+  3. lock;
+  4. answer the font licence question (D-042, point 7), before the viewer's step.
+
+  The engine code is Phase 3's: `phys_math` (types, the deterministic math
   module, mass properties), `phys_collision` (shape data and hull assets; no collision
   detection), `phys_dynamics` (body records and the integrator) and `phys_world` (the
   world, the step, the image, the state hash, rollback, `FixedStep`). **Nothing
   collides.** New since Phase 3 and **not working**: the signatures of the capacities,
   the broad-phase views and the queries in `crates/phys_world/src/broadphase.rs` and
-  `query.rs`, nine functions, each `unimplemented!()`; and two fields of `StepReport`
+  `query.rs`, ten functions, each `unimplemented!()`; and two fields of `StepReport`
   (`pairs`, `out_of_range_bodies`) to which `step` writes 0 as a placeholder.
-- Last run: Phase 4 **plan run** (2026-12-14), resumed after a usage limit, on your order
+- Last run: Phase 4 **plan fix run** (2026-12-15), on your answers to D-041 (lock code
+  379150d4eb76 at the start and at the end). Its report is
+  `docs/phases/phase-04/NOTES.md`; your answers are **D-042** in `docs/DECISIONS.md`.
+  What it did:
+  - **The enlarged boxes are state: image format version 2** (your option B).
+    `P04-locked.patch` changes the two locked helpers; they then know versions 1 and 2.
+    RUN in a clone: `git apply --check` passes, and the 31 tests of Phase 3 pass with the
+    patch, in debug and in release.
+  - **Two new tests and one replaced: 24 tests in 9 files.** `p04_image.rs` (the image has
+    version 2 with the boxes in it); in `p04_bound.rs` "the loader takes a body outside
+    the bound and counts it" in place of "refuses it", and "the loader takes every image
+    the engine writes"; the limit of 2^24 pairs in `p04_reserve.rs`.
+  - **RUN on this PC, debug and release: 221 tests pass, 17 fail.** The 31 locked tests of
+    Phase 3, the 183 unit tests and the 7 owed tests pass. The 17 Phase 4 tests fail at a
+    stub, at the missing bound, at the missing limit or at format version 1.
+  - **13 of the 17 were shown to be passable** on a throwaway brute-force engine in a
+    clone, which is not in the project. The three query tests and the E5 test were not.
+  - **Changed documents:** D-042; `NETCODE.md` 6, `SNAPSHOT.md`, `MATH.md` 5.2 and
+    `ARCHITECTURE.md` 4.2, 6, 7 and 8 (none of them is locked, so they are edited and not
+    in a patch); PLAN.md; BC-49 to BC-52.
+  - **Three readings of mine that you have not seen** (D-042, "Run's reading"): the new
+    call `World::out_of_range_bodies`, which gives the loader's count; the loader does not
+    judge whether a stored box holds its shape, because two locked tests forbid it; the
+    broad-phase does not use such a box.
+  - **The licences of the viewer's 322 crates were read** (PLAN.md 6.2). One is not of the
+    kinds you named: the fonts in `epaint_default_fonts` (OFL-1.1 and the Ubuntu font
+    licence).
+  - **The counting allocator of Phase 4 had a fault** (D-042, "A correction"): it counted
+    the test harness's own thread, so a test longer than 60 seconds could fail an honest
+    engine. Fixed. **The locked `p03_alloc.rs` has it too and was not touched**; it takes
+    4.1 s in debug on this PC, so it is far from that limit.
+- Before it: Phase 4 **plan run** (2026-12-14), resumed after a usage limit, on your order
   of that day (lock code 379150d4eb76 at the start and at the end). Its report is
-  `docs/phases/phase-04/NOTES.md`; the plan is `docs/phases/phase-04/PLAN.md`; the
-  proposals that wait for you are D-041 in `docs/DECISIONS.md`.
+  `git show 41778ac:docs/phases/phase-04/NOTES.md`; the plan is
+  `docs/phases/phase-04/PLAN.md`; its proposals are D-041, answered in D-042. What
+  follows is as that run left it.
   - **Written: 22 acceptance tests in 8 files** (`acceptance/tests/p04_*.rs`), with five
     helper files and a counting allocator under `acceptance/tests/support/`. AT-04-01 to
     AT-04-04 from `ACCEPTANCE.md`; E5 and E6 on Phase 4's scenes; **two tests the spec
@@ -887,7 +925,7 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | K16 | Smaller gaps in tests, as fix runs 3 and 4 left them: a body that is turned and pushed by a kinematic plate is in no test; no test restores a snapshot between the two ticks in which a contact point turns kinetic; AT-08-06's ratio rule at one substep; AT-13-09's one kind of pull; AT-07-05's largest mesh | `docs/phases/phase-01/NOTES.md`, "Known limits" | **Phases 7, 8, 10 and 13** (D-025): the plan run of each gap's own phase names the gap in its PLAN.md before you lock that phase's tests. AT-07-05's largest mesh: Phase 7. AT-08-06's ratio rule at one substep, and the snapshot restored between the two ticks: Phase 8. The body turned and pushed by a plate: Phase 10. AT-13-09's one kind of pull: Phase 13. A new case changes the locked `ACCEPTANCE.md`, so it is your decision |
 | K17 | Everything is a model: one box on four corner points, one sphere, one pushed body, one stack of cubes, in Python. There is no engine | every spec; `docs/phases/phase-01/NOTES.md` | **Phase 2** (the toolchain: pinned in part A; G2.7 on outside engines: run in part B, D-028); **Phase 3** on (this engine): the plan run wrote the tests, and the build run of 2026-12-11 wrote the first engine code (bodies that move, no contacts). Everything about contacts is still a model |
 | K18 | **wasm32 is not run in CI** (your decision of 2026-12-09, D-034; review finding m11). CI builds for wasm32 and has no test runner for it, so AT-03-09's "identical on all four platforms" is shown for three (Windows, Linux, macOS; debug and release), and E5 and G3.7 are met for three once `P03-ci.patch` is applied. **Applied by you (commit 2105d83); met for the three in CI run 48838042546 (2026-12-11).** The comparison job names wasm32 as not run. Also: CI's wasm32 step builds `phys_wasm` alone, which depends on no engine crate. **Your answer of 2026-12-10 (D-035, point 6): "the existing build-only step stays; running tests on wasm32 is a known limit."** So until `phys_wasm` depends on the engine, CI compiles no engine code for wasm32 | `DETERMINISM.md` 6; `P03-ci.patch`; BC-44 | **Phase 17** (`ACCEPTANCE.md` AT-17-01 is where wasm32 first runs), or earlier if you order a wasm runner in CI (a change of the locked CI file) |
-| K19 | **Phase 3 has no world bound** (your decision of 2026-12-09, D-034; review finding M1). The loader of an image requires a position to be finite and nothing more; a body at `f32::MAX` loads. `NETCODE.md` 6 asks for "a stated world bound". **No Phase 3 test depends on the missing bound any more** (your decision of 2026-12-10, D-036; second review, finding M3): AT-03-12 poisons a world with the body at the origin, a velocity of `-f32::MAX` and a gravity scale of `f32::MAX`. RUN: the reviewer's throwaway engine with a loader that refuses a body beyond 4 km passes all 31 tests. The unlock that this row planned until then is removed | `NETCODE.md` 6; D-016 (working range 4 km from the origin); D-036 | **Phase 4**, the phase that adds the broad-phase, enforces the bound. Nothing of Phase 3 has to be unlocked for it. **Plan run, 2026-12-14: the rules are proposed (D-041, point 2) and four tests are written; not built** |
+| K19 | **Phase 3 has no world bound** (your decision of 2026-12-09, D-034; review finding M1). The loader of an image requires a position to be finite and nothing more; a body at `f32::MAX` loads. `NETCODE.md` 6 asks for "a stated world bound". **No Phase 3 test depends on the missing bound any more** (your decision of 2026-12-10, D-036; second review, finding M3): AT-03-12 poisons a world with the body at the origin, a velocity of `-f32::MAX` and a gravity scale of `f32::MAX`. RUN: the reviewer's throwaway engine with a loader that refuses a body beyond 4 km passes all 31 tests. The unlock that this row planned until then is removed | `NETCODE.md` 6; D-016 (working range 4 km from the origin); D-036 | **Phase 4**, the phase that adds the broad-phase, enforces the bound. Nothing of Phase 3 has to be unlocked for it. **Decided by you on 2026-12-14 (D-042, point 2): commands refuse a position outside the cube of 4,000 m; a step and the loader count such a body and do not touch it; "any image the engine writes, its loader must accept". `NETCODE.md` 6 says so now. Five tests are written (`p04_bound.rs`); not built** |
 | K20 | **A math module made of `std` calls fails no test on one computer** (second test review, finding m3; BLOCKED B6 of the plan fix run 3; accepted by you on 2026-12-10, D-037). On one computer a platform's `sin` is a correct function within AT-03-03's 2 ulp; what is wrong with it is that another platform's library may give other bits. RUN in the plan fix runs 3 and 4: the reviewer's fake with the nine `f32` std calls passes all 31 tests in debug and in release, and so does the reviewer's own engine, whose math module is `f64` std calls rounded to `f32`. **The guards are the lint and the CI comparison** (your words: "the lint and the cross-platform CI comparison (P03-ci.patch, applied when AT-03-09 first passes)"). RUN: Clippy with the gate's lint list names each of the fake's nine calls. Until the CI patch is applied, the lint alone stands between the engine and `std` math; and the CI job compares Windows, Linux and macOS, not wasm32 (K18) | D-036 ("What could not be shown"); D-037, point 1; PLAN.md, R15; BC-40 and BC-44 | **Phase 3 build run:** the lint runs in every gate check; the CI comparison starts when you apply `P03-ci.patch`. **Phase 17** for wasm32 (K18). A test on one computer would need correctly rounded results (a change of AT-03-03's tolerance and of scope) and is not planned. **Build run, 2026-12-11: the module is the `msun` port and calls no `std` math; the lint passes; you applied the CI patch (commit 2105d83); the comparison passed on its first run (48838042546): Windows, Linux and macOS, debug and release, identical** |
 | K21 | **A dynamic body with no shape has no mass. It falls under gravity, and a force, a torque or an impulse on it returns the error `Unsupported` and changes nothing** (your decision of 2026-12-13, D-039, after the gate review's finding M3; until then the call returned `Ok`). Density is stored on each shape and mass is derived from the shapes (D-033), so a body without a shape has nothing to derive it from. **Your remark of 2026-12-11: "in Unity a Rigidbody with no collider still responds to forces with its set mass, so this may need an explicit mass in a later phase."** A Unity developer who makes a Rigidbody first and adds colliders later, or uses one with no collider at all (a joint anchor), gets an error from `AddForce` until then. **An explicit mass is planned** (your decision of 2026-12-13): a mass that the host sets on a body, with or without shapes, like Unity's `Rigidbody.mass`. It is not built | D-039; D-038 b; `ARCHITECTURE.md` 6; `MATH.md` 2.4; unit test `phys_world` `world::tests::a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing` | **Phase 5 [PROPOSED by the fix run; `ROADMAP.md` names no phase for it; yours to confirm or move].** Why Phase 5: it has the first C interface, and an explicit mass is new state in the image and the hash (`SNAPSHOT.md` 4, a new image format version) and a change of D-033, cheaper before that interface is fixed. It must exist before the Unity package (Phase 11) and before a body with no collider is used as a joint anchor (Phase 12). The Phase 5 plan run writes its rule (a mass with the centre and inertia from the shapes, or all three set) and its locked test; the item is under "Reminders by phase" |
 
@@ -1028,14 +1066,13 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
      section 5 says "`phys_world` only"; the runner depends on `phys_math`,
      `phys_dynamics` and `phys_world`. The Phase 4 plan says what is true.
 - **In Phase 4 (the phase that adds the broad-phase): enforce the world bound** (your
-  decision of 2026-12-09, D-034; row K19). **The Phase 4 plan run (2026-12-14) proposes
-  the rules (PLAN.md section 5; D-041, point 2) and wrote four tests for them
-  (`p04_bound.rs`, proposed AT-04-05). The finite check stays first and `gravity_scale`
-  keeps having no range, so AT-03-12 is untouched. Not built.**
-  - The bound is D-016's working range, 4 km from the origin (`ARCHITECTURE.md` 4). From
-    Phase 4 the loader of an image refuses a position outside it (`NETCODE.md` 6, stage
-    3). The plan run says where else the bound is enforced (`create_body`,
-    `set_body_state`, a body that flies out during a step) and what each case returns.
+  decision of 2026-12-09, D-034; row K19). **You decided the rules on 2026-12-14 (D-042,
+  point 2; PLAN.md section 5); five tests hold them (`p04_bound.rs`, AT-04-05 in
+  `P04-accept.patch`). The finite check stays first and `gravity_scale` keeps having no
+  range, so AT-03-12 is untouched. Not built.**
+  - The bound is D-016's working range, 4 km from the origin (`ARCHITECTURE.md` 4.2).
+    `create_body` and `set_body_state` refuse a position outside it. **The loader does
+    not** (your change): it takes the body and counts it, as a step does.
   - **No Phase 3 test stands in its way** (your decision of 2026-12-10, D-036; this
     list planned an unlock of `at_03_12_non_finite_state_poisons_the_world` until then).
     The test's image keeps the body at the origin and poisons the world with a velocity
@@ -1051,6 +1088,15 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     - `gravity_scale` has no range today (`set_gravity_scale` takes any finite number).
       If Phase 4 or a later phase gives it one, the loader refuses the test's image and
       the test has to change. That would be a decision of yours.
+- **For the Phase 4 build run** (D-042):
+  - It starts only when `P04-locked.patch` is applied. Without it AT-03-08 fails as soon as
+    the engine writes image format version 2.
+  - **The change of the locked CI file for the Phase 4 hash file comes as a patch in that
+    run**, "as in Phase 3" (your words), when the E5 test first passes on this PC. The
+    exact change is in PLAN.md section 8.
+  - The licence list of the viewer's crates is made again from the real `Cargo.lock`, and
+    the answer about the fonts is needed before step 10 (PLAN.md 6.2).
+  - The new calls go into the table of `ARCHITECTURE.md` 7 and its unit test.
 - In Phase 7: the plan run names, in its PLAN.md, the gap of row K16 for AT-07-05's
   largest mesh (D-025).
 - Before Phase 5: Unity 6000.6.3f1 is not installed, by your decision (D-007). On 6000.3
@@ -1227,6 +1273,11 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     engines, a harness that speaks the line protocol of `tools/comparison` is enough.
 - In Phase 13: AT-13-07 settles row K13 at gate G13.7; the plan run names, in its
   PLAN.md, the gap of K16 for AT-13-09's one kind of pull (D-025).
+  - **`World::shift_origin`: "not now; the Phase 13 plan decides"** (your decision of
+    2026-12-14, D-042, point 8). `ARCHITECTURE.md` 4.2 and 6 name the call and no phase
+    builds it. The world bound is enforced from Phase 4, so until then a game whose world
+    is larger than the cube of 8 km a side cannot keep its bodies inside. The Phase 13
+    plan run says whether it is built, when, and what it does to snapshots and events.
 - Later (your list of 2026-12-02; not part of Phase 0 or 1):
   - P25: LEGO Voyagers as a numbered problem in PROBLEMS.md.
   - A proper assessment of Klotho (only its README was read).
@@ -1422,10 +1473,12 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   `docs/phases/phase-03/P03-accept.patch`, **applied by you** (commit 3165ff2; D-036).
   The words of BC-40 and BC-44 were rewritten in the plan fix run 4 for your decision on
   the infinities (D-037). **BC-46 to BC-48** are proposals of the plan fix run 3 that you
-  did not order, in `P03-accept-more.patch`: **not applied.** The gate review judged it
-  and recommends applying it; you apply it at approval (your order of 2026-12-13).
-  **Not yet written as BC entries:** the words `ACCEPTANCE.md` would need for the locked
-  tests listed under "For the Phase 4 plan run" above; the Phase 4 plan run writes them.
+  did not order, in `P03-accept-more.patch`: **applied by you** at the approval of Phase 3
+  (commit ec4e945; D-040). **BC-49 to BC-51** (the words for AT-03-14 to AT-03-17,
+  AT-04-05 and AT-04-06) are in `docs/phases/phase-04/P04-accept.patch`, on your order
+  (D-042, point 9): **not applied; you apply it when the Phase 4 tests are locked.**
+  **BC-52** (AT-04-04 names pairs too) is in `P04-accept-more.patch`; you did not order
+  it: **not applied.**
 - Evidence that is not in the project: the first Phase 0 run's saved page copies and its
   reviewer's full report are in Windows temp folders (paths in
   `docs/phases/phase-00/P00-run-03-REVIEW.md`). The throwaway clones used to check

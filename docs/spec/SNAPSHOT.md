@@ -7,9 +7,17 @@ gets locked.
 
 `NETCODE.md` 2 to 6 say what a snapshot contains and how a loader treats bytes it did not
 write. `ACCEPTANCE.md` AT-03-08 says "The list of fields is read from the snapshot schema".
-No document defined that schema or the byte layout. This one does, for image format
-version 1, which holds the state Phase 3 has. It changes nothing in `NETCODE.md`; where it
-adds something, section 6 says so.
+No document defined that schema or the byte layout. This one does. It changes nothing in
+`NETCODE.md`; where it adds something, section 6 says so.
+
+**Two format versions.** Version 1 holds the state Phase 3 has. **Version 2 adds the
+enlarged box of every shape** (`MATH.md` 5.2; the user's decision of 2026-12-14,
+`docs/DECISIONS.md` D-042, point 1) and is what this document describes. The two differ in
+the version word (section 2) and in the shape record (section 4, section 6 of the image),
+and in nothing else. **The engine writes version 1 until the Phase 4 build run**, and
+version 2 from then on. From then on its loader lists version 2 only and answers
+`VersionMismatch` to version 1 (`NETCODE.md` 5): no image of version 1 exists outside this
+repository's tests.
 
 ## 1. Rules of the byte stream
 
@@ -28,10 +36,10 @@ adds something, section 6 says so.
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 8 | magic: the bytes `50 48 59 53 49 4D 47 00` ("PHYSIMG" and a zero) |
-| 8 | 4 | image format version, `u32`. This document: 1 |
+| 8 | 4 | image format version, `u32`. This document: 2 (1 until the Phase 4 build run) |
 | 12 | 4 | determinism version, `u32` (`DETERMINISM.md` 1) |
 | 16 | 4 | engine version, `u32` |
-| 20 | 4 | flags, `u32`. 0 in version 1 |
+| 20 | 4 | flags, `u32`. 0 in versions 1 and 2 |
 | 24 | 8 | total length of the image in bytes, `u64` |
 | 32 | 4 | number of sections, `u32`. Always 11 |
 | 36 | 4 | reserved, `u32`, 0 |
@@ -67,7 +75,10 @@ section its number and name and a list of **parts**; for each part a name, wheth
 snapshot kinds and the state hash from this one list. That is the design reason a field
 cannot be saved and not hashed. The test does not trust that reason: section 5.
 
-## 4. The fields of format version 1 (Phase 3)
+## 4. The fields of format version 2 (Phases 3 and 4)
+
+Everything here is also in version 1, except the two fields marked "version 2" in the
+shape record.
 
 Offsets are in bytes from the start of the record.
 
@@ -126,7 +137,8 @@ disabled too: they wait for the end of the tick.
 **Section 5, `body_free`.** One counted part `body_free`, 4 bytes: `slot` (U32), the free
 body slots in stack order.
 
-**Section 6, `shapes`.** One counted part `shapes`, 80 bytes per shape slot.
+**Section 6, `shapes`.** One counted part `shapes`, 104 bytes per shape slot (80 in
+version 1, which ends after `next_shape`).
 
 | Offset | Field | Kind | Meaning |
 |---|---|---|---|
@@ -143,14 +155,26 @@ body slots in stack order.
 | 68 | `restitution` | F32 | |
 | 72 | `body` | U32 | body slot |
 | 76 | `next_shape` | U32 | next shape of the same body, or `0xFFFFFFFF` |
+| 80 | `aabb_min` | Vec3 | version 2: the lower corner of the **stored enlarged box** (`MATH.md` 5.2), world axes |
+| 92 | `aabb_max` | Vec3 | version 2: the upper corner |
 
-The rolling and spinning terms, combine modes, material ID, filter, trigger flag and
-enlarged AABB of `NETCODE.md` 3, row 6, come with Phases 4 and 8.
+**The stored box** (version 2; D-042, point 1):
+- It is the box as the last refit left it, with its history: not the box a fresh world
+  would compute. That is why it is state.
+- The loader refuses it (`BadImage` at the field) if a number is not finite or if a
+  minimum is above its maximum. In a slot not in use the box is zero like every other
+  field (section 1).
+- **The loader does not check that the box holds the shape.** It keeps the bits, and the
+  broad-phase uses a box only if it does hold the shape (`MATH.md` 5.2). Every image the
+  engine writes has boxes that hold their shapes.
+
+The rolling and spinning terms, combine modes, material ID, filter and trigger flag of
+`NETCODE.md` 3, row 6, come with Phase 8.
 
 **Section 7, `shape_free`.** One counted part `shape_free`, 4 bytes: `slot` (U32).
 
 **Section 8, `joints`.** Two counted parts, `joints` (no fields yet) and `joint_free`
-(`slot`, U32). Both counts are 0 in version 1.
+(`slot`, U32). Both counts are 0 in versions 1 and 2.
 
 **Section 9, `manifolds`.** One counted part `manifolds`, no fields yet, count 0.
 
@@ -206,6 +230,14 @@ enlarged AABB of `NETCODE.md` 3, row 6, come with Phases 4 and 8.
    here), and what `position`, `center_of_mass` and `inverse_inertia` hold for a
    static or a kinematic body (only `inverse_mass == 0` is required there).
 
+7. **Version 2** (`acceptance/tests/p04_image.rs`,
+   `at_03_08_the_image_holds_the_enlarged_boxes`; D-042). The helpers of checks 2, 3 and
+   6 know both versions, so they do not say which one the engine must write. This test
+   does: version 2, with the box of every shape in use at offset 80, equal to what
+   `debug_aabbs` lists. It edits stored boxes too: a larger box stays in use after a load,
+   a box that does not hold its shape is kept and not used, and a number that is not
+   finite, a minimum above a maximum and a box in a free slot are refused.
+
 **The limit, stated:** a value that lives in the world and is in neither the schema, the
 image nor the hash is found only by check 5, and only if the test's inputs make it matter
 within the run. No test can list state that the engine does not declare. Each later
@@ -219,6 +251,7 @@ phase's own restore test (E4) extends check 5 with that phase's scenes.
 - The image stores a body's `position` as its centre of mass, as `MATH.md` 1 defines the
   pose. The public API gives the body's origin (D-033; `ARCHITECTURE.md` 6).
 - Sections 8 to 10 exist and are empty until their phases.
+- The stored box is not judged against its shape (section 4, "The stored box").
 
 ## 7. What I am least sure about
 

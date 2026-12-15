@@ -1,339 +1,291 @@
 # Phase 04 notes (written by Claude Code; rewritten every run)
 
-- Run type: **plan**, resumed. Your order of 2026-12-14: "Phase 4, PLAN run, RESUME."
+- Run type: **plan fix**. Your order: "Phase 4, PLAN FIX run (my answers)."
 - Model and effort (as far as you know them): Claude Fable 5.2 (`claude-fable-5-2`).
   Effort setting: not known to me.
-- Date: 2026-12-14. HEAD at the start of the resumed run: e323747 ("P04 plan run: work in
-  progress", your commit of the first session's work). Lock code of the order:
-  379150d4eb76. Lock code printed by the gate check at the end: **379150d4eb76**, the same.
-- The plan is `docs/phases/phase-04/PLAN.md`. The proposals that wait for you are D-041 in
-  `docs/DECISIONS.md`.
+- Date: 2026-12-15. HEAD at the start: 41778ac. Lock code of the order: 379150d4eb76. Lock
+  code printed by the gate check at the end: **379150d4eb76**, the same.
+- Your answers are **D-042** in `docs/DECISIONS.md`. The plan is `PLAN.md`, next to this
+  file. The plan run's notes are `git show 41778ac:docs/phases/phase-04/NOTES.md`.
 
 ## Result in three lines
 
-1. **The plan run is complete.** PLAN.md is written; 22 acceptance tests in 8 files are
-   written; the gate check says `VERDICT: PLAN: REVIEW THE TESTS`. No engine code was
-   written: every new function is `unimplemented!()`.
-2. **15 new tests fail for the right reason** (12 at a stub, 3 at the missing world
-   bound and its count; the table is under "Evidence"). **7 new tests pass**: they are the locked tests
-   owed from Phase 3, for code that exists. **All 31 locked tests of Phase 3 pass**, in
-   debug and in release, unchanged.
-3. **The build run cannot start before you answer D-041, point 1.** `MATH.md` 5.2 puts the
-   enlarged boxes of the broad-phase into the snapshot, and two locked Phase 3 helpers hold
-   the image at format version 1. Option A changes the spec; option B changes those two
-   files, by your hand. I recommend B.
+1. **Your nine answers are recorded and in the tests, the specs and the plan.** Three
+   patches for locked files are ready in this folder; none is applied.
+2. **221 tests pass and 17 fail, in debug and in release.** The 31 tests of Phase 3 pass.
+   The 17 are Phase 4 tests and fail at a stub or at a rule that is not built yet.
+3. **One question needs your answer** (the font licences of the viewer), and **three
+   readings of mine need your look** ("Questions for the user").
+
+## Your answers, point by point
+
+| # | What was done | Where |
+|---|---|---|
+| 1 Enlarged boxes, option B | format version 2 in `SNAPSHOT.md`; the patch for the two helpers; a new test that the image has the boxes | `P04-locked.patch`; `p04_image.rs` |
+| 2 World bound, with your change | the loader takes a body outside and counts it; it refuses only what is not finite and the other `BadImage` cases. `NETCODE.md` is **not locked**, so it is edited directly and is not in the patch | `NETCODE.md` 6; `ARCHITECTURE.md` 4.2; `p04_bound.rs` |
+| 3 Disabled and sleeping bodies | recorded; the tests had it | D-042 |
+| 4 Queries | recorded; the tests had it | D-042 |
+| 5 Pairs | default 65,536; more than 2^24 is `InvalidArgument` | `ARCHITECTURE.md` 8; `p04_reserve.rs` |
+| 6 CI | comes as a patch in the build run | PLAN.md section 8; STATUS.md |
+| 7 Viewer | versions accepted; every crate's licence read | PLAN.md section 6.2, and below |
+| 8 `shift_origin` | the Phase 13 plan decides | STATUS.md, "In Phase 13"; `ARCHITECTURE.md` 4.2 |
+| 9 BC-49 to BC-51 | written as a patch | `P04-accept.patch` |
 
 ## Gate criteria and evidence
 
-A plan run meets no gate item; it writes the tests for them. "Written" means the test
-exists and fails at a stub or at the missing rule. Test names are functions in
-`acceptance/tests/`.
+A plan fix run meets no gate item; it writes the tests for them.
 
 | Criterion | Test, command or document section | Status: MET / NOT MET / NOT RUN |
 |---|---|---|
 | G4.1 pairs equal brute force | `p04_pairs.rs`: `at_04_01_pairs_equal_brute_force`; `p04_bound.rs`: `at_04_05_pairs_with_bodies_far_outside_the_bound` | NOT MET (no engine). Written; fail at `World::in_use` |
 | G4.2 pair order, also after restore | `p04_pairs.rs`: `at_04_02_pair_order_restore_and_rebuild` | NOT MET. Written; fails at `World::in_use` |
-| G4.3 ray and overlap queries equal brute force | `p04_queries.rs`: `at_04_03_rays_equal_brute_force`, `at_04_03_overlaps_equal_brute_force`, `at_04_06_query_arguments` | NOT MET. Written; fail at `World::ray_cast_all` and `World::overlap` |
+| G4.3 ray and overlap queries equal brute force | `p04_queries.rs`: three tests | NOT MET. Written; fail at `World::ray_cast_all` and `World::overlap` |
 | G4.4 the viewer | PLAN.md sections 6 and 7 | NOT MET. Planned; nothing built |
-| G4.5 capacity status and counters | `p04_capacity.rs`: three `at_04_04_*` tests; `p04_reserve.rs`: `at_04_04_a_request_above_the_limit_allocates_nothing` | NOT MET. Written; fail at `World::capacity` |
+| G4.5 capacity status and counters | `p04_capacity.rs`: three `at_04_04_*` tests; `p04_reserve.rs` | NOT MET. Written; fail at `World::capacity` and at the missing limit for pairs |
 | E1 outside gate | Yours. Mine: the gate check below | NOT RUN (yours) |
 | E2 earlier tests pass in debug and release | `cargo test --workspace --locked --no-fail-fast`, and with `--release` | **MET on this PC**: 31 of 31 locked tests, 183 of 183 unit tests |
 | E3 every criterion maps to a test | PLAN.md section 8 | MET for the plan |
-| E4 restore covers every new piece of state | PLAN.md section 8; depends on D-041, point 1 | NOT MET. Open |
-| E5 hashes equal on every CI platform | `p04_determinism.rs` writes the Phase 4 hash file. **The locked CI file does not compare it** ("BLOCKED", item 2) | NOT MET. Written; fails at `World::in_use` |
-| E6 no heap allocation in `step()` | `p04_alloc.rs`; Phase 3's `at_03_10_no_heap_allocation_in_step` still passes | MET for Phase 3's scenes; NOT MET for Phase 4's (written; fails at `World::in_use`) |
+| E4 restore covers every new piece of state | `p04_image.rs`: `at_03_08_the_image_holds_the_enlarged_boxes`; AT-04-02; AT-03-08 with your patch | NOT MET. Written; the first fails at "format version 1, expected 2" |
+| E5 hashes equal on every CI platform | `p04_determinism.rs` writes the Phase 4 hash file | NOT MET. Fails at `World::in_use`. The CI patch comes in the build run |
+| E6 no heap allocation in `step()` | `p04_alloc.rs`; `p03_alloc.rs` | MET for Phase 3's scenes; NOT MET for Phase 4's |
 | E7 benchmarks | build run, step 9 | NOT RUN |
 | E8 known limits; README | "Known limits" below. README.md is unchanged: nothing new works | MET for this run |
 | E9 gate review | after the build run. Before it: the review of these tests | NOT RUN |
 | E10 scenes | PLAN.md section 7; no viewer exists | NOT RUN |
 | E11 approval | Yours | NOT RUN |
-| World bound (your decision D-034) | `p04_bound.rs`: four `at_04_05_*` tests | NOT MET. Written; fail at the missing bound, the missing count and `World::in_use` |
-| Tests owed from Phase 3 (D-039, D-040) | `p04_owed.rs`: `at_03_14_kinematic_motion`, `at_03_15_sums_of_products_are_rounded_once`, `at_03_16_free_lists_are_stacks`, four `at_03_17_*` | **MET on this PC**, debug and release: 7 of 7 pass |
+| World bound | `p04_bound.rs`: five `at_04_05_*` tests | NOT MET. Written; fail at the missing bound, count and calls |
+| Tests owed from Phase 3 | `p04_owed.rs`: seven tests | **MET on this PC**: 7 of 7, debug and release |
 
 ## Review findings handled (fix runs only)
 
-Does not apply: a plan run.
-
-## Progress, step by step
-
-| Commit | What |
-|---|---|
-| e323747 (yours) | the first session's work: the stubs, five helper files, D-040 |
-| 67c751c | the tests owed from Phase 3; `support/p04.rs` |
-| 4aa5e80 | AT-04-01 and AT-04-02; the helper files compile, format and lint |
-| b14a9a1 | AT-04-03 and the proposed AT-04-06 |
-| 18b8d21 | AT-04-04 |
-| dc6cdee | the proposed AT-04-05; one doc comment in `world.rs` |
-| 2d6188a | E6 on Phase 4's scenes; the part of AT-04-04 that counts allocations |
-| 14b4c97 | E5 on Phase 4's scenes |
-| 08f2a5f | PLAN.md |
-| b21d3c1 | D-041; BC-49 to BC-51 |
-| 1c2c5be | NOTES.md, STATUS.md; pushed |
-| the last commit | the CI result; three corrections of my own text, found on reading it again: in PLAN.md and D-041 a quotation of `SNAPSHOT.md` that joined two sentences; in PLAN.md, BC-49 and BC-51 a wrong section number of `ACCEPTANCE.md` (the table of gate items is section 4, not 8); in PLAN.md, C2, a reference to `DETERMINISM.md` 4 that I had not opened in this run, removed. And one sentence added to PLAN.md section 0 about E4, marked INFERENCE |
-
-Engine files this resumed run touched: **one doc comment**, of
-`StepReport::out_of_range_bodies` in `crates/phys_world/src/world.rs`. Everything else
-under `crates/` and `tools/` is as your commit e323747 left it.
+There was no review. The table "Your answers, point by point" has the same use.
 
 ## Evidence
 
-All on this PC (Windows 11, rustc 1.100.1), on the final test files.
+All RUN on this PC (Windows 11, rustc 1.100.1).
 
-**1. The whole workspace, debug and release.**
-`cargo test --workspace --locked --no-fail-fast` and the same with `--release`. Counted
-from the output: **221 tests `ok` and 15 `FAILED` in debug; the same in release; none
-ignored.**
+**1. `P04-locked.patch` in a clone** of commit b27ca76, outside the project:
 
 ```
-     Running tests\p03_alloc.rs        test result: ok. 1 passed; 0 failed
-     Running tests\p03_determinism.rs  test result: ok. 1 passed; 0 failed
-     Running tests\p03_mass.rs         test result: ok. 4 passed; 0 failed
-     Running tests\p03_math.rs         test result: ok. 5 passed; 0 failed
-     Running tests\p03_motion.rs       test result: ok. 13 passed; 0 failed
-     Running tests\p03_state.rs        test result: ok. 7 passed; 0 failed
-     Running tests\p04_alloc.rs        test result: FAILED. 0 passed; 1 failed
-     Running tests\p04_bound.rs        test result: FAILED. 0 passed; 4 failed
-     Running tests\p04_capacity.rs     test result: FAILED. 0 passed; 3 failed
-     Running tests\p04_determinism.rs  test result: FAILED. 0 passed; 1 failed
-     Running tests\p04_owed.rs         test result: ok. 7 passed; 0 failed
-     Running tests\p04_pairs.rs        test result: FAILED. 0 passed; 2 failed
-     Running tests\p04_queries.rs      test result: FAILED. 0 passed; 3 failed
-     Running tests\p04_reserve.rs      test result: FAILED. 0 passed; 1 failed
-     phys_bench 8, phys_collision 22, phys_dynamics 26, phys_math 56, phys_world 71: ok
+git apply --check exit 0
+git apply exit 0
+ M acceptance/tests/support/p03_image.rs
+ M acceptance/tests/support/p03_layout.rs
+== cargo test -p phys_acceptance --locked  (the six p03 files)
+test result: ok. 1 passed; 0 failed      p03_alloc         4.12s
+test result: ok. 1 passed; 0 failed      p03_determinism  29.81s
+test result: ok. 4 passed; 0 failed      p03_mass         27.42s
+test result: ok. 5 passed; 0 failed      p03_math          4.05s
+test result: ok. 13 passed; 0 failed     p03_motion        6.61s
+test result: ok. 7 passed; 0 failed      p03_state        18.17s
+== cargo test -p phys_acceptance --locked --release (the six p03 files)
+test result: ok. 1, 1, 4, 5, 13 and 7 passed; 0 failed
 ```
-(The lines are shortened; the counts are the output's. Debug times of the Phase 3 files:
-4.1, 30.2, 27.5, 3.6, 6.5 and 16.1 s.)
+(The file names are added and the lines shortened.) That is the engine as it is, which
+writes version 1. **With a throwaway engine that writes version 2 the 31 pass as well**,
+debug and release. Three wrong version 2 engines are refused by
+`at_03_08_image_layout_matches_snapshot_md`: version word 1 with a record of 104 bytes;
+the two box fields exchanged ("field aabb_max (Vec3) at offset 80, SNAPSHOT.md has
+aabb_min"); zeros in place of the box.
 
-**2. Why each new test fails** (the panic lines of the debug run; release has the same):
+**2. The three patches together.** In a clone, each of these orders passes
+`git apply --check` and `git apply` with exit 0, and the files get the blob ids the patch
+headers name: accept; accept-more; accept, accept-more; accept-more, accept; locked,
+accept, accept-more; accept-more, accept, locked.
+
+**3. The whole workspace.** `cargo test --workspace --locked --no-fail-fast`, debug and
+release: **221 passed, 17 failed, in both, with the same reasons.** Phase 3: 1 + 1 + 4 +
+5 + 13 + 7 = 31. Unit tests: `phys_bench` 8, `phys_collision` 22, `phys_dynamics` 26,
+`phys_math` 56, `phys_world` 71. Owed tests: 7.
 
 | Test | Panic |
 |---|---|
-| `at_04_01_pairs_equal_brute_force`, `at_04_02_pair_order_restore_and_rebuild`, `at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4`, `at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4`, `at_04_05_pairs_with_bodies_far_outside_the_bound` | `crates\phys_world\src\broadphase.rs:48:9: not implemented: Phase 4 build run: World::in_use` |
-| `at_04_04_body_capacity`, `at_04_04_shape_capacity`, `at_04_04_pair_capacity`, `at_04_04_a_request_above_the_limit_allocates_nothing` | `crates\phys_world\src\broadphase.rs:41:9: not implemented: Phase 4 build run: World::capacity` |
-| `at_04_03_rays_equal_brute_force`, `at_04_06_query_arguments` | `crates\phys_world\src\query.rs:80:9: not implemented: Phase 4 build run: World::ray_cast_all` |
-| `at_04_03_overlaps_equal_brute_force` | `crates\phys_world\src\query.rs:99:9: not implemented: Phase 4 build run: World::overlap` |
+| `at_04_01_pairs_equal_brute_force`, `at_04_02_pair_order_restore_and_rebuild`, `at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4`, `at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4`, `at_04_05_pairs_with_bodies_far_outside_the_bound` | `broadphase.rs:48:9: not implemented: Phase 4 build run: World::in_use` |
+| `at_04_04_body_capacity`, `at_04_04_shape_capacity`, `at_04_04_pair_capacity` | `broadphase.rs:41:9: not implemented: Phase 4 build run: World::capacity` |
+| `at_04_05_the_loader_takes_a_position_outside_the_bound_and_counts_it`, `at_04_05_the_loader_takes_every_image_the_engine_writes` | `broadphase.rs:57:9: not implemented: Phase 4 build run: World::out_of_range_bodies` |
+| `at_04_03_rays_equal_brute_force`, `at_04_06_query_arguments` | `query.rs:80:9: not implemented: Phase 4 build run: World::ray_cast_all` |
+| `at_04_03_overlaps_equal_brute_force` | `query.rs:99:9: not implemented: Phase 4 build run: World::overlap` |
 | `at_04_05_commands_refuse_a_position_outside_the_bound` | `create_body at [-4000.000244140625, ...], outside the bound of 4000 m  left: Ok(BodyHandle(4294967297))  right: Err(InvalidArgument)` |
-| `at_04_05_the_loader_refuses_a_position_outside_the_bound` | `bodies.position[0] of the Static body with no shape set to -4000.0002: the loader took the image; the bound is 4000 m` |
 | `at_04_05_a_body_that_leaves_the_bound_is_counted_and_not_touched` | `tick 1: 0 bodies reported outside the bound; by the formula 5 are outside for certain and 6 at the most` |
+| `at_04_04_a_request_above_the_limit_allocates_nothing` | `World::new with room for 16777217 Pairs  left: None  right: Some(InvalidArgument)` |
+| `at_03_08_the_image_holds_the_enlarged_boxes` | `the image has format version 1, expected 2: the enlarged boxes are state and are not in it` |
 
-Every N-oracle of these tests runs before the first engine call and passed (PLAN.md
-section 13 has the numbers).
+**4. The new tests can be passed, and refuse wrong engines.** In a clone I wrote a
+throwaway engine: boxes compared by brute force, format version 2, the bound, `reserve`,
+no queries. **It was never in the project and is not a start for the build run.** In
+release the 31 tests of Phase 3 pass on it, and so do 13 of the 17 tests above: all but
+the three query tests and the E5 test, which stop at the query stubs. Then the same
+engine with one fault each, against `p04_image.rs` and `p04_bound.rs`:
 
-**3. Format and lint.** `cargo fmt --all --check`: exit 0.
-`cargo clippy --workspace --all-targets --locked -- -D warnings`: exit 0, no warning.
+| Fault | Refused with |
+|---|---|
+| the loader has a bound | `the loader refused the image with BadImage { offset: 0 }` |
+| the loaded world does not count | `bodies counted outside the bound right after the load  left: 0  right: 1` |
+| the loader refits the boxes it reads | `the loader did not keep the bytes` |
+| the broad-phase believes any stored box | `the box ... listed for shape 1 does not hold the reach box` |
+| the loader refuses a box that does not hold its shape | `the loader refused it with BadImage { offset: 2736 }` |
 
-**4. The gate check**, `python tools/gate/gate.py check --phase 4 --type plan`:
+**5. Why the loader does not judge a stored box.** PLAN.md (C3) had said that it refuses
+one that does not hold its shape. With that rule in the throwaway engine two **locked**
+tests fail: AT-03-12 ("was refused with BadImage { offset: 2916 }") and AT-03-08 ("no
+change of bodies.position was accepted by the loader in any of the worlds"). Both change a
+position in an image and leave the rest. So the rule is now: keep the box, do not use it
+if it does not hold the shape, and take the box a refit gives.
+
+**6. The fault in the counting allocator.** On the slow throwaway engine `p04_alloc`
+failed with `[2, 2, 1]` allocations, frees and reallocations "inside step()" at 60.17 s.
+With the counts kept apart by thread: the step did nothing, and the test harness's own
+thread did exactly `[2, 2, 1]` when it printed "has been running for over 60 seconds". The
+allocator now keeps that one thread apart. It checks itself both ways: a thread that the
+test or the engine starts is counted, and one that was there before is not. After the
+correction the test passes on the same engine in 61 s.
+
+**7. The licences** (PLAN.md 6.2; from `Cargo.lock` and each crate's own `license` field,
+through `cargo metadata`, in a test package outside the project; nothing was added to the
+workspace). 322 crates for all systems. 313 can be used under MIT, Apache-2.0, BSD, Zlib,
+ISC or 0BSD. The other nine:
+
+| Crate | Licence |
+|---|---|
+| **`epaint_default_fonts` 0.38.0** | **(MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0** |
+| `yoke` 0.8.4, `yoke-derive` 0.8.4, `zerofrom` 0.1.8, `zerofrom-derive` 0.1.8 | Unicode-3.0 (permissive) |
+| `unicode-ident` 1.0.27, `unicode-properties` 0.1.5 | (MIT OR Apache-2.0) AND Unicode-3.0 (permissive) |
+| `clipboard-win` 5.5.0, `error-code` 3.4.0 | BSL-1.0 (Boost; permissive); built on none of the three systems |
+
+Two crates offer a copyleft licence as one of several choices; the permissive choice is
+taken: `self_cell` 1.3.0 (Apache-2.0 OR GPL-2.0-only), `r-efi` 7.2.0 (MIT OR Apache-2.0 OR
+LGPL-2.1-or-later). 50 crates have no licence file in their package, only the field. No
+crate's name looks like a physics or collision library. **Core crates do not depend on
+any of them:** nothing was added, and the gate check reports nothing on the core crates'
+dependencies.
+
+**8. Format, lint and the gate check.** `cargo fmt --all --check`: exit 0.
+`cargo clippy --workspace --all-targets --locked -- -D warnings`: no warning.
+`python tools/gate/gate.py check --phase 4 --type plan`:
 
 ```
 VERDICT: PLAN: REVIEW THE TESTS
-  [approval] New protected files need your review: acceptance/tests/p04_alloc.rs, acceptance/tests/p04_bound.rs, acceptance/tests/p04_capacity.rs, acceptance/tests/p04_determinism.rs, acceptance/tests/p04_owed.rs, acceptance/tests/p04_pairs.rs, acceptance/tests/p04_queries.rs, acceptance/tests/p04_reserve.rs, acceptance/tests/support/p04.rs, acceptance/tests/support/p04_bp.rs, acceptance/tests/support/p04_counting.rs, acceptance/tests/support/p04_geom.rs, acceptance/tests/support/p04_query.rs, acceptance/tests/support/p04_scene.rs, acceptance/tests/support/p04_stored.rs
+  [approval] New protected files need your review: acceptance/tests/p04_alloc.rs, p04_bound.rs, p04_capacity.rs, p04_determinism.rs, p04_image.rs, p04_owed.rs, p04_pairs.rs, p04_queries.rs, p04_reserve.rs, support/p04.rs, support/p04_bp.rs, support/p04_counting.rs, support/p04_geom.rs, support/p04_query.rs, support/p04_scene.rs, support/p04_stored.rs
   [warn] Command 'workspace-tests' failed with exit code 101 (can be expected in a plan run; read the output)
   [warn] Command 'acceptance-debug' failed with exit code 101 (can be expected in a plan run; read the output)
-  [warn] New test p04_owed::at_03_14_kinematic_motion PASSES before implementation in 'acceptance-debug'. It may not test anything. Ask why.
-  (the same warning for the six other tests of p04_owed, and all seven again for 'acceptance-release')
   [warn] Command 'acceptance-release' failed with exit code 101 (can be expected in a plan run; read the output)
-  [warn] 12 code markers to read (see the marker list)
-  [warn] NOTES.md for this phase is missing.
+  [warn] New test p04_owed::... PASSES before implementation (the seven owed tests, in debug and in release)
+  [warn] 13 code markers to read (see the marker list)
 Lock code: 379150d4eb76
 ```
-
-The warnings, explained:
-- **The three failed commands** are the 15 new tests of item 2.
-- **"PASSES before implementation", seven tests of `p04_owed.rs`.** Why: they are the
-  locked tests that the Phase 3 gate review found missing (your order, D-039 and D-040:
-  "New locked tests owed from Phase 3 go into Phase 4's test files"). The code they hold
-  in place is Phase 3's and exists. So that such a test cannot pass by testing nothing,
-  each one first runs wrong models of its rule through its own pass rule and fails if one
-  gets through: gravity and damping on a kinematic body; sums in `f32`; a free list that
-  is first in, first out; and for each rule of D-039 the valid case next to the refused
-  one. The review's own mutations M16, M08b and M13 are what these tests are for; **I did
-  not run those mutations on the engine** (the gate review's job).
-- **12 code markers**: nine `unimplemented!(...)` calls (six in
-  `crates/phys_world/src/broadphase.rs`, three in `query.rs`) and three comments that
-  name the macro. All are the stubs of this plan run.
-- **NOTES.md missing**: this file was written after that check. The check was run again
-  after it; see "CI and the last gate check".
+(The paths and the fourteen equal warnings are shortened.) No RED. The three failed
+commands are the 17 tests of item 3. The seven owed tests pass because the code they hold
+exists since Phase 3; each runs wrong models of its rule first. The code markers are the
+`unimplemented!()` stubs (ten functions) and comments that name them.
 
 ## Deviations from the spec or plan
 
-1. **Tests that `ACCEPTANCE.md` does not have.** AT-04-05 (the world bound) and AT-04-06
-   (query arguments) are new, and AT-03-14 to AT-03-17 are the owed ones. Their lines are
-   proposed as BC-49 to BC-51 in `docs/research/BRIEF_CHANGES.md`. The file is locked and
-   was not changed.
-2. **E5 and E6 are new files, not Phase 3's files with scenes added**: `p03_determinism.rs`
-   and `p03_alloc.rs` are locked. The new tests carry the old numbers in their names.
-3. **Signatures that differ from `ARCHITECTURE.md` 6**: the queries and
-   `rebuild_broadphase` return a `Result`; `debug_pairs` and
-   `StepReport.out_of_range_bodies` are new; the handle indices are public. PLAN.md
-   section 3 has the table. The spec's API block is not edited until you approve.
-4. **`StepReport.pairs` and `StepReport.out_of_range_bodies` are placeholders**: the
-   fields exist and `step` writes 0. They are not results.
-5. **The first session wrote `p04_geom.rs` with section numbers of Ericson's book from
-   memory**; the book was not opened in either session.
+1. **`World::out_of_range_bodies` is a new public call** (a stub). `read_image` returns a
+   world and no report, so your "counts them like step does" needed a place.
+2. **C3 of the plan is changed** ("Evidence", item 5).
+3. **`P04-accept-more.patch` was not ordered.** Your limit for pairs changes one sentence
+   of AT-04-04, so I wrote it down as BC-52 and kept it out of the patch you ordered.
+4. **The patched helpers know versions 1 and 2, not only 2.** With version 2 only, the
+   Phase 3 tests would be red from the day you apply the patch until the build run.
+   `p04_image.rs` is what holds the engine to version 2.
+5. `NETCODE.md`, `SNAPSHOT.md`, `MATH.md` and `ARCHITECTURE.md` are not in the lock list,
+   so they are edited directly.
 
 ## BLOCKED
 
-Nothing blocked this run. **Two things will block the build run, and both are yours:**
-
-1. **The image format (D-041, point 1).**
-   - What: an engine that follows `MATH.md` 5.2 saves the enlarged boxes; the locked
-     helpers `acceptance/tests/support/p03_image.rs` (line 57,
-     `if read_u32(bytes, 8) != 1`) and `p03_layout.rs` (`SHAPE_LEN: u32 = 80`, the list
-     `SHAPES`) then fail AT-03-08.
-   - Options: A, boxes with no history (no locked file changes; `MATH.md` 5.2 changes); B,
-     the spec as written (you patch the two helpers; the plan proposes helpers that know
-     both versions, so nothing is red in between).
-   - You decide: A or B. I recommend B. If B: say whether the next run may prepare the
-     patch in a clone outside the project for you to apply.
-2. **The CI file and the Phase 4 hash file (D-041, point 8).**
-   - What: `.github/workflows/ci.yml` uploads `target/tmp/p03-hashes-*.txt` and its job
-     `hashes` compares the six files `p03-hashes-…` only. The Phase 4 test writes
-     `target/tmp/p04-hashes-<os>-<arch>-<profile>.txt`.
-   - The change, in the file's own places: (a) the step "Upload the state hashes" also
-     takes `target/tmp/p04-hashes-*.txt`; (b) the step "Download the hash files of every
-     system" takes both families; (c) in "Compare the hash files", `EXPECTED` and
-     `FIRST_LINE` exist once for each family (`p03-hashes format 1`,
-     `p04-hashes format 1`), and the files are compared inside their family.
-   - When: not now. With the change in place and no Phase 4 file written, the upload step
-     and the job fail. The build run brings the patch when the test first passes here,
-     as `P03-ci.patch` came in Phase 3.
-   - You decide: whether you want it that way.
+None. **The build run needs `P04-locked.patch` applied first**; without it AT-03-08 fails
+as soon as the engine writes format version 2.
 
 ## My slips
 
-1. **Two shell commands that named locked files were refused by the guard** (first part
-   of this resumed run): `sed -n` on `.github/workflows/ci.yml`, and on
-   `acceptance/tests/p03_alloc.rs` and `p03_determinism.rs`. Both were read-only. Nothing
-   was written. I read the files with the Read and Grep tools and went on, as your rule
-   says. No other refusal happened.
-2. A comment in `p04_capacity.rs` named `p04_alloc.rs` where `p04_reserve.rs` is meant.
-   Fixed in commit 08f2a5f.
-3. Three errors in documents I had already pushed, corrected in the last commit (the
-   table under "Progress" names them). No test and no number changed.
+1. **Four shell commands were refused by the guard.** Nothing was written by any of them.
+   Three were read-only and fall under your rule: a `sed` and `grep` line that named the
+   roadmap; a `sed` with a backslash and a star in its pattern, in the licence scratch
+   folder; a `sed` on a locked helper. Each was redone once the right way.
+   **The fourth held `git apply` for a scratch clone and began with `git clone`, so its
+   `cd` was not the first thing in the command**, and the guard could not know the folder.
+   I took it as the slip "a second cd", as in the Phase 3 plan fix run 4 (B9), and redid
+   it once as two commands. No locked file of the project was named or touched.
+2. **My first text of D-042 gave a wrong reason** for not refitting boxes at load, and the
+   plan a wrong count of licences (310 for 313). Both corrected before the commit.
+3. **Two scratch clones lost part of their git objects** during the run: those dated
+   before 2026-12-08. Something cleans old files out of the Windows temp folder
+   (INFERENCE from the dates). **Your repository is healthy:** `git fsck` and
+   `git commit-graph verify` both exit 0 there. I made new clones and ran the proof of
+   "Evidence", item 1, again in one of them.
 
 ## Known limits
 
-- **No Phase 4 test has run past its first engine call.** Their rules ran on models only.
-- **A broad-phase without motion boxes is certain to be caught at 60 Hz only** (PLAN.md,
-  R5). The engine is run at 60 and 120 Hz.
-- **Exactly 2^24 bodies or shapes is not tested** (the memory it needs).
-- **`Quat::rotate` and `Quat::to_mat3` are not covered by AT-03-15**: they are not one sum
-  of products of their inputs. AT-03-03 holds them to its own bound.
-- **AT-04-06 is a list of fixed cases**, like AT-03-12: bad arguments, not a range.
-- **The oracle side of AT-04-01 is slow in debug** (every pair of up to 2,000 shapes, 300
-  ticks, 15 scenes). Not measured as a whole: the test stops at the stub. CI's job limit
-  is 30 minutes (PLAN.md, R2).
-- **The Phase 4 hash file is compared by nobody** until the CI file changes.
-- **The scene generator uses the platform's `f64` `ln` and `exp`**, as Phase 3's does
-  (PLAN.md, R8).
+- **The three query tests and the E5 test never ran past their first query.** Their rules
+  ran on models only.
+- **The locked `p03_alloc.rs` counts the test harness's thread too.** It takes 4.1 s in
+  debug here; the fault needs more than 60 s. It is locked and was not touched.
+- **A command cannot change the velocity of a body outside the bound** without moving it
+  inside (D-041, point 2 e; not changed by your answer).
 - **No test holds a body whose origin and centre of mass lie on different sides of the
-  bound** (D-041, point 2 e).
-- wasm32 is still not run (K18).
+  bound.**
+- **Until `shift_origin` exists, a game larger than the cube of 8 km a side cannot keep
+  its bodies inside.**
+- The viewer's crates were compiled on Windows only. Linux and macOS: NOT RUN.
+- The Phase 4 hash file is compared by nobody until the build run's CI patch.
+- From the plan run, unchanged: exactly 2^24 bodies, shapes or pairs is not tested (the
+  memory); `Quat::rotate` and `Quat::to_mat3` are not covered by AT-03-15; the oracle of
+  AT-04-01 is slow; wasm32 is not run (K18).
 
 ## Benchmarks
 
-NOT RUN. A plan run adds no code to time.
+NOT RUN. A plan fix run adds no code to time.
 
 ## Scenes to open
 
-None yet: there is no viewer. PLAN.md section 7 lists the seven scenes the build run
-makes (falling shapes with boxes and pairs; size ratio with fast kinematic bodies; rays
-and overlaps; capacity; save, restore and rebuild; the world bound; kinematic motion),
-each with what correct and wrong look like.
+None yet: there is no viewer. PLAN.md section 7 lists the seven scenes of the build run.
 
 ## What I am least sure about
 
-1. **Option B's patch.** I read what the two locked helpers do; I did not work out
-   whether every check of AT-03-08 can hold for a box field as it holds for a position
-   (the test changes each field of an image and looks at what the loader and the hash
-   do). That needs the patch made and run in a clone.
-2. **The query rules against a real `f32` engine**: the band around a surface, the 4
-   `f32` steps for a hit point, the 1e-3 for a normal. The models passed; a model is not
-   an engine.
-3. **Whether the viewer's crates build on the Linux CI runner with no added system
-   package**, and how long CI then takes. Not tried.
-4. **The viewer's crate versions and licences**: a sub-agent read crates.io; I did not.
-5. **The world bound on the centre of mass and not on the origin**, for a body with
-   shapes: a choice with no test behind it.
-6. **AT-04-01's rule for a box after a step** accepts a refit to the end pose and a refit
-   to the whole motion. If you choose option A, the wording of that rule should be read
-   once more against the grid.
+1. **The rule for a box that does not hold its shape.** It is the only rule I found that
+   passes the locked tests and loses no pair. It costs one comparison for each shape that
+   is walked; the cost is not measured.
+2. **The query rules against a real `f32` engine:** the band around a surface, the 4 `f32`
+   steps for a hit point. No engine has met them.
+3. **Whether the viewer's crates build on the Linux CI runner** with no added system
+   package, and how long CI then takes.
+4. **What the font licences say in detail.** I read the licence names from the crate, not
+   the licence texts.
 
 ## Questions for the user
 
-All are D-041. The first one holds up the build run; the others change tests before the
-lock if you answer otherwise.
-
-1. **Enlarged boxes: option A or B?** (I recommend B.)
-2. **The world bound.** Accept: a cube with its faces inside; `InvalidArgument` from
-   commands; `BadImage` from the loader; a body that leaves is counted and not touched?
-   And: may a world with a body outside write an image that the loader then refuses?
-3. **Disabled bodies have no pairs and are not found by queries; sleeping ones are
-   found.** Accept?
-4. **Queries.** Solid shapes for a ray; a sphere or a box as the overlap volume, a
-   capsule or a hull `Unsupported` until Phase 6; the calls return a `Result`. Accept?
-5. **Pair capacity.** Default 65,536? A fixed upper limit like the 2^24 of bodies?
-6. **The CI change** ("BLOCKED", item 2): as described, at the build run?
-7. **The viewer**: the crates of PLAN.md 6.2, and `apps/sandbox_desktop` as a member of
-   the engine workspace (CI then builds it on three systems)?
-8. **`World::shift_origin`**: which phase?
-9. **BC-49 to BC-51**: do you want the lines for `ACCEPTANCE.md` as a patch, and when?
+1. **The fonts of the viewer.** egui draws its text with `epaint_default_fonts`, whose
+   fonts are under OFL-1.1 and the Ubuntu font licence. Accepted for the viewer? I
+   recommend yes: no engine crate sees them. If no: give the viewer a font under a licence
+   you choose.
+2. **The three readings of D-042:** the call `World::out_of_range_bodies`; a loader that
+   does not judge a stored box; a broad-phase that does not use such a box. Agreed?
+3. **`P04-accept-more.patch`** (BC-52): do you want it with the other one?
 
 ## Plain-language explanation
 
-The main idea of Phase 4: before two shapes can collide, the engine must know which
-shapes are near each other. Testing every shape against every other is too slow for
-thousands of shapes, so each shape gets a simple box around it, a little larger than the
-shape, and the boxes are kept in a tree. The tree answers "which boxes overlap this one"
-quickly. The list of overlapping boxes is the list of candidate pairs; a later phase looks
-at each pair exactly. The same tree answers questions from a game: what does this ray
-hit, what is inside this sphere. The rule of this project is that the tree may only make
-things faster. It must never change an answer: the list is the same as if every pair had
-been tested, it comes in a fixed order, and it is the same after a save and a restore.
-The tests of this run check exactly that, by testing every pair the slow way and
-comparing.
+The main idea of this run: what is saved, and what the engine believes. A shape's enlarged
+box depends on where the shape was before, so it must be in the saved image. Then an
+image can hold a box that is wrong, for example when somebody changed a position in it.
+The engine keeps what it reads, checks the box against the shape when it needs it, and
+makes a new one if it does not fit. So a wrong box costs a little time and never a
+collision. The world bound follows the same thought: the engine says "this body is
+outside" and counts it. It does not move the body, and it never refuses a world that it
+saved itself.
 
 Three questions to check the understanding:
-1. Why is a shape's box made a little larger than the shape, and what does that have to
-   do with a saved game? (The box need not change at every small move. But then the box
-   depends on where the shape was before, so it must be saved, or be made in a way that
-   does not depend on the past: option B or A.)
-2. A fast kinematic platform moves 0.33 m in one tick. Its box at the start of the tick
-   does not touch a small ball that it will reach during the tick. How does the pair get
-   into the list in time? (From the box of its whole motion in the coming tick.)
-3. The pair buffer has room for 100 pairs and a step finds 101. What happens, and why not
-   simply drop one? (The step is refused, nothing changes, the error names the number
-   needed; the host reserves and steps again. A dropped pair is two bodies that pass
-   through each other with no word, and two computers with different room would then
-   disagree.)
+1. Why may the loader not refuse a body outside the bound? (A body can fly out during a
+   step. Then the engine itself would write an image that it cannot load, and a player
+   could not rejoin a running game.)
+2. Why is the box saved, when it could be computed from the shape's place? (It changes only
+   when the shape leaves it. A fresh box would differ from the old one, so a loaded world
+   could find other candidate pairs than the world it came from.)
+3. The two helpers accept versions 1 and 2 of the image. What keeps the engine from staying
+   at version 1? (The new test in `p04_image.rs`, which asks for version 2 and for the
+   boxes.)
 
-## CI and the last gate check
+## CI
 
-**CI of the plan run: red, for the expected reason and no other.** Run 49455491766 on
-commit 1c2c5be (pushed `ec4e945..1c2c5be`; started 2026-12-15 03:30 UTC, under four
-minutes). RUN: `gh run view 49455491766` and its log.
-
-| Job | Result | What the log shows |
-|---|---|---|
-| `checks (windows-latest)` | failure | Format: success. Lint: success. **Tests (debug): 221 tests `ok`, 15 `FAILED`** |
-| `checks (ubuntu-latest)` | failure | the same: 221 `ok`, 15 `FAILED` |
-| `checks (macos-latest)` | failure | the same: 221 `ok`, 15 `FAILED` |
-| `state hashes equal on every platform` | failure | the three debug files of Phase 3 are present (52,142 bytes) and **identical, 661 lines**; the three release files are missing |
-
-- **The 15 failed tests are the same 15 on each system, with the same panic lines as on
-  this PC** ("Evidence", item 2): 5 at `World::in_use`, 4 at `World::capacity`, 2 at
-  `World::ray_cast_all`, 1 at `World::overlap`, and the three of `p04_bound.rs` at lines
-  205, 326 and 805. So every N-oracle of the new tests also passed on Linux and on macOS.
-- **All 31 locked tests of Phase 3, the unit tests and the 7 owed tests pass in debug on
-  the three systems.**
-- **NOT RUN in CI, because a failed step skips the ones after it:** "Tests (release)",
-  "Build for wasm32" and "Gate self-test". No release hash file was written, which is why
-  the job `hashes` reports three files missing. On this PC the release tests ran
-  ("Evidence", item 1).
-- This is what a plan run with failing new tests gives with this workflow. CI stays red
-  until the build run makes the Phase 4 tests pass.
-- The commit that records this table changes documents only and starts one more run; its
-  result is in the closing message of the run.
-- The gate check was run once more after this file was written (RUN):
-  `VERDICT: PLAN: REVIEW THE TESTS`, lock code 379150d4eb76, the same warnings as under
-  "Evidence", item 4, without the one about NOTES.md.
+The push of this run starts CI. It is expected to be red like the plan run's (run
+49455491766): the 17 new tests fail at "Tests (debug)", and a failed step skips the later
+ones. The result is in the run's closing message. CI stays red until the build run.
