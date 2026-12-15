@@ -120,10 +120,17 @@ impl Hull {
 /// A shape in its own frame. The numbers are the exact `f64` of the `f32` the engine holds.
 #[derive(Clone, Debug)]
 pub enum Solid {
-    Sphere { radius: f64 },
-    Box { half: V3 },
+    Sphere {
+        radius: f64,
+    },
+    Box {
+        half: V3,
+    },
     /// Along Y, as `ShapeKind::Capsule`.
-    Capsule { half_height: f64, radius: f64 },
+    Capsule {
+        half_height: f64,
+        radius: f64,
+    },
     Hull(Arc<Hull>),
 }
 
@@ -318,7 +325,11 @@ pub fn ray_entry(p: &Placed, origin: V3, direction: V3, offset: f64) -> Option<f
             }
             let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
             let planes = (0..6).map(|k| {
-                let n = if k < 3 { axes[k] } else { scale(axes[k - 3], -1.0) };
+                let n = if k < 3 {
+                    axes[k]
+                } else {
+                    scale(axes[k - 3], -1.0)
+                };
                 (n, h[k % 3])
             });
             ray_planes(o, d, planes)
@@ -489,7 +500,11 @@ fn polyhedra_overlap(
 
 fn unit_or_zero(v: V3) -> V3 {
     let n = norm(v);
-    if n < 1e-12 { [0.0; 3] } else { scale(v, 1.0 / n) }
+    if n < 1e-12 {
+        [0.0; 3]
+    } else {
+        scale(v, 1.0 / n)
+    }
 }
 
 fn hull_edge_dirs(p: &Placed, hull: &Hull) -> Vec<V3> {
@@ -546,7 +561,11 @@ pub fn box_overlaps(p: &Placed, q: &Placed) -> bool {
             )
         }
         Solid::Hull(hull) => {
-            let normals: Vec<V3> = hull.planes.iter().map(|(n, _)| mat_vec(p.rot, *n)).collect();
+            let normals: Vec<V3> = hull
+                .planes
+                .iter()
+                .map(|(n, _)| mat_vec(p.rot, *n))
+                .collect();
             polyhedra_overlap(
                 &q.corners(),
                 &q_axes,
