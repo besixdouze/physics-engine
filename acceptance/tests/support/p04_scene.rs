@@ -17,9 +17,10 @@ use super::bp::{
     ModelBody, ModelKind, Observation, SPECULATIVE_MARGIN, ShapeView, Subject, slack,
 };
 use super::geom::{Box3, Hull, Placed, Solid, motion_box};
+use super::query::{self, QueryShape};
 use super::stored::{self, Kind, Stored};
 use crate::p03::num::*;
-use crate::p03::rng::{Draw, Rng};
+use crate::p03::rng::Rng;
 use crate::p03::scenes as base;
 use phys_world::{
     AssetId, AssetTable, BodyDesc, BodyHandle, BodyType, CapacityKind, PhysError, ShapeAabb,
@@ -355,6 +356,77 @@ impl Scene {
         }
     }
 
+    /// A scene of exactly these bodies: no hulls, and no commands between ticks.
+    pub fn fixed(rate_hz: u32, gravity: V3, bodies: Vec<BodySpec>) -> Scene {
+        Scene {
+            seed: 0,
+            number: 0,
+            rate_hz,
+            gravity,
+            center: [0.0; 3],
+            half: 1.0,
+            hulls: Vec::new(),
+            bodies,
+            churn: false,
+        }
+    }
+
+    /// The shapes of the scene as it is planned, before any world exists: each shape at
+    /// `x_origin + R(q) p_local` of the body it is created on, numbered in the order of
+    /// creation. For the checks a test makes on its own rules before it calls the engine.
+    pub fn planned_shapes(&self) -> Vec<QueryShape> {
+        let mut out = Vec::new();
+        for (slot, body) in self.bodies.iter().enumerate() {
+            let origin = base::v3(body.desc.position);
+            let r = qmat(qnormalize(base::q4(body.desc.rotation)));
+            for desc in &body.shapes {
+                let solid = match desc.kind {
+                    ShapeKind::Sphere { radius } => Solid::Sphere {
+                        radius: f64::from(radius),
+                    },
+                    ShapeKind::Box { half_extents } => Solid::Box {
+                        half: base::v3(half_extents),
+                    },
+                    ShapeKind::Capsule {
+                        half_height,
+                        radius,
+                    } => Solid::Capsule {
+                        half_height: f64::from(half_height),
+                        radius: f64::from(radius),
+                    },
+                    ShapeKind::Hull { asset } => Solid::Hull(
+                        self.hulls
+                            .iter()
+                            .find(|h| h.id == asset)
+                            .expect("a planned hull shape names a hull of the scene")
+                            .oracle
+                            .clone(),
+                    ),
+                };
+                let placed = Placed {
+                    solid,
+                    pos: add(origin, mat_vec(r, base::v3(desc.local_position))),
+                    rot: mat_mul(r, qmat(qnormalize(base::q4(desc.local_rotation)))),
+                };
+                let index = out.len() as u32;
+                out.push(QueryShape {
+                    index,
+                    id: id_of(index, 1),
+                    body_id: id_of(slot as u32, 1),
+                    kind: match body.desc.body_type {
+                        BodyType::Static => query::Kind::Static,
+                        BodyType::Kinematic => query::Kind::Kinematic,
+                        BodyType::Dynamic => query::Kind::Dynamic,
+                    },
+                    enabled: body.desc.enabled,
+                    radius: placed.farthest(placed.pos),
+                    placed,
+                });
+            }
+        }
+        out
+    }
+
     pub fn shape_count(&self) -> usize {
         self.bodies.iter().map(|b| b.shapes.len()).sum()
     }
@@ -578,18 +650,6 @@ pub fn commands(scene: &Scene, world: &mut World, book: &mut Book, tick: u64) {
 
 // ---------------------------------------------------------------- reading the engine
 
-/// One shape of the world for the query oracle.
-#[derive(Clone, Debug)]
-pub struct QueryShape {
-    pub index: u32,
-    pub id: u64,
-    /// `generation << 32 | index` of its body.
-    pub body_id: u64,
-    pub kind: Kind,
-    pub enabled: bool,
-    pub placed: Placed,
-}
-
 fn id_of(index: u32, generation: u32) -> u64 {
     (u64::from(generation) << 32) | u64::from(index)
 }
@@ -630,20 +690,37 @@ pub fn query_shapes(stored: &Stored, hulls: &[HullAsset]) -> Vec<QueryShape> {
             }
             other => panic!("shape {index} has kind {other}"),
         };
+        let placed = Placed {
+            solid,
+            pos: add(body.pos, mat_vec(r, sub(s.local_pos, body.com))),
+            rot: mat_mul(r, qmat(qnormalize(s.local_rot))),
+        };
         out.push(QueryShape {
             index: index as u32,
             id: id_of(index as u32, s.generation),
             body_id: id_of(s.body, body.generation),
-            kind: body.kind,
-            enabled: body.enabled,
-            placed: Placed {
-                solid,
-                pos: add(body.pos, mat_vec(r, sub(s.local_pos, body.com))),
-                rot: mat_mul(r, qmat(qnormalize(s.local_rot))),
+            kind: match body.kind {
+                Kind::Static => query::Kind::Static,
+                Kind::Kinematic => query::Kind::Kinematic,
+                Kind::Dynamic => query::Kind::Dynamic,
             },
+            enabled: body.enabled,
+            radius: placed.farthest(placed.pos),
+            placed,
         });
     }
     out
+}
+
+/// The largest coordinate, as a size, of any body in use: how far the world reaches from
+/// the origin.
+pub fn farthest_coordinate(stored: &Stored) -> f64 {
+    stored
+        .bodies
+        .iter()
+        .filter(|b| b.in_use)
+        .map(|b| max_abs(b.pos))
+        .fold(0.0, f64::max)
 }
 
 /// The shapes as the pair rules take them. `tick_seconds` is the length of the next tick.
@@ -790,8 +867,14 @@ impl Subject for EngineSubject<'_> {
 }
 
 /// Draws the number of shapes of scene `case`, with both ends of the range always there
-/// (`ACCEPTANCE.md` section 1: case 0 has 10 shapes, case 1 has 2,000).
+/// (`ACCEPTANCE.md` section 1): case 0 has 10 shapes, case 1 has 2,000, and every other
+/// case a number between them, uniform in the logarithm.
 pub fn draw_shape_count(seed: u64, case: usize) -> usize {
     let mut rng = Rng::new(seed, stream(case as u64, 99));
-    Draw::new(&mut rng, case).log_int(SHAPES_MIN, SHAPES_MAX) as usize
+    let count = match case {
+        0 => SHAPES_MIN,
+        1 => SHAPES_MAX,
+        _ => rng.log_int(SHAPES_MIN, SHAPES_MAX),
+    };
+    count as usize
 }
