@@ -1,26 +1,23 @@
 # Status
 
-- Current phase: 4 (broad-phase, queries and a debug viewer). **The plan run (2026-12-14),
-  the plan fix run on your answers (D-042) and the plan fix run 2 on the test review
-  (D-043; both 2026-12-15) are done. No Phase 4 test is locked and no Phase 4 code
-  exists.** Phase 3 is approved and tagged `phase-03-approved` (your words, D-040).
-  **Next, yours, before the build run:**
-  1. if you want it, a second look at what run 2 changed in the tests (NOTES.md, "Review
-     findings handled");
-  2. apply `docs/phases/phase-04/P04-locked.patch` (two locked helpers of Phase 3 learn
-     image format version 2) and `P04-accept.patch` (BC-49 to BC-51 and BC-53 to BC-55).
-     Offered and not ordered: `P04-accept-more.patch` (BC-52, one sentence about pairs);
-  3. lock.
+- Current phase: 4 (broad-phase, queries and a debug viewer). **The build run is under way
+  (started 2026-12-15 on your order, D-044) and stands at the stop you ordered.** The 55
+  acceptance tests are locked and approved; Phase 3 is approved and tagged
+  `phase-03-approved` (your words, D-040).
+  **Next, yours:** apply `docs/phases/phase-04/P04-ci.patch` (CI compares the Phase 4 state
+  hashes too, and a job may take 60 minutes), lock, commit, and tell the run to go on.
+  **Then the run goes on with** the benchmarks (step 9), the viewer (step 10) and the
+  documents (step 11) of `docs/phases/phase-04/PLAN.md`.
 
-  The engine code is Phase 3's: `phys_math` (types, the deterministic math
-  module, mass properties), `phys_collision` (shape data and hull assets; no collision
-  detection), `phys_dynamics` (body records and the integrator) and `phys_world` (the
-  world, the step, the image, the state hash, rollback, `FixedStep`). **Nothing
-  collides.** New since Phase 3 and **not working**: the signatures of the capacities,
-  the broad-phase views and the queries in `crates/phys_world/src/broadphase.rs` and
-  `query.rs`, ten functions, each `unimplemented!()`; and two fields of `StepReport`
-  (`pairs`, `out_of_range_bodies`) to which `step` writes 0 as a placeholder.
-- Last run: Phase 4 **plan fix run 2** (2026-12-15), on the test review
+  What exists: everything of Phase 3 (the world, the step, the image, the state hash,
+  rollback, `FixedStep`), and new: the stored boxes and the trees of the broad-phase, the
+  candidate pairs of every step, capacities with `reserve`, the world bound, ray casts and
+  overlap tests. Image format, determinism and engine version are 2. **Nothing collides.**
+  RUN on this PC on 2026-12-15: 298 tests pass, none fails, in debug and in release; all
+  55 locked tests are among them. `docs/phases/phase-04/NOTES.md` says which step is in
+  which commit and is written as the run goes. Not pushed; CI and the gate check: NOT RUN
+  since the code of this run.
+- Last finished run: Phase 4 **plan fix run 2** (2026-12-15), on the test review
   (`docs/phases/phase-04/P04-test-REVIEW.md`, verdict FAIL). Its report is
   `docs/phases/phase-04/NOTES.md`; your order is **D-043** in `docs/DECISIONS.md`. What it
   did:
