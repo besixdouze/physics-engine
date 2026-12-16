@@ -23,7 +23,7 @@
 | 5 `reserve` | "P04 build: step 5" | done. Green: `at_04_04_body_capacity`, `at_04_04_shape_capacity`, `at_04_04_pair_capacity`, `at_04_04_a_request_above_the_limit_allocates_nothing` (release) |
 | 6 world bound | "P04 build: step 6" | done. Green: the five `at_04_05_*` tests (release) |
 | 7 queries | "P04 build: step 7" | done. Green: `at_04_03_rays_equal_brute_force`, `at_04_03_overlaps_equal_brute_force`, `at_04_06_query_arguments` (release). The unit tests found one real fault before the first commit: the distance to a hull left out triangles whose plane the point is behind, so a point on a flat side of many triangles could be measured to a far one |
-| 8 E5, E6, CI patch | | |
+| 8 E5, E6, CI patch | "P04 build: step 8" | done on this PC. `at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4` and `at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4` pass in debug and release; both hash files are the same in debug and in release, byte for byte. **The whole workspace: 298 tests ok, 0 failed, 0 ignored, in debug (619 s) and in release (about 100 s); all 55 locked tests are among them.** `P04-ci.patch` written and checked in a fresh clone. **STOP here, as ordered: you apply it, then the run goes on** |
 | 9 benchmarks | | |
 | 10 viewer | | |
 | 11 documents | | |
@@ -59,6 +59,17 @@
 8. **A hull whose asset is missing answers `AssetMissing` in a query.** No call can make such
    a world; the query must not act as if the shape were not there.
 
+## Found out for later steps
+
+- **R3, the viewer on the Linux runner: no system package is needed, so the CI patch has no
+  install step.** From the build scripts of the downloaded crates (VERIFIED by reading; that
+  the runner builds it is INFERENCE until CI runs): `wayland-sys` looks for a system library
+  only without its feature `dlopen`, which winit's default feature `wayland-dlopen` turns on;
+  `x11-dl` goes on when it finds none; `khronos-egl` looks only with its feature `static`;
+  `smithay-client-toolkit` looks only with its feature `xkbcommon`, which winit does not turn
+  on. Step 10 must therefore keep winit's default features and look at the feature tree for
+  Linux.
+
 ## My slips
 
 1. **The guard refused three read-only commands that named a locked file:** `sed -n` on the
@@ -68,6 +79,9 @@
    **A fourth refusal** came in step 3: a `grep` with a backslash in its pattern, which the
    guard read as a name for every file. Read-only, nothing was written; redone once with the
    Grep tool.
+   **Once more in step 8:** a read-only `grep` for headings named `docs/BRIEF.md`. The guard
+   let it pass; your rule does not. Nothing was written; the text was then read with the Read
+   tool.
 2. **Commit 5c33a57 has the wrong message.** It says "D-044 …" and holds the code of step 1.
    I sent the commit together with the writing of its message file, and that write had been
    refused. The history is not rewritten (your decision for the same slip in Phase 3).
