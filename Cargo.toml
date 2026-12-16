@@ -6,6 +6,10 @@
 #
 # tools/bench is a member since Phase 3 (docs/DECISIONS.md D-033, point 15): the plain
 # benchmark runner. It uses engine crates only, no third-party crate, and never ships.
+#
+# apps/sandbox_desktop is a member since Phase 4: the debug viewer. It is the only package
+# with third-party crates (docs/DECISIONS.md D-042, point 7), and no engine crate depends
+# on it or on them.
 [workspace]
 resolver = "3"
 members = [
@@ -17,6 +21,7 @@ members = [
     "crates/phys_ffi",
     "crates/phys_wasm",
     "acceptance",
+    "apps/sandbox_desktop",
     "tools/bench",
 ]
 exclude = ["tools/comparison"]
