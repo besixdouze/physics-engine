@@ -516,15 +516,6 @@ impl World {
         count as u32
     }
 
-    /// How many bodies in use, enabled or not, have a stored position with a coordinate
-    /// beyond the working range of 4,000 m, now: after a load or a restore the count of
-    /// that state, with no step needed. [`crate::StepReport::out_of_range_bodies`] is this
-    /// number at the end of a tick. It goes through the bodies at every call
-    /// (`docs/spec/ARCHITECTURE.md` 4.2; `docs/DECISIONS.md` D-042, point 2).
-    pub fn out_of_range_bodies(&self) -> u32 {
-        unimplemented!("Phase 4 build run: World::out_of_range_bodies")
-    }
-
     /// Builds the broad-phase trees again from the stored boxes, in ascending shape index.
     /// It changes no result: the trees' shape is not state (`MATH.md` 5.3; AT-04-02).
     pub fn rebuild_broadphase(&mut self) -> Result<(), PhysError> {

@@ -32,9 +32,9 @@ pub struct StepReport {
     /// lists them.
     pub pairs: u32,
     /// Bodies in use, enabled or not, whose stored position has a coordinate beyond the
-    /// working range of 4,000 m at the end of the tick (`docs/phases/phase-04/PLAN.md`,
-    /// the world bound; `docs/DECISIONS.md` D-042, point 2; AT-04-05). **Phase 4 plan
-    /// run: the field only; `step` writes 0.**
+    /// working range of 4,000 m at the end of the tick (`docs/spec/ARCHITECTURE.md` 4.2;
+    /// `docs/DECISIONS.md` D-042, point 2). The engine does nothing to such a body: the
+    /// host decides.
     pub out_of_range_bodies: u32,
 }
 
@@ -180,6 +180,19 @@ fn settle(hot: &mut BodyHot, cold: &mut BodyCold, derived: &Derived) -> Result<(
     } else {
         Err(PhysError::InvalidArgument)
     }
+}
+
+/// The world bound in metres (`docs/spec/ARCHITECTURE.md` 4.2; `docs/DECISIONS.md` D-042,
+/// point 2). The gap between two `f32` values is 0.24 mm there.
+const WORKING_RANGE: f32 = 4000.0;
+
+/// Whether a stored position is inside the world bound: a cube, because the gap between
+/// two `f32` values depends on each coordinate alone. The faces are inside. A coordinate
+/// that is not a number or infinite is outside.
+fn is_in_range(position: Vec3) -> bool {
+    position.x.abs() <= WORKING_RANGE
+        && position.y.abs() <= WORKING_RANGE
+        && position.z.abs() <= WORKING_RANGE
 }
 
 /// A damping value: finite and not negative (`MATH.md` 3.5; `docs/DECISIONS.md` D-033).
@@ -395,10 +408,28 @@ impl World {
             awake_bodies,
             retired_slots: self.retired_slots,
             pairs,
-            // Not counted yet: the world bound is step 6 of the Phase 4 build run. This
-            // zero is a placeholder, not a result.
-            out_of_range_bodies: 0,
+            out_of_range_bodies: self.out_of_range_bodies(),
         })
+    }
+
+    /// How many bodies in use, enabled or not, have a stored position with a coordinate
+    /// beyond the working range of 4,000 m, now: after a load or a restore the count of
+    /// that state, with no step needed. [`StepReport::out_of_range_bodies`] is this number
+    /// at the end of a tick. It goes through the bodies at every call
+    /// (`docs/spec/ARCHITECTURE.md` 4.2; `docs/DECISIONS.md` D-042, point 2).
+    ///
+    /// The stored position is the centre of mass, so this is not always the place
+    /// `body_state` gives. `create_shape`, `destroy_shape` and `set_body_type` can move a
+    /// centre of mass out of the range; they are not refused for it, and the body counts.
+    pub fn out_of_range_bodies(&self) -> u32 {
+        let outside = self
+            .hot
+            .iter()
+            .zip(&self.cold)
+            .filter(|(hot, cold)| cold.in_use && !is_in_range(hot.position))
+            .count();
+        // No more than the bodies, whose number is a `u32`.
+        outside as u32
     }
 
     /// The number of ticks stepped since the world was made.
@@ -445,12 +476,13 @@ impl World {
     /// with `Unsupported` (`apply_force`; `docs/DECISIONS.md` D-039). A mass that is set
     /// by the host, without a shape, is planned and not built (`docs/STATUS.md`, K21).
     ///
-    /// `InvalidArgument` and nothing changes if a number is not finite, if the rotation's
-    /// length is not within 1e-3 of 1, or if a damping is negative. A static body does
-    /// not move, so the velocities of `desc` are not stored for one.
+    /// `InvalidArgument` and nothing changes if a number is not finite, if the position has
+    /// a coordinate beyond the working range of 4,000 m, if the rotation's length is not
+    /// within 1e-3 of 1, or if a damping is negative. A static body does not move, so the
+    /// velocities of `desc` are not stored for one.
     pub fn create_body(&mut self, desc: &BodyDesc) -> Result<BodyHandle, PhysError> {
         self.usable()?;
-        let numbers_ok = desc.position.is_finite()
+        let numbers_ok = is_in_range(desc.position)
             && is_unit_within_tolerance(desc.rotation)
             && desc.linear_velocity.is_finite()
             && desc.angular_velocity.is_finite()
@@ -693,9 +725,11 @@ impl World {
     /// the body's shapes at the call. A body with no shape has no size, so only its
     /// centre and its linear velocity count.
     ///
-    /// `InvalidArgument` and nothing changes if a number is not finite, or if the
-    /// rotation's length is not within 1e-3 of 1. A static body has no velocity: the
-    /// velocities given are not stored for one.
+    /// `InvalidArgument` and nothing changes if a number is not finite, if the rotation's
+    /// length is not within 1e-3 of 1, or if the body's centre of mass would have a
+    /// coordinate beyond the working range of 4,000 m. So a body that has left the range
+    /// cannot be given another velocity without being moved back inside. A static body has
+    /// no velocity: the velocities given are not stored for one.
     pub fn set_body_state(
         &mut self,
         body: BodyHandle,
@@ -720,7 +754,9 @@ impl World {
         } else {
             center_from_origin(state.position, new.orientation, center)
         };
-        if !new.position.is_finite() {
+        // The bound is on the stored position, the centre of mass. One that is not finite
+        // is outside too.
+        if !is_in_range(new.position) {
             return Err(PhysError::InvalidArgument);
         }
         if old.body_type() != BodyType::Static {
@@ -1800,6 +1836,135 @@ mod tests {
     }
 
     #[test]
+    fn the_world_bound_is_a_cube_with_its_faces() {
+        let next = WORKING_RANGE.next_up();
+        assert_eq!(f64::from(next), 4000.000_244_140_625);
+        for axis in 0..3 {
+            for sign in [1.0f32, -1.0] {
+                let at = |x: f32| {
+                    let mut place = v(3999.0, -3999.0, 3999.0);
+                    match axis {
+                        0 => place.x = sign * x,
+                        1 => place.y = sign * x,
+                        _ => place.z = sign * x,
+                    }
+                    place
+                };
+                for inside in [0.0, 1.0, WORKING_RANGE.next_down(), WORKING_RANGE] {
+                    assert!(is_in_range(at(inside)));
+                }
+                for outside in [next, 4001.0, 1.0e30, f32::MAX, f32::INFINITY, f32::NAN] {
+                    assert!(!is_in_range(at(outside)));
+                }
+            }
+        }
+        // A corner is 6,928 m from the origin and inside: it is not a ball.
+        assert!(is_in_range(v(4000.0, -4000.0, 4000.0)));
+    }
+
+    #[test]
+    fn commands_refuse_a_place_outside_and_a_body_that_leaves_is_only_counted() {
+        for body_type in [BodyType::Static, BodyType::Kinematic, BodyType::Dynamic] {
+            let mut world = world();
+            let on_the_face = BodyDesc {
+                body_type,
+                position: v(4000.0, 0.0, -4000.0),
+                ..BodyDesc::default()
+            };
+            let body = world.create_body(&on_the_face).expect("inside");
+            let before = world.state_hash().expect("hash");
+            for x in [WORKING_RANGE.next_up(), -5000.0, f32::MAX] {
+                let place = v(x, 0.0, 0.0);
+                let desc = BodyDesc {
+                    position: place,
+                    ..on_the_face
+                };
+                assert_eq!(world.create_body(&desc), Err(PhysError::InvalidArgument));
+                let mut state = world.body_state(body).expect("alive");
+                state.position = place;
+                for mode in [WakeMode::Wake, WakeMode::Keep, WakeMode::Auto] {
+                    assert_eq!(
+                        world.set_body_state(body, &state, mode),
+                        Err(PhysError::InvalidArgument)
+                    );
+                }
+            }
+            assert_eq!(world.state_hash(), Ok(before));
+            assert_eq!(world.hot.len(), 1);
+            assert_eq!(world.out_of_range_bodies(), 0);
+        }
+
+        // Over several speeds: the tick in which a body passes the face counts it, the
+        // body flies on, and nothing else about it changes. Disabled, it still counts;
+        // destroyed, it does not.
+        for speed in [60.0f32, 600.0, 1.0e30] {
+            let mut world = world();
+            let body = world
+                .create_body(&BodyDesc {
+                    body_type: BodyType::Kinematic,
+                    position: v(3998.5, 0.0, 0.0),
+                    linear_velocity: v(speed, 0.0, 0.0),
+                    ..BodyDesc::default()
+                })
+                .expect("inside");
+            for tick in 0..6 {
+                let report = world.step().expect("a tick");
+                let x = world.body_state(body).expect("alive").position.x;
+                let gone = x > 4000.0;
+                assert_eq!(gone, speed > 100.0 || tick > 0, "{speed}: {x} m");
+                assert_eq!(report.out_of_range_bodies, u32::from(gone));
+                assert_eq!(world.out_of_range_bodies(), u32::from(gone));
+            }
+            let state = world.body_state(body).expect("alive");
+            assert_eq!(state.linear_velocity, v(speed, 0.0, 0.0));
+            assert!(!state.asleep && world.hot[0].enabled());
+            assert!(state.position.x > 4000.0);
+            // Where it is, it cannot be put.
+            assert_eq!(
+                world.set_body_state(body, &state, WakeMode::Keep),
+                Err(PhysError::InvalidArgument)
+            );
+            world.set_enabled(body, false).expect("alive");
+            assert_eq!(world.step().expect("a tick").out_of_range_bodies, 1);
+            world.destroy_body(body).expect("alive");
+            assert_eq!(world.out_of_range_bodies(), 0);
+        }
+    }
+
+    #[test]
+    fn the_bound_is_on_the_centre_of_mass() {
+        // A ball `arm` metres along the body's X. The origin may be outside while the
+        // centre is inside, and the other way round.
+        for arm in [-40.0f32, 40.0] {
+            let mut world = world();
+            let body = world.create_body(&BodyDesc::default()).expect("inside");
+            let part = ShapeDesc {
+                local_position: v(arm, 0.0, 0.0),
+                ..sphere(1.0)
+            };
+            let shape = world.create_shape(body, &part).expect("valid");
+            for (origin_x, taken) in [
+                (4000.0 - arm, true),
+                (4001.0 - arm, false),
+                (-4000.0 - arm, true),
+                (-4001.0 - arm, false),
+            ] {
+                let mut state = world.body_state(body).expect("alive");
+                state.position = v(origin_x, 0.0, 0.0);
+                let result = world.set_body_state(body, &state, WakeMode::Wake);
+                assert_eq!(result.is_ok(), taken, "arm {arm}, origin {origin_x}");
+                assert_eq!(world.out_of_range_bodies(), 0);
+            }
+            // Without the shape the centre is the origin again. The command is not
+            // refused, and a body that is outside then is counted.
+            let outside = world.body_state(body).expect("alive").position.x.abs() > 4000.0;
+            assert_eq!(outside, arm > 0.0);
+            world.destroy_shape(shape).expect("alive");
+            assert_eq!(world.out_of_range_bodies(), u32::from(outside));
+        }
+    }
+
+    #[test]
     fn the_wake_mode_decides_the_sleep_flag() {
         let mut world = world();
         let body = world.create_body(&BodyDesc::default()).expect("valid");
@@ -2581,7 +2746,8 @@ mod tests {
             world.set_shape_material(shape, &Material::default()),
             poisoned
         );
-        // Read-only copies still answer.
+        // Read-only copies still answer. (`broadphase/tests.rs` has the calls of Phase 4.)
+        assert_eq!(world.out_of_range_bodies(), 1);
         assert!(!state.linear_velocity.is_finite());
         assert!(world.body_mass_properties(body).is_ok());
         assert_eq!(world.config().substeps, 4);
