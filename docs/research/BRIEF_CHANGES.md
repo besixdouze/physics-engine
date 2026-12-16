@@ -918,7 +918,10 @@ file has the sha256 written at the top of each patch (`0da9e6c6...5157` after th
   `acceptance/tests/p03_mass.rs`; `at_03_02_a_part_attached_or_removed_keeps_the_motion`
   in `acceptance/tests/p03_motion.rs`.
 
-### BC-49 to BC-55. `docs/spec/ACCEPTANCE.md`: tests of the Phase 4 plan (two patches in `docs/phases/phase-04/`; not applied)
+### BC-49 to BC-55. `docs/spec/ACCEPTANCE.md`: tests of the Phase 4 plan (two patches in `docs/phases/phase-04/`; both applied by the user on 2026-12-15, commit 1ebd516; D-044)
+
+The paragraphs below were written before the user applied the patches and are kept as they
+were.
 
 **Plan fix run 2 (2026-12-15), on the user's order after the test review (D-043):** BC-49,
 BC-50 and BC-51 changed, and BC-53 to BC-55 are new. All six are in `P04-accept.patch`. The
@@ -1139,7 +1142,7 @@ clone outside the project.
 - `World::out_of_range_bodies` is the plan fix run's reading of "counts them like step
   does" (D-042, point 2) and not the user's words.
 
-### BC-52. Phase 4: AT-04-04, the fixed limit holds for pairs too (added by the plan fix run; in `P04-accept-more.patch`; NOT named in the user's order; not applied)
+### BC-52. Phase 4: AT-04-04, the fixed limit holds for pairs too (added by the plan fix run; in `P04-accept-more.patch`; accepted and applied by the user on 2026-12-15, D-044)
 - What is wrong: the user decided "a fixed upper limit of 2^24 like bodies, with the
   documented status when exceeded" for pairs (D-042, point 5). AT-04-04 names bodies and
   shapes only: "A `WorldConfig`, or a `reserve`, that asks for more than 2^24 bodies or
