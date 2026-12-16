@@ -156,8 +156,8 @@ worst of it. A game with a larger world shifts its origin; the API is to have
 and the Phase 13 plan decides when it is** (the user's decision of 2026-12-14, D-042,
 point 8).
 
-**The world bound** (the user's decisions D-034 and D-042, point 2; enforced from the
-Phase 4 build run). The bound is a cube: every coordinate of a body's stored position, its
+**The world bound** (the user's decisions D-034 and D-042, point 2; enforced since the
+Phase 4 build run, AT-04-05). The bound is a cube: every coordinate of a body's stored position, its
 centre of mass, is within 4,000 m of zero, 4,000 m included.
 - `create_body` and `set_body_state` refuse a position outside: `InvalidArgument`, and
   nothing changes.

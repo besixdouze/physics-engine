@@ -21,7 +21,7 @@
 | 3 pairs | "P04 build: step 3" | done. Green: `at_04_01_pairs_equal_brute_force`, `at_04_02_pair_order_restore_and_rebuild`, `at_03_08_the_image_holds_the_enlarged_boxes`, `at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4` (release). The commit also holds the boxes in the image record: the snapshot, the hash and the record are one struct, so the step could not be built without them |
 | 4 boxes in the image | "P04 build: step 4" | done. The code came with step 3; this step added the loader's unit test (every field of the box in every slot: which values are refused and where, which are taken and written back) and SNAPSHOT.md. Green: all Phase 3 tests on version 2 |
 | 5 `reserve` | "P04 build: step 5" | done. Green: `at_04_04_body_capacity`, `at_04_04_shape_capacity`, `at_04_04_pair_capacity`, `at_04_04_a_request_above_the_limit_allocates_nothing` (release) |
-| 6 world bound | | |
+| 6 world bound | "P04 build: step 6" | done. Green: the five `at_04_05_*` tests (release) |
 | 7 queries | | |
 | 8 E5, E6, CI patch | | |
 | 9 benchmarks | | |

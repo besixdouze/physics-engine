@@ -186,7 +186,7 @@ loop or an unbounded allocation (BRIEF section 6; PROBLEMS.md P11).
    counted and not touched, and the image of that world must load. So the loader takes a
    body outside the bound and counts it as the step does; the count is
    `World::out_of_range_bodies` of the world it returns. (The first text said "Positions
-   lie within a stated world bound". Phase 3 had no bound, D-034; the bound comes with the
+   lie within a stated world bound". Phase 3 had no bound, D-034; commands have it since the
    Phase 4 build run.) The image with which AT-03-12 makes a state non-finite keeps its
    body at the origin, with a velocity of `-f32::MAX` and a gravity scale of `f32::MAX`
    (D-036). Both are finite, so this stage takes them, and the step reports `NonFinite`.
