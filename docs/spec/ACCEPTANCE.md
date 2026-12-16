@@ -789,6 +789,10 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Setup: random worlds with forces, sleeping flags and changed properties.
 - Step and platforms: defaults (section 1); all four.
 - Ranges: 1 to 200 bodies; save tick T up to 300; K from 1 to 300 ticks after it.
+  Cases of the part that Phase 4 adds (the enlarged boxes in the image): 2 scenes for each
+  seed, of 10 and of 100 shapes, 60 ticks with commands between them. That is fewer than
+  the 100 of section 1, because the case there is a changed image and not a scene: about
+  400 changed images for each seed.
 - Expected: save at tick T, run K ticks, hash; restore, replay the same inputs, hash; equal.
   The same through the portable image and the in-process snapshot. The same when a force
   and a torque were applied before the save and have not acted yet. The image has the byte
@@ -808,6 +812,9 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
   hashes to a file; a CI job compares the files.
 - Step and platforms: 60 Hz; all four, each in debug and in release.
 - Ranges: those of the named tests, 3 seeds each.
+  Cases in Phase 4: the 5 scenes of AT-04-01 for each seed, 300 ticks, each run twice.
+  Fewer than the 100 of section 1, because the two runs are compared after every tick:
+  1,500 comparisons for each seed.
 - Expected: identical on all four platforms, and identical between debug and release
   builds. Missing platforms are listed by name in the job's output. Outside its domain (a
   NaN argument, or an input with no defined result) every function of the math module
@@ -829,6 +836,8 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Step and platforms: defaults; the three native platforms (wasm32 has its own allocator
   and is counted the same way where the test harness allows; otherwise listed as not run).
 - Ranges: worlds from every scene of this phase. Each later phase adds its scenes.
+  Cases in Phase 4: the 5 scenes of AT-04-01 for each seed. Fewer than the 100 of section
+  1, because every step is counted on its own: 1,010 in each scene, 5,050 for each seed.
 - Expected: 0 allocations, 0 frees, 0 reallocations inside `step`.
 - Tolerance: none. Reason: the requirement is zero (BRIEF section 8).
 - Catches: a hidden `Vec` growth, also of a buffer that is made by the first step, that
@@ -887,6 +896,74 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Catches: hidden damping; a different damping formula from the documented one.
 - Negative check: N-oracle with `v0 (1 - h c)^N` must be rejected for `c h >= 0.01`.
 
+**AT-03-14. Kinematic motion** (found missing by the Phase 3 gate review, m1)
+- Setup: a kinematic body with a linear and an angular velocity, a gravity scale and a
+  damping; a static body and a dynamic body in the same world; gravity on.
+- Step and platforms: 60 and 120 Hz; all four.
+- Ranges: speed 1 to 20 m/s; g 1 to 20 m/s^2; 0.25 to 4 s; start within 10 m of the
+  origin; damping 0.1 to 2 per second; gravity scale 0.5 to 2; angular speed 0 to
+  10 rad/s. 100 cases for each seed, each at both rates.
+- Expected: after every tick the kinematic body is at `x0 + v t`, and its velocities are
+  the ones it was given, bit for bit. Its orientation is within AT-03-06's limits. The
+  static body does not move.
+- Tolerance: `(N + 1) ulp(Xmax)` after `N` substeps. Reason: AT-03-01's bound without
+  its velocity term; a kinematic body's velocity is never written, so what is left is
+  one rounding of the position in every substep.
+- Catches: gravity or damping acting on a kinematic body; a velocity that the step
+  rewrites; a static body that drifts.
+- Negative check: N-oracle with gravity on the kinematic body, and one with its
+  damping, must each be rejected in every case.
+
+**AT-03-15. Sums of products are rounded once** (found missing, m2; D-033, point 10)
+- Setup: `Vec3::dot`, `Vec3::cross`, `Vec3::length`, `Mat3 * Vec3`, `Quat * Quat`, with
+  inputs that are whole numbers of at most 13 bits times a power of two.
+- Step and platforms: no stepping; all four.
+- Ranges: 2,000 cases for each helper and seed; cases whose large products cancel, and
+  cases with no plan.
+- Expected: the exact value of the sum of products, rounded once to `f32`.
+- Tolerance: none. Reason: every product and every sum of the inputs is exact in `f64`.
+- Catches: a helper that sums its products in `f32`.
+- Negative check: N-oracle with every product and sum in `f32` must give another result
+  in at least a quarter of the cancelling cases.
+- Not covered: `Quat::rotate` and `Quat::to_mat3`, which are not one sum of products of
+  their inputs; AT-03-03 holds them to its own bound.
+
+**AT-03-16. The free lists are stacks** (found missing, m3; `ARCHITECTURE.md` 3)
+- Setup: a world with room for 24 bodies and shapes; bodies with one shape or none are
+  created and destroyed in a random order; the world is saved and restored twice on the
+  way.
+- Step and platforms: defaults; all four.
+- Ranges: one history for each seed, of 600 creates and destroys. Fewer than the 100 of
+  section 1, because the case is one create or destroy, judged by itself; what can be
+  wrong in a free list needs a long history and not many short ones.
+- Expected: every handle has the index and the generation of a model of
+  `ARCHITECTURE.md` 3: destroying pushes the index, creating pops the last one pushed or
+  takes the next unused index; generation 0 is never issued; a restore brings the lists
+  back.
+- Tolerance: none. Reason: handles are whole numbers.
+- Catches: a free list used first in, first out; a lowest-free-index rule; a generation
+  that is not bumped; a free list that a restore does not bring back.
+- Negative check: N-oracle: a first-in-first-out model must disagree at some step.
+
+**AT-03-17. The rules of D-039** (found missing by the Phase 3 gate review)
+- Setup: small worlds; 100 cases for each rule and seed.
+- Step and platforms: defaults; all four.
+- Ranges: random bodies, shapes, forces and assets.
+- Expected: (1) a rollback restore removes the assets registered after the save, and
+  the state hash is the hash at the save. (2) A force, a torque or an impulse on a
+  dynamic, enabled body with no mass returns `Unsupported`; nothing is stored and the
+  body is not woken; a number that is not finite is refused first. (3) `create_shape`
+  with a hull whose asset is not registered returns `AssetMissing` and changes nothing.
+  (4) The loader refuses a force or a torque sum on a static or a kinematic body with
+  `BadImage` at the field.
+- Tolerance: none. Reason: refused means unchanged, bit for bit.
+- Catches: a restore that keeps a later asset; a push that reports success on a body
+  that cannot take it; a shape stored with an asset slot that does not exist; a loader
+  that takes a force on a body that takes none.
+- Negative check: N-oracle, for each rule: the same call in the valid case next to it
+  (the asset registered, the body with a shape, the same field of a dynamic body) must
+  succeed and change the image.
+
 ### Phase 4. Broad-phase, queries, viewer
 
 **AT-04-01. Pairs equal brute force** (G4.1)
@@ -895,6 +972,14 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Step and platforms: defaults; all four.
 - Ranges: 10 to 2,000 shapes; sizes from 0.01 to 100 m in one scene (ratio 1e4); kinematic
   bodies at up to 20 m/s.
+  Cases: 5 scenes for each seed, the first of 10 and the second of 2,000 shapes, and one
+  scene built by hand at 60 and 120 Hz (260 ticks). Fewer than the 100 of section 1,
+  because the case is a tick and not a scene: the pair list of every tick is compared, so
+  1,500 lists for each seed; and the oracle tests every pair of up to 2,000 shapes at
+  every tick, so 100 scenes would cost twenty times as much for more of the same. For each
+  seed the scenes must hold pairs of two shapes of which one is at least 1,000 times as
+  large as the other, pairs that only `SPECULATIVE_MARGIN` gives and pairs that only a
+  motion box gives.
 - Expected: at every tick the engine's pair list, as a set, contains every pair whose
   reach boxes overlap (the exact AABBs grown by `SPECULATIVE_MARGIN`; brute-force oracle),
   and every pair that a moving kinematic shape's motion box makes with a reach box
@@ -913,6 +998,9 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Setup: the scenes of AT-04-01.
 - Step and platforms: defaults; all four.
 - Ranges: restore tick and rebuild tick random in 1 to 300; 3 seeds.
+  Cases: the 5 scenes of AT-04-01 for each seed, each with its own two ticks. Fewer than
+  the 100 of section 1, because a scene is run four times for up to 600 ticks (without a
+  break, after each kind of snapshot, after the rebuild) and compared after every tick.
 - Expected: the list is in ascending key order (`MATH.md` 5.3) at every tick. Restore at
   tick T (both snapshot kinds) and continue: the lists and hashes equal the uninterrupted
   run. Rebuild the tree from scratch at a random tick (a public `rebuild_broadphase()`
@@ -926,18 +1014,34 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Setup: the scenes of AT-04-01, queried between ticks.
 - Step and platforms: defaults; all four.
 - Ranges: 1e4 random rays and 1e4 random query boxes and spheres per scene.
+  Cases: the 5 scenes of AT-04-01 for each seed, queried at 20 moments of their 300 ticks.
+  Fewer than the 100 of section 1, because the case is a query and not a scene: 50,000
+  rays and 50,000 volumes for each seed, each against every shape.
 - Expected: the same hit shape and distance as a brute-force test of every shape; the same
   set for overlap queries; results in the documented order (distance, then shape index).
+  The normal of a hit is the shape's outward surface normal at the hit point; at an edge
+  or a corner, that of any face that meets there; for a ray that starts inside the shape,
+  the direction against the ray (AT-04-06).
 - Tolerance: distance within 1e-4 relative + 1e-5 m. Reason: the engine works in `f32` and
-  the oracle in `f64`.
-- Catches: early exit that skips the nearest hit; order from tree layout.
+  the oracle in `f64`. A shape whose surface the ray or the volume only touches, within
+  that tolerance of the shape's size, may be reported or not. Normal: the length of the
+  difference of the two unit vectors is within 1e-3; on a surface of radius `r` within
+  1e-3 + `e / r`, where `e` is the distance the hit point may be off. Reason: 1e-3 is the
+  engine's own rule for a unit vector, an `f32` normal is a thousand times better, and the
+  normal of a round surface turns by `e / r` over the distance `e`.
+- Catches: early exit that skips the nearest hit; order from tree layout; a normal that is
+  always the direction against the ray, points inwards or is not turned with the body.
 - Negative check: N-oracle: a query that returns the first hit it finds must be rejected.
+  N-oracle: so must a normal that is always the direction against the ray, one that points
+  inwards, one that is not turned with the body, and one from the middle of the shape.
 
 **AT-04-04. Body, shape and pair capacity** (G4.5)
 - Setup: a world with small capacities.
 - Step and platforms: defaults; all four.
 - Ranges: body capacity 16 to 4,096, shape capacity 16 to 8,192 and pair capacity 16 to
-  65,536; 3 seeds.
+  65,536; 3 seeds, and 100 cases of each capacity for each seed. For pairs, as many cases
+  again in which the last body adds many pairs at once, so that the number needed is more
+  than the capacity plus one.
 - Expected: creating one body past the capacity returns `CapacityExceeded` and changes
   nothing. With the pair buffer one short, the step returns `CapacityExceeded` with the
   kind and the number needed; the state hash is unchanged; after `reserve` with that
@@ -945,14 +1049,82 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
   start. Added in the fix run for review finding R20 (unreviewed): adding one shape past
   the shape capacity returns `CapacityExceeded` with the kind and the number needed, the
   body it was meant for keeps exactly the shapes it had, and the state hash is unchanged.
-  A `WorldConfig`, or a `reserve`, that asks for more than 2^24 bodies or more than 2^24
-  shapes returns `InvalidArgument`, allocates nothing and changes nothing
-  (`ARCHITECTURE.md` 8: no `reserve` can ever meet such a request).
+  A `WorldConfig`, or a `reserve`, that asks for more than 2^24 bodies, more than 2^24
+  shapes or more than 2^24 pairs returns `InvalidArgument`, allocates nothing and changes
+  nothing (`ARCHITECTURE.md` 8: no `reserve` can ever meet such a request).
 - Tolerance: none. Reason: refused means unchanged, bit for bit.
 - Catches: silent dropping; a partial step; a body left with half of its shapes; an index
   that wraps at 24 bits.
 - Negative check: N-mutation: truncate the pair list instead of refusing. N-mutation:
-  return success for the shape past the capacity without storing it.
+  return success for the shape past the capacity without storing it. N-oracle: "the
+  capacity plus one" must be the wrong number in every case with many pairs at once.
+
+**AT-04-05. The world bound** (D-034; found missing)
+- Setup: bodies of the three types at, inside and outside the working range of
+  `ARCHITECTURE.md` 4.2; bodies that leave it during a run; images of such worlds, and
+  images whose positions were changed; a broad-phase scene with bodies far outside.
+- Step and platforms: 60 and 120 Hz; all four.
+- Ranges: positions on each face of the cube of 4,000 m, and outside it from the first
+  `f32` beyond 4,000 m to `f32::MAX`, on each axis and side; leaving speeds up to
+  1e30 m/s; a centre of mass 1 to 10 m from the body's origin, with the two on different
+  sides of a face. 100 cases for each seed. The broad-phase scene is one, built by hand,
+  at both rates, compared at each of its 120 ticks and not once for each seed: what
+  matters there is how far a body is, and the scene has one at 100 km, one at 1,000 km and
+  one at 1e30 m.
+- Expected: a position is inside if every coordinate of the body's stored position, its
+  centre of mass, is within 4,000 m of zero, 4,000 m included; where the body's origin is
+  does not matter. `create_body` and `set_body_state` refuse a position outside with
+  `InvalidArgument` and change nothing. A body that leaves during a step moves on by
+  the rules of `MATH.md` 3: it is not stopped, clamped, put to sleep or disabled. The
+  step succeeds, and `StepReport` counts, after every tick, the bodies in use, enabled
+  or not, whose position is outside. **The loader accepts every image the engine
+  writes** and has no bound: it takes a body outside as it is, and the loaded world
+  counts it like the step does (`World::out_of_range_bodies`). It refuses a position
+  that is not finite with `BadImage` at the field. With bodies far outside, the pair
+  list is still the brute-force finder's (AT-04-01). The check for a state that is not
+  finite comes first (AT-03-12).
+- Tolerance: none for the answers of the commands and the loader, and none for the
+  pairs. For the positions of the leaving bodies: AT-03-01's bound. For the count: it
+  may differ from the formula's only for a body that is within that bound of a face,
+  and it always equals the number of stored positions that are outside.
+- Catches: no bound; a bound that is a ball; a bound without its own edge; a bound or a
+  count on the body's origin; a body stopped or clamped at the bound; a count that leaves
+  out kinematic or disabled bodies or that is kept from tick to tick and not corrected; a
+  loader that refuses a world the engine saved, or takes it and does not count; a
+  broad-phase that fails when one body is far away.
+- Negative check: N-oracle: the same calls with the coordinate on the face must be
+  taken and store the position bit for bit. N-oracle: models that clamp, stop, count
+  nothing, count the face, count the leaving tick only, skip kinematic bodies or count
+  by distance must each be rejected.
+
+**AT-04-06. Query arguments** (G4.3, G4.5; found missing in the Phase 4 plan run)
+- Setup: a row of five bodies 10 m apart: a static box, a kinematic sphere, a dynamic
+  sphere, a sleeping dynamic sphere and a disabled one.
+- Step and platforms: no stepping; all four.
+- Ranges: a list of fixed cases, run once and not for each seed, in place of the 100 of
+  section 1: each case is one rule next to its limit, and random numbers would add no
+  rule. Rays: a direction of length 0, 0.99 and 1.01 (refused) and 0.9995 and 1.0005
+  (taken); a NaN in the direction; an infinite origin; a length that is negative, infinite
+  or NaN; a length of 0 (taken: a point); four rays that start inside the box and inside
+  two of the spheres. Volumes: a radius of 0, negative or NaN; a box with a side of 0; a
+  position that is not finite; a rotation of length 2. An output buffer one short of the
+  hits. The filter by body type, and one body left out.
+- Expected: a ray whose direction is not of length 1 within 1e-3, or with a number that
+  is not finite, or with a negative length, returns `InvalidArgument`; so does a query
+  volume with a size that is not positive or a rotation that is not a unit quaternion.
+  A buffer that is too small returns `BufferTooSmall` with the number of hits. A
+  capsule or a hull as a query volume returns `Unsupported` until the narrow-phase
+  exists. A disabled body is never found; a sleeping one is found like an awake one. A
+  ray that starts inside a shape hits it at t = 0 with the normal against the ray. No
+  query changes the world.
+- Tolerance: AT-04-03's for the distances and the normals. Reason: the same. For a ray
+  that starts inside a shape the distance is 0 and the point is its origin, exactly.
+- Catches: a NaN that reaches the tree walk; a direction used without being normalised;
+  hits left out when the buffer is full; a query volume replaced by its box or its
+  ball; a disabled body that answers queries; a ray from inside a shape that misses it,
+  finds its far side or has the normal of a face.
+- Negative check: N-oracle: each refused query is asked again with the one bad number
+  made good and must then return the hits the brute-force oracle gives.
 
 ### Phase 5. Early Unity checks (your machine, Unity 6000.3)
 
