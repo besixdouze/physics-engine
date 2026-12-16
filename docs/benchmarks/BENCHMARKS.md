@@ -1,7 +1,8 @@
 # Benchmark plan
 
 Phase 1, written 2026-12-02 as a plan with no results. **Since Phase 3 (2026-12-11) it
-has its first results: section 7.** Every other result cell still says NOT RUN. A number
+has its first results: section 7. Phase 4 (2026-12-15 and 16) is section 8.** Every other
+result cell still says NOT RUN. A number
 appears in this file only together with the command that produced it and a link to its
 raw output.
 
@@ -42,9 +43,9 @@ used yet and the small functions are timed by the same runner, in passes of 8,19
 | B2 | 5,000-body pile settling (AT-09-04 scene) | step time while awake, step time asleep, memory in use, peak manifolds | phase 9 | NOT RUN |
 | B3 | 200 awake bodies: a co-op room (stack, ragdoll, carried box, rope) | step time | phase 9; phase 14 | NOT RUN |
 | B4 | Re-simulation: restore, then 5, 10 and 25 ticks, at 100, 200, 500 and 1,000 awake bodies | total time per rollback; share spent on save and restore | phase 14 (G14.6) | NOT RUN |
-| B5 | Snapshots at the same four body counts | save time, restore time and size in bytes, for the in-process snapshot and the portable image separately | phase 3 (first), phase 14 | **Phase 3: section 7.2** (bodies in free flight; no contacts, joints or events exist yet). Phase 14: NOT RUN |
-| B6 | State hash at the same counts | time per hash | phase 3 | **Phase 3: section 7.3** |
-| B7 | Broad-phase alone: 10,000 moving boxes, sizes 0.1 to 10 m | time to produce the sorted pair list; pairs | phase 4 | NOT RUN |
+| B5 | Snapshots at the same four body counts | save time, restore time and size in bytes, for the in-process snapshot and the portable image separately | phase 3 (first), phase 14 | **Phase 3: section 7.2** (bodies in free flight; no contacts, joints or events exist yet). **Phase 4: section 8.4.** Phase 14: NOT RUN |
+| B6 | State hash at the same counts | time per hash | phase 3 | **Phase 3: section 7.3. Phase 4: section 8.5** |
+| B7 | Broad-phase alone: 10,000 moving boxes, sizes 0.1 to 10 m | time to produce the sorted pair list; pairs | phase 4 | **Phase 4: section 8.1.** The whole step is timed, with and without the shapes: the engine has no call for the broad-phase alone |
 | B8 | Narrow-phase per pair kind, random poses | time per pair for each of the 10 pairs and for mesh triangles | phase 6, phase 7 | NOT RUN |
 | B9 | Solver prototypes on scene B1 (`MATH.md` 8.7, scene 9) | median step time per candidate (this sets the equal-cost budget). Added in fix run 6 (gate item G1.8; unreviewed (fix run 6)): also the share of the step spent in the friction rule at the limit (`MATH.md` 9.1: five Newton steps, 166 operations per pass, counted by the check script and never timed) | phase 8 (G8.1) | NOT RUN |
 | B10 | Continuous collision: 100 fast bodies in a room | sweep time per tick; sweeps; iteration-limit hits | phase 10 | NOT RUN |
@@ -63,7 +64,7 @@ These are goals from BRIEF section 8 and BRIEF_CHANGES.md. None is a claim.
 | 1,000 awake bodies within 8 ms per 60 Hz tick on your machine (scene B1) | BRIEF section 8 [PROPOSED] | NOT RUN |
 | 5,000-body pile settles; step time awake and asleep and memory reported (B2) | BRIEF section 8, G9.4 | NOT RUN |
 | Rollback goal: 200 awake bodies in 0.5 ms per tick (B3) | BC-02 [PROPOSED placeholder; replaced by the phase 8 prototype numbers]. In `P01-brief.patch`, not yet in the brief | NOT RUN |
-| No heap allocation in `World::step()` | BRIEF section 8, E6 | Phase 3: the test `at_03_10_no_heap_allocation_in_step` (`acceptance/tests/p03_alloc.rs`) passes in debug and in release. It is a test, not a timing, and it covers the step as it is in Phase 3: no collision and no solver |
+| No heap allocation in `World::step()` | BRIEF section 8, E6 | Phase 3: the test `at_03_10_no_heap_allocation_in_step` (`acceptance/tests/p03_alloc.rs`) passes in debug and in release. It is a test, not a timing, and it covers the step as it is in Phase 3: no collision and no solver. Phase 4: `at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4` (`acceptance/tests/p04_alloc.rs`) passes in debug and in release: the step with its broad-phase, while the host creates, destroys and moves bodies between the steps. It counts `World::step()` only, not the queries, and there is still no narrow-phase and no solver |
 
 Reminder of the arithmetic (RESEARCH.md section 11, not a measurement): a rollback of `k`
 ticks costs at least `(k + 1)` steps. An engine that only just meets 8 ms can roll back
@@ -282,3 +283,159 @@ Median time for one call in nanoseconds, in passes of 8,192 calls.
 - A profile. No number above was explained by measurement; where a reason is given, it
   is marked as not profiled.
 - The per-stage breakdown of a step: the Phase 3 step has one stage that does work.
+
+## 8. Results: Phase 4 (2026-12-15 and 2026-12-16)
+
+**In short.** The step now finds the candidate pairs and keeps the boxes, and that costs
+more than the motion itself. For 1,000 bodies the step of the Phase 3 scene takes 4.6 times
+as long as in Phase 3, and restoring a rollback snapshot takes 15 times as long. At 10,000
+overlapping boxes one step takes 110 ms, which is far over the 16.7 ms of a tick. Nothing
+was optimised. There is still no contact, no solver and no sleeping, so none of this says
+how fast a game scene will be.
+
+- Machine, build, clock and counting: as in section 7 (the raw files hold them again).
+  Image format version 2, determinism version 2.
+- Commit: ad3b1a8. The runs of 2026-12-15 began with a clean working tree. The mode
+  `pairs` was run again on 2026-12-16, because a closed session had ended its first run;
+  no tracked file was changed then, and the files of the viewer lay untracked beside it,
+  not compiled.
+- Command, once for each mode (`step`, `snapshots`, `hash`, `refit`, `queries`, `pairs`),
+  with the machine facts as `--note` texts:
+  `cargo run --release --locked -q -p phys_bench -- <mode> --out docs/benchmarks/raw/p04-<date>-<mode>.csv`
+- Raw output: `raw/p04-2026-12-15-{step,snapshots,hash,refit,queries}.csv` and
+  `raw/p04-2026-12-16-pairs.csv`.
+
+### 8.1 Row B7: the broad-phase on boxes that overlap
+
+Raw: `raw/p04-2026-12-16-pairs.csv`. Cubes with sides from 0.1 to 10 m (uniform in the
+logarithm) in a room of 51.2 cubic metres for each body, up to 2 m/s on each axis and
+1 rad/s, passing through each other; every 60 ticks the host turns the velocities round.
+Every shape has about 14 to 19 pairs. Times in microseconds.
+
+| What | Bodies | Pairs in a tick | Median | Spread | p99 | Worst | Ticks over 16.7 ms |
+|---|---|---|---|---|---|---|---|
+| `World::step` | 100 | 680 to 741 | 86.1 | 84.5 to 91.2 | 122.4 | 349.9 | 0 of 5,000 |
+| | 1,000 | 8,149 to 8,380 | 2,241.2 | 2,238.0 to 2,256.5 | 2,689.6 | 2,981.6 | 0 of 5,000 |
+| | 10,000 | 92,432 to 93,380 | 110,027 | 108,318 to 113,422 | 153,674 | 334,488 | **5,000 of 5,000** |
+| `World::step`, the same bodies without shapes | 100 | 0 | 7.7 | 7.7 to 7.8 | 11.2 | 29.5 | 0 of 5,000 |
+| | 1,000 | 0 | 77.4 | 77.4 to 77.4 | 96.8 | 163.1 | 0 of 5,000 |
+| | 10,000 | 0 | 800.7 | 798.8 to 808.3 | 1,225.3 | 1,895.3 | 0 of 5,000 |
+| `World::rebuild_broadphase` | 100 | | 18.6 | 18.6 to 18.7 | 27.3 | 68.7 | 0 of 5,000 |
+| | 1,000 | | 497.4 | 496.6 to 501.0 | 681.7 | 1,288.4 | 0 of 5,000 |
+| | 10,000 | | 6,673.4 | 6,620.0 to 7,340.7 | 9,348.7 | 20,016.8 | 1 of 5,000 |
+
+- **The difference between the first two rows is what the shapes cost:** finding and
+  sorting the pairs, and keeping the boxes. It is 0.8 microseconds for one body at 100
+  bodies, 2.2 at 1,000 and 10.9 at 10,000. `MATH.md` 5.1 expects a search to grow with the
+  logarithm of the count; this grows faster.
+- **The scene is dense on purpose** (the row asks for sizes 0.1 to 10 m). The goal of
+  section 3, 8 ms for 1,000 awake bodies, is for another scene; here the pairs alone
+  would take 2.2 ms of it.
+- **Why it grows so fast, as far as I know.** A probe outside the project, on the same
+  kind of scene, counted how many tree nodes one search looks at. In a tree that was just
+  built: about 60 of 199 nodes at 100 bodies, 150 to 210 of 1,999 at 1,000, 260 to 370 of
+  19,999 at 10,000, to find 9 to 16 shapes. After some hundred ticks of motion: about 280
+  at 1,000 and 840 to 970 at 10,000. So the tree gets worse as the bodies move: a shape
+  that leaves its box is put back where it costs least then, and nothing repairs the rest.
+  The probe is not engine code and its numbers have no raw file here; take them as a hint
+  for Phase 15, not as a result. The processor's caches were not looked at.
+
+### 8.2 What the boxes cost by themselves
+
+Raw: `raw/p04-2026-12-15-refit.csv`. Cubes of 0.5 m in a grid, 3 m apart, all with the
+same velocity and no spin: there are no pairs. One sample is one `World::step`.
+Times in microseconds.
+
+| Bodies | Without shapes | Cubes at rest (0 m/s) | 1 m/s | 20 m/s |
+|---|---|---|---|---|
+| 100 | 4.4 | 17.6 | 20.1 | 32.0 |
+| 1,000 | 43.6 | 291.3 | 266.5 | 526.1 |
+| 10,000 | 441.6 | 3,159.9 | 3,094.3 | 6,711.2 |
+
+- At 0 m/s no shape leaves its box: the tick computes every box, changes none, and asks the
+  tree once for each shape. That is about 0.25 microseconds for one cube at 1,000.
+- At 20 m/s every shape leaves its box in every tick and is put into the tree again: about
+  twice as much.
+- At 1,000 bodies the cubes at rest are slower than those at 1 m/s. Not explained.
+
+### 8.3 The queries
+
+Raw: `raw/p04-2026-12-15-queries.csv`. Spheres, boxes, capsules and hulls in turn, every
+fifth body with a second shape, in a room of 8 cubic metres for each body. Rays start in
+the room in any direction and are 50 m long; the sphere has a radius of 1 m, the box has
+sides of 2 m. Seeded inputs, passes of 256 queries. Median time for one query in
+nanoseconds; in brackets the results of the 256 queries together.
+
+| Query | 100 bodies, 120 shapes | 1,000 bodies, 1,200 shapes | 10,000 bodies, 12,000 shapes |
+|---|---|---|---|
+| `World::ray_cast` | 504 (54) | 2,356 (94) | 11,201 (161) |
+| `World::ray_cast_all` | 530 (65) | 2,575 (132) | 14,196 (316) |
+| `World::overlap`, sphere | 482 (321) | 1,223 (345) | 4,776 (381) |
+| `World::overlap`, box | 1,177 (561) | 2,236 (631) | 6,711 (696) |
+
+A thousand rays into the world of 1,000 bodies take about 2.4 ms. The rays are tested
+against the real shapes, not against their boxes.
+
+### 8.4 The Phase 3 scene again: `World::step`, and row B5
+
+Raw: `raw/p04-2026-12-15-step.csv` and `raw/p04-2026-12-15-snapshots.csv`. The scene is the
+one of section 7, so the bodies are the same; the step now does more. Times in
+microseconds.
+
+| `World::step`, bodies | Median | Spread | p99 | Worst | Phase 3 median | Times as long |
+|---|---|---|---|---|---|---|
+| 100 | 105.1 | 99.2 to 121.0 | 168.1 | 12,188.6 | 41.8 | 2.5 |
+| 200 | 229.4 | 228.0 to 235.9 | 328.4 | 408.1 | 83.5 | 2.7 |
+| 500 | 822.5 | 821.0 to 835.7 | 1,013.6 | 1,200.9 | 208.8 | 3.9 |
+| 1,000 | 1,914.7 | 1,912.5 to 1,933.0 | 2,306.4 | 5,150.5 | 418.4 | 4.6 |
+
+All bodies were awake in every tick, no step was refused, and no tick was over 16.7 ms. The
+worst sample at 100 bodies (12 ms) is one sample of 5,000; its cause was not looked for.
+
+| Call | Bodies | Bytes | Median | Spread | p99 | Worst | Phase 3 median |
+|---|---|---|---|---|---|---|---|
+| `save_rollback` | 100 | 28,168 | 5.6 | 5.5 to 5.6 | 8.8 | 54.9 | 5.0 |
+| | 200 | 56,248 | 11.5 | 11.5 to 11.5 | 14.4 | 72.3 | 10.6 |
+| | 500 | 140,488 | 28.6 | 28.3 to 28.8 | 32.1 | 76.9 | 25.5 |
+| | 1,000 | 280,888 | 56.5 | 56.5 to 56.5 | 79.0 | 209.4 | 53.0 |
+| **`restore_rollback`** | 100 | 28,168 | 28.9 | 28.9 to 29.0 | 46.9 | 111.0 | 4.3 |
+| | 200 | 56,248 | 62.6 | 62.6 to 62.7 | 92.5 | 251.0 | 8.4 |
+| | 500 | 140,488 | 235.3 | 231.1 to 246.9 | 380.3 | 567.7 | 21.0 |
+| | 1,000 | 280,888 | **637.1** | 636.4 to 639.4 | 842.4 | 1,062.5 | **42.1** |
+| `write_image` | 100 | 28,488 | 6.1 | 6.1 to 6.1 | 9.0 | 41.9 | 5.4 |
+| | 200 | 56,568 | 11.9 | 11.9 to 11.9 | 15.4 | 85.2 | 10.9 |
+| | 500 | 140,808 | 30.2 | 30.2 to 30.2 | 35.6 | 62.7 | 27.7 |
+| | 1,000 | 281,208 | 60.4 | 60.3 to 60.4 | 77.2 | 106.0 | 55.1 |
+| `read_image` | 100 | 28,488 | 50.3 | 44.1 to 56.6 | 65.3 | 254.6 | 17.9 |
+| | 200 | 56,568 | 98.3 | 98.2 to 99.0 | 166.8 | 265.2 | 35.1 |
+| | 500 | 140,808 | 319.9 | 316.2 to 322.8 | 448.8 | 647.6 | 86.8 |
+| | 1,000 | 281,208 | 844.5 | 842.7 to 849.4 | 1,164.9 | 5,007.1 | 174.5 |
+
+- **A restore builds the two trees anew.** The trees are not state (`MATH.md` 5.3): the
+  snapshot holds each shape's enlarged box, and a tree made from them gives the same pairs.
+  That keeps a snapshot small, and it is what makes a restore 7 times (100 bodies) to 15
+  times (1,000) slower than in Phase 3. 8.1 has the time of a rebuild alone.
+- **For rollback netcode this matters.** At 1,000 bodies a save and a restore take 0.69 ms
+  together (Phase 3: 0.095 ms). At 200 bodies it is 0.074 ms. To keep the tree's nodes in
+  the in-process snapshot as well would trade bytes for time. Not done and not decided.
+- A shape's record grew by 24 bytes, its enlarged box: 28,800 bytes for the 1,200 shapes.
+
+### 8.5 Row B6: the state hash
+
+Raw: `raw/p04-2026-12-15-hash.csv`. Times in microseconds.
+
+| Bodies | Bytes hashed | Median | Spread | p99 | Worst | Phase 3 median |
+|---|---|---|---|---|---|---|
+| 100 | 28,168 | 24.6 | 24.6 to 24.6 | 30.7 | 64.2 | 22.1 |
+| 200 | 56,248 | 49.1 | 49.0 to 49.1 | 61.3 | 174.1 | 44.2 |
+| 500 | 140,488 | 122.5 | 122.5 to 122.5 | 153.1 | 267.2 | 110.4 |
+| 1,000 | 280,888 | 245.0 | 244.9 to 245.0 | 306.2 | 518.3 | 220.8 |
+
+The same 0.87 ns for one byte; there are more bytes.
+
+### 8.6 Not run
+
+- The broad-phase alone, and any breakdown of the step by stage: the engine has no call for
+  it, and none was made for a benchmark.
+- A profile. Where a reason is given above, it is not measured with a profiler.
+- B1 to B4 and B8 to B15; any machine but this one; the viewer's drawing.

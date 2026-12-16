@@ -1,0 +1,102 @@
+# phys_bench refit
+# arguments: refit --out docs/benchmarks/raw/p04-2026-12-15-refit.csv --note "cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)" --note "memory: 34262806528 bytes" --note "os: Microsoft Windows 11 Home 10.0.26300, power plan High performance" --note "rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file" --note "commit ad3b1a8, working tree clean when the runs began" --note "command: cargo run --release --locked -q -p phys_bench -- refit --out docs/benchmarks/raw/p04-2026-12-15-refit.csv, with these notes"
+# os: windows, arch: x86_64
+# build: release
+# RUSTFLAGS in the environment of this run: (not set)
+# threads: 1 (the engine has no threads yet)
+# image format version 2, determinism version 2, engine version 2 (read from the header of an image this run wrote)
+# note (as given on the command line): cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)
+# note (as given on the command line): memory: 34262806528 bytes
+# note (as given on the command line): os: Microsoft Windows 11 Home 10.0.26300, power plan High performance
+# note (as given on the command line): rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file
+# note (as given on the command line): commit ad3b1a8, working tree clean when the runs began
+# note (as given on the command line): command: cargo run --release --locked -q -p phys_bench -- refit --out docs/benchmarks/raw/p04-2026-12-15-refit.csv, with these notes
+# every timing: 100 calls that are not timed, then 1000 samples timed one by one, 5 runs. median_ns and p99_ns are nearest-rank values of one run's samples
+# the row with run = median-of-5: median_ns is the median of the 5 medians, min_median_ns and max_median_ns are their spread, p99_ns is the median of the 5 p99, worst_ns is the worst sample of all runs
+bench,case,size,run,samples,median_ns,p99_ns,worst_ns,min_median_ns,max_median_ns,per_item_ns,over_16_7_ms,awake_min,awake_max,refused,bytes
+# refit: `size` dynamic cubes of 0.5 m in a grid, 3 m apart, all with the same velocity along X, no spin, no gravity, 60 Hz, 4 substeps: there are no pairs. One sample is one World::step(). per_item_ns is for one body
+# refit: at 0 m/s no shape ever leaves its box, so the tick computes every tight box and compares it, and changes nothing. At 20 m/s every box is made again in every tick. 'no shapes' is the step of the same bodies without shapes
+refit,no shapes; 0 m/s,100,1,1000,4400,5700,117800,,,44.000,0,100,100,0,
+refit,no shapes; 0 m/s,100,2,1000,4400,8800,15500,,,44.000,0,100,100,0,
+refit,no shapes; 0 m/s,100,3,1000,4400,4500,11500,,,44.000,0,100,100,0,
+refit,no shapes; 0 m/s,100,4,1000,4400,7100,7300,,,44.000,0,100,100,0,
+refit,no shapes; 0 m/s,100,5,1000,4400,7400,20200,,,44.000,0,100,100,0,
+refit,no shapes; 0 m/s,100,median-of-5,5000,4400,7100,117800,4400,4400,44.000,0,100,100,0,
+# refit: no shapes; 0 m/s, 100 bodies: 0 to 0 pairs in a timed tick
+refit,cubes; 0 m/s,100,1,1000,17600,25600,70700,,,176.000,0,100,100,0,
+refit,cubes; 0 m/s,100,2,1000,17600,27200,41700,,,176.000,0,100,100,0,
+refit,cubes; 0 m/s,100,3,1000,17600,29800,125500,,,176.000,0,100,100,0,
+refit,cubes; 0 m/s,100,4,1000,17600,27800,45900,,,176.000,0,100,100,0,
+refit,cubes; 0 m/s,100,5,1000,17600,25800,49600,,,176.000,0,100,100,0,
+refit,cubes; 0 m/s,100,median-of-5,5000,17600,27200,125500,17600,17600,176.000,0,100,100,0,
+# refit: cubes; 0 m/s, 100 bodies: 0 to 0 pairs in a timed tick
+refit,cubes; 1 m/s,100,1,1000,20100,35500,69300,,,201.000,0,100,100,0,
+refit,cubes; 1 m/s,100,2,1000,20100,34400,52000,,,201.000,0,100,100,0,
+refit,cubes; 1 m/s,100,3,1000,20100,34400,56400,,,201.000,0,100,100,0,
+refit,cubes; 1 m/s,100,4,1000,20300,39000,55500,,,203.000,0,100,100,0,
+refit,cubes; 1 m/s,100,5,1000,20100,36000,50000,,,201.000,0,100,100,0,
+refit,cubes; 1 m/s,100,median-of-5,5000,20100,35500,69300,20100,20300,201.000,0,100,100,0,
+# refit: cubes; 1 m/s, 100 bodies: 0 to 0 pairs in a timed tick
+refit,cubes; 20 m/s,100,1,1000,32000,56700,105200,,,320.000,0,100,100,0,
+refit,cubes; 20 m/s,100,2,1000,32100,54300,79000,,,321.000,0,100,100,0,
+refit,cubes; 20 m/s,100,3,1000,32000,52600,90600,,,320.000,0,100,100,0,
+refit,cubes; 20 m/s,100,4,1000,32000,60100,91000,,,320.000,0,100,100,0,
+refit,cubes; 20 m/s,100,5,1000,32000,54700,85300,,,320.000,0,100,100,0,
+refit,cubes; 20 m/s,100,median-of-5,5000,32000,54700,105200,32000,32100,320.000,0,100,100,0,
+# refit: cubes; 20 m/s, 100 bodies: 0 to 0 pairs in a timed tick
+refit,no shapes; 0 m/s,1000,1,1000,44900,118800,1747700,,,44.900,0,1000,1000,0,
+refit,no shapes; 0 m/s,1000,2,1000,43500,75000,112800,,,43.500,0,1000,1000,0,
+refit,no shapes; 0 m/s,1000,3,1000,43400,67200,325700,,,43.400,0,1000,1000,0,
+refit,no shapes; 0 m/s,1000,4,1000,43600,73500,121300,,,43.600,0,1000,1000,0,
+refit,no shapes; 0 m/s,1000,5,1000,43600,84900,144600,,,43.600,0,1000,1000,0,
+refit,no shapes; 0 m/s,1000,median-of-5,5000,43600,75000,1747700,43400,44900,43.600,0,1000,1000,0,
+# refit: no shapes; 0 m/s, 1000 bodies: 0 to 0 pairs in a timed tick
+refit,cubes; 0 m/s,1000,1,1000,294800,448200,608600,,,294.800,0,1000,1000,0,
+refit,cubes; 0 m/s,1000,2,1000,291900,391900,446500,,,291.900,0,1000,1000,0,
+refit,cubes; 0 m/s,1000,3,1000,291200,429400,530500,,,291.200,0,1000,1000,0,
+refit,cubes; 0 m/s,1000,4,1000,291300,408400,526800,,,291.300,0,1000,1000,0,
+refit,cubes; 0 m/s,1000,5,1000,291300,408800,529000,,,291.300,0,1000,1000,0,
+refit,cubes; 0 m/s,1000,median-of-5,5000,291300,408800,608600,291200,294800,291.300,0,1000,1000,0,
+# refit: cubes; 0 m/s, 1000 bodies: 0 to 0 pairs in a timed tick
+refit,cubes; 1 m/s,1000,1,1000,268200,454100,583700,,,268.200,0,1000,1000,0,
+refit,cubes; 1 m/s,1000,2,1000,268300,425400,483800,,,268.300,0,1000,1000,0,
+refit,cubes; 1 m/s,1000,3,1000,265300,418100,504800,,,265.300,0,1000,1000,0,
+refit,cubes; 1 m/s,1000,4,1000,266500,442400,588100,,,266.500,0,1000,1000,0,
+refit,cubes; 1 m/s,1000,5,1000,263900,416500,731700,,,263.900,0,1000,1000,0,
+refit,cubes; 1 m/s,1000,median-of-5,5000,266500,425400,731700,263900,268300,266.500,0,1000,1000,0,
+# refit: cubes; 1 m/s, 1000 bodies: 0 to 0 pairs in a timed tick
+refit,cubes; 20 m/s,1000,1,1000,527400,612900,780600,,,527.400,0,1000,1000,0,
+refit,cubes; 20 m/s,1000,2,1000,526100,686500,840700,,,526.100,0,1000,1000,0,
+refit,cubes; 20 m/s,1000,3,1000,527900,717400,779000,,,527.900,0,1000,1000,0,
+refit,cubes; 20 m/s,1000,4,1000,524700,645600,742500,,,524.700,0,1000,1000,0,
+refit,cubes; 20 m/s,1000,5,1000,523200,680300,899300,,,523.200,0,1000,1000,0,
+refit,cubes; 20 m/s,1000,median-of-5,5000,526100,680300,899300,523200,527900,526.100,0,1000,1000,0,
+# refit: cubes; 20 m/s, 1000 bodies: 0 to 0 pairs in a timed tick
+refit,no shapes; 0 m/s,10000,1,1000,438300,542900,701300,,,43.830,0,10000,10000,0,
+refit,no shapes; 0 m/s,10000,2,1000,441600,630300,702000,,,44.160,0,10000,10000,0,
+refit,no shapes; 0 m/s,10000,3,1000,439700,559500,800300,,,43.970,0,10000,10000,0,
+refit,no shapes; 0 m/s,10000,4,1000,443400,671700,741100,,,44.340,0,10000,10000,0,
+refit,no shapes; 0 m/s,10000,5,1000,443100,539300,673600,,,44.310,0,10000,10000,0,
+refit,no shapes; 0 m/s,10000,median-of-5,5000,441600,559500,800300,438300,443400,44.160,0,10000,10000,0,
+# refit: no shapes; 0 m/s, 10000 bodies: 0 to 0 pairs in a timed tick
+refit,cubes; 0 m/s,10000,1,1000,3158500,3617700,7693800,,,315.850,0,10000,10000,0,
+refit,cubes; 0 m/s,10000,2,1000,3158800,3647200,4455000,,,315.880,0,10000,10000,0,
+refit,cubes; 0 m/s,10000,3,1000,3217400,5240100,13540000,,,321.740,0,10000,10000,0,
+refit,cubes; 0 m/s,10000,4,1000,3166300,4392700,4677100,,,316.630,0,10000,10000,0,
+refit,cubes; 0 m/s,10000,5,1000,3159900,4333500,4656200,,,315.990,0,10000,10000,0,
+refit,cubes; 0 m/s,10000,median-of-5,5000,3159900,4333500,13540000,3158500,3217400,315.990,0,10000,10000,0,
+# refit: cubes; 0 m/s, 10000 bodies: 0 to 0 pairs in a timed tick
+refit,cubes; 1 m/s,10000,1,1000,3206700,7590500,16987700,,,320.670,1,10000,10000,0,
+refit,cubes; 1 m/s,10000,2,1000,3071300,6655100,7598500,,,307.130,0,10000,10000,0,
+refit,cubes; 1 m/s,10000,3,1000,3094300,6710800,7470400,,,309.430,0,10000,10000,0,
+refit,cubes; 1 m/s,10000,4,1000,3197000,7273300,9219500,,,319.700,0,10000,10000,0,
+refit,cubes; 1 m/s,10000,5,1000,3073300,6762800,10447500,,,307.330,0,10000,10000,0,
+refit,cubes; 1 m/s,10000,median-of-5,5000,3094300,6762800,16987700,3071300,3206700,309.430,1,10000,10000,0,
+# refit: cubes; 1 m/s, 10000 bodies: 0 to 0 pairs in a timed tick
+refit,cubes; 20 m/s,10000,1,1000,6685800,9641000,11954500,,,668.580,0,10000,10000,0,
+refit,cubes; 20 m/s,10000,2,1000,6679800,7692300,10224100,,,667.980,0,10000,10000,0,
+refit,cubes; 20 m/s,10000,3,1000,6754700,9667100,12611100,,,675.470,0,10000,10000,0,
+refit,cubes; 20 m/s,10000,4,1000,6711200,9256500,11813500,,,671.120,0,10000,10000,0,
+refit,cubes; 20 m/s,10000,5,1000,6901500,10136700,12804500,,,690.150,0,10000,10000,0,
+refit,cubes; 20 m/s,10000,median-of-5,5000,6711200,9641000,12804500,6679800,6901500,671.120,0,10000,10000,0,
+# refit: cubes; 20 m/s, 10000 bodies: 0 to 0 pairs in a timed tick

@@ -1,0 +1,41 @@
+# phys_bench hash
+# arguments: hash --out docs/benchmarks/raw/p04-2026-12-15-hash.csv --note "cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)" --note "memory: 34262806528 bytes" --note "os: Microsoft Windows 11 Home 10.0.26300, power plan High performance" --note "rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file" --note "commit ad3b1a8, working tree clean when the runs began" --note "command: cargo run --release --locked -q -p phys_bench -- hash --out docs/benchmarks/raw/p04-2026-12-15-hash.csv, with these notes"
+# os: windows, arch: x86_64
+# build: release
+# RUSTFLAGS in the environment of this run: (not set)
+# threads: 1 (the engine has no threads yet)
+# image format version 2, determinism version 2, engine version 2 (read from the header of an image this run wrote)
+# note (as given on the command line): cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)
+# note (as given on the command line): memory: 34262806528 bytes
+# note (as given on the command line): os: Microsoft Windows 11 Home 10.0.26300, power plan High performance
+# note (as given on the command line): rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file
+# note (as given on the command line): commit ad3b1a8, working tree clean when the runs began
+# note (as given on the command line): command: cargo run --release --locked -q -p phys_bench -- hash --out docs/benchmarks/raw/p04-2026-12-15-hash.csv, with these notes
+# every timing: 100 calls that are not timed, then 1000 samples timed one by one, 5 runs. median_ns and p99_ns are nearest-rank values of one run's samples
+# the row with run = median-of-5: median_ns is the median of the 5 medians, min_median_ns and max_median_ns are their spread, p99_ns is the median of the 5 p99, worst_ns is the worst sample of all runs
+bench,case,size,run,samples,median_ns,p99_ns,worst_ns,min_median_ns,max_median_ns,per_item_ns,over_16_7_ms,awake_min,awake_max,refused,bytes
+# hash: one sample is one World::state_hash() of the world of the step benchmark with `size` bodies, after 100 ticks. bytes is what the hash covers: sections 2 to 10 of the image. per_item_ns is the time for one byte
+hash,World::state_hash,100,1,1000,24600,26700,45400,,,0.873,0,,,,28168
+hash,World::state_hash,100,2,1000,24600,30800,61500,,,0.873,0,,,,28168
+hash,World::state_hash,100,3,1000,24600,30700,38000,,,0.873,0,,,,28168
+hash,World::state_hash,100,4,1000,24600,30700,44600,,,0.873,0,,,,28168
+hash,World::state_hash,100,5,1000,24600,26600,64200,,,0.873,0,,,,28168
+hash,World::state_hash,100,median-of-5,5000,24600,30700,64200,24600,24600,0.873,0,,,,28168
+hash,World::state_hash,200,1,1000,49100,51600,71900,,,0.873,0,,,,56248
+hash,World::state_hash,200,2,1000,49100,50500,68800,,,0.873,0,,,,56248
+hash,World::state_hash,200,3,1000,49100,61300,78300,,,0.873,0,,,,56248
+hash,World::state_hash,200,4,1000,49000,63900,174100,,,0.871,0,,,,56248
+hash,World::state_hash,200,5,1000,49000,61400,73900,,,0.871,0,,,,56248
+hash,World::state_hash,200,median-of-5,5000,49100,61300,174100,49000,49100,0.873,0,,,,56248
+hash,World::state_hash,500,1,1000,122500,153100,178100,,,0.872,0,,,,140488
+hash,World::state_hash,500,2,1000,122500,153100,267200,,,0.872,0,,,,140488
+hash,World::state_hash,500,3,1000,122500,153200,164700,,,0.872,0,,,,140488
+hash,World::state_hash,500,4,1000,122500,153100,188500,,,0.872,0,,,,140488
+hash,World::state_hash,500,5,1000,122500,154300,187500,,,0.872,0,,,,140488
+hash,World::state_hash,500,median-of-5,5000,122500,153100,267200,122500,122500,0.872,0,,,,140488
+hash,World::state_hash,1000,1,1000,245000,305000,422800,,,0.872,0,,,,280888
+hash,World::state_hash,1000,2,1000,244900,274300,344700,,,0.872,0,,,,280888
+hash,World::state_hash,1000,3,1000,245000,306200,374200,,,0.872,0,,,,280888
+hash,World::state_hash,1000,4,1000,244900,306700,372300,,,0.872,0,,,,280888
+hash,World::state_hash,1000,5,1000,245000,307500,518300,,,0.872,0,,,,280888
+hash,World::state_hash,1000,median-of-5,5000,245000,306200,518300,244900,245000,0.872,0,,,,280888

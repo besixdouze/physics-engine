@@ -1,0 +1,79 @@
+# phys_bench pairs
+# arguments: pairs --out docs/benchmarks/raw/p04-2026-12-16-pairs.csv --note "cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)" --note "memory: 34262806528 bytes" --note "os: Microsoft Windows 11 Home 10.0.26300, power plan High performance" --note "rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file" --note "commit ad3b1a8, no tracked file changed; untracked and not compiled: apps/ (the viewer, not yet a member of the workspace) and the raw files of the other Phase 4 modes" --note "command: cargo run --release --locked -q -p phys_bench -- pairs --out docs/benchmarks/raw/p04-2026-12-16-pairs.csv, with these notes"
+# os: windows, arch: x86_64
+# build: release
+# RUSTFLAGS in the environment of this run: (not set)
+# threads: 1 (the engine has no threads yet)
+# image format version 2, determinism version 2, engine version 2 (read from the header of an image this run wrote)
+# note (as given on the command line): cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)
+# note (as given on the command line): memory: 34262806528 bytes
+# note (as given on the command line): os: Microsoft Windows 11 Home 10.0.26300, power plan High performance
+# note (as given on the command line): rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file
+# note (as given on the command line): commit ad3b1a8, no tracked file changed; untracked and not compiled: apps/ (the viewer, not yet a member of the workspace) and the raw files of the other Phase 4 modes
+# note (as given on the command line): command: cargo run --release --locked -q -p phys_bench -- pairs --out docs/benchmarks/raw/p04-2026-12-16-pairs.csv, with these notes
+# every timing: 100 calls that are not timed, then 1000 samples timed one by one, 5 runs. median_ns and p99_ns are nearest-rank values of one run's samples
+# the row with run = median-of-5: median_ns is the median of the 5 medians, min_median_ns and max_median_ns are their spread, p99_ns is the median of the 5 p99, worst_ns is the worst sample of all runs
+bench,case,size,run,samples,median_ns,p99_ns,worst_ns,min_median_ns,max_median_ns,per_item_ns,over_16_7_ms,awake_min,awake_max,refused,bytes
+# pairs: row B7. `size` dynamic cubes, sides 0.1 to 10 m (uniform in the logarithm), in a cubic room of 51.2 m^3 for each body, up to 2 m/s on each axis and 1 rad/s, no gravity, 60 Hz, 4 substeps. Nothing collides: they pass through each other
+# pairs: every 60 ticks, outside the timing, the host turns every velocity round, so that the bodies stay in the room
+# pairs: the engine has no call for the broad-phase alone, and none is made for a benchmark. 'World::step' is the whole step. 'no shapes' is the whole step of the same bodies without their shapes. The difference is what the shapes cost: finding and sorting the pairs, and the boxes. per_item_ns is for one body
+pairs,World::step,100,1,1000,85200,115500,220500,,,852.000,0,100,100,0,
+pairs,World::step,100,2,1000,84500,118700,239700,,,845.000,0,100,100,0,
+pairs,World::step,100,3,1000,86100,122400,142700,,,861.000,0,100,100,0,
+pairs,World::step,100,4,1000,91200,133900,349900,,,912.000,0,100,100,0,
+pairs,World::step,100,5,1000,86900,122900,190000,,,869.000,0,100,100,0,
+pairs,World::step,100,median-of-5,5000,86100,122400,349900,84500,91200,861.000,0,100,100,0,
+# pairs: World::step, 100 bodies: 680 to 741 pairs in a timed tick
+pairs,World::step; no shapes,100,1,1000,7700,14100,29500,,,77.000,0,100,100,0,
+pairs,World::step; no shapes,100,2,1000,7700,8900,12800,,,77.000,0,100,100,0,
+pairs,World::step; no shapes,100,3,1000,7700,7900,15900,,,77.000,0,100,100,0,
+pairs,World::step; no shapes,100,4,1000,7700,11200,20400,,,77.000,0,100,100,0,
+pairs,World::step; no shapes,100,5,1000,7800,11500,13300,,,78.000,0,100,100,0,
+pairs,World::step; no shapes,100,median-of-5,5000,7700,11200,29500,7700,7800,77.000,0,100,100,0,
+# pairs: World::step; no shapes, 100 bodies: 0 to 0 pairs in a timed tick
+pairs,World::rebuild_broadphase,100,1,1000,18700,20700,68700,,,187.000,0,,,,
+pairs,World::rebuild_broadphase,100,2,1000,18700,20300,32000,,,187.000,0,,,,
+pairs,World::rebuild_broadphase,100,3,1000,18600,30000,64700,,,186.000,0,,,,
+pairs,World::rebuild_broadphase,100,4,1000,18600,27300,61300,,,186.000,0,,,,
+pairs,World::rebuild_broadphase,100,5,1000,18600,29800,61400,,,186.000,0,,,,
+pairs,World::rebuild_broadphase,100,median-of-5,5000,18600,27300,68700,18600,18700,186.000,0,,,,
+pairs,World::step,1000,1,1000,2256500,2763000,2938900,,,2256.500,0,1000,1000,0,
+pairs,World::step,1000,2,1000,2238000,2637800,2910400,,,2238.000,0,1000,1000,0,
+pairs,World::step,1000,3,1000,2241200,2645700,2981600,,,2241.200,0,1000,1000,0,
+pairs,World::step,1000,4,1000,2240400,2689600,2843400,,,2240.400,0,1000,1000,0,
+pairs,World::step,1000,5,1000,2247200,2722000,2925800,,,2247.200,0,1000,1000,0,
+pairs,World::step,1000,median-of-5,5000,2241200,2689600,2981600,2238000,2256500,2241.200,0,1000,1000,0,
+# pairs: World::step, 1000 bodies: 8149 to 8380 pairs in a timed tick
+pairs,World::step; no shapes,1000,1,1000,77400,97000,146800,,,77.400,0,1000,1000,0,
+pairs,World::step; no shapes,1000,2,1000,77400,86800,138000,,,77.400,0,1000,1000,0,
+pairs,World::step; no shapes,1000,3,1000,77400,116500,119300,,,77.400,0,1000,1000,0,
+pairs,World::step; no shapes,1000,4,1000,77400,84000,122300,,,77.400,0,1000,1000,0,
+pairs,World::step; no shapes,1000,5,1000,77400,96800,163100,,,77.400,0,1000,1000,0,
+pairs,World::step; no shapes,1000,median-of-5,5000,77400,96800,163100,77400,77400,77.400,0,1000,1000,0,
+# pairs: World::step; no shapes, 1000 bodies: 0 to 0 pairs in a timed tick
+pairs,World::rebuild_broadphase,1000,1,1000,497100,666300,872400,,,497.100,0,,,,
+pairs,World::rebuild_broadphase,1000,2,1000,501000,722800,1288400,,,501.000,0,,,,
+pairs,World::rebuild_broadphase,1000,3,1000,497400,703100,781300,,,497.400,0,,,,
+pairs,World::rebuild_broadphase,1000,4,1000,497600,681700,777100,,,497.600,0,,,,
+pairs,World::rebuild_broadphase,1000,5,1000,496600,641700,805700,,,496.600,0,,,,
+pairs,World::rebuild_broadphase,1000,median-of-5,5000,497400,681700,1288400,496600,501000,497.400,0,,,,
+pairs,World::step,10000,1,1000,108318300,186574100,281640200,,,10831.830,1000,10000,10000,0,
+pairs,World::step,10000,2,1000,110027000,167124500,250737500,,,11002.700,1000,10000,10000,0,
+pairs,World::step,10000,3,1000,113422200,153673900,334487800,,,11342.220,1000,10000,10000,0,
+pairs,World::step,10000,4,1000,109047200,141904700,179016700,,,10904.720,1000,10000,10000,0,
+pairs,World::step,10000,5,1000,110488500,144835600,174483700,,,11048.850,1000,10000,10000,0,
+pairs,World::step,10000,median-of-5,5000,110027000,153673900,334487800,108318300,113422200,11002.700,5000,10000,10000,0,
+# pairs: World::step, 10000 bodies: 92432 to 93380 pairs in a timed tick
+pairs,World::step; no shapes,10000,1,1000,807600,1290600,1895300,,,80.760,0,10000,10000,0,
+pairs,World::step; no shapes,10000,2,1000,799700,1208400,1452400,,,79.970,0,10000,10000,0,
+pairs,World::step; no shapes,10000,3,1000,808300,1264600,1468100,,,80.830,0,10000,10000,0,
+pairs,World::step; no shapes,10000,4,1000,800700,1225300,1643300,,,80.070,0,10000,10000,0,
+pairs,World::step; no shapes,10000,5,1000,798800,1196900,1670300,,,79.880,0,10000,10000,0,
+pairs,World::step; no shapes,10000,median-of-5,5000,800700,1225300,1895300,798800,808300,80.070,0,10000,10000,0,
+# pairs: World::step; no shapes, 10000 bodies: 0 to 0 pairs in a timed tick
+pairs,World::rebuild_broadphase,10000,1,1000,6682000,8151000,11009100,,,668.200,0,,,,
+pairs,World::rebuild_broadphase,10000,2,1000,6620000,8117200,11567500,,,662.000,0,,,,
+pairs,World::rebuild_broadphase,10000,3,1000,6673400,9753300,14890600,,,667.340,0,,,,
+pairs,World::rebuild_broadphase,10000,4,1000,7340700,10351200,14200100,,,734.070,0,,,,
+pairs,World::rebuild_broadphase,10000,5,1000,6660500,9348700,20016800,,,666.050,1,,,,
+pairs,World::rebuild_broadphase,10000,median-of-5,5000,6673400,9348700,20016800,6620000,7340700,667.340,1,,,,
