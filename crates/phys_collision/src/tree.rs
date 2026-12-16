@@ -108,6 +108,11 @@ impl BoxTrees {
         self.leaf_of.reserve_exact(more);
     }
 
+    /// The bytes of heap memory the trees hold, used or not.
+    pub fn room_bytes(&self) -> usize {
+        self.nodes.capacity() * size_of::<Node>() + self.leaf_of.capacity() * size_of::<u32>()
+    }
+
     /// Takes every shape out of both trees.
     pub fn clear(&mut self) {
         self.nodes.clear();

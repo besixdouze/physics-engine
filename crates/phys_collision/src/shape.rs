@@ -2,12 +2,12 @@
 //! (`docs/spec/ARCHITECTURE.md` 4.1, the shape array; `docs/spec/SNAPSHOT.md` 4, section 6
 //! of the image).
 //!
-//! Phase 3 needs three things of a geometry: whether its numbers are valid, its mass
-//! properties, and its place in the portable image. Collision arrives with Phases 4 to 7.
+//! Here: whether the numbers of a geometry are valid, its mass properties, and its place in
+//! the portable image. Its boxes are in `bounds.rs`. Contacts arrive with Phases 6 and 7.
 
 use crate::hull::HullAsset;
 use phys_math::mass::{self, MassError, Solid};
-use phys_math::{Quat, Vec3};
+use phys_math::{Aabb, Quat, Vec3};
 
 /// What a shape is, in its own frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -152,6 +152,9 @@ pub struct ShapeRecord {
     pub body: u32,
     /// The next shape of the same body, or `u32::MAX`.
     pub next_shape: u32,
+    /// The enlarged box as the last refit stored it (`docs/spec/MATH.md` 5.2). State,
+    /// because it depends on where the shape was before.
+    pub aabb: Aabb,
     /// The generation of the slot's handle. Never 0 once used.
     pub generation: u32,
     pub in_use: bool,
@@ -175,6 +178,7 @@ impl ShapeRecord {
         restitution: 0.0,
         body: 0,
         next_shape: 0,
+        aabb: Aabb::ZERO,
         generation: 0,
         in_use: false,
     };

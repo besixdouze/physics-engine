@@ -1,14 +1,28 @@
-//! The broad-phase as the public API sees it: capacities, the candidate pairs of a step and
-//! the debug views (`docs/spec/ARCHITECTURE.md` sections 6 and 8; `docs/spec/MATH.md` 5).
+//! The broad-phase of a world: the enlarged box of every shape, the trees they are in, and
+//! the candidate pairs of a step (`docs/spec/MATH.md` 5; `docs/spec/ARCHITECTURE.md`
+//! sections 5, 6 and 8; `docs/phases/phase-04/PLAN.md`, C1 to C7). The trees themselves and
+//! the boxes of a shape are in `phys_collision`.
 //!
-//! **Phase 4 plan run: signatures only.** Every body is `unimplemented!()`. The build run
-//! writes them (`docs/phases/phase-04/PLAN.md`); the tree and the pair finder themselves go
-//! into `phys_collision`.
+//! **What is state and what is not.** The enlarged box in each shape record is state: it
+//! depends on the history of the shape. Everything in [`BroadPhase`] is not: the trees
+//! follow from the boxes, the pairs and the motion boxes are scratch, and a capacity never
+//! changes a result.
+//!
+//! **The box that is used** (`MATH.md` 5.2) is the stored box if it holds the shape's reach
+//! box, and else the box a refit would give. In a world that was only stepped and commanded
+//! the stored box always holds it. An image whose bytes were changed can break that, and
+//! then no pair may be missed. The tree's leaf holds the box that is used.
 
 use crate::body::ShapeHandle;
+use crate::config::Capacities;
 use crate::error::{CapacityKind, PhysError};
 use crate::world::World;
-use phys_math::Aabb;
+use phys_collision::{AABB_MARGIN, BoxTrees, Frame, Group, HullAsset, Motion, ShapeRecord, Visit};
+use phys_dynamics::{BodyCold, BodyHot, BodyType};
+use phys_math::{Aabb, Quat, Vec3, WideAabb};
+
+#[cfg(test)]
+mod tests;
 
 /// One candidate pair of a step: two shapes of different bodies with `a.index() <
 /// b.index()` (`MATH.md` 5.3). Its key is `(a.index() << 32) | b.index()`.
@@ -25,6 +39,406 @@ pub struct ShapeAabb {
     pub aabb: Aabb,
 }
 
+/// What the world keeps for the broad-phase beside its state. All room is taken in
+/// [`BroadPhase::new`] and by `World::reserve`, never in a step.
+#[derive(Debug)]
+pub(crate) struct BroadPhase {
+    trees: BoxTrees,
+    /// The keys of the last completed step's pairs, ascending.
+    pairs: Vec<u64>,
+    /// The buffer stage 1 writes. It changes places with `pairs` when the step succeeds,
+    /// so the list of the last completed step outlives a step that is refused.
+    found: Vec<u64>,
+    /// Stage 1's scratch: the motion box of every moving kinematic shape, in ascending
+    /// shape index.
+    motions: Vec<(u32, Aabb)>,
+    /// The pose of every body slot at the start of the tick.
+    starts: Vec<(Vec3, Quat)>,
+    /// The generation every shape slot had at the last completed step, so that a pair
+    /// still names the shape it was found for when the host has destroyed that shape.
+    generations: Vec<u32>,
+    /// Whether a shape slot was taken or freed since `generations` was written.
+    slots_changed: bool,
+}
+
+impl BroadPhase {
+    pub(crate) fn new(capacities: &Capacities) -> BroadPhase {
+        let (bodies, shapes, pairs) = (
+            capacities.bodies as usize,
+            capacities.shapes as usize,
+            capacities.pairs as usize,
+        );
+        BroadPhase {
+            trees: BoxTrees::new(shapes),
+            pairs: Vec::with_capacity(pairs),
+            found: Vec::with_capacity(pairs),
+            motions: Vec::with_capacity(shapes),
+            starts: Vec::with_capacity(bodies),
+            generations: Vec::with_capacity(shapes),
+            slots_changed: false,
+        }
+    }
+
+    /// The bytes of heap memory all this holds.
+    #[cfg(test)]
+    pub(crate) fn room_bytes(&self) -> usize {
+        self.trees.room_bytes()
+            + (self.pairs.capacity() + self.found.capacity()) * size_of::<u64>()
+            + self.motions.capacity() * size_of::<(u32, Aabb)>()
+            + self.starts.capacity() * size_of::<(Vec3, Quat)>()
+            + self.generations.capacity() * size_of::<u32>()
+    }
+}
+
+/// Which tree the shapes of such a body are in (`MATH.md` 5.1).
+fn group_of(body_type: BodyType) -> Group {
+    match body_type {
+        BodyType::Static => Group::Static,
+        BodyType::Kinematic | BodyType::Dynamic => Group::Moving,
+    }
+}
+
+/// `MATH.md` 5.3, "a moving kinematic" body: one with a velocity. Its sleep flag plays no
+/// part: the rule names sleep for dynamic bodies only, and what puts a kinematic body to
+/// sleep is Phase 9's to say.
+fn moves_by_itself(hot: &BodyHot) -> bool {
+    let (v, w) = (hot.linear_velocity, hot.angular_velocity);
+    hot.body_type() == BodyType::Kinematic
+        && [v.x, v.y, v.z, w.x, w.y, w.z].iter().any(|x| *x != 0.0)
+}
+
+/// Whether the shapes of this body look for pairs: the body is enabled, and it is dynamic
+/// and awake or a moving kinematic one (`MATH.md` 5.3). A pair needs at least one such
+/// body.
+fn asks(hot: &BodyHot) -> bool {
+    hot.enabled()
+        && ((hot.body_type() == BodyType::Dynamic && !hot.asleep()) || moves_by_itself(hot))
+}
+
+/// Where a shape is when its body's stored pose is `(position, orientation)`.
+fn frame(record: &ShapeRecord, cold: &BodyCold, pose: (Vec3, Quat)) -> Frame {
+    Frame::of_shape(
+        pose.0,
+        pose.1,
+        cold.center_of_mass,
+        record.local_position,
+        record.local_rotation,
+    )
+}
+
+/// The box of a shape whose size cannot be told: a hull with no asset in its slot. No world
+/// holds one (`create_shape`, the loader and the restore refuse it). If one did, this box
+/// would make a pair with everything near and far, and not miss any.
+const EVERYTHING: WideAabb = WideAabb {
+    min: [f64::NEG_INFINITY; 3],
+    max: [f64::INFINITY; 3],
+};
+
+/// The reach box of a shape at a pose of its body (`MATH.md` 5.2), not yet rounded.
+fn reach(
+    record: &ShapeRecord,
+    cold: &BodyCold,
+    pose: (Vec3, Quat),
+    hulls: &[HullAsset],
+) -> WideAabb {
+    record
+        .geometry
+        .reach_box(&frame(record, cold, pose), hulls)
+        .unwrap_or(EVERYTHING)
+}
+
+/// The refit (`MATH.md` 5.2): a stored box that holds `needed` stays as it is; else the new
+/// box is `needed` grown by [`AABB_MARGIN`].
+fn refitted(stored: Aabb, needed: &WideAabb) -> Aabb {
+    if stored.contains(&needed.outward()) {
+        stored
+    } else {
+        needed.grown(AABB_MARGIN).outward()
+    }
+}
+
+/// The motion box of `shape` in the list, if it is a moving kinematic one.
+fn motion_of(motions: &[(u32, Aabb)], shape: u32) -> Option<&Aabb> {
+    let at = motions
+        .binary_search_by_key(&shape, |(slot, _)| *slot)
+        .ok()?;
+    Some(&motions[at].1)
+}
+
+/// One shape's question to a tree: which shapes make a pair with it (`PLAN.md`, C4).
+struct Asker<'a> {
+    shapes: &'a [ShapeRecord],
+    hot: &'a [BodyHot],
+    motions: &'a [(u32, Aabb)],
+    shape: u32,
+    body: u32,
+    /// The enlarged box of the shape.
+    own: Aabb,
+    /// Its motion box, if its body is a moving kinematic one.
+    motion: Option<Aabb>,
+    /// The box around both: what the tree is asked with.
+    around: Aabb,
+    found: &'a mut Vec<u64>,
+    /// How many keys `found` may hold.
+    room: usize,
+    /// Every pair found, also when there is no room for its key.
+    count: &'a mut u64,
+}
+
+impl Visit for Asker<'_> {
+    fn enters(&mut self, aabb: &Aabb) -> bool {
+        self.around.overlaps(aabb)
+    }
+
+    fn shape(&mut self, other: u32, theirs: &Aabb) {
+        let body = self.shapes[other as usize].body;
+        let hot = &self.hot[body as usize];
+        if body == self.body || !hot.enabled() {
+            return;
+        }
+        // The box around both boxes can meet a box that neither of them meets.
+        let boxes_meet = self.own.overlaps(theirs);
+        if !boxes_meet && !self.motion.is_some_and(|m| m.overlaps(theirs)) {
+            return;
+        }
+        // When both shapes ask, the one with the lower index lists the pair, unless only
+        // the other one's question finds it. So every pair is listed once.
+        if other < self.shape && asks(hot) {
+            let other_finds_it =
+                boxes_meet || motion_of(self.motions, other).is_some_and(|m| m.overlaps(&self.own));
+            if other_finds_it {
+                return;
+            }
+        }
+        let (a, b) = if other < self.shape {
+            (other, self.shape)
+        } else {
+            (self.shape, other)
+        };
+        *self.count += 1;
+        if self.found.len() < self.room {
+            self.found.push((u64::from(a) << 32) | u64::from(b));
+        }
+    }
+}
+
+// What the rest of the world calls.
+impl World {
+    /// Stage 1 (`ARCHITECTURE.md` 5): finds every candidate pair and sorts the keys. It
+    /// reads state and writes scratch only. If there are more pairs than room, it goes on
+    /// counting, and the step is refused with the exact number needed (section 8).
+    pub(crate) fn find_pairs(&mut self) -> Result<(), PhysError> {
+        let seconds = f64::from(self.substep) * f64::from(self.config.substeps);
+        let hulls = self.assets.hulls();
+        let (shapes, hot, cold) = (&self.shapes[..], &self.hot[..], &self.cold[..]);
+        let broad = &mut self.broad;
+
+        broad.motions.clear();
+        for (slot, record) in shapes.iter().enumerate() {
+            let Some(body) = hot.get(record.body as usize).filter(|_| record.in_use) else {
+                continue;
+            };
+            if !body.enabled() || !moves_by_itself(body) {
+                continue;
+            }
+            // A kinematic body keeps its velocities for the whole tick.
+            let motion = Motion::steady(
+                body.position,
+                body.linear_velocity,
+                body.angular_velocity,
+                seconds,
+            );
+            let pose = (body.position, body.orientation);
+            let at = frame(record, &cold[record.body as usize], pose);
+            let way = record
+                .geometry
+                .motion_box(&at, &motion, hulls)
+                .unwrap_or(EVERYTHING);
+            broad.motions.push((slot as u32, way.outward()));
+        }
+
+        broad.found.clear();
+        let mut count = 0u64;
+        for (slot, record) in shapes.iter().enumerate() {
+            if !record.in_use || !asks(&hot[record.body as usize]) {
+                continue;
+            }
+            let shape = slot as u32;
+            let Some(own) = broad.trees.box_of(shape) else {
+                continue;
+            };
+            let motion = motion_of(&broad.motions, shape).copied();
+            let mut asker = Asker {
+                shapes,
+                hot,
+                motions: &broad.motions,
+                shape,
+                body: record.body,
+                own,
+                motion,
+                around: motion.map_or(own, |m| own.join(&m)),
+                found: &mut broad.found,
+                room: self.config.capacities.pairs as usize,
+                count: &mut count,
+            };
+            for group in [Group::Static, Group::Moving] {
+                // The trees are never as deep as that (`phys_collision`, `tree.rs`). If
+                // one were, the step is refused and no pair is left out.
+                broad
+                    .trees
+                    .walk(group, &mut asker)
+                    .map_err(|_| PhysError::Unsupported)?;
+            }
+        }
+        if count > u64::from(self.config.capacities.pairs) {
+            return Err(PhysError::CapacityExceeded {
+                kind: CapacityKind::Pairs,
+                needed: u32::try_from(count).unwrap_or(u32::MAX),
+            });
+        }
+        // Every key is there once, so an unstable sort has one result. It sorts in place.
+        broad.found.sort_unstable();
+        Ok(())
+    }
+
+    /// Keeps the pose of every body before the tick moves it.
+    pub(crate) fn note_starts(&mut self) {
+        let starts = &mut self.broad.starts;
+        starts.clear();
+        starts.extend(self.hot.iter().map(|hot| (hot.position, hot.orientation)));
+    }
+
+    /// The refits of stages 6 and 8 (`ARCHITECTURE.md` 5), in ascending shape index. A
+    /// shape of an awake dynamic body gets the box of its motion in this tick, a shape of
+    /// a kinematic body that moved the reach box at its new pose. They are one pass,
+    /// because nothing stands between the two stages until the sweep of Phase 10.
+    ///
+    /// Every pose must be finite: the caller has checked that.
+    pub(crate) fn refit(&mut self) {
+        let hulls = self.assets.hulls();
+        for (slot, record) in self.shapes.iter_mut().enumerate() {
+            let body = record.body as usize;
+            let (Some(hot), true) = (self.hot.get(body), record.in_use) else {
+                continue;
+            };
+            if !hot.is_simulated() {
+                continue;
+            }
+            let cold = &self.cold[body];
+            let now = (hot.position, hot.orientation);
+            let needed = if hot.body_type() == BodyType::Dynamic {
+                let start = self.broad.starts[body];
+                record
+                    .geometry
+                    .motion_box(
+                        &frame(record, cold, start),
+                        &Motion::between(start, now),
+                        hulls,
+                    )
+                    .unwrap_or(EVERYTHING)
+            } else {
+                reach(record, cold, now, hulls)
+            };
+            record.aabb = refitted(record.aabb, &needed);
+            // Also when the stored box stays: the tree may hold another one, if the
+            // stored box of a loaded image did not hold the shape before and does now.
+            self.broad.trees.set_box(slot as u32, record.aabb);
+        }
+    }
+
+    /// The end of a step that succeeded: the pairs of stage 1 become the list of the last
+    /// completed step. Gives back how many there are.
+    pub(crate) fn commit_pairs(&mut self) -> u32 {
+        let broad = &mut self.broad;
+        core::mem::swap(&mut broad.pairs, &mut broad.found);
+        if broad.slots_changed {
+            broad.generations.clear();
+            broad
+                .generations
+                .extend(self.shapes.iter().map(|record| record.generation));
+            broad.slots_changed = false;
+        }
+        // At most the capacity, which is a `u32`.
+        broad.pairs.len() as u32
+    }
+
+    /// Puts a shape that was just attached into the tree of its body's group. Its box is
+    /// made by [`World::fit_shapes`], which the caller runs next.
+    pub(crate) fn enter_shape(&mut self, slot: usize) {
+        let record = &self.shapes[slot];
+        let group = group_of(self.hot[record.body as usize].body_type());
+        self.broad.trees.insert(group, slot as u32, record.aabb);
+        self.broad.slots_changed = true;
+    }
+
+    /// Takes a shape that is destroyed out of its tree.
+    pub(crate) fn leave_shape(&mut self, slot: usize) {
+        self.broad.trees.remove(slot as u32);
+        self.broad.slots_changed = true;
+    }
+
+    /// Refits every shape of a body after a command that moved one of them: "a command
+    /// that moves a shape updates its broad-phase entry in the same call"
+    /// (`ARCHITECTURE.md` 5). A command that moves the centre of mass moves every shape of
+    /// the body by a rounding.
+    pub(crate) fn fit_shapes(&mut self, body: usize) {
+        let (hot, cold) = (&self.hot[body], &self.cold[body]);
+        let hulls = self.assets.hulls();
+        let mut next = cold.first_shape;
+        for _ in 0..self.shapes.len() {
+            let slot = next;
+            let Some(record) = self.shapes.get_mut(slot as usize) else {
+                return;
+            };
+            let needed = reach(record, cold, (hot.position, hot.orientation), hulls);
+            record.aabb = refitted(record.aabb, &needed);
+            self.broad.trees.set_box(slot, record.aabb);
+            next = record.next_shape;
+        }
+    }
+
+    /// Moves the shapes of a body into the tree of its type, after the type changed.
+    pub(crate) fn regroup_shapes(&mut self, body: usize) {
+        let group = group_of(self.hot[body].body_type());
+        let mut next = self.cold[body].first_shape;
+        for _ in 0..self.shapes.len() {
+            let Some(record) = self.shapes.get(next as usize) else {
+                return;
+            };
+            self.broad.trees.insert(group, next, record.aabb);
+            next = record.next_shape;
+        }
+    }
+
+    /// Builds both trees again from the state, in ascending shape index, each shape with
+    /// the box that is used (the top of this file).
+    pub(crate) fn build_trees(&mut self) {
+        let hulls = self.assets.hulls();
+        self.broad.trees.clear();
+        for (slot, record) in self.shapes.iter().enumerate() {
+            let body = record.body as usize;
+            let (Some(hot), true) = (self.hot.get(body), record.in_use) else {
+                continue;
+            };
+            let pose = (hot.position, hot.orientation);
+            let needed = reach(record, &self.cold[body], pose, hulls);
+            let group = group_of(hot.body_type());
+            let used = refitted(record.aabb, &needed);
+            self.broad.trees.insert(group, slot as u32, used);
+        }
+    }
+
+    /// After the state was replaced (a restore or a load): the trees of the new state, and
+    /// no pairs, because no step of this world found any in it.
+    pub(crate) fn reset_broadphase(&mut self) {
+        self.build_trees();
+        self.broad.pairs.clear();
+        self.broad.found.clear();
+        self.broad.slots_changed = true;
+    }
+}
+
+// The public calls.
 impl World {
     /// Raises a capacity to at least `count`. May allocate; only between ticks
     /// (`ARCHITECTURE.md` section 8). A `count` at or below the capacity changes nothing
@@ -37,15 +451,27 @@ impl World {
 
     /// The room the world has for this kind.
     pub fn capacity(&self, kind: CapacityKind) -> u32 {
-        let _ = kind;
-        unimplemented!("Phase 4 build run: World::capacity")
+        let capacities = &self.config.capacities;
+        match kind {
+            CapacityKind::Bodies => capacities.bodies,
+            CapacityKind::Shapes => capacities.shapes,
+            CapacityKind::Assets => capacities.assets,
+            CapacityKind::Pairs => capacities.pairs,
+        }
     }
 
     /// How many of this kind exist now: live bodies, live shapes, registered assets, and
-    /// for `Pairs` the candidate pairs of the last completed step.
+    /// for `Pairs` the candidate pairs of the last completed step. Bodies and shapes are
+    /// counted at every call.
     pub fn in_use(&self, kind: CapacityKind) -> u32 {
-        let _ = kind;
-        unimplemented!("Phase 4 build run: World::in_use")
+        // No array is longer than a capacity, which is a `u32`.
+        let count = match kind {
+            CapacityKind::Bodies => self.cold.iter().filter(|cold| cold.in_use).count(),
+            CapacityKind::Shapes => self.shapes.iter().filter(|record| record.in_use).count(),
+            CapacityKind::Assets => self.assets.rows().len(),
+            CapacityKind::Pairs => self.broad.pairs.len(),
+        };
+        count as u32
     }
 
     /// How many bodies in use, enabled or not, have a stored position with a coordinate
@@ -60,23 +486,61 @@ impl World {
     /// Builds the broad-phase trees again from the stored boxes, in ascending shape index.
     /// It changes no result: the trees' shape is not state (`MATH.md` 5.3; AT-04-02).
     pub fn rebuild_broadphase(&mut self) -> Result<(), PhysError> {
-        unimplemented!("Phase 4 build run: World::rebuild_broadphase")
+        self.usable()?;
+        self.build_trees();
+        Ok(())
     }
 
     /// Copies the candidate pairs that stage 1 of the last completed step found, in
     /// ascending key order, and returns how many there are. If `out` is too small:
-    /// `BufferTooSmall` with the count. A debug view: read only, and not state (there are
-    /// none before the first step and after a restore).
+    /// `BufferTooSmall` with the count, and nothing is copied. A debug view: read only, and
+    /// not state (there are none before the first step and after a restore).
+    ///
+    /// A pair names the shapes it was found for. If the host has destroyed one since that
+    /// step, its handle is dead.
     pub fn debug_pairs(&self, out: &mut [ShapePair]) -> Result<u32, PhysError> {
-        let _ = out;
-        unimplemented!("Phase 4 build run: World::debug_pairs")
+        let broad = &self.broad;
+        let count = broad.pairs.len();
+        let room = out.get_mut(..count).ok_or(PhysError::BufferTooSmall {
+            needed: count as u64,
+        })?;
+        let handle = |slot: u32| {
+            let generation = broad.generations.get(slot as usize).copied();
+            ShapeHandle::new(slot, generation.unwrap_or(0))
+        };
+        for (entry, key) in room.iter_mut().zip(&broad.pairs) {
+            *entry = ShapePair {
+                a: handle((key >> 32) as u32),
+                b: handle(*key as u32),
+            };
+        }
+        Ok(count as u32)
     }
 
     /// Copies the enlarged box of every shape in use, in ascending shape index, and
-    /// returns how many there are. If `out` is too small: `BufferTooSmall` with the count.
-    /// A debug view (`ARCHITECTURE.md` section 6): the viewer draws these.
+    /// returns how many there are. If `out` is too small: `BufferTooSmall` with the count,
+    /// and what was copied up to there must not be used. A debug view (`ARCHITECTURE.md`
+    /// section 6): the viewer draws these.
     pub fn debug_aabbs(&self, out: &mut [ShapeAabb]) -> Result<u32, PhysError> {
-        let _ = out;
-        unimplemented!("Phase 4 build run: World::debug_aabbs")
+        let mut count = 0usize;
+        for (slot, record) in self.shapes.iter().enumerate() {
+            if !record.in_use {
+                continue;
+            }
+            if let Some(entry) = out.get_mut(count) {
+                *entry = ShapeAabb {
+                    shape: ShapeHandle::new(slot as u32, record.generation),
+                    // Every shape in use has a leaf.
+                    aabb: self.broad.trees.box_of(slot as u32).unwrap_or(record.aabb),
+                };
+            }
+            count += 1;
+        }
+        if count > out.len() {
+            return Err(PhysError::BufferTooSmall {
+                needed: count as u64,
+            });
+        }
+        Ok(count as u32)
     }
 }

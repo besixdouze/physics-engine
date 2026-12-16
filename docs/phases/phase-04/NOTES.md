@@ -18,7 +18,7 @@
 | D-044 recorded | 7db7f30 | done |
 | 1 boxes | 5c33a57 (with a wrong message, see "My slips") | done. Unit tests only; it turns no acceptance test green |
 | 2 the tree | "P04 build: step 2" | done. Unit tests only. Box2D 2.4.1's tree was opened (MIT); the code was written from the description, not ported. An insertion always goes down to a leaf, so the height has a proof (at most 34 for 2^24 shapes) and the fixed stack of 64 cannot run out |
-| 3 pairs | | |
+| 3 pairs | "P04 build: step 3" | done. Green: `at_04_01_pairs_equal_brute_force`, `at_04_02_pair_order_restore_and_rebuild`, `at_03_08_the_image_holds_the_enlarged_boxes`, `at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4` (release). The commit also holds the boxes in the image record: the snapshot, the hash and the record are one struct, so the step could not be built without them |
 | 4 boxes in the image | | |
 | 5 `reserve` | | |
 | 6 world bound | | |
@@ -35,6 +35,23 @@
    distance `r` from the axis moves exactly `r` times the chord in a straight line, so the box
    still holds the shape all the way, it is never larger than the spec's, and it needs no
    trigonometric function. For a moving kinematic shape it is `|w| T`, as PLAN.md C2 says.
+2. **Three version numbers went from 1 to 2, not one.** The plan asks for the image format
+   version. The determinism version goes up too, because the same commands now give another
+   state hash (`DETERMINISM.md` 1), and the engine version with it, because the layout
+   signature of a rollback snapshot is made of these two (`NETCODE.md` 2) and the record
+   layout changed.
+3. **A sleeping kinematic body with a velocity still counts as moving** in the pair rule.
+   `MATH.md` 5.3 names sleep for dynamic bodies only, and the locked oracle reads it the same
+   way. It can only arise from `set_asleep` or a type change; Phase 9 decides what sleep means
+   for kinematic bodies.
+4. **The check for non-finite values stands before the refit**, not after it: no box is ever
+   made from a NaN. The step still ends in `NonFinite` with the same poisoned state as before.
+5. **A refit also writes the kept box into the tree.** After a load with a wrong stored box
+   the tree uses another box than the stored one. When the shape then moves into its stored
+   box, the tree must change over, or the world and a copy loaded from its image could list
+   different pairs. A unit test holds this.
+6. **`debug_pairs` names the shapes the pairs were found for**, also when the host destroyed
+   one and its slot was used again: the handle is then dead, never a later shape's.
 
 ## My slips
 
@@ -42,6 +59,9 @@
    gate script, on `acceptance/tests/support/p04_bp.rs` and on `docs/ROADMAP.md`. Nothing
    was written. Each was redone once with the Read tool, as your rule says. The second and
    the third should not have happened after the first.
+   **A fourth refusal** came in step 3: a `grep` with a backslash in its pattern, which the
+   guard read as a name for every file. Read-only, nothing was written; redone once with the
+   Grep tool.
 2. **Commit 5c33a57 has the wrong message.** It says "D-044 …" and holds the code of step 1.
    I sent the commit together with the writing of its message file, and that write had been
    refused. The history is not rewritten (your decision for the same slip in Phase 3).

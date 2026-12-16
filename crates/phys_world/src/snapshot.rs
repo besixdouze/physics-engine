@@ -12,7 +12,7 @@
 use crate::error::{CapacityKind, PhysError};
 use phys_collision::HullAsset;
 use phys_math::fnv::Fnv1a;
-use phys_math::{Quat, Vec3};
+use phys_math::{Aabb, Quat, Vec3};
 
 /// The game's own number for an asset (`NETCODE.md` 4).
 pub type AssetId = u64;
@@ -26,14 +26,18 @@ pub type AssetHash = u64;
 pub(crate) const MAGIC: [u8; 8] = *b"PHYSIMG\0";
 /// "PHYSEND" and a zero.
 pub(crate) const END_MAGIC: [u8; 8] = *b"PHYSEND\0";
-/// The byte layout this build writes and the only one it reads (`NETCODE.md` 5).
-pub(crate) const IMAGE_FORMAT_VERSION: u32 = 1;
+/// The byte layout this build writes and the only one it reads (`NETCODE.md` 5). Version 2
+/// since Phase 4: a shape record holds its enlarged box (`docs/DECISIONS.md` D-042).
+pub(crate) const IMAGE_FORMAT_VERSION: u32 = 2;
 /// `docs/spec/DETERMINISM.md` 1: "A number compiled into the engine. It changes whenever a
-/// change could alter results".
-pub(crate) const DETERMINISM_VERSION: u32 = 1;
+/// change could alter results". 2 since Phase 4: the same commands give another state hash
+/// (the boxes are in it) than a build of version 1 gives.
+pub(crate) const DETERMINISM_VERSION: u32 = 2;
 /// Written into the header; the loader does not judge it (`NETCODE.md` 5 names the image
-/// format version and the determinism version as the two that decide).
-pub(crate) const ENGINE_VERSION: u32 = 1;
+/// format version and the determinism version as the two that decide). 2 since Phase 4: it
+/// and the determinism version fix the record layouts ([`layout_signature`]), and one
+/// changed.
+pub(crate) const ENGINE_VERSION: u32 = 2;
 /// Header, nine state sections, end marker.
 pub(crate) const SECTION_COUNT: usize = 11;
 /// Sections 2 to 10.
@@ -42,7 +46,7 @@ pub(crate) const STATE_SECTIONS: usize = 9;
 pub(crate) const HEADER_LEN: u64 = 40 + 24 * SECTION_COUNT as u64;
 /// The end marker: its magic and the total length again.
 pub(crate) const END_LEN: u64 = 16;
-/// The `kind` of an asset row: a convex hull. The only kind of format version 1.
+/// The `kind` of an asset row: a convex hull. The only kind of format version 2.
 pub(crate) const ASSET_KIND_HULL: u32 = 0;
 
 /// The layout signature of `NETCODE.md` 2: a hash of the engine version and the
@@ -394,6 +398,9 @@ record! {
         restitution: f32,
         body: u32,
         next_shape: u32,
+        /// The enlarged box the last refit stored (`MATH.md` 5.2).
+        aabb_min: Vec3,
+        aabb_max: Vec3,
     }
 }
 
@@ -451,6 +458,15 @@ impl ShapeRow {
             restitution: 0.0,
             body: 0,
             next_shape: 0,
+            aabb_min: Vec3::ZERO,
+            aabb_max: Vec3::ZERO,
+        }
+    }
+
+    pub(crate) fn aabb(&self) -> Aabb {
+        Aabb {
+            min: self.aabb_min,
+            max: self.aabb_max,
         }
     }
 }
@@ -477,7 +493,7 @@ pub(crate) const PART_SHAPES: usize = 4;
 pub(crate) const PART_SHAPE_FREE: usize = 5;
 /// All parts of sections 2 to 10: six with data, and four that later phases fill.
 pub(crate) const PART_COUNT: usize = 10;
-/// The first section whose parts hold nothing in format version 1 (`SNAPSHOT.md` 4:
+/// The first section whose parts hold nothing in format version 2 (`SNAPSHOT.md` 4:
 /// sections 8, 9 and 10, "count 0").
 const FIRST_EMPTY_SECTION: u32 = 8;
 
@@ -559,7 +575,7 @@ pub(crate) struct Counts {
 
 impl Counts {
     /// The count of each part, in the order of the schema. The parts of sections 8 to 10
-    /// hold nothing in format version 1.
+    /// hold nothing in format version 2.
     fn of_part(&self, part: usize) -> u32 {
         match part {
             PART_ASSETS => self.assets,
@@ -1051,6 +1067,8 @@ mod tests {
         ("restitution", FieldKind::F32, 68),
         ("body", FieldKind::U32, 72),
         ("next_shape", FieldKind::U32, 76),
+        ("aabb_min", FieldKind::Vec3, 80),
+        ("aabb_max", FieldKind::Vec3, 92),
     ];
 
     fn check(fields: &[FieldSchema], want: Table) {
@@ -1074,7 +1092,7 @@ mod tests {
             (3, "assets", &[("assets", true, 20, ASSETS)]),
             (4, "bodies", &[("bodies", true, 156, BODIES)]),
             (5, "body_free", &[("body_free", true, 4, SLOT)]),
-            (6, "shapes", &[("shapes", true, 80, SHAPES)]),
+            (6, "shapes", &[("shapes", true, 104, SHAPES)]),
             (7, "shape_free", &[("shape_free", true, 4, SLOT)]),
             (
                 8,
@@ -1178,6 +1196,8 @@ mod tests {
             restitution: 1.0,
             body: 4,
             next_shape: 9,
+            aabb_min: Vec3::new(-1.5, -2.5, -3.5),
+            aabb_max: Vec3::new(4.5, 5.5, 6.5),
         };
         let world = WorldRow {
             tick: 99,
@@ -1330,7 +1350,7 @@ mod tests {
             (counts.assets, 20usize),
             (counts.bodies, 156),
             (counts.body_free, 4),
-            (counts.shapes, 80),
+            (counts.shapes, 104),
             (counts.shape_free, 4),
             (0, 0),
             (0, 4),
@@ -1361,7 +1381,7 @@ mod tests {
                 4 + 2 * 20,
                 4 + 5 * 156,
                 4 + 4,
-                4 + 7 * 80,
+                4 + 7 * 104,
                 4 + 3 * 4,
                 8,
                 4,
@@ -1386,7 +1406,7 @@ mod tests {
         let u64_of = |at: usize| u64::from_le_bytes(image[at..at + 8].try_into().expect("8"));
         assert_eq!(
             [u32_of(8), u32_of(12), u32_of(16), u32_of(20)],
-            [1, 1, 1, 0]
+            [2, 2, 2, 0]
         );
         assert_eq!(u64_of(24), image.len() as u64);
         assert_eq!([u32_of(32), u32_of(36)], [11, 0]);
@@ -1432,7 +1452,7 @@ mod tests {
         assert_eq!(parts[PART_BODIES].offset, 32 + 44 + 4);
         assert_eq!(parts[PART_BODY_FREE].count, 1);
         assert_eq!(parts[PART_SHAPES].count, 7);
-        assert_eq!(parts[PART_SHAPES].records.len(), 7 * 80);
+        assert_eq!(parts[PART_SHAPES].records.len(), 7 * 104);
         assert_eq!(parts[PART_SHAPE_FREE].count, 3);
         for part in &parts[PART_SHAPE_FREE + 1..] {
             assert_eq!((part.count, part.records.len()), (0, 0));
@@ -1466,9 +1486,11 @@ mod tests {
         }
         // Versions this build does not read.
         for at in [8usize, 12] {
-            let mut image = good.clone();
-            image[at] = 2;
-            assert_eq!(read_frame(&image), Err(PhysError::VersionMismatch));
+            for version in [0u8, 1, 3] {
+                let mut image = good.clone();
+                image[at] = version;
+                assert_eq!(read_frame(&image), Err(PhysError::VersionMismatch));
+            }
         }
         // Another engine version is read.
         let mut image = good.clone();
@@ -1555,7 +1577,7 @@ mod tests {
             state[bodies_count..bodies_count + 4].copy_from_slice(&lie.to_le_bytes());
             assert!(walk(&state).is_err(), "{lie}");
         }
-        // A part of a section that version 1 leaves empty with a count that is not zero.
+        // A part of a section that version 2 leaves empty with a count that is not zero.
         let joints = good.len() - 16;
         for at in [joints, joints + 4, joints + 8, joints + 12] {
             let mut state = good.clone();

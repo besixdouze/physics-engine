@@ -114,6 +114,8 @@ fn shape_row(record: &ShapeRecord) -> ShapeRow {
         restitution: record.restitution,
         body: record.body,
         next_shape: record.next_shape,
+        aabb_min: record.aabb.min,
+        aabb_max: record.aabb.max,
     }
 }
 
@@ -141,6 +143,7 @@ fn shape_from_row(row: &ShapeRow) -> ShapeRecord {
         restitution: row.restitution,
         body: row.body,
         next_shape: row.next_shape,
+        aabb: row.aabb(),
         generation: row.generation,
         in_use: true,
     }
@@ -169,8 +172,9 @@ fn offset_of(fields: &[FieldSchema], name: &str) -> usize {
 /// numbers: a body that is not dynamic has inverse mass 0, inverse moments 0 and no
 /// force or torque waiting, a static body has no velocity either, and a dynamic body's
 /// inverse moments are all zero or all positive. Whether the mass fits the shapes is not
-/// judged (`NETCODE.md` 6: "What validation does not judge"), and neither is any position
-/// (D-034: no world bound in Phase 3).
+/// judged (`NETCODE.md` 6: "What validation does not judge"), and neither is any finite
+/// position: a body outside the world bound is taken and counted, because the engine itself
+/// writes images of such worlds (`docs/DECISIONS.md` D-042, point 2).
 fn check_body(row: &BodyRow, shapes: u32) -> Result<(), &'static str> {
     if row.generation == 0 {
         return Err("generation");
@@ -261,7 +265,8 @@ fn check_body(row: &BodyRow, shapes: u32) -> Result<(), &'static str> {
 /// Stage 3 for one shape row: the geometry is written the one way there is and its sizes
 /// are valid; a hull names an asset slot that exists; the local pose is finite and its
 /// rotation of unit length; the density is positive; the material is one
-/// `set_shape_material` takes; the links name slots that exist.
+/// `set_shape_material` takes; the links name slots that exist; the enlarged box has finite
+/// corners and no minimum above its maximum.
 fn check_shape(row: &ShapeRow, counts: &Counts) -> Result<(), &'static str> {
     if row.generation == 0 {
         return Err("generation");
@@ -314,6 +319,17 @@ fn check_shape(row: &ShapeRow, counts: &Counts) -> Result<(), &'static str> {
     }
     if row.next_shape != NO_SHAPE && row.next_shape >= counts.shapes {
         return Err("next_shape");
+    }
+    // The enlarged box is a box. Whether it holds its shape is not judged (`NETCODE.md` 6;
+    // `docs/DECISIONS.md` D-044): the broad-phase does not use one that does not.
+    if !row.aabb_min.is_finite() {
+        return Err("aabb_min");
+    }
+    if !row.aabb_max.is_finite() {
+        return Err("aabb_max");
+    }
+    if !row.aabb().is_valid() {
+        return Err("aabb_min");
     }
     Ok(())
 }
@@ -558,6 +574,8 @@ impl World {
         for record in records(&parts[PART_SHAPE_FREE], SlotRow::LEN) {
             self.shape_free.push(SlotRow::read(record).slot);
         }
+        // The trees follow from the state, and their shape is not state.
+        self.reset_broadphase();
         self.poisoned = false;
     }
 
