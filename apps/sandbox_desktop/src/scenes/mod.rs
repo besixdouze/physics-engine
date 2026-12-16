@@ -692,7 +692,7 @@ impl Stage {
             return;
         };
         self.message = format!(
-            "saved at tick {}: {} bytes of state, an image of {} bytes",
+            "saved at tick {}: a rollback snapshot of {} bytes, an image of {} bytes",
             self.world.tick(),
             rollback.size_bytes(),
             image.len()

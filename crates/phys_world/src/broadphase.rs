@@ -453,10 +453,28 @@ impl World {
         }
     }
 
-    /// After the state was replaced (a restore or a load): the trees of the new state, and
-    /// no pairs, because no step of this world found any in it.
+    /// Copies the trees for a rollback snapshot, "to save a rebuild" (`NETCODE.md` 2).
+    pub(crate) fn save_trees(&self, into: &mut BoxTrees) {
+        into.copy_from(&self.broad.trees);
+    }
+
+    /// After a rollback restore put the state back: the trees that were saved with it. Their
+    /// leaves hold the box that is used (the top of this file). That box follows from the
+    /// state, so they find what trees built anew would find.
+    pub(crate) fn restore_trees(&mut self, from: &BoxTrees) {
+        self.broad.trees.copy_from(from);
+        self.forget_pairs();
+    }
+
+    /// After an image was loaded: trees built from its state.
     pub(crate) fn reset_broadphase(&mut self) {
         self.build_trees();
+        self.forget_pairs();
+    }
+
+    /// The state was replaced: there are no pairs, because no step of this world found any
+    /// in it.
+    fn forget_pairs(&mut self) {
         self.broad.pairs.clear();
         self.broad.found.clear();
         self.broad.slots_changed = true;

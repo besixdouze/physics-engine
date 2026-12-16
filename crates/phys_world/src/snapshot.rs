@@ -10,7 +10,7 @@
 //! does not exist for any of them.
 
 use crate::error::{CapacityKind, PhysError};
-use phys_collision::HullAsset;
+use phys_collision::{BoxTrees, HullAsset};
 use phys_math::fnv::Fnv1a;
 use phys_math::{Aabb, Quat, Vec3};
 
@@ -976,13 +976,16 @@ impl AssetTable {
 /// (`NETCODE.md` 2). It is a Rust value, never bytes from outside.
 ///
 /// What it holds is the state as `World::write_state` writes it, sections 2 to 10 field
-/// by field, the same bytes the state hash is taken over (`docs/DECISIONS.md` D-038).
-/// The buffer is filled again at every save and allocates only while it grows.
+/// by field, the same bytes the state hash is taken over (`docs/DECISIONS.md` D-038), and
+/// beside it a copy of the broad-phase trees. The trees are not state and change no result
+/// (`MATH.md` 5.3); the copy saves a restore the work of building them.
+/// The buffers are filled again at every save and allocate only while they grow.
 #[derive(Debug)]
 pub struct RollbackSnapshot {
     /// The layout signature of the build that saved, or 0 if nothing was saved yet.
     pub(crate) signature: u64,
     pub(crate) state: Vec<u8>,
+    pub(crate) trees: BoxTrees,
 }
 
 impl RollbackSnapshot {
@@ -991,15 +994,17 @@ impl RollbackSnapshot {
         RollbackSnapshot {
             signature: 0,
             state: Vec::new(),
+            trees: BoxTrees::new(0),
         }
     }
 
-    /// The bytes of state the snapshot holds: 0 before the first save, and after a save
-    /// the length of sections 2 to 10 of the world's image. The buffer may have more room
-    /// than this. For measurements (`docs/benchmarks/BENCHMARKS.md`, row B5) and for a
-    /// host that wants to know what a rollback history costs.
+    /// The bytes the snapshot holds: 0 before the first save, and after a save the length
+    /// of sections 2 to 10 of the world's image and the size of the broad-phase trees. The
+    /// buffers may have more room than this. For measurements
+    /// (`docs/benchmarks/BENCHMARKS.md`, row B5) and for a host that wants to know what a
+    /// rollback history costs.
     pub fn size_bytes(&self) -> usize {
-        self.state.len()
+        self.state.len() + self.trees.used_bytes()
     }
 }
 

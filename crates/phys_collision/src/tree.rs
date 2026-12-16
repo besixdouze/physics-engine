@@ -29,7 +29,9 @@
 //! boxes, so nothing may depend on the order in which a walk finds the shapes: callers sort.
 //!
 //! Nothing here allocates except [`BoxTrees::new`] and [`BoxTrees::reserve`], as long as no
-//! more shapes are in the trees than there is room for.
+//! more shapes are in the trees than there is room for. Trees of `n` shape slots never have
+//! more than `2 n - 1` nodes, used and free together, so trees that are copied
+//! ([`BoxTrees::copy_from`]) fit wherever there is room for their slots.
 
 use phys_math::Aabb;
 
@@ -111,6 +113,22 @@ impl BoxTrees {
     /// The bytes of heap memory the trees hold, used or not.
     pub fn room_bytes(&self) -> usize {
         self.nodes.capacity() * size_of::<Node>() + self.leaf_of.capacity() * size_of::<u32>()
+    }
+
+    /// Makes these trees the same as `other`, node for node. The memory they have is used
+    /// again; more is taken only if `other` holds more than there is room for.
+    pub fn copy_from(&mut self, other: &BoxTrees) {
+        self.nodes.clear();
+        self.nodes.extend_from_slice(&other.nodes);
+        self.leaf_of.clear();
+        self.leaf_of.extend_from_slice(&other.leaf_of);
+        self.free = other.free;
+        self.roots = other.roots;
+    }
+
+    /// The bytes of the nodes and leaves in use: what [`BoxTrees::copy_from`] copies.
+    pub fn used_bytes(&self) -> usize {
+        size_of_val(self.nodes.as_slice()) + size_of_val(self.leaf_of.as_slice())
     }
 
     /// Takes every shape out of both trees.
@@ -605,6 +623,54 @@ mod tests {
             trees.clear();
             assert_eq!(check(&trees), [0, 0]);
             assert_eq!(trees.box_of(0), None);
+        }
+    }
+
+    /// Copies at many points of a random history, into one set of trees that keeps its
+    /// memory: the copy is the same node for node, finds the same, and goes on as the
+    /// original does. What the copy held before plays no part.
+    #[test]
+    fn a_copy_is_the_same_and_goes_on_the_same() {
+        let same = |a: &BoxTrees, b: &BoxTrees| {
+            assert_eq!(format!("{a:?}"), format!("{b:?}"));
+        };
+        for seed in 11..=13u64 {
+            let mut rng = Rng(seed);
+            let room = 60usize;
+            let mut trees = BoxTrees::new(room);
+            let mut copy = BoxTrees::new(room);
+            let bytes = copy.room_bytes();
+            for step in 0..400 {
+                let shape = rng.below(room as u64) as u32;
+                let group = GROUPS[rng.below(2) as usize];
+                let aabb = rng.aabb(50.0);
+                let roll = rng.below(4);
+                let change = |trees: &mut BoxTrees| match roll {
+                    0 => trees.remove(shape),
+                    1 => trees.insert(group, shape, aabb),
+                    _ => trees.set_box(shape, aabb),
+                };
+                if step % 7 == 0 {
+                    copy.copy_from(&trees);
+                    same(&copy, &trees);
+                    assert_eq!(copy.used_bytes(), trees.used_bytes());
+                    let wanted = rng.aabb(50.0);
+                    for group in GROUPS {
+                        assert_eq!(find(&copy, group, wanted), find(&trees, group, wanted));
+                    }
+                }
+                change(&mut trees);
+                if step % 7 < 4 {
+                    // The copy follows for some steps, and is then left behind.
+                    change(&mut copy);
+                    same(&copy, &trees);
+                }
+                check(&trees);
+                check(&copy);
+            }
+            assert_eq!(copy.room_bytes(), bytes, "no copy took memory");
+            copy.copy_from(&BoxTrees::new(0));
+            assert_eq!((check(&copy), copy.used_bytes()), ([0, 0], 0));
         }
     }
 
