@@ -29,8 +29,8 @@ mod state;
 mod world;
 
 pub use body::{
-    BodyDesc, BodyHandle, BodyState, BodyType, Material, ShapeDesc, ShapeHandle, ShapeKind,
-    WakeMode,
+    BodyDesc, BodyHandle, BodyMass, BodyState, BodyType, Material, ShapeDesc, ShapeHandle,
+    ShapeKind, WakeMode,
 };
 pub use broadphase::{ShapeAabb, ShapePair};
 pub use config::{Capacities, WorldConfig};

@@ -30,6 +30,19 @@ impl BodyHandle {
     pub fn generation(self) -> u32 {
         (self.0 >> 32) as u32
     }
+
+    /// The handle as one number, for a host that keeps it in its own data: the C ABI.
+    /// `from_bits` gives it back.
+    pub fn to_bits(self) -> u64 {
+        unimplemented!("Phase 5 build run: BodyHandle::to_bits")
+    }
+
+    /// Any number is taken. One that names no living body is a dead handle: every call with
+    /// it returns `InvalidHandle`.
+    pub fn from_bits(bits: u64) -> BodyHandle {
+        let _ = bits;
+        unimplemented!("Phase 5 build run: BodyHandle::from_bits")
+    }
 }
 
 /// `generation << 32 | index`, as [`BodyHandle`], for shapes.
@@ -55,6 +68,17 @@ impl ShapeHandle {
     pub fn generation(self) -> u32 {
         (self.0 >> 32) as u32
     }
+
+    /// As [`BodyHandle::to_bits`].
+    pub fn to_bits(self) -> u64 {
+        unimplemented!("Phase 5 build run: ShapeHandle::to_bits")
+    }
+
+    /// As [`BodyHandle::from_bits`].
+    pub fn from_bits(bits: u64) -> ShapeHandle {
+        let _ = bits;
+        unimplemented!("Phase 5 build run: ShapeHandle::from_bits")
+    }
 }
 
 fn pack(index: u32, generation: u32) -> u64 {
@@ -73,9 +97,25 @@ pub enum WakeMode {
     Auto,
 }
 
+/// Where a body's mass comes from (`docs/phases/phase-05/PLAN.md` section 6; known limit K21
+/// of `docs/STATUS.md`). **Plan run of Phase 5: only `FromShapes` works.**
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BodyMass {
+    /// The sum over the shapes, each its volume times its density. A body with no shape has
+    /// no mass.
+    FromShapes,
+    /// This many kilograms in all, positive and finite, whatever the densities: what Unity's
+    /// `Rigidbody.mass` is. The densities give the shares, so the centre of mass is that of
+    /// the shapes and the inertia is theirs times (this mass / their mass). With no shape the
+    /// centre is the body's origin and each moment is 1 kg m^2, as Unity 6000.3 does it.
+    Total(f32),
+}
+
 /// The arguments of `create_body`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BodyDesc {
+    /// Anything but `FromShapes` is a stub in the plan run of Phase 5.
+    pub mass: BodyMass,
     pub body_type: BodyType,
     /// World position of the body's **origin** (`docs/DECISIONS.md` D-033).
     pub position: Vec3,
@@ -95,10 +135,12 @@ pub struct BodyDesc {
     pub user_tag: u64,
 }
 
-/// A dynamic, enabled body at the origin, at rest, gravity scale 1, damping 0, tag 0.
+/// A dynamic, enabled body at the origin, at rest, gravity scale 1, damping 0, tag 0. Its
+/// mass comes from its shapes.
 impl Default for BodyDesc {
     fn default() -> Self {
         BodyDesc {
+            mass: BodyMass::FromShapes,
             body_type: BodyType::Dynamic,
             position: Vec3::ZERO,
             rotation: Quat::IDENTITY,
@@ -250,6 +292,7 @@ mod tests {
     fn the_defaults_are_what_their_comments_say() {
         let body = BodyDesc::default();
         assert_eq!(body.body_type, BodyType::Dynamic);
+        assert_eq!(body.mass, BodyMass::FromShapes);
         assert!(body.enabled);
         assert_eq!(body.position, Vec3::ZERO);
         assert_eq!(body.rotation, Quat::IDENTITY);
