@@ -1,8 +1,17 @@
-//! The byte layout of the portable image, format version 1, as the test's own table: written
-//! from `docs/spec/SNAPSHOT.md` sections 1, 2 and 4 and from nothing else. Review finding
-//! m12 of `docs/phases/phase-03/P03-test-REVIEW.md`: without it an engine with another
-//! layout under format version 1, or with the body's origin where the document says "the
-//! centre of mass", passed every test.
+//! The byte layout of the portable image, format versions 1 and 2, as the test's own tables:
+//! written from `docs/spec/SNAPSHOT.md` sections 1, 2 and 4 and from nothing else. Review
+//! finding m12 of `docs/phases/phase-03/P03-test-REVIEW.md`: without it an engine with
+//! another layout under format version 1, or with the body's origin where the document says
+//! "the centre of mass", passed every test.
+//!
+//! **Two versions** (the user's decision of 2026-12-14, `docs/DECISIONS.md` D-042, point 1).
+//! Version 2 is version 1 with the enlarged box of `docs/spec/MATH.md` 5.2 at the end of a
+//! shape's record, 104 bytes in place of 80; nothing else differs. The version an image
+//! names in its header chooses the table it is held against, and the table the engine's
+//! schema is compared with is chosen by the length of its shape record. So an engine that
+//! writes version 1 is held to the table of version 1 as before, and no mixture of the two
+//! passes. `write_model` still writes version 1: the images it makes are wrong, or right, in
+//! what the two versions share.
 //!
 //! Three things live here, and none of them uses the engine:
 //! - `SECTIONS`: offsets, kinds and record lengths, to compare with `image_schema()`;
@@ -15,7 +24,7 @@
 //!
 //! This is a helper, not an oracle: it computes no physical value.
 
-use super::image::{self, END_MAGIC, FieldAt, MAGIC};
+use super::image::{self, END_MAGIC, FieldAt, MAGIC, Tables};
 use phys_world::{FieldKind as K, FieldSchema, PartSchema, SectionSchema};
 
 const fn field(name: &'static str, kind: K, offset: u32) -> FieldSchema {
@@ -84,18 +93,38 @@ const SHAPES: &[FieldSchema] = &[
     field("body", K::U32, 72),
     field("next_shape", K::U32, 76),
 ];
+/// Format version 2: the record of version 1 and then the enlarged box.
+const SHAPES_2: &[FieldSchema] = &[
+    field("generation", K::U32, 0),
+    field("in_use", K::U32, 4),
+    field("kind", K::U32, 8),
+    field("asset_slot", K::U32, 12),
+    field("size", K::Vec3, 16),
+    field("local_position", K::Vec3, 28),
+    field("local_rotation", K::Quat, 40),
+    field("density", K::F32, 56),
+    field("static_friction", K::F32, 60),
+    field("kinetic_friction", K::F32, 64),
+    field("restitution", K::F32, 68),
+    field("body", K::U32, 72),
+    field("next_shape", K::U32, 76),
+    field("aabb_min", K::Vec3, 80),
+    field("aabb_max", K::Vec3, 92),
+];
 
 /// Record lengths of SNAPSHOT.md section 4.
 pub const WORLD_LEN: u32 = 32;
 pub const ASSET_LEN: u32 = 20;
 pub const BODY_LEN: u32 = 156;
 pub const SHAPE_LEN: u32 = 80;
+/// The shape record of format version 2.
+pub const SHAPE_LEN_2: u32 = 104;
 pub const SLOT_LEN: u32 = 4;
 /// "or `0xFFFFFFFF` for none".
 pub const NONE: u32 = 0xFFFF_FFFF;
 
 /// Sections 2 to 10 of image format version 1.
-pub const SECTIONS: [SectionSchema; 9] = [
+const SECTIONS_1: [SectionSchema; 9] = [
     SectionSchema {
         id: 2,
         name: "world",
@@ -146,6 +175,37 @@ pub const SECTIONS: [SectionSchema; 9] = [
     },
 ];
 
+/// Section 6 of image format version 2.
+const SHAPES_SECTION_2: SectionSchema = SectionSchema {
+    id: 6,
+    name: "shapes",
+    parts: &[part("shapes", true, SHAPE_LEN_2, SHAPES_2)],
+};
+/// Sections 2 to 10 of image format version 2: version 1 with another section 6.
+const SECTIONS_2: [SectionSchema; 9] = {
+    let mut sections = SECTIONS_1;
+    assert!(sections[4].id == SHAPES_SECTION_2.id);
+    sections[4] = SHAPES_SECTION_2;
+    sections
+};
+
+/// The test's own tables of `SNAPSHOT.md` section 4, one for each format version.
+pub struct Versions {
+    one: [SectionSchema; 9],
+    two: [SectionSchema; 9],
+}
+
+pub const SECTIONS: Versions = Versions {
+    one: SECTIONS_1,
+    two: SECTIONS_2,
+};
+
+impl Tables for Versions {
+    fn of_version(&self, version: u32) -> &[SectionSchema] {
+        if version == 2 { &self.two } else { &self.one }
+    }
+}
+
 // ---------------------------------------------------------------- comparing two schemas
 
 /// One part of a schema as owned data, so that a test can make wrong copies of it. The
@@ -160,9 +220,11 @@ pub struct PartLayout {
     pub fields: Vec<(String, K, u32)>,
 }
 
-pub fn describe(schema: &[SectionSchema]) -> Vec<PartLayout> {
+/// The sections as owned data. Of the test's own tables it is version 1; `compare` turns
+/// that into version 2 where the other side has the shape record of version 2.
+pub fn describe<T: Tables + ?Sized>(tables: &T) -> Vec<PartLayout> {
     let mut out = Vec::new();
-    for section in schema {
+    for section in tables.of_version(1) {
         for part in section.parts {
             let mut fields: Vec<(String, K, u32)> = part
                 .fields
@@ -207,10 +269,39 @@ pub fn tiles(parts: &[PartLayout]) -> Result<(), String> {
     Ok(())
 }
 
+/// The length of the shape record, which is what tells the two format versions apart.
+fn shape_len(parts: &[PartLayout]) -> Option<u32> {
+    parts
+        .iter()
+        .find(|p| p.name == "shapes")
+        .map(|p| p.record_len)
+}
+
+/// `own` with the shape record of format version 2. Every other part stays as it is.
+fn with_boxes(own: &[PartLayout]) -> Vec<PartLayout> {
+    let mut parts = own.to_vec();
+    for part in parts.iter_mut().filter(|p| p.name == "shapes") {
+        part.record_len = SHAPE_LEN_2;
+        part.fields = SHAPES_2
+            .iter()
+            .map(|f| (f.name.to_string(), f.kind, f.offset))
+            .collect();
+    }
+    parts
+}
+
 /// The pass rule of the layout test for a schema: `other` is `own`, part for part and
 /// field for field: section number and name, part name, counted or not, record length, and
-/// every field's name, kind and offset.
+/// every field's name, kind and offset. `own` is version 1; if `other` has a shape record
+/// of 104 bytes it is held to version 2, every other part included.
 pub fn compare(own: &[PartLayout], other: &[PartLayout]) -> Result<(), String> {
+    if shape_len(own) == Some(SHAPE_LEN) && shape_len(other) == Some(SHAPE_LEN_2) {
+        return compare_parts(&with_boxes(own), other);
+    }
+    compare_parts(own, other)
+}
+
+fn compare_parts(own: &[PartLayout], other: &[PartLayout]) -> Result<(), String> {
     if own.len() != other.len() {
         return Err(format!(
             "{} parts, SNAPSHOT.md has {}",
@@ -695,10 +786,15 @@ fn close(what: &str, got: f64, want: f64, allowed: f64) -> Result<(), String> {
 /// The pass rule of the layout test for an image: the test's own table tiles it, and every
 /// value the test put into the world is at the offset, of the size and in the byte order
 /// that `SNAPSHOT.md` gives, with the meaning it gives (the centre of mass in `position`,
-/// links as slot numbers, free slots as zeros).
+/// links as slot numbers, free slots as zeros). In format version 2 every shape in use also
+/// has a box by the rule of `NETCODE.md` 6: six finite numbers, no minimum above its
+/// maximum. That the box is the right one is not judged here: the Phase 4 test of the boxes
+/// in the image compares it with the shape's exact box (`acceptance/tests/p04_image.rs`).
 pub fn check(bytes: &[u8], want: &ExpectImage, limits: &Limits) -> Result<(), String> {
     let fields = image::walk(bytes, &SECTIONS)
         .map_err(|why| format!("the layout of SNAPSHOT.md does not fit the image: {why}"))?;
+    let boxes = image::format_version(bytes) == 2;
+    let shape_len = if boxes { SHAPE_LEN_2 } else { SHAPE_LEN };
     let r = Reader { bytes, fields };
 
     // Section 2.
@@ -790,11 +886,21 @@ pub fn check(bytes: &[u8], want: &ExpectImage, limits: &Limits) -> Result<(), St
         }
         if r.u32("shapes", k, "in_use")? == 0 {
             let start = r.at("shapes", k, "in_use")? + 4;
-            let end = r.at("shapes", k, "generation")? + SHAPE_LEN as usize;
+            let end = r.at("shapes", k, "generation")? + shape_len as usize;
             if bytes[start..end].iter().any(|&b| b != 0) {
                 return Err(format!("free shape slot {k} is not zero after in_use"));
             }
             shapes_free_found.push(k as u32);
+        } else if boxes {
+            let min = r.floats("shapes", k, "aabb_min", 3)?;
+            let max = r.floats("shapes", k, "aabb_max", 3)?;
+            let is_box =
+                (0..3).all(|i| min[i].is_finite() && max[i].is_finite() && min[i] <= max[i]);
+            if !is_box {
+                return Err(format!(
+                    "shape slot {k} is in use and its box is {min:?} to {max:?}"
+                ));
+            }
         }
     }
     let mut listed = shape_free.clone();

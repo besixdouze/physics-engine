@@ -4,9 +4,30 @@
 //!
 //! This is a helper, not an oracle: it computes no physical value. The hash it gives is
 //! the FNV-1a of `p03_num.rs` over bytes the engine wrote.
+//!
+//! It reads image format versions 1 and 2 (the user's decision of 2026-12-14,
+//! `docs/DECISIONS.md` D-042, point 1). The frame is the same in both. Version 2 adds the
+//! enlarged box to a shape's record; the two tables are in `p03_layout.rs`.
 
 use super::num::fnv1a;
 use phys_world::{FieldKind, SectionSchema};
+
+/// The image format versions of `SNAPSHOT.md`. An image of any other version is refused.
+pub const FORMAT_VERSIONS: [u32; 2] = [1, 2];
+
+/// A description of sections 2 to 10, for `walk`.
+pub trait Tables {
+    /// The sections of an image of this format version.
+    fn of_version(&self, version: u32) -> &[SectionSchema];
+}
+
+/// One list of sections describes one format: the engine's `image_schema()` is the layout
+/// of the images the engine writes, so it is held against them whatever version they say.
+impl Tables for [SectionSchema] {
+    fn of_version(&self, _version: u32) -> &[SectionSchema] {
+        self
+    }
+}
 
 pub const HEADER_LEN: usize = 304;
 pub const MAGIC: [u8; 8] = *b"PHYSIMG\0";
@@ -37,6 +58,11 @@ pub fn write_f32(bytes: &mut [u8], at: usize, value: f32) {
     write_u32(bytes, at, value.to_bits());
 }
 
+/// The image format version the header names (`SNAPSHOT.md` 2: 4 bytes at offset 8).
+pub fn format_version(bytes: &[u8]) -> u32 {
+    read_u32(bytes, 8)
+}
+
 /// Offset and length of sections 1 to 11 (index 0 is section 1).
 #[derive(Clone, Copy, Debug)]
 pub struct Frame {
@@ -54,10 +80,10 @@ pub fn parse_frame(bytes: &[u8]) -> Result<Frame, String> {
     if bytes[0..8] != MAGIC {
         return Err("the magic is wrong".into());
     }
-    if read_u32(bytes, 8) != 1 {
+    if !FORMAT_VERSIONS.contains(&format_version(bytes)) {
         return Err(format!(
-            "image format version {}, expected 1",
-            read_u32(bytes, 8)
+            "image format version {}, expected one of {FORMAT_VERSIONS:?}",
+            format_version(bytes)
         ));
     }
     if read_u32(bytes, 20) != 0 || read_u32(bytes, 36) != 0 {
@@ -145,8 +171,9 @@ pub struct FieldAt {
 /// parts of a section end where the section ends; the fields of a part start at 0, follow
 /// each other with no gap and end at the record length; a part with no fields has record
 /// length 0 and count 0 (`SNAPSHOT.md` section 3).
-pub fn walk(bytes: &[u8], schema: &[SectionSchema]) -> Result<Vec<FieldAt>, String> {
+pub fn walk<T: Tables + ?Sized>(bytes: &[u8], tables: &T) -> Result<Vec<FieldAt>, String> {
     let frame = parse_frame(bytes)?;
+    let schema = tables.of_version(format_version(bytes));
     if schema.len() != 9 {
         return Err(format!(
             "the schema has {} sections, expected 9 (sections 2 to 10)",
@@ -348,6 +375,12 @@ pub fn mutate(bytes: &mut [u8], field: &FieldAt, variant: usize) -> bool {
 /// Every other field is a link, a count-like value or an asset reference; a change to one
 /// of those may be refused, and a refusal counts (`SNAPSHOT.md` section 5, check 4): the
 /// loader did not drop the field. What never passes is a loaded world with the old hash.
+///
+/// The list holds the fields of format version 1, which version 2 has too. `p03_state.rs`
+/// changes every field the engine's schema names, so it changes the two box fields of
+/// version 2 as well; that at least one change of each is accepted is asserted by the
+/// Phase 4 test of the boxes in the image (`acceptance/tests/p04_image.rs`), because this
+/// list must hold for an engine that still writes version 1.
 pub const VALUE_FIELDS: [(&str, &str); 28] = [
     ("world", "tick"),
     ("world", "tick_nanos"),
