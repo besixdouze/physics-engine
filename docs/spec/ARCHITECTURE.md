@@ -360,9 +360,9 @@ world.debug_contacts() / debug_islands() / debug_aabbs() / debug_joint_errors() 
   `set_asleep`, a density on `ShapeDesc`, `image_schema`): the table in
   `docs/phases/phase-03/PLAN.md` section 3. The block above is not edited until the plan
   is approved.
-- **Phase 4 (the user's decisions of 2026-12-14, `docs/DECISIONS.md` D-042; signatures
-  only until the build run).** The table in `docs/phases/phase-04/PLAN.md` section 3 is
-  the API; where it differs from the block above, the table is right.
+- **Phase 4 (the user's decisions of 2026-12-14, `docs/DECISIONS.md` D-042; built in the
+  Phase 4 build run).** The table in `docs/phases/phase-04/PLAN.md` section 3 is the API;
+  where it differs from the block above, the table is right.
   - `ray_cast`, `ray_cast_all` and `overlap` return a `Result`. Shapes are solid for a
     ray. The normal of a hit is the shape's outward surface normal at the hit point; a ray
     that starts inside a shape hits it at t = 0 with the normal against the ray (D-043,
@@ -411,24 +411,23 @@ destroy. An error never leaves a usable world half changed: every call either do
 its work or none. The two exceptions are `Panic` and `NonFinite`. They can happen part-way
 through a tick, so the world is poisoned, and its state must not be trusted until a restore.
 
-**The exact list for the Phase 3 API** (`docs/DECISIONS.md` D-038 j, accepted in D-039
-after the gate review, finding m9; unit test
-`world::tests::a_non_finite_state_poisons_the_world_until_it_is_restored`). A later phase
-that adds a call puts it into one of these lists in the same run.
+**The exact list** (`docs/DECISIONS.md` D-038 j, accepted in D-039 after the gate review,
+finding m9; the Phase 4 calls: `docs/phases/phase-04/PLAN.md` section 3). Unit tests in
+`phys_world`: `world::tests::a_non_finite_state_poisons_the_world_until_it_is_restored`;
+for the Phase 4 calls
+`broadphase::tests::a_poisoned_world_refuses_what_changes_it_and_still_answers_what_looks_at_it`
+and `query::tests::arguments_that_are_no_query_are_refused`. A later phase that adds a
+call puts it into one of these lists in the same run.
 
 | A poisoned world | Calls |
 |---|---|
-| answers `WorldPoisoned` and changes nothing | `step`, `state_hash`, `write_image`, `save_rollback`, `register_hull`; the create and destroy calls: `create_body`, `destroy_body`, `create_shape`, `destroy_shape`; every setter and command: `set_body_state`, `set_body_type`, `set_gravity_scale`, `set_damping`, `set_enabled`, `set_asleep`, `set_shape_material`, `apply_force`, `apply_impulse`, `apply_torque` |
-| still answers (read-only copies; the numbers may be non-finite and must not be trusted) | `body_state`, `body_mass_properties`, `tick`, `config`, `substep_seconds` |
+| answers `WorldPoisoned` and changes nothing | `step`, `state_hash`, `write_image`, `save_rollback`, `register_hull`; the create and destroy calls: `create_body`, `destroy_body`, `create_shape`, `destroy_shape`; every setter and command: `set_body_state`, `set_body_type`, `set_gravity_scale`, `set_damping`, `set_enabled`, `set_asleep`, `set_shape_material`, `apply_force`, `apply_impulse`, `apply_torque`; Phase 4: `reserve`, `rebuild_broadphase`, `ray_cast`, `ray_cast_all`, `overlap` |
+| still answers (read-only copies; the numbers may be non-finite and must not be trusted) | `body_state`, `body_mass_properties`, `tick`, `config`, `substep_seconds`; Phase 4: `capacity`, `in_use`, `out_of_range_bodies`, `debug_pairs`, `debug_aabbs` |
 | is made usable again by | `restore_rollback` with a snapshot the world can take; a restore that is refused leaves it poisoned |
 | can always be | destroyed (in Rust: dropped) |
 
 - The hash and both kinds of save are refused, not only the calls that change the world:
   a NaN must not reach a hash, an image or a snapshot.
-- **The Phase 4 calls** (planned; the build run puts them into the table and the unit
-  test). Answer `WorldPoisoned`: `reserve`, `rebuild_broadphase`, `ray_cast`,
-  `ray_cast_all`, `overlap`. Still answer: `capacity`, `in_use`, `out_of_range_bodies`,
-  `debug_pairs`, `debug_aabbs`.
 - `World::read_image`, `AssetTable` and `FixedStep` are not calls on a world; a poisoned
   world does not affect them.
 

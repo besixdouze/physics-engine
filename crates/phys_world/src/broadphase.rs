@@ -306,6 +306,26 @@ impl World {
         Ok(())
     }
 
+    /// Shows a visitor the shapes of one tree, for a query. The walk cannot run out of room
+    /// (see `find_pairs`); if it did, the query would be refused and not cut short.
+    pub(crate) fn walk_tree<V: Visit>(
+        &self,
+        group: Group,
+        visitor: &mut V,
+    ) -> Result<(), PhysError> {
+        self.broad
+            .trees
+            .walk(group, visitor)
+            .map_err(|_| PhysError::Unsupported)
+    }
+
+    /// Where a shape is now.
+    pub(crate) fn shape_frame(&self, record: &ShapeRecord) -> Frame {
+        let body = record.body as usize;
+        let hot = &self.hot[body];
+        frame(record, &self.cold[body], (hot.position, hot.orientation))
+    }
+
     /// Keeps the pose of every body before the tick moves it.
     pub(crate) fn note_starts(&mut self) {
         let starts = &mut self.broad.starts;

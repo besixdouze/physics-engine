@@ -22,7 +22,7 @@
 | 4 boxes in the image | "P04 build: step 4" | done. The code came with step 3; this step added the loader's unit test (every field of the box in every slot: which values are refused and where, which are taken and written back) and SNAPSHOT.md. Green: all Phase 3 tests on version 2 |
 | 5 `reserve` | "P04 build: step 5" | done. Green: `at_04_04_body_capacity`, `at_04_04_shape_capacity`, `at_04_04_pair_capacity`, `at_04_04_a_request_above_the_limit_allocates_nothing` (release) |
 | 6 world bound | "P04 build: step 6" | done. Green: the five `at_04_05_*` tests (release) |
-| 7 queries | | |
+| 7 queries | "P04 build: step 7" | done. Green: `at_04_03_rays_equal_brute_force`, `at_04_03_overlaps_equal_brute_force`, `at_04_06_query_arguments` (release). The unit tests found one real fault before the first commit: the distance to a hull left out triangles whose plane the point is behind, so a point on a flat side of many triangles could be measured to a far one |
 | 8 E5, E6, CI patch | | |
 | 9 benchmarks | | |
 | 10 viewer | | |
@@ -52,6 +52,12 @@
    different pairs. A unit test holds this.
 6. **`debug_pairs` names the shapes the pairs were found for**, also when the host destroyed
    one and its slot was used again: the handle is then dead, never a later shape's.
+
+7. **Two hits are compared by the distance that is returned** (an `f32`), then by shape
+   index. So what the caller sees is in order, and `ray_cast` is the first hit of
+   `ray_cast_all` also when two shapes differ by less than an `f32` can show.
+8. **A hull whose asset is missing answers `AssetMissing` in a query.** No call can make such
+   a world; the query must not act as if the shape were not there.
 
 ## My slips
 

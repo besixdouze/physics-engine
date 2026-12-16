@@ -5,12 +5,13 @@
 //! move freely. Bodies and shapes with handles, mass properties from the shapes, forces,
 //! torques and impulses, the fixed step with its integrator, the state hash, the portable
 //! image with its loader for untrusted bytes, the rollback snapshot, and the host's
-//! fixed-step accumulator. **Nothing collides yet:** there is no broad-phase, no
-//! narrow-phase and no solver. Those are Phases 4 to 8.
+//! fixed-step accumulator.
 //!
-//! **Phase 4 plan run** (`docs/phases/phase-04/PLAN.md`): the signatures of the
-//! broad-phase views, the capacities and the queries exist (`broadphase.rs`, `query.rs`)
-//! and every one of them is `unimplemented!()`.
+//! **What Phase 4 adds** (`docs/phases/phase-04/PLAN.md`): the broad-phase with the
+//! candidate pairs of every step, capacities that can be reserved, ray casts and overlap
+//! tests, and the world bound. **Nothing collides yet:** a pair says that two shapes may
+//! touch, and nothing acts on it. There is no narrow-phase and no solver. Those are
+//! Phases 5 to 8.
 //!
 //! Core crate: it forbids `unsafe` code, and the `clippy.toml` next to its `Cargo.toml` is an
 //! unchanged copy of `tools/gate/core-clippy.toml`. The gate checks both.

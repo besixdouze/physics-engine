@@ -29,11 +29,11 @@ pub const AABB_MARGIN: f64 = 0.1;
 /// a millionth of the `f32` step there.
 const ROUNDING: f64 = 1.0 / (1u64 << 44) as f64;
 
-fn wide(v: Vec3) -> [f64; 3] {
+pub(crate) fn wide(v: Vec3) -> [f64; 3] {
     [f64::from(v.x), f64::from(v.y), f64::from(v.z)]
 }
 
-fn larger(a: f64, b: f64) -> f64 {
+pub(crate) fn larger(a: f64, b: f64) -> f64 {
     if b > a { b } else { a }
 }
 
@@ -41,7 +41,7 @@ fn largest_part(v: [f64; 3]) -> f64 {
     larger(larger(v[0].abs(), v[1].abs()), v[2].abs())
 }
 
-fn length(v: [f64; 3]) -> f64 {
+pub(crate) fn length(v: [f64; 3]) -> f64 {
     (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
 }
 

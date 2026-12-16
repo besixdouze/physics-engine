@@ -1838,7 +1838,7 @@ mod tests {
     #[test]
     fn the_world_bound_is_a_cube_with_its_faces() {
         let next = WORKING_RANGE.next_up();
-        assert_eq!(f64::from(next), 4000.000_244_140_625);
+        assert_eq!(f64::from(next), 4_000.000_244_140_625);
         for axis in 0..3 {
             for sign in [1.0f32, -1.0] {
                 let at = |x: f32| {

@@ -7,8 +7,10 @@
 //! hash; and [`exact`], the exact side tests the hull builder stands on.
 //!
 //! Since Phase 4 (`docs/phases/phase-04/PLAN.md`): the boxes of a shape, of its reach and of
-//! a motion ([`Frame`], [`Motion`]); and [`BoxTrees`], the dynamic trees of boxes that find
-//! what is near what. **Nothing here collides yet**: contacts are Phases 6 and 7.
+//! a motion ([`Frame`], [`Motion`]); [`BoxTrees`], the dynamic trees of boxes that find
+//! what is near what; and the tests of one shape against a ray, a ball and a box
+//! ([`Beam`], [`Geometry::ray_hit`], [`Geometry::meets_ball`], [`Geometry::meets_box`]).
+//! **Nothing here collides yet**: contacts are Phases 6 and 7.
 //!
 //! Core crate: it forbids `unsafe` code, and the `clippy.toml` next to its `Cargo.toml` is an
 //! unchanged copy of `tools/gate/core-clippy.toml`. The gate checks both.
@@ -18,6 +20,7 @@
 mod bounds;
 pub mod exact;
 mod hull;
+mod query;
 mod shape;
 mod tree;
 
@@ -25,5 +28,6 @@ pub use bounds::{AABB_MARGIN, Frame, Motion, SPECULATIVE_MARGIN, chord};
 pub use hull::{
     HULL_BUILDER_VERSION, HullAsset, HullError, MAX_HULL_CORNERS, MAX_HULL_TRIANGLES, content_hash,
 };
+pub use query::{Beam, Crossing, NoAsset};
 pub use shape::{Geometry, NO_ASSET_SLOT, ShapeRecord};
 pub use tree::{BoxTrees, Group, TooDeep, Visit};
