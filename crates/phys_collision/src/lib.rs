@@ -12,10 +12,12 @@
 
 #![forbid(unsafe_code)]
 
+mod bounds;
 pub mod exact;
 mod hull;
 mod shape;
 
+pub use bounds::{AABB_MARGIN, Frame, Motion, SPECULATIVE_MARGIN, chord};
 pub use hull::{
     HULL_BUILDER_VERSION, HullAsset, HullError, MAX_HULL_CORNERS, MAX_HULL_TRIANGLES, content_hash,
 };

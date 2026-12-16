@@ -7,8 +7,8 @@
 //! capsules, closed meshes and compounds; and [`fnv`], the one hash function of the engine.
 //! Nothing here depends on another crate or calls a
 //! `std` math function, so every result has the same bits on every platform
-//! (`docs/spec/DETERMINISM.md` 4). [`Aabb`] is the box of the broad-phase; since the Phase 4
-//! plan run it is the type only, with no operations yet.
+//! (`docs/spec/DETERMINISM.md` 4). Since Phase 4 also [`Aabb`], the box of the broad-phase,
+//! and [`WideAabb`], the same box in `f64` before its one rounding, which goes outwards.
 //!
 //! Core crate: it forbids `unsafe` code, and the `clippy.toml` next to its `Cargo.toml` is an
 //! unchanged copy of `tools/gate/core-clippy.toml`. The gate checks both.
@@ -21,5 +21,5 @@ pub mod fnv;
 pub mod mass;
 mod types;
 
-pub use aabb::Aabb;
+pub use aabb::{Aabb, WideAabb};
 pub use types::{Mat3, Quat, Vec3};
