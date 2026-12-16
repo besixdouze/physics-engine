@@ -2,9 +2,10 @@
 
 use phys_math::Vec3;
 
-/// The most bodies a world can have room for, and the most shapes: fixed limits of the
-/// formats (`ARCHITECTURE.md` section 8: "bodies and shapes (2^24)"). A configuration that
-/// asks for more is `InvalidArgument`.
+/// The most bodies a world can have room for, the most shapes, and the most candidate
+/// pairs: fixed limits (`ARCHITECTURE.md` section 8: "bodies and shapes (2^24)"; pairs:
+/// `docs/DECISIONS.md` D-042, point 5). A configuration that asks for more is
+/// `InvalidArgument`.
 pub(crate) const MAX_SLOTS: u32 = 1 << 24;
 
 /// How many of each thing a world has room for. Also the limits a loader of a portable
@@ -15,19 +16,20 @@ pub struct Capacities {
     pub bodies: u32,
     pub shapes: u32,
     pub assets: u32,
-    /// Candidate pairs one step can hold (`ARCHITECTURE.md` section 8). Added in the
-    /// Phase 4 plan run as a field only: nothing reads it until the build run. A step
-    /// that finds more pairs is refused with `CapacityExceeded` and the count needed. At
-    /// most 2^24, as for bodies; more is `InvalidArgument` (`docs/DECISIONS.md` D-042).
+    /// Candidate pairs one step can hold (`ARCHITECTURE.md` section 8). A step that finds
+    /// more is refused with `CapacityExceeded` and the count needed, and changes nothing.
+    /// At most 2^24, as for bodies; more is `InvalidArgument` (`docs/DECISIONS.md` D-042).
     pub pairs: u32,
 }
 
 /// The engine's default capacities: 8,192 bodies, 16,384 shapes, 1,024 assets
-/// (`docs/DECISIONS.md` D-038: the build run's choice; no document gave numbers). The
-/// body and shape arrays are made in `World::new`: 2,654,208 bytes for these numbers,
-/// about 2.7 MB (a unit test of `world.rs` holds the number). 65,536 candidate pairs
-/// (`docs/DECISIONS.md` D-042, point 5): four pairs for each shape of the default shape
-/// capacity.
+/// (`docs/DECISIONS.md` D-038: the build run's choice; no document gave numbers). 65,536
+/// candidate pairs (`docs/DECISIONS.md` D-042, point 5): four pairs for each shape of the
+/// default shape capacity.
+///
+/// `World::new` takes all room at once. For these numbers it is 3,047,424 bytes for the
+/// body and shape arrays and 3,178,456 bytes for the broad-phase, about 6.2 MB together (a
+/// unit test of `world.rs` holds both numbers).
 impl Default for Capacities {
     fn default() -> Self {
         Capacities {
@@ -67,14 +69,15 @@ impl Default for WorldConfig {
 
 impl WorldConfig {
     /// Whether `World::new` takes these settings: a tick and a substep count that are not
-    /// zero, a finite gravity, and room for at most 2^24 bodies and 2^24 shapes. A
-    /// capacity of zero is valid (`docs/DECISIONS.md` D-034).
+    /// zero, a finite gravity, and room for at most 2^24 bodies, 2^24 shapes and 2^24
+    /// candidate pairs. A capacity of zero is valid (`docs/DECISIONS.md` D-034).
     pub(crate) fn is_valid(&self) -> bool {
         self.tick_nanos != 0
             && self.substeps != 0
             && self.gravity.is_finite()
             && self.capacities.bodies <= MAX_SLOTS
             && self.capacities.shapes <= MAX_SLOTS
+            && self.capacities.pairs <= MAX_SLOTS
     }
 
     /// The substep `h` in seconds: the tick in nanoseconds over `1e9 * substeps`, divided
@@ -152,9 +155,11 @@ mod tests {
         assert!(!with(|c| c.gravity.z = f32::NEG_INFINITY));
         assert!(!with(|c| c.capacities.bodies = MAX_SLOTS + 1));
         assert!(!with(|c| c.capacities.shapes = u32::MAX));
+        assert!(!with(|c| c.capacities.pairs = MAX_SLOTS + 1));
         // The limits themselves, zero capacities and any gravity that is a number are.
         assert!(with(|c| c.capacities.bodies = MAX_SLOTS));
         assert!(with(|c| c.capacities.shapes = MAX_SLOTS));
+        assert!(with(|c| c.capacities.pairs = MAX_SLOTS));
         assert!(with(|c| c.capacities = Capacities {
             bodies: 0,
             shapes: 0,

@@ -8,6 +8,7 @@ use crate::body::{
     BodyDesc, BodyHandle, BodyState, BodyType, Material, ShapeDesc, ShapeHandle, ShapeKind,
     WakeMode, is_unit_within_tolerance,
 };
+use crate::broadphase::BroadPhase;
 use crate::config::WorldConfig;
 use crate::error::{CapacityKind, PhysError};
 use crate::snapshot::{AssetHash, AssetId, AssetList};
@@ -17,7 +18,7 @@ use phys_dynamics::{
     integrate, move_center_of_mass, origin, state_differs,
 };
 use phys_math::mass::{MassProperties, Solid, compound};
-use phys_math::{Quat, Vec3};
+use phys_math::{Aabb, Quat, Vec3};
 
 /// Counters of one tick (`ARCHITECTURE.md` section 6). Later phases add counters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,9 +28,8 @@ pub struct StepReport {
     /// Body and shape slots whose generation reached `u32::MAX`: they are never used
     /// again (`ARCHITECTURE.md` section 3).
     pub retired_slots: u32,
-    /// The candidate pairs stage 1 of this tick found (`MATH.md` 5.3). **Phase 4 plan
-    /// run: the field only. `step` writes 0 here until the build run**; the acceptance
-    /// tests of Phase 4 fail on it.
+    /// The candidate pairs stage 1 of this tick found (`MATH.md` 5.3). `World::debug_pairs`
+    /// lists them.
     pub pairs: u32,
     /// Bodies in use, enabled or not, whose stored position has a coordinate beyond the
     /// working range of 4,000 m at the end of the tick (`docs/phases/phase-04/PLAN.md`,
@@ -48,7 +48,7 @@ pub struct World {
     /// Set by a step that found a non-finite value; cleared by a restore.
     pub(crate) poisoned: bool,
     /// One entry per body slot ever used, with `cold`. Room for the capacity is taken in
-    /// `World::new`, so no call grows these arrays.
+    /// `World::new` and in `World::reserve`, so no other call grows these arrays.
     pub(crate) hot: Vec<BodyHot>,
     pub(crate) cold: Vec<BodyCold>,
     /// The free body slots: the last one is used first. State (`DETERMINISM.md` row 16).
@@ -58,6 +58,8 @@ pub struct World {
     pub(crate) assets: AssetList,
     /// A counter, derived from the generations; not state.
     pub(crate) retired_slots: u32,
+    /// The trees and the scratch of the broad-phase; not state (`broadphase.rs`).
+    pub(crate) broad: BroadPhase,
 }
 
 /// What a dynamic body gets from its shapes (`docs/spec/MATH.md` 2.4 and 4).
@@ -224,6 +226,7 @@ impl World {
             shape_free: Vec::with_capacity(shapes),
             assets: AssetList::new(config.capacities.assets),
             retired_slots: 0,
+            broad: BroadPhase::new(&config.capacities),
         })
     }
 
@@ -322,6 +325,7 @@ impl World {
     }
 
     fn release_shape_slot(&mut self, index: usize) {
+        self.leave_shape(index);
         let generation = self.shapes[index].generation.saturating_add(1);
         self.shapes[index] = ShapeRecord {
             generation,
@@ -337,17 +341,27 @@ impl World {
     /// Advances exactly one fixed tick. It takes no time argument and does not allocate
     /// (`ARCHITECTURE.md` section 5; gate item E6).
     ///
-    /// Phase 3 has three of the stages: 0 (the world is not poisoned), 5 (every enabled,
-    /// awake body that is not static is integrated, `substeps` times, bodies in slot
-    /// order) and 8 (every simulated body is checked for non-finite values, and the force
-    /// and torque sums of every body are cleared). A non-finite value returns `NonFinite`
-    /// and poisons the world. The tick counter cannot pass `u64::MAX`: the step that
-    /// would do it returns `Unsupported` and changes nothing.
+    /// The stages that exist:
+    /// - 0: the world is not poisoned. The tick counter cannot pass `u64::MAX`: the step
+    ///   that would do it returns `Unsupported` and changes nothing.
+    /// - 1: the candidate pairs are found. **If there are more than the pair capacity, the
+    ///   step is refused:** `CapacityExceeded` with the exact number needed. Nothing that
+    ///   is state has changed, and after `reserve` the same step can be made. Until
+    ///   contacts exist (Phases 6 to 8) the pairs have no effect on the motion.
+    /// - 5: every enabled, awake body that is not static is integrated, `substeps` times,
+    ///   bodies in slot order.
+    /// - 8, first part: every simulated body is checked for non-finite values, and the
+    ///   force and torque sums of every body are cleared. A non-finite value returns
+    ///   `NonFinite` and poisons the world. The check stands before stage 6, so that no box
+    ///   is ever made from a number that is not finite.
+    /// - 6 and the rest of 8: the enlarged boxes are refitted.
     pub fn step(&mut self) -> Result<StepReport, PhysError> {
         self.usable()?;
         if self.tick == u64::MAX {
             return Err(PhysError::Unsupported);
         }
+        self.find_pairs()?;
+        self.note_starts();
         let (gravity, h) = (self.config.gravity, self.substep);
         for _ in 0..self.config.substeps {
             // A slot that is not in use reads as a disabled static body, which
@@ -374,13 +388,15 @@ impl World {
             self.poisoned = true;
             return Err(PhysError::NonFinite);
         }
+        self.refit();
+        let pairs = self.commit_pairs();
         self.tick += 1;
         Ok(StepReport {
             awake_bodies,
             retired_slots: self.retired_slots,
-            // Not counted yet: the broad-phase and the world bound are the Phase 4 build
-            // run. These two zeros are placeholders, not results.
-            pairs: 0,
+            pairs,
+            // Not counted yet: the world bound is step 6 of the Phase 4 build run. This
+            // zero is a placeholder, not a result.
             out_of_range_bodies: 0,
         })
     }
@@ -573,6 +589,8 @@ impl World {
             restitution: desc.material.restitution,
             body: index as u32,
             next_shape: cold.first_shape,
+            // Made below, when the body's stored position is known.
+            aabb: Aabb::ZERO,
             generation: 0,
             in_use: true,
         };
@@ -590,6 +608,9 @@ impl World {
         cold.first_shape = slot as u32;
         self.hot[index] = hot;
         self.cold[index] = cold;
+        // The new shape's box, and the others': the centre of mass may have moved.
+        self.fit_shapes(index);
+        self.enter_shape(slot);
         Ok(ShapeHandle::new(slot as u32, record.generation))
     }
 
@@ -638,6 +659,7 @@ impl World {
         self.release_shape_slot(slot);
         self.hot[index] = hot;
         self.cold[index] = cold;
+        self.fit_shapes(index);
         Ok(())
     }
 
@@ -721,6 +743,7 @@ impl World {
             new.set_asleep(false);
         }
         self.hot[index] = new;
+        self.fit_shapes(index);
         Ok(())
     }
 
@@ -929,6 +952,8 @@ impl World {
         }
         self.hot[index] = hot;
         self.cold[index] = cold;
+        self.fit_shapes(index);
+        self.regroup_shapes(index);
         Ok(())
     }
 
@@ -1071,6 +1096,7 @@ mod tests {
             |c| c.gravity.y = f32::NAN,
             |c| c.capacities.bodies = (1 << 24) + 1,
             |c| c.capacities.shapes = (1 << 24) + 1,
+            |c| c.capacities.pairs = (1 << 24) + 1,
         ] {
             let mut bad = config;
             change(&mut bad);
@@ -1080,13 +1106,17 @@ mod tests {
 
     #[test]
     fn the_default_capacities_take_the_room_their_comment_says() {
-        // "About 2.7 MB" in `config.rs` and in D-038: the five arrays of `World::new`. A
-        // record that grows changes this number, and then those two texts.
+        // The two numbers in `config.rs`: the five state arrays of `World::new` (2,654,208
+        // bytes in Phase 3, D-038; a shape record has 24 bytes more since it holds its
+        // box), and the room of the broad-phase. A record that grows changes these numbers,
+        // and then that text.
         let capacities = Capacities::default();
         let body = size_of::<BodyHot>() + size_of::<BodyCold>() + size_of::<u32>();
         let shape = size_of::<ShapeRecord>() + size_of::<u32>();
         let bytes = capacities.bodies as usize * body + capacities.shapes as usize * shape;
-        assert_eq!(bytes, 2_654_208);
+        assert_eq!(bytes, 3_047_424);
+        let world = World::new(&WorldConfig::default()).expect("a world");
+        assert_eq!(world.broad.room_bytes(), 3_178_456);
     }
 
     #[test]
@@ -2421,14 +2451,23 @@ mod tests {
             for tick in 0..ticks {
                 let report = world.step().expect("a tick");
                 assert_eq!(
-                    report,
-                    StepReport {
-                        awake_bodies: 2,
-                        retired_slots: 0,
-                        pairs: 0,
-                        out_of_range_bodies: 0
-                    }
+                    (
+                        report.awake_bodies,
+                        report.retired_slots,
+                        report.out_of_range_bodies
+                    ),
+                    (2, 0, 0)
                 );
+                // The falling ball starts where the sleeping one is: one candidate pair,
+                // and none when it has fallen metres away. The disabled ball and the two
+                // bodies with no shape are in none. It has no effect on the motion.
+                assert!(report.pairs <= 1);
+                if tick == 0 {
+                    assert_eq!(report.pairs, 1);
+                }
+                if tick + 1 == ticks {
+                    assert_eq!(report.pairs, 0);
+                }
                 assert_eq!(world.tick(), u64::from(tick) + 1);
             }
             let h = f64::from(world.substep_seconds());
