@@ -4280,8 +4280,8 @@ is about the lab, not the engine.**
 - Evidence: `docs/phases/phase-04/NOTES.md` has the commands and their output.
 - What would make us change it: the user; the review of the tests.
 - Approved by user: **points 1 to 9 yes, these are the user's words. The lines marked
-  "Run's reading" and BC-52 are not answered yet.** The font licences: accepted on
-  2026-12-15, D-043, point 5.
+  "Run's reading" and BC-52: accepted on 2026-12-15, D-044.** The font licences: accepted
+  on 2026-12-15, D-043, point 5.
 
 ### D-043: The test review of Phase 4: what changes before the lock (2026-12-15)
 - Phase: 4 (plan fix run 2). The order answers `docs/phases/phase-04/P04-test-REVIEW.md`
@@ -4347,7 +4347,37 @@ is about the lab, not the engine.**
 - What would make us change it: the user; a second review of the tests; an honest engine
   that the rule for the normal refuses.
 - Approved by user: **points 1 to 6 yes, these are the user's words. The lines marked "Run's
-  choice" are not answered yet.**
+  choice" were answered on 2026-12-15: accepted, see D-044.**
+
+### D-044: The open choices of D-042 and D-043 are accepted; BC-52 is applied (2026-12-15)
+- Phase: 4 (build run). The order of the build run, in the user's words: "record as D-044
+  (2026-12-15): D-043's four "Run's choice" items accepted; D-042's three "Run's reading"
+  items accepted; BC-52 accepted and applied."
+- **1. The four items of D-043 marked "Run's choice" are accepted:**
+  - the tolerance of a ray hit's normal: 1e-3, and 1e-3 + `e / r` on a round surface;
+  - at an edge or a corner the normal of any face that meets there is right;
+  - a shape that the ray only touches within AT-04-03's tolerance may be reported or not, and
+    its normal is held to length 1 and "against the ray" only;
+  - the tests that run 100 cases for each seed where they cost little.
+- **2. The three "Run's reading" items of D-042 are accepted.** D-042 marks two places with
+  these words; the first holds two rules. `docs/STATUS.md` listed them as three, and the
+  order counts them so:
+  - the loader does not judge whether a stored box holds its shape (D-042, point 1);
+  - the broad-phase does not use such a box: it takes the box a refit would give (the same
+    point; `MATH.md` 5.2);
+  - the call `World::out_of_range_bodies`, which gives the loader's count (D-042, point 2).
+- **3. BC-52 is accepted, and the user has applied it** (`P04-accept-more.patch`): AT-04-04
+  names pairs beside bodies and shapes.
+- **The state at the start of the build run:** the user applied `P04-locked.patch`,
+  `P04-accept.patch` and `P04-accept-more.patch` and locked the 55 acceptance tests (commits
+  8cd5dbf and 1ebd516). The order's line "Lock code" still held the placeholder `<PASTE
+  CODE>`. The code the gate check printed at the start of the run is `d1ea4735797f`. That is
+  the gate's output and not the user's word.
+- Options considered: none by the run; these are answers.
+- Why: the user's order.
+- Evidence: commit 1ebd516; `docs/phases/phase-04/NOTES.md`.
+- What would make us change it: the user.
+- Approved by user: **yes (2026-12-15), the words above.**
 
 ---
 

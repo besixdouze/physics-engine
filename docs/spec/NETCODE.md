@@ -208,8 +208,8 @@ loop or an unbounded allocation (BRIEF section 6; PROBLEMS.md P11).
 - **What validation does not judge:** whether the state is sensible. A hostile peer can
   send a well-formed world where everything moves at 10 km/s. The engine guarantees memory
   safety and termination. Whom to trust is the netcode's decision.
-  - **Nor whether a stored enlarged box holds its shape** (D-042, point 1; the run's
-    reading, not approved yet). Such a box is kept and not used: the broad-phase takes the
+  - **Nor whether a stored enlarged box holds its shape** (D-042, point 1; accepted,
+    D-044). Such a box is kept and not used: the broad-phase takes the
     box a refit gives in its place (`MATH.md` 5.2), so a wrong box in an image costs no
     pair. The engine's own images never have one.
 - **Fuzzing (gate G14.3; AT-14-03) [PROPOSED tools]:**

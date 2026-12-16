@@ -292,8 +292,8 @@ reach boxes that overlap. Its **enlarged box** is a reach box plus `AABB_MARGIN`
 changes only when the reach box leaves it. The enlarged boxes are simulation state (they
 depend on history) and are in snapshots. **The tree's shape is not state:** see 5.3.
 
-**The box that is used** (the user's option B, D-042, point 1; this rule is the plan fix
-run's and not approved yet). The enlarged box of 5.3 and 5.4 is the stored box if it holds
+**The box that is used** (the user's option B, D-042, point 1; accepted, D-044). The
+enlarged box of 5.3 and 5.4 is the stored box if it holds
 the reach box, and else the box a refit gives now: the reach box plus `AABB_MARGIN`. In a
 world that was only stepped and commanded the stored box always holds the reach box, so
 the rule changes nothing. It matters for an image whose bytes were changed: the loader
