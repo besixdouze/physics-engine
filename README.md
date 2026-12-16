@@ -3,30 +3,26 @@
 A 3D rigid-body physics engine, written from scratch in Rust, for developers of co-op games.
 Unity comes first, Unreal later.
 
-> **Status: early. Bodies move, and nothing collides yet.** There is no Unity package and
-> nothing to install. Nothing under "Planned" works today.
+> **Status: early. Bodies move, the engine finds which ones are near each other, and nothing
+> collides yet.** There is no Unity package and nothing to install. Nothing under "Planned"
+> works today.
 
-## What exists today
-
-The project brief, the roadmap, the development rules, the pinned toolchain, the lint list,
-CI on Windows, Linux and macOS, and the scripts that check each development run (roadmap
-phases 0 to 2, approved).
-
-## Built in phase 3, not yet through its gate
-
-Phase 3 is built and its tests pass. A second reviewer has reviewed it
-(`docs/phases/phase-03/P03-gate-REVIEW.md`) and its findings were fixed on 2026-12-13. Its
-approval has not happened, so it is listed here and not above.
-
-Every item names the test that shows it, and says what that test measures.
+Every item below names the test that shows it, and says what that test measures.
 - A name that starts with `at_` is a locked acceptance test in `acceptance/tests/`. Run
   them with `cargo test -p phys_acceptance --locked` (and the same with `--release`).
 - A name with a crate in front of it is a unit test inside that crate. Run those with
   `cargo test -p <crate> --locked`.
 - Every test draws its inputs from fixed seeds. A limit below holds for those inputs.
 
-**There is no collision detection.** Bodies pass through each other and through the ground.
-There are no contacts, no joints and no sleeping rules. What exists is the layer under them:
+**Nothing collides.** Bodies pass through each other and through the ground. There are no
+contacts, no joints and no sleeping rules. What exists is the layer under them.
+
+## What exists today
+
+The project brief, the roadmap, the development rules, the pinned toolchain, the lint list,
+CI on Windows, Linux and macOS, and the scripts that check each development run (roadmap
+phases 0 to 2, approved). And the engine code of phase 3 (reviewed by a second reviewer,
+approved on 2026-12-13):
 
 - **Math types** `Vec3`, `Quat`, `Mat3` (crate `phys_math`), measured in units in the last
   place of an `f32` (`at_03_03_quaternion_and_matrix_helpers`):
@@ -37,7 +33,8 @@ There are no contacts, no joints and no sleeping rules. What exists is the layer
   - a length and a normalised quaternion: within 4 units of the result.
   - **Limit:** where the terms of a sum cancel, the result can be many units in the last
     place away from the exact value: 8 to 32,768 in the unit test `phys_math`
-    `types::tests::a_dot_product_that_cancels_is_the_f64_sum_rounded_once`.
+    `types::tests::a_dot_product_that_cancels_is_the_f64_sum_rounded_once`. The sum is
+    made in double precision and rounded once (`at_03_15_sums_of_products_are_rounded_once`).
 - **One math module for the simulation** (`phys_math::det`): `sin`, `cos`, `tan`, `asin`,
   `acos`, `atan`, `atan2`, `exp`, `ln`, `sqrt`, `min`, `max`, `clamp`.
   - Written with `+ - * /` and bit operations, plus the language's `sqrt`. The lint list
@@ -77,14 +74,10 @@ There are no contacts, no joints and no sleeping rules. What exists is the layer
   - Forces, torques and impulses on dynamic bodies (`at_03_11_forces_and_impulses`,
     `at_03_11_force_at_a_point_and_torque_turn_the_body`). **Limit:** a dynamic body with
     no shape has no mass. Gravity moves it; a force, a torque or an impulse on it returns
-    the error `Unsupported` and changes nothing (unit test `phys_world`
-    `world::tests::a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing`).
+    the error `Unsupported` and changes nothing (`at_03_17_push_on_a_body_with_no_mass`).
   - Damping (`at_03_13_damping_is_what_the_document_says`).
   - A kinematic body moves at the velocity it was given, and gravity and damping do not
-    act on it; a static body does not move. **No locked test checks these two yet.** The
-    unit tests `phys_dynamics`
-    `integrate::tests::a_kinematic_body_moves_at_the_velocity_it_has` and `phys_world`
-    `world::tests::a_step_is_semi_implicit_free_fall_for_what_is_simulated` do.
+    act on it; a static body does not move (`at_03_14_kinematic_motion`).
 - **A fixed-step helper** (`FixedStep`) that turns frame times into whole ticks. Over 600
   ticks, every tick gives the same state hash at 30, 60 and 144 frames per second and with
   uneven frames (`at_03_07_fixed_step_accumulator`).
@@ -94,15 +87,15 @@ There are no contacts, no joints and no sleeping rules. What exists is the layer
   `at_03_08_rollback_with_pending_forces_replays_bit_for_bit`,
   `at_03_08_hash_covers_every_field_of_the_schema`). A rollback restore also removes the
   shape assets (convex hulls) registered after the save, so the hash after it is the hash
-  at the save; the game registers such an asset again if it still needs it (unit test
-  `phys_world` `state::tests::a_restore_removes_the_assets_registered_after_the_save`).
+  at the save; the game registers such an asset again if it still needs it
+  (`at_03_17_restore_removes_later_assets`).
 - **Same input, same bits, on the systems that were compared.** The test
   `at_03_09_same_hashes_run_against_run` writes 661 lines of hashes over math results and
   scene states. The CI job `hashes` compares the files of Windows (x86_64), Linux (x86_64)
   and macOS (arm64), each in a debug and a release build: all six were identical in CI run
-  49194628139, on commit f4cbe34 (the code with the fixes of 2026-12-13). **Limits:** these
-  are scenes without contacts and the inputs the test draws; wasm32 is built and never
-  run; no other system or processor was compared.
+  49707210632, on commit 3ebc934. **Limits:** these are scenes without contacts and the
+  inputs the test draws; wasm32 is built and never run; no other system or processor was
+  compared.
 - **Bad input is refused, not stored.** A value that is not a number, a negative radius, a
   point set with no volume: the call returns an error and the world's state hash is
   unchanged (`at_03_12_bad_numbers_are_refused`). The function that computes the mass of a
@@ -114,13 +107,59 @@ There are no contacts, no joints and no sleeping rules. What exists is the layer
   ticks of worlds whose bodies are added and removed between steps
   (`at_03_10_no_heap_allocation_in_step`).
 
-**Measured on one PC** (`docs/benchmarks/BENCHMARKS.md`, section 7; Ryzen 5 5600X, one
-thread, release build; on 2026-12-11, at commit c4ef6c2): a step of 1,000 moving bodies
-with four substeps takes 0.42 ms (median). At 1,000 bodies, saving a rollback snapshot
-takes 0.053 ms and restoring one 0.042 ms, for 252,088 bytes; the state hash takes
-0.22 ms. These bodies do not collide, so the numbers say nothing about a scene with
-contacts. The restore has changed since the measurement (it now also removes assets
-registered after the save) and was not measured again.
+## Built in phase 4, not yet through its gate
+
+Phase 4 is built and its tests pass. The review by a second reviewer and the approval have
+not happened, so it is listed here and not above.
+
+- **Candidate pairs.** Every step finds the pairs of shapes whose enlarged boxes overlap, in
+  a fixed order. Compared with a test of every two shapes over 300 ticks, with 10 to 2,000
+  shapes from 0.01 to 100 m in one scene: no pair is missing, and no pair is there without a
+  reason (`at_04_01_pairs_equal_brute_force`). The list is the same after a restore and
+  after the search trees are built again (`at_04_02_pair_order_restore_and_rebuild`).
+  **Limit:** a pair says "may touch". Nothing looks at whether the two shapes do, and
+  nothing pushes them apart.
+- **Queries.** `ray_cast` (the nearest hit), `ray_cast_all` (every hit, sorted) and `overlap`
+  (every shape that a sphere or a box touches) test the real shapes: spheres, boxes, capsules
+  and convex hulls. Compared with a test of every shape in double precision
+  (`at_04_03_rays_equal_brute_force`, `at_04_03_overlaps_equal_brute_force`). A wrong
+  argument is an error and not an empty answer (`at_04_06_query_arguments`). **Limits:** a
+  ray that starts inside a shape hits it at distance 0; a capsule or a hull as the volume of
+  an `overlap` is refused (`Unsupported`).
+- **Full means an error, never a lost body or pair.** At the limit for bodies or shapes the
+  create call fails; at the limit for pairs the step is refused, the world does not change,
+  and the error has the number that is needed. `reserve` raises a limit between two steps
+  (`at_04_04_body_capacity`, `at_04_04_shape_capacity`, `at_04_04_pair_capacity`,
+  `at_04_04_a_request_above_the_limit_allocates_nothing`).
+- **A world bound** of 4,000 m from the origin on each axis. A command that puts a body
+  outside is refused. A body that flies out is counted in the report of the step and goes on
+  (`at_04_05_commands_refuse_a_position_outside_the_bound`,
+  `at_04_05_a_body_that_leaves_the_bound_is_counted_and_not_touched`).
+- **The two promises of phase 3 hold for these scenes too:** the same hashes of state and
+  pairs on the three systems of CI, debug and release
+  (`at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4`; six files of 391 lines
+  identical in CI run 49707210632, on commit 3ebc934), and no memory allocated inside a step
+  (`at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4`).
+- **A desktop viewer for debugging** (`apps/sandbox_desktop`), with seven scenes that show
+  the items above. It draws what the engine says and has no physics of its own. Its unit
+  tests run every scene without a window: `cargo test -p sandbox_desktop --locked`.
+  **Limit:** its window was opened on one Windows PC only.
+
+  ```
+  cargo run --release --locked -p sandbox_desktop -- --list
+  cargo run --release --locked -p sandbox_desktop -- s1
+  ```
+
+**Measured on one PC** (`docs/benchmarks/BENCHMARKS.md`, section 8; Ryzen 5 5600X, one
+thread, release build; 2026-12-15 and 16, commits ad3b1a8 and 8b0428b), all medians:
+- A step of 1,000 moving bodies with four substeps takes 1.9 ms. Before the engine looked for
+  pairs it was 0.42 ms.
+- **A step of 10,000 boxes that all overlap others takes 110 ms**, far too long for a game.
+  With 1,000 such boxes it takes 2.2 ms. Nothing is optimised yet.
+- At 1,000 bodies, saving a rollback snapshot takes 0.068 ms and restoring one 0.055 ms, for
+  381,648 bytes; the state hash takes 0.25 ms. One ray into that many bodies takes 0.0024 ms.
+
+Nothing collides in these scenes, so the numbers say nothing about a scene with contacts.
 
 ## Planned (not built)
 
@@ -134,7 +173,7 @@ registered after the save) and was not measured again.
 - Session record and replay
 - Grab, carry, rope and ragdoll tools for co-op games
 - A Unity package (Windows first) built on a C interface; Unreal later
-- A desktop viewer and a smaller web preview
+- A small web preview
 
 ## What it will not do
 

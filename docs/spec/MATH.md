@@ -302,8 +302,12 @@ A corner that no finite `f32` can hold (a shape near `f32::MAX`) is stored as th
 finite `f32`.
 
 **The box of a motion** from pose 0 to pose 1 is the reach box at pose 0, joined with the
-same box moved by `x1 - x0`, and grown by `r_max * angle(q0, q1)`: no point of a turning
-body is farther than that from where the straight move alone would put it. Stage 6 uses it
+same box moved by `x1 - x0`, and grown by `r_max * 2 sin(angle(q0, q1) / 2)`: no point of a
+turning body is farther than that from where the straight move alone would put it. (It is
+the chord of the turn: a point at distance `r` from the axis is exactly `r` times the chord
+from where it started. The text said `r_max * angle` until the Phase 4 build run, which is
+never smaller; D-045, point 2. For a moving kinematic shape stage 1 uses `r_max |w| h_tick`,
+which is never smaller than the chord either.) Stage 6 uses the box
 as the reach box of every awake dynamic shape, so the enlarged boxes cover the whole tick
 before the sweep reads them (10.2). Stage 1 uses it for moving kinematic shapes (5.3).
 (Changed in the fix run, unreviewed. The first text enlarged the tight box, which does not

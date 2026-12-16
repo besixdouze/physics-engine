@@ -288,10 +288,10 @@ Median time for one call in nanoseconds, in passes of 8,192 calls.
 
 **In short.** The step now finds the candidate pairs and keeps the boxes, and that costs
 more than the motion itself. For 1,000 bodies the step of the Phase 3 scene takes 4.6 times
-as long as in Phase 3, and restoring a rollback snapshot takes 15 times as long. At 10,000
-overlapping boxes one step takes 110 ms, which is far over the 16.7 ms of a tick. Nothing
-was optimised. There is still no contact, no solver and no sleeping, so none of this says
-how fast a game scene will be.
+as long as in Phase 3, and saving and restoring a rollback snapshot 1.3 times as long each.
+At 10,000 overlapping boxes one step takes 110 ms, which is far over the 16.7 ms of a tick.
+Nothing was optimised. There is still no contact, no solver and no sleeping, so none of this
+says how fast a game scene will be.
 
 - Machine, build, clock and counting: as in section 7 (the raw files hold them again).
   Image format version 2, determinism version 2.
@@ -304,6 +304,10 @@ how fast a game scene will be.
   `cargo run --release --locked -q -p phys_bench -- <mode> --out docs/benchmarks/raw/p04-<date>-<mode>.csv`
 - Raw output: `raw/p04-2026-12-15-{step,snapshots,hash,refit,queries}.csv` and
   `raw/p04-2026-12-16-pairs.csv`.
+- **The mode `snapshots` was run a second time, on commit 8b0428b** (clean working tree,
+  2026-12-16): `raw/p04-2026-12-16-snapshots.csv`. Until that commit a restore built the
+  trees anew; now it copies them. Section 8.4 shows both runs. The commit changed
+  nothing that a step, a hash or a query runs, so those were not measured again.
 
 ### 8.1 Row B7: the broad-phase on boxes that overlap
 
@@ -378,7 +382,7 @@ against the real shapes, not against their boxes.
 
 ### 8.4 The Phase 3 scene again: `World::step`, and row B5
 
-Raw: `raw/p04-2026-12-15-step.csv` and `raw/p04-2026-12-15-snapshots.csv`. The scene is the
+Raw: `raw/p04-2026-12-15-step.csv` and `raw/p04-2026-12-16-snapshots.csv`. The scene is the
 one of section 7, so the bodies are the same; the step now does more. Times in
 microseconds.
 
@@ -394,30 +398,42 @@ worst sample at 100 bodies (12 ms) is one sample of 5,000; its cause was not loo
 
 | Call | Bodies | Bytes | Median | Spread | p99 | Worst | Phase 3 median |
 |---|---|---|---|---|---|---|---|
-| `save_rollback` | 100 | 28,168 | 5.6 | 5.5 to 5.6 | 8.8 | 54.9 | 5.0 |
-| | 200 | 56,248 | 11.5 | 11.5 to 11.5 | 14.4 | 72.3 | 10.6 |
-| | 500 | 140,488 | 28.6 | 28.3 to 28.8 | 32.1 | 76.9 | 25.5 |
-| | 1,000 | 280,888 | 56.5 | 56.5 to 56.5 | 79.0 | 209.4 | 53.0 |
-| **`restore_rollback`** | 100 | 28,168 | 28.9 | 28.9 to 29.0 | 46.9 | 111.0 | 4.3 |
-| | 200 | 56,248 | 62.6 | 62.6 to 62.7 | 92.5 | 251.0 | 8.4 |
-| | 500 | 140,488 | 235.3 | 231.1 to 246.9 | 380.3 | 567.7 | 21.0 |
-| | 1,000 | 280,888 | **637.1** | 636.4 to 639.4 | 842.4 | 1,062.5 | **42.1** |
-| `write_image` | 100 | 28,488 | 6.1 | 6.1 to 6.1 | 9.0 | 41.9 | 5.4 |
-| | 200 | 56,568 | 11.9 | 11.9 to 11.9 | 15.4 | 85.2 | 10.9 |
-| | 500 | 140,808 | 30.2 | 30.2 to 30.2 | 35.6 | 62.7 | 27.7 |
-| | 1,000 | 281,208 | 60.4 | 60.3 to 60.4 | 77.2 | 106.0 | 55.1 |
-| `read_image` | 100 | 28,488 | 50.3 | 44.1 to 56.6 | 65.3 | 254.6 | 17.9 |
-| | 200 | 56,568 | 98.3 | 98.2 to 99.0 | 166.8 | 265.2 | 35.1 |
-| | 500 | 140,808 | 319.9 | 316.2 to 322.8 | 448.8 | 647.6 | 86.8 |
-| | 1,000 | 281,208 | 844.5 | 842.7 to 849.4 | 1,164.9 | 5,007.1 | 174.5 |
+| `save_rollback` | 100 | 38,208 | 5.8 | 5.8 to 5.9 | 10.8 | 58.7 | 5.0 |
+| | 200 | 76,368 | 11.7 | 11.7 to 11.8 | 18.6 | 59.2 | 10.6 |
+| | 500 | 190,848 | 33.2 | 33.2 to 33.3 | 50.1 | 113.9 | 25.5 |
+| | 1,000 | 381,648 | 68.2 | 68.1 to 68.5 | 96.8 | 165.5 | 53.0 |
+| `restore_rollback` | 100 | 38,208 | 5.5 | 5.5 to 5.5 | 8.5 | 27.5 | 4.3 |
+| | 200 | 76,368 | 10.9 | 10.9 to 10.9 | 15.1 | 37.2 | 8.4 |
+| | 500 | 190,848 | 27.3 | 27.2 to 27.3 | 41.9 | 86.6 | 21.0 |
+| | 1,000 | 381,648 | 54.8 | 54.7 to 55.3 | 75.5 | 142.4 | 42.1 |
+| `write_image` | 100 | 28,488 | 6.0 | 5.9 to 6.0 | 10.1 | 58.2 | 5.4 |
+| | 200 | 56,568 | 12.0 | 12.0 to 12.0 | 17.5 | 110.8 | 10.9 |
+| | 500 | 140,808 | 30.1 | 30.0 to 30.1 | 50.8 | 144.2 | 27.7 |
+| | 1,000 | 281,208 | 60.0 | 60.0 to 60.1 | 98.8 | 213.0 | 55.1 |
+| `read_image` | 100 | 28,488 | 49.9 | 44.5 to 56.8 | 88.6 | 229.9 | 17.9 |
+| | 200 | 56,568 | 98.3 | 98.0 to 98.4 | 185.3 | 439.9 | 35.1 |
+| | 500 | 140,808 | 322.6 | 319.3 to 333.3 | 570.9 | 913.7 | 86.8 |
+| | 1,000 | 281,208 | 860.0 | 844.8 to 862.3 | 1,203.2 | 1,568.8 | 174.5 |
 
-- **A restore builds the two trees anew.** The trees are not state (`MATH.md` 5.3): the
-  snapshot holds each shape's enlarged box, and a tree made from them gives the same pairs.
-  That keeps a snapshot small, and it is what makes a restore 7 times (100 bodies) to 15
-  times (1,000) slower than in Phase 3. 8.1 has the time of a rebuild alone.
-- **For rollback netcode this matters.** At 1,000 bodies a save and a restore take 0.69 ms
-  together (Phase 3: 0.095 ms). At 200 bodies it is 0.074 ms. To keep the tree's nodes in
-  the in-process snapshot as well would trade bytes for time. Not done and not decided.
+- The table is the second run (commit 8b0428b). The first run (ad3b1a8,
+  `raw/p04-2026-12-15-snapshots.csv`) measured a restore that built the two trees anew:
+
+  | `restore_rollback`, bodies | Median, trees built (ad3b1a8) | Median, trees copied (8b0428b) |
+  |---|---|---|
+  | 100 | 28.9 | 5.5 |
+  | 200 | 62.6 | 10.9 |
+  | 500 | 235.3 | 27.3 |
+  | 1,000 | 637.1 | 54.8 |
+
+  The first run followed PLAN.md of Phase 4 ("in no snapshot"). `NETCODE.md` 2 ("copied to
+  save a rebuild") and AT-14-07 ("tree copied") say the other thing, and the code follows
+  them now (`docs/DECISIONS.md` D-045, point 1). The copy costs bytes: 381,648 and not
+  280,888 at 1,000 bodies, and a save takes 68.2 microseconds and not 56.5.
+- At 1,000 bodies a save and a restore take 0.12 ms together (Phase 3: 0.095 ms), at 200
+  bodies 0.023 ms.
+- **The portable image still has its trees built at the load:** nothing derived comes from
+  outside. That is most of what makes `read_image` 3 to 5 times slower than in Phase 3
+  (8.1 has the time of a rebuild alone; not profiled).
 - A shape's record grew by 24 bytes, its enlarged box: 28,800 bytes for the 1,200 shapes.
 
 ### 8.5 Row B6: the state hash
