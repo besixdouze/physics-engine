@@ -109,9 +109,10 @@ pub struct PhysStepReport {
     pub tick: u64,
 }
 
-/// What `phys_world_last_error` copies out: the last call on the world that failed. A refusal
-/// with `WorldPoisoned` or `Busy` is not recorded, so the reason a world was poisoned stays
-/// readable. 256 bytes. The caller sets `struct_size`.
+/// What `phys_world_last_error` copies out: the last call on the world that failed. The record
+/// of a poisoned world stays what it was when the world was poisoned, whatever is refused
+/// after that, so the reason stays readable; `Busy` is never recorded. 256 bytes. The caller
+/// sets `struct_size`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct PhysErrorDetail {

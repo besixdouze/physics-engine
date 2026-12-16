@@ -1,0 +1,33 @@
+diff --git a/tools/gate/gate.json b/tools/gate/gate.json
+index 7ab9b54..4289593 100644
+--- a/tools/gate/gate.json
++++ b/tools/gate/gate.json
+@@ -14,7 +14,11 @@
+     "**/.clippy.toml",
+     "**/build.rs",
+     ".github/workflows/**",
+-    ".gitattributes"
++    ".gitattributes",
++    "integrations/unity/com.physics-engine.unity/Tests/**",
++    "integrations/unity/run_tests.py",
++    "integrations/unity/TestProject/Packages/manifest.json",
++    "integrations/unity/TestProject/ProjectSettings/ProjectVersion.txt"
+   ],
+   "always_blocked": [".claude/**", "tools/gate/**", "tools/guard/**"],
+   "warn_only": [".claude/settings.local.json"],
+@@ -57,9 +61,15 @@
+     {"name": "unfinished code", "level": "FAIL", "allowed_in_plan": true,
+      "pattern": "\\b(todo|unimplemented)!\\s*[\\(\\[\\{]",
+      "paths": ["crates", "apps", "integrations", "acceptance"]},
++    {"name": "unfinished code in C#", "level": "FAIL", "allowed_in_plan": true,
++     "pattern": "\\bNotImplementedException\\b",
++     "files": [".cs"], "paths": ["integrations"]},
+     {"name": "ignored test", "level": "FAIL",
+      "pattern": "#\\s*\\[\\s*(ignore\\b|cfg_attr\\b.*\\bignore\\b)",
+      "paths": ["crates", "acceptance"]},
++    {"name": "ignored test in C#", "level": "FAIL",
++     "pattern": "\\[\\s*(Ignore|Explicit|UnityPlatform|Platform)\\b|\\bAssert\\s*\\.\\s*(Ignore|Inconclusive|Pass)\\b",
++     "files": [".cs"], "paths": ["integrations"]},
+     {"name": "clippy ban switched off", "level": "FAIL",
+      "pattern": "disallowed[_-](types|methods)",
+      "files": [".rs", "Cargo.toml"], "paths": ["crates", "Cargo.toml"]},

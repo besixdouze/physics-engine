@@ -1,0 +1,267 @@
+diff --git a/acceptance/tests/p04_image.rs b/acceptance/tests/p04_image.rs
+index 4d82122..1196c75 100644
+--- a/acceptance/tests/p04_image.rs
++++ b/acceptance/tests/p04_image.rs
+@@ -32,7 +32,8 @@ use p04::geom::Box3;
+ use p04::scene::{self, Book, EngineSubject, Scene};
+ use phys_world::{AssetTable, Capacities, FieldKind, PhysError, World, image_schema};
+
+-/// `SNAPSHOT.md` 4, section 6 of format version 2.
++/// `SNAPSHOT.md` 4, section 6 since format version 2. Version 3 changes section 4 only
++/// (`docs/phases/phase-05/PLAN.md` section 6).
+ const RECORD: usize = 104;
+ const BOX_AT: usize = 80;
+ const BOX_LEN: usize = 24;
+@@ -70,9 +71,9 @@ impl ImageBox {
+ /// records of 104 bytes.
+ fn read_boxes(bytes: &[u8]) -> Result<Vec<ImageBox>, String> {
+     let version = image::read_u32(bytes, 8);
+-    if version != 2 {
++    if !(2..=3).contains(&version) {
+         return Err(format!(
+-            "the image has format version {version}, expected 2: the enlarged boxes are state \
++            "the image has format version {version}, expected 2 or 3: the enlarged boxes are state \
+              and are not in it"
+         ));
+     }
+diff --git a/acceptance/tests/support/p03_image.rs b/acceptance/tests/support/p03_image.rs
+index 96a21d6..c1d1e2b 100644
+--- a/acceptance/tests/support/p03_image.rs
++++ b/acceptance/tests/support/p03_image.rs
+@@ -5,15 +5,16 @@
+ //! This is a helper, not an oracle: it computes no physical value. The hash it gives is
+ //! the FNV-1a of `p03_num.rs` over bytes the engine wrote.
+ //!
+-//! It reads image format versions 1 and 2 (the user's decision of 2026-12-14,
+-//! `docs/DECISIONS.md` D-042, point 1). The frame is the same in both. Version 2 adds the
+-//! enlarged box to a shape's record; the two tables are in `p03_layout.rs`.
++//! It reads image format versions 1, 2 and 3 (the user's decision of 2026-12-14,
++//! `docs/DECISIONS.md` D-042, point 1; Phase 5, `docs/phases/phase-05/PLAN.md` section 6).
++//! The frame is the same in all. Version 2 adds the enlarged box to a shape's record,
++//! version 3 the mass the host set to a body's; the tables are in `p03_layout.rs`.
+
+ use super::num::fnv1a;
+ use phys_world::{FieldKind, SectionSchema};
+
+ /// The image format versions of `SNAPSHOT.md`. An image of any other version is refused.
+-pub const FORMAT_VERSIONS: [u32; 2] = [1, 2];
++pub const FORMAT_VERSIONS: [u32; 3] = [1, 2, 3];
+
+ /// A description of sections 2 to 10, for `walk`.
+ pub trait Tables {
+diff --git a/acceptance/tests/support/p03_layout.rs b/acceptance/tests/support/p03_layout.rs
+index 56bcb45..2d96d64 100644
+--- a/acceptance/tests/support/p03_layout.rs
++++ b/acceptance/tests/support/p03_layout.rs
+@@ -1,4 +1,4 @@
+-//! The byte layout of the portable image, format versions 1 and 2, as the test's own tables:
++//! The byte layout of the portable image, format versions 1 to 3, as the test's own tables:
+ //! written from `docs/spec/SNAPSHOT.md` sections 1, 2 and 4 and from nothing else. Review
+ //! finding m12 of `docs/phases/phase-03/P03-test-REVIEW.md`: without it an engine with
+ //! another layout under format version 1, or with the body's origin where the document says
+@@ -11,7 +11,11 @@
+ //! schema is compared with is chosen by the length of its shape record. So an engine that
+ //! writes version 1 is held to the table of version 1 as before, and no mixture of the two
+ //! passes. `write_model` still writes version 1: the images it makes are wrong, or right, in
+-//! what the two versions share.
++//! what the versions share.
++//!
++//! **Version 3** (Phase 5, `docs/phases/phase-05/PLAN.md` section 6) is version 2 with the
++//! mass that the host set, `set_mass`, at the end of a body's record, 160 bytes in place of
++//! 156. The lengths of the two records together choose the table for a schema.
+ //!
+ //! Three things live here, and none of them uses the engine:
+ //! - `SECTIONS`: offsets, kinds and record lengths, to compare with `image_schema()`;
+@@ -77,6 +81,28 @@ const BODIES: &[FieldSchema] = &[
+     field("linear_damping", K::F32, 148),
+     field("angular_damping", K::F32, 152),
+ ];
++/// Format version 3: the record of versions 1 and 2 and then the mass the host set.
++const BODIES_3: &[FieldSchema] = &[
++    field("generation", K::U32, 0),
++    field("in_use", K::U32, 4),
++    field("flags", K::U32, 8),
++    field("first_shape", K::U32, 12),
++    field("user_tag", K::U64, 16),
++    field("position", K::Vec3, 24),
++    field("orientation", K::Quat, 36),
++    field("linear_velocity", K::Vec3, 52),
++    field("angular_velocity", K::Vec3, 64),
++    field("force", K::Vec3, 76),
++    field("torque", K::Vec3, 88),
++    field("inverse_mass", K::F32, 100),
++    field("inverse_inertia", K::Vec3, 104),
++    field("principal_rotation", K::Quat, 116),
++    field("center_of_mass", K::Vec3, 132),
++    field("gravity_scale", K::F32, 144),
++    field("linear_damping", K::F32, 148),
++    field("angular_damping", K::F32, 152),
++    field("set_mass", K::F32, 156),
++];
+ const SLOT: &[FieldSchema] = &[field("slot", K::U32, 0)];
+ const SHAPES: &[FieldSchema] = &[
+     field("generation", K::U32, 0),
+@@ -116,6 +142,8 @@ const SHAPES_2: &[FieldSchema] = &[
+ pub const WORLD_LEN: u32 = 32;
+ pub const ASSET_LEN: u32 = 20;
+ pub const BODY_LEN: u32 = 156;
++/// The body record of format version 3.
++pub const BODY_LEN_3: u32 = 160;
+ pub const SHAPE_LEN: u32 = 80;
+ /// The shape record of format version 2.
+ pub const SHAPE_LEN_2: u32 = 104;
+@@ -189,20 +217,40 @@ const SECTIONS_2: [SectionSchema; 9] = {
+     sections
+ };
+
++/// Section 4 of image format version 3.
++const BODIES_SECTION_3: SectionSchema = SectionSchema {
++    id: 4,
++    name: "bodies",
++    parts: &[part("bodies", true, BODY_LEN_3, BODIES_3)],
++};
++/// Sections 2 to 10 of image format version 3: version 2 with another section 4.
++const SECTIONS_3: [SectionSchema; 9] = {
++    let mut sections = SECTIONS_2;
++    assert!(sections[2].id == BODIES_SECTION_3.id);
++    sections[2] = BODIES_SECTION_3;
++    sections
++};
++
+ /// The test's own tables of `SNAPSHOT.md` section 4, one for each format version.
+ pub struct Versions {
+     one: [SectionSchema; 9],
+     two: [SectionSchema; 9],
++    three: [SectionSchema; 9],
+ }
+
+ pub const SECTIONS: Versions = Versions {
+     one: SECTIONS_1,
+     two: SECTIONS_2,
++    three: SECTIONS_3,
+ };
+
+ impl Tables for Versions {
+     fn of_version(&self, version: u32) -> &[SectionSchema] {
+-        if version == 2 { &self.two } else { &self.one }
++        match version {
++            3 => &self.three,
++            2 => &self.two,
++            _ => &self.one,
++        }
+     }
+ }
+
+@@ -221,7 +269,7 @@ pub struct PartLayout {
+ }
+
+ /// The sections as owned data. Of the test's own tables it is version 1; `compare` turns
+-/// that into version 2 where the other side has the shape record of version 2.
++/// that into version 2 or 3 where the other side has the records of that version.
+ pub fn describe<T: Tables + ?Sized>(tables: &T) -> Vec<PartLayout> {
+     let mut out = Vec::new();
+     for section in tables.of_version(1) {
+@@ -269,20 +317,25 @@ pub fn tiles(parts: &[PartLayout]) -> Result<(), String> {
+     Ok(())
+ }
+
+-/// The length of the shape record, which is what tells the two format versions apart.
+-fn shape_len(parts: &[PartLayout]) -> Option<u32> {
+-    parts
+-        .iter()
+-        .find(|p| p.name == "shapes")
+-        .map(|p| p.record_len)
++/// The lengths of the body and the shape record, which tell the format versions apart.
++fn record_lens(parts: &[PartLayout]) -> [Option<u32>; 2] {
++    ["bodies", "shapes"].map(|name| {
++        let part = parts.iter().find(|p| p.name == name);
++        part.map(|p| p.record_len)
++    })
+ }
+
+-/// `own` with the shape record of format version 2. Every other part stays as it is.
+-fn with_boxes(own: &[PartLayout]) -> Vec<PartLayout> {
++/// `own` with another record of one part. Every other part stays as it is.
++fn with_record(
++    own: &[PartLayout],
++    name: &str,
++    len: u32,
++    fields: &[FieldSchema],
++) -> Vec<PartLayout> {
+     let mut parts = own.to_vec();
+-    for part in parts.iter_mut().filter(|p| p.name == "shapes") {
+-        part.record_len = SHAPE_LEN_2;
+-        part.fields = SHAPES_2
++    for part in parts.iter_mut().filter(|p| p.name == name) {
++        part.record_len = len;
++        part.fields = fields
+             .iter()
+             .map(|f| (f.name.to_string(), f.kind, f.offset))
+             .collect();
+@@ -293,12 +346,20 @@ fn with_boxes(own: &[PartLayout]) -> Vec<PartLayout> {
+ /// The pass rule of the layout test for a schema: `other` is `own`, part for part and
+ /// field for field: section number and name, part name, counted or not, record length, and
+ /// every field's name, kind and offset. `own` is version 1; if `other` has a shape record
+-/// of 104 bytes it is held to version 2, every other part included.
++/// of 104 bytes it is held to version 2, and if it has a body record of 160 bytes as well,
++/// to version 3, every other part included. A body record of 160 bytes beside a shape
++/// record of 80 is of no version.
+ pub fn compare(own: &[PartLayout], other: &[PartLayout]) -> Result<(), String> {
+-    if shape_len(own) == Some(SHAPE_LEN) && shape_len(other) == Some(SHAPE_LEN_2) {
+-        return compare_parts(&with_boxes(own), other);
++    let [bodies, shapes] = record_lens(other);
++    if record_lens(own) != [Some(BODY_LEN), Some(SHAPE_LEN)] || shapes != Some(SHAPE_LEN_2) {
++        return compare_parts(own, other);
++    }
++    let two = with_record(own, "shapes", SHAPE_LEN_2, SHAPES_2);
++    if bodies != Some(BODY_LEN_3) {
++        return compare_parts(&two, other);
+     }
+-    compare_parts(own, other)
++    let three = with_record(&two, "bodies", BODY_LEN_3, BODIES_3);
++    compare_parts(&three, other)
+ }
+
+ fn compare_parts(own: &[PartLayout], other: &[PartLayout]) -> Result<(), String> {
+@@ -786,14 +847,19 @@ fn close(what: &str, got: f64, want: f64, allowed: f64) -> Result<(), String> {
+ /// The pass rule of the layout test for an image: the test's own table tiles it, and every
+ /// value the test put into the world is at the offset, of the size and in the byte order
+ /// that `SNAPSHOT.md` gives, with the meaning it gives (the centre of mass in `position`,
+-/// links as slot numbers, free slots as zeros). In format version 2 every shape in use also
++/// links as slot numbers, free slots as zeros). From format version 2 on every shape in use also
+ /// has a box by the rule of `NETCODE.md` 6: six finite numbers, no minimum above its
+ /// maximum. That the box is the right one is not judged here: the Phase 4 test of the boxes
+-/// in the image compares it with the shape's exact box (`acceptance/tests/p04_image.rs`).
++/// in the image compares it with the shape's exact box (`acceptance/tests/p04_image.rs`). In
++/// format version 3 the mass the host set is 0 for every body: no world of this rule sets one
++/// (AT-05-04 does, `acceptance/tests/p05_mass.rs`).
+ pub fn check(bytes: &[u8], want: &ExpectImage, limits: &Limits) -> Result<(), String> {
+     let fields = image::walk(bytes, &SECTIONS)
+         .map_err(|why| format!("the layout of SNAPSHOT.md does not fit the image: {why}"))?;
+-    let boxes = image::format_version(bytes) == 2;
++    let version = image::format_version(bytes);
++    let boxes = version >= 2;
++    let set_masses = version >= 3;
++    let body_len = if set_masses { BODY_LEN_3 } else { BODY_LEN };
+     let shape_len = if boxes { SHAPE_LEN_2 } else { SHAPE_LEN };
+     let r = Reader { bytes, fields };
+
+@@ -856,7 +922,7 @@ pub fn check(bytes: &[u8], want: &ExpectImage, limits: &Limits) -> Result<(), St
+             1 => {}
+             0 => {
+                 let start = r.at("bodies", k, "in_use")? + 4;
+-                let end = r.at("bodies", k, "generation")? + BODY_LEN as usize;
++                let end = r.at("bodies", k, "generation")? + body_len as usize;
+                 if bytes[start..end].iter().any(|&b| b != 0) {
+                     return Err(format!("free body slot {k} is not zero after in_use"));
+                 }
+@@ -940,6 +1006,9 @@ pub fn check(bytes: &[u8], want: &ExpectImage, limits: &Limits) -> Result<(), St
+         r.same("bodies", k, "gravity_scale", &[b.gravity_scale])?;
+         r.same("bodies", k, "linear_damping", &[b.linear_damping])?;
+         r.same("bodies", k, "angular_damping", &[b.angular_damping])?;
++        if set_masses {
++            r.same("bodies", k, "set_mass", &[0.0])?;
++        }
+         let inverse_mass = f64::from(r.floats("bodies", k, "inverse_mass", 1)?[0]);
+         let inverse_inertia = r.floats("bodies", k, "inverse_inertia", 3)?;
+         match &b.mass {

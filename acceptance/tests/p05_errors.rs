@@ -183,12 +183,31 @@ fn random_handle(rng: &mut Rng, k: usize) -> u64 {
 // Catches: an index used without a check; a generation that is not compared (a destroyed body
 // whose slot lives again); a handle that says neither which kind of thing nor which world it
 // names, so that a shape is taken for a body and a body of one world for a body of another;
-// a pointer given out as a handle; a refused call that changes a world or writes a result.
-// Negative checks (N-oracle): the engine's own handles, generation and index only, are the same number for the
-// first body and the first shape and in two worlds, so a library that passed them on would accept the wrong ones;
-// and each call accepts the right handle.
+// a pointer given out as a handle (a random number then crashes the process); a refused call
+// that changes a world or writes a result.
+// Negative checks (N-oracle): the engine's own handles, generation and index only, are the
+// same number for the first body and the first shape and in two worlds, so a library that
+// passed them on would accept the wrong ones; and each call accepts the right handle.
+// It runs in a child of this test for two reasons: the worlds belong to the process, so a
+// random number could name a living world of a test that runs beside this one and destroy it;
+// and a crash is then a failure of this test and not the end of the others.
 #[test]
 fn at_05_02_bad_handles() {
+    const NAME: &str = "at_05_02_bad_handles";
+    if child::part().is_some() {
+        bad_handles();
+        child::done();
+        return;
+    }
+    let ended = child::run(NAME, "handles");
+    assert!(
+        ended.finished,
+        "the process that gives bad handles did not get to its end: {}",
+        ended.told
+    );
+}
+
+fn bad_handles() {
     // The collision that the C handles must not have.
     let first = || {
         let mut world = base::new_world(&base::config(
@@ -358,12 +377,14 @@ fn forced_panic() {
         steps(hit, 3);
         steps(other, 3);
         steps(twin.world[1], 3);
-        let (before, states_before) = (hash(other), states(hit));
         assert_eq!(
             last_error(hit).0.status,
             0,
             "seed {seed:#x}: no call on this world has failed yet"
         );
+        // `states` asks for the count first, with no room: `BufferTooSmall`, which is recorded.
+        let (before, states_before) = (hash(other), states(hit));
+        assert_eq!(last_error(hit).0.status, BUFFER_TOO_SMALL, "seed {seed:#x}");
 
         // SAFETY: a handle may be any number.
         let status = unsafe { phys_debug_force_panic(hit) };
@@ -413,7 +434,8 @@ fn forced_panic() {
         let (detail, message) = last_error(hit);
         assert_eq!(
             detail.status, PANIC,
-            "seed {seed:#x}: the last error is the panic and not a refusal after it"
+            "seed {seed:#x}: the last error is the panic, and neither a `WorldPoisoned` nor the \
+             `BufferTooSmall` of a copy made after it"
         );
         assert!(
             !message.is_empty(),

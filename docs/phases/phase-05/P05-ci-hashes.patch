@@ -1,0 +1,70 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 6e33c2b..3cc0e8a 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -79,7 +79,8 @@ jobs:
+
+       # The tests of AT-03-09 wrote one file each in each of the two test steps above
+       # (at_03_09_same_hashes_run_against_run in acceptance/tests/p03_determinism.rs, and
+-      # at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4 in p04_determinism.rs).
++      # at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4 in p04_determinism.rs,
++      # ..._of_phase_5 in p05_determinism.rs: the last through the C interface).
+       # The step runs after a failure too, and fails if there is no file at all. One that is
+       # missing among others is found by the job `hashes`.
+       - name: Upload the state hashes
+@@ -90,6 +91,7 @@ jobs:
+           path: |
+             target/tmp/p03-hashes-*.txt
+             target/tmp/p04-hashes-*.txt
++            target/tmp/p05-hashes-*.txt
+           if-no-files-found: error
+
+       - name: Build for wasm32
+@@ -103,6 +105,38 @@ jobs:
+       - name: Gate self-test
+         run: python tools/gate/selftest.py
+
++      # CI has no Unity (docs/phases/phase-05/PLAN.md section 9). The rules of the C interface
++      # are tested by the p05 tests above, which link the library into a Rust program. This step
++      # shows that the shared library itself can be built, loaded and called from outside Rust.
++      - name: Build the native library
++        run: cargo build -p phys_ffi --release --locked
++
++      - name: Load the native library and call it
++        shell: python
++        run: |
++          import ctypes
++          import pathlib
++          import sys
++
++          NAMES = {"win32": "phys_ffi.dll", "linux": "libphys_ffi.so", "darwin": "libphys_ffi.dylib"}
++          # docs/phases/phase-05/PLAN.md section 4.
++          FUNCTIONS = """
++              phys_abi_version phys_world_create phys_world_destroy phys_world_step
++              phys_world_state_hash phys_world_last_error phys_body_create phys_body_destroy
++              phys_body_set_mass phys_shape_create phys_shape_destroy phys_bodies_copy_states
++              phys_debug_force_panic
++          """.split()
++          library = ctypes.CDLL(str(pathlib.Path("target/release", NAMES[sys.platform]).resolve()))
++          missing = [name for name in FUNCTIONS if not hasattr(library, name)]
++          library.phys_abi_version.restype = ctypes.c_uint32
++          version = library.phys_abi_version()
++          library.phys_world_destroy.argtypes = [ctypes.c_uint64]
++          library.phys_world_destroy.restype = ctypes.c_uint32
++          status = library.phys_world_destroy(0)
++          print(f"{NAMES[sys.platform]}: missing functions {missing}, version {version:#x}, destroy(0) = {status}")
++          # Version 1.0; code 1 is InvalidHandle.
++          sys.exit(0 if not missing and version == 0x10000 and status == 1 else 1)
++
+   # Says which systems got no machine, and asks for another try. A job that started and then
+   # failed, hung or was cancelled is not one of them: that is a result. "Re-run failed jobs"
+   # would repeat it too, so after such a result no other try is asked for. If this job
+@@ -224,7 +258,7 @@ jobs:
+           SYSTEMS = ["windows-x86_64", "linux-x86_64", "macos-aarch64"]
+           BUILDS = ["debug", "release"]
+           # One family of files for each phase whose scenes are hashed (docs/ROADMAP.md E5).
+-          FAMILIES = ["p03-hashes", "p04-hashes"]
++          FAMILIES = ["p03-hashes", "p04-hashes", "p05-hashes"]
+           # AT-03-09 names four platforms. This workflow builds wasm32 and has no test runner for it.
+           NOT_RUN = ["wasm32, debug and release: built by the checks job, never run (no test runner in CI)"]
+           # Systems that got no machine in this try.

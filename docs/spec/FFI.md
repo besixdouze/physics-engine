@@ -1,7 +1,9 @@
 # The C interface (FFI)
 
-Phase 1, written 2026-12-02. **Status: proposed.** No code exists. Nothing here has been
-compiled or called from Unity. Rust is not installed on this PC.
+Phase 1, written 2026-12-02. **Status: proposed.** Since the Phase 5 plan run (2026-12-16) the
+13 functions of that phase and their structs exist as stubs; none of them works yet. What that
+phase builds, byte for byte, is `docs/phases/phase-05/PLAN.md` section 4. Notes marked "Phase 5
+plan" below are that plan's proposals.
 
 `phys_ffi` is a C library (`cdylib`) around `phys_world` and `phys_toolkit`. Unity's C#
 wrapper, a later Unreal plugin and the C++ test program all use the same header.
@@ -44,6 +46,10 @@ this document does not.
 
 - Worlds, bodies, shapes and joints are `u64` handles: generation and index
   (`ARCHITECTURE.md` 3). 0 is "none".
+- [PROPOSED, Phase 5 plan] **A handle of the C interface also says its kind and its world**
+  (`docs/phases/phase-05/PLAN.md` section 5). The engine's own handles do not, so a body of one
+  world would pass for a body of another. **The price: a C handle is good on one machine only.
+  Never send it to a peer, save it or hash it;** use `user_tag` to name a body for others.
 - **World handles** index a registry inside `phys_ffi`. A null, stale, random or
   wrong-kind handle returns `InvalidHandle`. It is an array lookup and a generation
   compare, never a pointer dereference, so a bad handle cannot be undefined behaviour.
@@ -65,7 +71,8 @@ this document does not.
 The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
 `InvalidHandle`, 2 `InvalidArgument`, 3 `CapacityExceeded`, 4 `WorldPoisoned`, 5 `Busy`,
 6 `BufferTooSmall`, 7 `BadImage`, 8 `VersionMismatch`, 9 `AssetMissing`, 10
-`AssetMismatch`, 11 `NonFinite`, 12 `Panic`, 13 `FpEnvironment`, 14 `Unsupported`.
+`AssetMismatch`, 11 `NonFinite`, 12 `Panic`, 13 `FpEnvironment`, 14 `Unsupported`, 15
+`OutOfMemory` [PROPOSED, Phase 5 plan].
 
 - A failed call changes nothing (all or nothing). The two exceptions are `Panic` and
   `NonFinite`: they poison the world (section 4; `ARCHITECTURE.md` 7).
@@ -91,8 +98,10 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
     compile-time check), and the build profile is in the locked configuration.
   - Stack overflow. The core uses no recursion; tree walks use fixed-size explicit stacks.
   - Running out of memory. Allocation happens only in create, register and `reserve`
-    calls, through fallible reservation that returns `CapacityExceeded`. `step()` never
-    allocates.
+    calls, through fallible reservation that returns `OutOfMemory` [PROPOSED, Phase 5 plan;
+    the first text said `CapacityExceeded`, which tells a host to ask for more. Today such a
+    call still ends the process]. `step()` never allocates. On a system that hands out memory
+    it does not have, the end can still come at the first write.
   - A panic while already panicking.
   "Never abort the host editor" is therefore a goal with these named exceptions.
 
@@ -134,6 +143,9 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
 
 - Queries take a pointer to a query struct and fill a caller buffer with hits in the
   documented order. Batched ray casts take an array of rays.
+- [PROPOSED, Phase 5 plan, section 11] **A ray that starts inside a shape** does not hit that
+  shape, as in Unity, unless the query struct has the flag `HIT_FROM_INSIDE`. The engine's own
+  rule (a hit at distance 0, AT-04-06) does not change.
 - `phys_asset_register_hull` and `phys_asset_register_mesh` take vertex and index buffers
   and an asset ID, copy what they need, and return the content hash.
 - `phys_world_write_image` and `phys_world_read_image` move the portable image as bytes

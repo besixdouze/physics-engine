@@ -3,3 +3,20 @@ __pycache__/
 docs/phases/**/logs/
 docs/references/ogc-video-transcript.txt
 .claude/settings.local.json
+
+# Unity: the native library that run_tests.py builds into the package, and what the editor
+# makes in the test project. Of its settings only the editor version is kept: the editor
+# writes the others anew with its own defaults.
+integrations/unity/com.physics-engine.unity/Plugins/
+integrations/unity/com.physics-engine.unity/Plugins.meta
+integrations/unity/TestProject/Library/
+integrations/unity/TestProject/Logs/
+integrations/unity/TestProject/Temp/
+integrations/unity/TestProject/UserSettings/
+integrations/unity/TestProject/obj/
+integrations/unity/TestProject/*.csproj
+integrations/unity/TestProject/*.sln
+integrations/unity/TestProject/*.slnx
+integrations/unity/TestProject/Packages/packages-lock.json
+integrations/unity/TestProject/ProjectSettings/*
+!integrations/unity/TestProject/ProjectSettings/ProjectVersion.txt

@@ -4498,6 +4498,39 @@ is about the lab, not the engine.**
   another finding (m10 of the Phase 3 gate review): `docs/phases/phase-05/PLAN.md` section 7.
 - Approved by user: **yes (2026-12-16), the words above.**
 
+### D-048: The choices of the Phase 5 plan (proposed, 2026-12-16)
+- Phase: 5 (plan run). Each is written out in `docs/phases/phase-05/PLAN.md`; the number of the
+  section is given.
+- Decision, proposed:
+  1. **A set mass** (6; K21): the mass is the host's, the centre of mass that of the shapes, the
+     inertia that of the shapes times (set mass / mass of the shapes). New state: image format,
+     determinism and engine version 3, body record 160 bytes.
+  2. **A set mass and no shape** (6): 1 kg m^2 about each axis, as measured in Unity.
+  3. **A bad mass is refused** (6), where Unity takes 1e-7.
+  4. **`OutOfMemory` = 15** (7; m10), from every call that takes memory.
+  5. **C handles carry the kind and the world's place** (5). They are not the engine's handles
+     and must not be sent to another machine. 64 worlds at once.
+  6. **The last error** of a poisoned world is kept (4.3).
+  7. **Rays from inside a collider** (11): the engine's rule stays; the host layer leaves such
+     hits out, as Unity does, unless the query asks for them. Built with the queries, Phase 11.
+  8. **The tick of a Unity world** (8) can be given in nanoseconds, because
+     `Time.fixedDeltaTime` is a float and misses a server's tick by 1 ns.
+  9. **No C header and no `cbindgen` in Phase 5** (15, U2; K7). Phase 11 has the first C or C++
+     user and decides.
+  10. **CI has no Unity** (9.3): it runs the C functions from Rust and loads the library; the
+     Unity tests run on your PC.
+  11. **macOS without a machine** (`P05-ci.patch`): the run stays red, says "NOT RUN", and is
+     started again up to five times; the hash comparison judges the systems that ran.
+  12. **The spike** (10) is done on 6000.3.9f1. Whether 6000.6.3f1 may be installed for it is
+     asked again (D-007, BC-21).
+- Options considered: with each choice, in the sections named.
+- Why: with each choice.
+- Evidence: PLAN.md section 17 (a throwaway engine, 32 wrong ones, Unity 6000.3.9f1);
+  `docs/phases/phase-05/NOTES.md`.
+- What would make us change it: your no to any of them. For 2: a Unity version that does it
+  another way. For 11: GitHub changes its words for a job that no machine took.
+- Approved by user: **no, asked.**
+
 ---
 
 ## Questions to post to developers of co-op games

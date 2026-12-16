@@ -284,6 +284,23 @@ fn shapeless(total: f64) -> Stored {
     }
 }
 
+/// The velocities after an impulse on a body at rest, in the arithmetic `docs/DECISIONS.md`
+/// D-033 fixes for the engine: `f64`, every result rounded to `f32` once. The model of
+/// `support/p03_push.rs` computes in `f32` throughout; its own rounding, through the rotation
+/// matrix and back, can pass `PUSH_ULP` here, where the three moments are equal and the
+/// rule's largest term has no room to spare.
+fn pushed(stored: &Stored, start: &Pose, impulse: V3, point: V3) -> (V3, V3) {
+    let r = sub(point, push::world_center(stored, start.origin, start.q));
+    let turn = mat_vec(
+        push::inverse_inertia_world(stored, start.q),
+        cross(r, impulse),
+    );
+    (
+        v3_of(v3_to_f32(scale(impulse, 1.0 / stored.mass))),
+        v3_of(v3_to_f32(turn)),
+    )
+}
+
 // Catches: a body with a mass and no shape that takes no push, as before this phase; one that
 // has an infinite inertia and does not turn; one whose inertia grows with the mass; a force
 // divided by the mass of the last shape; gravity that depends on the mass.
@@ -310,15 +327,15 @@ fn at_05_04_a_set_mass_without_a_shape() {
                 v: [0.0; 3],
                 w: [0.0; 3],
             };
-            let (v, w) = push::impulse_model_reference(&want, &start, impulse, point);
             let rule = |after| push::impulse_rule(&want, &start, impulse, point, after, PUSH_ULP);
-            rule((v, w)).expect("the reference model of an impulse passes its rule");
+            rule(pushed(&want, &start, impulse, point))
+                .expect("the reference model of an impulse passes its rule");
             if (total - 1.0).abs() > 0.01 && norm(cross(point, impulse)) > 1.0e-3 * size {
                 let heavy = Stored {
                     moments: [total; 3],
                     ..want
                 };
-                let wrong = push::impulse_model_reference(&heavy, &start, impulse, point);
+                let wrong = pushed(&heavy, &start, impulse, point);
                 assert!(
                     rule(wrong).is_err(),
                     "N-oracle, {at}: a moment that equals the mass {total} passes the rule"
@@ -609,7 +626,8 @@ fn at_05_04_the_c_interface_sets_the_same_mass() {
         for case in 0..CASES {
             let at = format!("seed {seed:#x}, case {case}");
             let mut d = Draw::new(&mut rng, case);
-            let masses = [0; 4].map(|_: i32| set_mass(&mut d) as f32);
+            // The corner cases of `Draw` give one value for every draw, so each gets a factor.
+            let masses = [1.0, 2.0, 5.0, 3.0].map(|k| (k * set_mass(&mut d)) as f32);
             let c_world = abi::world(&abi::world_desc(abi::ENGINE));
             let mut caps = base::capacities(16, 16, 1);
             caps.pairs = 256;

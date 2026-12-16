@@ -102,6 +102,8 @@ An arrow points at what a crate may use. Nothing points the other way, and nothi
   create and destroy calls in the same order get the same handles.
 - A slot whose generation reaches `u32::MAX` is retired and never reused; a counter
   reports retired slots.
+- These are the handles of the Rust API, the image and the state hash. The handles of the C
+  interface also carry the kind and the world (`FFI.md` 2; [PROPOSED], Phase 5 plan).
 
 ## 4. Data layout
 
@@ -351,9 +353,12 @@ world.debug_contacts() / debug_islands() / debug_joint_errors() / counters()    
     with no mass (`Unsupported`). "No mass" is read from what the body stores: inverse
     mass 0 and inverse inertia 0. Unit test:
     `world::tests::a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing`.
-    **Planned, not built:** a mass that the host sets on a body, with or without shapes,
-    as Unity's `Rigidbody.mass` (`docs/STATUS.md`, known limit K21). When it exists, a
-    body with a set mass takes the three calls.
+    **Planned for the Phase 5 build run, not built:** a mass that the host sets on a body,
+    with or without shapes, as Unity's `Rigidbody.mass` (`docs/STATUS.md`, known limit K21;
+    the rule: `docs/phases/phase-05/PLAN.md` section 6). When it exists, a body with a set
+    mass takes the three calls. `BodyDesc.mass`, `World::set_body_mass`, and for the C
+    interface `World::body_slots`, `World::body_at` and the handles as bits are in the code
+    as stubs.
   - **`create_shape` with a hull whose asset is not registered in the world returns
     `AssetMissing`** (it was `InvalidArgument`), the same error the loader and the
     restore give for the same fact. A number of the description that is out of range is
@@ -410,6 +415,7 @@ One enum, with fixed numbers that the C ABI reuses (`FFI.md` 3).
 | 12 | `Panic` | a Rust panic was caught at the boundary (FFI) |
 | 13 | `FpEnvironment` | the calling thread's float settings would change results (FFI) |
 | 14 | `Unsupported` | valid request this build cannot do |
+| 15 | `OutOfMemory` | the system gave no memory; nothing changed. **[PROPOSED, Phase 5 plan: the code has its number, and no call returns it yet]** (`docs/phases/phase-05/PLAN.md` section 7) |
 
 Where the code returns `Unsupported` (`docs/DECISIONS.md` D-038 i and D-039; the Phase 4
 calls: D-046, finding m6 of the gate review):
