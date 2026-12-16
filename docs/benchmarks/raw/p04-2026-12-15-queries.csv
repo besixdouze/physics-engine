@@ -1,0 +1,102 @@
+# phys_bench queries
+# arguments: queries --out docs/benchmarks/raw/p04-2026-12-15-queries.csv --note "cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)" --note "memory: 34262806528 bytes" --note "os: Microsoft Windows 11 Home 10.0.26300, power plan High performance" --note "rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file" --note "commit ad3b1a8, working tree clean when the runs began" --note "command: cargo run --release --locked -q -p phys_bench -- queries --out docs/benchmarks/raw/p04-2026-12-15-queries.csv, with these notes"
+# os: windows, arch: x86_64
+# build: release
+# RUSTFLAGS in the environment of this run: (not set)
+# threads: 1 (the engine has no threads yet)
+# image format version 2, determinism version 2, engine version 2 (read from the header of an image this run wrote)
+# note (as given on the command line): cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)
+# note (as given on the command line): memory: 34262806528 bytes
+# note (as given on the command line): os: Microsoft Windows 11 Home 10.0.26300, power plan High performance
+# note (as given on the command line): rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file
+# note (as given on the command line): commit ad3b1a8, working tree clean when the runs began
+# note (as given on the command line): command: cargo run --release --locked -q -p phys_bench -- queries --out docs/benchmarks/raw/p04-2026-12-15-queries.csv, with these notes
+# every timing: 100 calls that are not timed, then 1000 samples timed one by one, 5 runs. median_ns and p99_ns are nearest-rank values of one run's samples
+# the row with run = median-of-5: median_ns is the median of the 5 medians, min_median_ns and max_median_ns are their spread, p99_ns is the median of the 5 p99, worst_ns is the worst sample of all runs
+bench,case,size,run,samples,median_ns,p99_ns,worst_ns,min_median_ns,max_median_ns,per_item_ns,over_16_7_ms,awake_min,awake_max,refused,bytes
+# queries: `size` bodies, the shapes of the step benchmark (sphere, box, capsule and hull in turn, every fifth body with a second shape), in a cubic room of 8 m^3 for each body, after 10 ticks. One sample is 256 queries with seeded inputs; per_item_ns is one query
+# queries: rays start in the room in any direction and are 50 m long. The sphere has a radius of 1 m, the box has sides of 2 m and any rotation
+queries,World::ray_cast,100,1,1000,128900,177300,250400,,,503.516,0,,,,
+queries,World::ray_cast,100,2,1000,129000,162200,264900,,,503.906,0,,,,
+queries,World::ray_cast,100,3,1000,129100,191700,332900,,,504.297,0,,,,
+queries,World::ray_cast,100,4,1000,129400,183200,221200,,,505.469,0,,,,
+queries,World::ray_cast,100,5,1000,129000,150600,213000,,,503.906,0,,,,
+queries,World::ray_cast,100,median-of-5,5000,129000,177300,332900,128900,129400,503.906,0,,,,
+# queries: World::ray_cast, 100 bodies with 120 shapes: 54 results in 256 queries
+queries,World::ray_cast_all,100,1,1000,135600,178300,218200,,,529.688,0,,,,
+queries,World::ray_cast_all,100,2,1000,135600,185400,249400,,,529.688,0,,,,
+queries,World::ray_cast_all,100,3,1000,136200,205400,294700,,,532.031,0,,,,
+queries,World::ray_cast_all,100,4,1000,135800,203500,300500,,,530.469,0,,,,
+queries,World::ray_cast_all,100,5,1000,151400,254800,392500,,,591.406,0,,,,
+queries,World::ray_cast_all,100,median-of-5,5000,135800,203500,392500,135600,151400,530.469,0,,,,
+# queries: World::ray_cast_all, 100 bodies with 120 shapes: 65 results in 256 queries
+queries,World::overlap; sphere,100,1,1000,124900,223000,303200,,,487.891,0,,,,
+queries,World::overlap; sphere,100,2,1000,122400,215700,311500,,,478.125,0,,,,
+queries,World::overlap; sphere,100,3,1000,123400,191700,277100,,,482.031,0,,,,
+queries,World::overlap; sphere,100,4,1000,121600,190500,245700,,,475.000,0,,,,
+queries,World::overlap; sphere,100,5,1000,123600,226200,286200,,,482.812,0,,,,
+queries,World::overlap; sphere,100,median-of-5,5000,123400,215700,311500,121600,124900,482.031,0,,,,
+# queries: World::overlap; sphere, 100 bodies with 120 shapes: 321 results in 256 queries
+queries,World::overlap; box,100,1,1000,299600,450800,577100,,,1170.312,0,,,,
+queries,World::overlap; box,100,2,1000,305400,442300,585400,,,1192.969,0,,,,
+queries,World::overlap; box,100,3,1000,301400,434900,535400,,,1177.344,0,,,,
+queries,World::overlap; box,100,4,1000,300400,442700,484700,,,1173.438,0,,,,
+queries,World::overlap; box,100,5,1000,303800,453000,504900,,,1186.719,0,,,,
+queries,World::overlap; box,100,median-of-5,5000,301400,442700,585400,299600,305400,1177.344,0,,,,
+# queries: World::overlap; box, 100 bodies with 120 shapes: 561 results in 256 queries
+queries,World::ray_cast,1000,1,1000,621000,888100,1129800,,,2425.781,0,,,,
+queries,World::ray_cast,1000,2,1000,602000,735600,787400,,,2351.562,0,,,,
+queries,World::ray_cast,1000,3,1000,603100,768300,882800,,,2355.859,0,,,,
+queries,World::ray_cast,1000,4,1000,601800,730600,824200,,,2350.781,0,,,,
+queries,World::ray_cast,1000,5,1000,609700,746600,882200,,,2381.641,0,,,,
+queries,World::ray_cast,1000,median-of-5,5000,603100,746600,1129800,601800,621000,2355.859,0,,,,
+# queries: World::ray_cast, 1000 bodies with 1200 shapes: 94 results in 256 queries
+queries,World::ray_cast_all,1000,1,1000,662700,897900,3819800,,,2588.672,0,,,,
+queries,World::ray_cast_all,1000,2,1000,662800,836800,1081400,,,2589.062,0,,,,
+queries,World::ray_cast_all,1000,3,1000,659100,793200,939300,,,2574.609,0,,,,
+queries,World::ray_cast_all,1000,4,1000,655800,810600,878600,,,2561.719,0,,,,
+queries,World::ray_cast_all,1000,5,1000,656100,799000,940000,,,2562.891,0,,,,
+queries,World::ray_cast_all,1000,median-of-5,5000,659100,810600,3819800,655800,662800,2574.609,0,,,,
+# queries: World::ray_cast_all, 1000 bodies with 1200 shapes: 132 results in 256 queries
+queries,World::overlap; sphere,1000,1,1000,323100,487200,566700,,,1262.109,0,,,,
+queries,World::overlap; sphere,1000,2,1000,313800,424000,534400,,,1225.781,0,,,,
+queries,World::overlap; sphere,1000,3,1000,313100,424300,573700,,,1223.047,0,,,,
+queries,World::overlap; sphere,1000,4,1000,311600,402900,499400,,,1217.188,0,,,,
+queries,World::overlap; sphere,1000,5,1000,312500,405800,508600,,,1220.703,0,,,,
+queries,World::overlap; sphere,1000,median-of-5,5000,313100,424000,573700,311600,323100,1223.047,0,,,,
+# queries: World::overlap; sphere, 1000 bodies with 1200 shapes: 345 results in 256 queries
+queries,World::overlap; box,1000,1,1000,572300,710000,829000,,,2235.547,0,,,,
+queries,World::overlap; box,1000,2,1000,572700,741700,815700,,,2237.109,0,,,,
+queries,World::overlap; box,1000,3,1000,572200,709100,836900,,,2235.156,0,,,,
+queries,World::overlap; box,1000,4,1000,573200,836100,934700,,,2239.062,0,,,,
+queries,World::overlap; box,1000,5,1000,572400,730200,833900,,,2235.938,0,,,,
+queries,World::overlap; box,1000,median-of-5,5000,572400,730200,934700,572200,573200,2235.938,0,,,,
+# queries: World::overlap; box, 1000 bodies with 1200 shapes: 631 results in 256 queries
+queries,World::ray_cast,10000,1,1000,2869200,3321800,4048300,,,11207.812,0,,,,
+queries,World::ray_cast,10000,2,1000,2860500,3656600,4141800,,,11173.828,0,,,,
+queries,World::ray_cast,10000,3,1000,2861700,4161200,5439700,,,11178.516,0,,,,
+queries,World::ray_cast,10000,4,1000,2867500,3709600,4184100,,,11201.172,0,,,,
+queries,World::ray_cast,10000,5,1000,2886800,4132400,4477100,,,11276.562,0,,,,
+queries,World::ray_cast,10000,median-of-5,5000,2867500,3709600,5439700,2860500,2886800,11201.172,0,,,,
+# queries: World::ray_cast, 10000 bodies with 12000 shapes: 161 results in 256 queries
+queries,World::ray_cast_all,10000,1,1000,3635500,4438500,5070600,,,14201.172,0,,,,
+queries,World::ray_cast_all,10000,2,1000,3623600,4073300,4884500,,,14154.688,0,,,,
+queries,World::ray_cast_all,10000,3,1000,3649300,5226700,11663100,,,14255.078,0,,,,
+queries,World::ray_cast_all,10000,4,1000,3633400,4181000,4861700,,,14192.969,0,,,,
+queries,World::ray_cast_all,10000,5,1000,3634200,4699700,5197000,,,14196.094,0,,,,
+queries,World::ray_cast_all,10000,median-of-5,5000,3634200,4438500,11663100,3623600,3649300,14196.094,0,,,,
+# queries: World::ray_cast_all, 10000 bodies with 12000 shapes: 316 results in 256 queries
+queries,World::overlap; sphere,10000,1,1000,1228800,1725100,2150000,,,4800.000,0,,,,
+queries,World::overlap; sphere,10000,2,1000,1222600,1450600,1632900,,,4775.781,0,,,,
+queries,World::overlap; sphere,10000,3,1000,1222600,1519300,1697900,,,4775.781,0,,,,
+queries,World::overlap; sphere,10000,4,1000,1272700,1655000,2123000,,,4971.484,0,,,,
+queries,World::overlap; sphere,10000,5,1000,1222700,1456800,1898500,,,4776.172,0,,,,
+queries,World::overlap; sphere,10000,median-of-5,5000,1222700,1519300,2150000,1222600,1272700,4776.172,0,,,,
+# queries: World::overlap; sphere, 10000 bodies with 12000 shapes: 381 results in 256 queries
+queries,World::overlap; box,10000,1,1000,1729200,2178100,2571500,,,6754.688,0,,,,
+queries,World::overlap; box,10000,2,1000,1702100,1980300,2226500,,,6648.828,0,,,,
+queries,World::overlap; box,10000,3,1000,1717900,2237000,2716500,,,6710.547,0,,,,
+queries,World::overlap; box,10000,4,1000,1697900,2081400,2391300,,,6632.422,0,,,,
+queries,World::overlap; box,10000,5,1000,1721800,2110100,2270700,,,6725.781,0,,,,
+queries,World::overlap; box,10000,median-of-5,5000,1717900,2110100,2716500,1697900,1729200,6710.547,0,,,,
+# queries: World::overlap; box, 10000 bodies with 12000 shapes: 696 results in 256 queries

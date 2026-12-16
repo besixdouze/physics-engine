@@ -1,0 +1,118 @@
+# phys_bench snapshots
+# arguments: snapshots --out docs/benchmarks/raw/p04-2026-12-15-snapshots.csv --note "cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)" --note "memory: 34262806528 bytes" --note "os: Microsoft Windows 11 Home 10.0.26300, power plan High performance" --note "rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file" --note "commit ad3b1a8, working tree clean when the runs began" --note "command: cargo run --release --locked -q -p phys_bench -- snapshots --out docs/benchmarks/raw/p04-2026-12-15-snapshots.csv, with these notes"
+# os: windows, arch: x86_64
+# build: release
+# RUSTFLAGS in the environment of this run: (not set)
+# threads: 1 (the engine has no threads yet)
+# image format version 2, determinism version 2, engine version 2 (read from the header of an image this run wrote)
+# note (as given on the command line): cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)
+# note (as given on the command line): memory: 34262806528 bytes
+# note (as given on the command line): os: Microsoft Windows 11 Home 10.0.26300, power plan High performance
+# note (as given on the command line): rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file
+# note (as given on the command line): commit ad3b1a8, working tree clean when the runs began
+# note (as given on the command line): command: cargo run --release --locked -q -p phys_bench -- snapshots --out docs/benchmarks/raw/p04-2026-12-15-snapshots.csv, with these notes
+# every timing: 100 calls that are not timed, then 1000 samples timed one by one, 5 runs. median_ns and p99_ns are nearest-rank values of one run's samples
+# the row with run = median-of-5: median_ns is the median of the 5 medians, min_median_ns and max_median_ns are their spread, p99_ns is the median of the 5 p99, worst_ns is the worst sample of all runs
+bench,case,size,run,samples,median_ns,p99_ns,worst_ns,min_median_ns,max_median_ns,per_item_ns,over_16_7_ms,awake_min,awake_max,refused,bytes
+# snapshots: the world of the step benchmark with `size` bodies, after 100 ticks. One sample is one call. bytes is the size of what is written or read; per_item_ns is the time for one byte
+# snapshots: save_rollback writes into a snapshot that was saved into once before, so its buffer has its size. read_image builds a new world from the image with all of the loader's checks; the new world is dropped after the clock has stopped
+snapshots,World::save_rollback,100,1,1000,5600,10000,35600,,,0.199,0,,,,28168
+snapshots,World::save_rollback,100,2,1000,5600,5700,7000,,,0.199,0,,,,28168
+snapshots,World::save_rollback,100,3,1000,5600,8800,54900,,,0.199,0,,,,28168
+snapshots,World::save_rollback,100,4,1000,5500,5600,7500,,,0.195,0,,,,28168
+snapshots,World::save_rollback,100,5,1000,5500,9000,12100,,,0.195,0,,,,28168
+snapshots,World::save_rollback,100,median-of-5,5000,5600,8800,54900,5500,5600,0.199,0,,,,28168
+snapshots,World::restore_rollback,100,1,1000,28900,47900,111000,,,1.026,0,,,,28168
+snapshots,World::restore_rollback,100,2,1000,28900,46900,110800,,,1.026,0,,,,28168
+snapshots,World::restore_rollback,100,3,1000,28900,45600,104700,,,1.026,0,,,,28168
+snapshots,World::restore_rollback,100,4,1000,28900,46800,95000,,,1.026,0,,,,28168
+snapshots,World::restore_rollback,100,5,1000,29000,47200,79200,,,1.030,0,,,,28168
+snapshots,World::restore_rollback,100,median-of-5,5000,28900,46900,111000,28900,29000,1.026,0,,,,28168
+snapshots,World::write_image,100,1,1000,6100,9000,10800,,,0.214,0,,,,28488
+snapshots,World::write_image,100,2,1000,6100,8700,17800,,,0.214,0,,,,28488
+snapshots,World::write_image,100,3,1000,6100,9700,13700,,,0.214,0,,,,28488
+snapshots,World::write_image,100,4,1000,6100,7500,41900,,,0.214,0,,,,28488
+snapshots,World::write_image,100,5,1000,6100,9100,25100,,,0.214,0,,,,28488
+snapshots,World::write_image,100,median-of-5,5000,6100,9000,41900,6100,6100,0.214,0,,,,28488
+snapshots,World::read_image,100,1,1000,56600,90400,125600,,,1.987,0,,,,28488
+snapshots,World::read_image,100,2,1000,44100,74700,125900,,,1.548,0,,,,28488
+snapshots,World::read_image,100,3,1000,50300,62600,110500,,,1.766,0,,,,28488
+snapshots,World::read_image,100,4,1000,50300,65300,254600,,,1.766,0,,,,28488
+snapshots,World::read_image,100,5,1000,50300,60400,106700,,,1.766,0,,,,28488
+snapshots,World::read_image,100,median-of-5,5000,50300,65300,254600,44100,56600,1.766,0,,,,28488
+# snapshots: checked at 100 bodies: a restore after 3 more ticks gives the saved hash, and the world loaded from the image has the saved hash
+snapshots,World::save_rollback,200,1,1000,11500,15200,41100,,,0.204,0,,,,56248
+snapshots,World::save_rollback,200,2,1000,11500,18300,72300,,,0.204,0,,,,56248
+snapshots,World::save_rollback,200,3,1000,11500,13300,34300,,,0.204,0,,,,56248
+snapshots,World::save_rollback,200,4,1000,11500,12900,22600,,,0.204,0,,,,56248
+snapshots,World::save_rollback,200,5,1000,11500,14400,37900,,,0.204,0,,,,56248
+snapshots,World::save_rollback,200,median-of-5,5000,11500,14400,72300,11500,11500,0.204,0,,,,56248
+snapshots,World::restore_rollback,200,1,1000,62600,92500,251000,,,1.113,0,,,,56248
+snapshots,World::restore_rollback,200,2,1000,62600,79800,154300,,,1.113,0,,,,56248
+snapshots,World::restore_rollback,200,3,1000,62600,103700,142500,,,1.113,0,,,,56248
+snapshots,World::restore_rollback,200,4,1000,62700,117800,228000,,,1.115,0,,,,56248
+snapshots,World::restore_rollback,200,5,1000,62600,88100,206600,,,1.113,0,,,,56248
+snapshots,World::restore_rollback,200,median-of-5,5000,62600,92500,251000,62600,62700,1.113,0,,,,56248
+snapshots,World::write_image,200,1,1000,11900,13700,19100,,,0.210,0,,,,56568
+snapshots,World::write_image,200,2,1000,11900,15600,85200,,,0.210,0,,,,56568
+snapshots,World::write_image,200,3,1000,11900,14000,61000,,,0.210,0,,,,56568
+snapshots,World::write_image,200,4,1000,11900,15400,46600,,,0.210,0,,,,56568
+snapshots,World::write_image,200,5,1000,11900,15800,28700,,,0.210,0,,,,56568
+snapshots,World::write_image,200,median-of-5,5000,11900,15400,85200,11900,11900,0.210,0,,,,56568
+snapshots,World::read_image,200,1,1000,99000,166800,252300,,,1.750,0,,,,56568
+snapshots,World::read_image,200,2,1000,98300,172200,265200,,,1.738,0,,,,56568
+snapshots,World::read_image,200,3,1000,98300,178900,243700,,,1.738,0,,,,56568
+snapshots,World::read_image,200,4,1000,98200,145000,216900,,,1.736,0,,,,56568
+snapshots,World::read_image,200,5,1000,98600,135400,232800,,,1.743,0,,,,56568
+snapshots,World::read_image,200,median-of-5,5000,98300,166800,265200,98200,99000,1.738,0,,,,56568
+# snapshots: checked at 200 bodies: a restore after 3 more ticks gives the saved hash, and the world loaded from the image has the saved hash
+snapshots,World::save_rollback,500,1,1000,28400,31800,76900,,,0.202,0,,,,140488
+snapshots,World::save_rollback,500,2,1000,28800,32100,66300,,,0.205,0,,,,140488
+snapshots,World::save_rollback,500,3,1000,28300,31200,56500,,,0.201,0,,,,140488
+snapshots,World::save_rollback,500,4,1000,28600,45600,72700,,,0.204,0,,,,140488
+snapshots,World::save_rollback,500,5,1000,28700,36200,73700,,,0.204,0,,,,140488
+snapshots,World::save_rollback,500,median-of-5,5000,28600,32100,76900,28300,28800,0.204,0,,,,140488
+snapshots,World::restore_rollback,500,1,1000,239600,393000,567700,,,1.705,0,,,,140488
+snapshots,World::restore_rollback,500,2,1000,246900,399500,455500,,,1.757,0,,,,140488
+snapshots,World::restore_rollback,500,3,1000,231700,282200,349800,,,1.649,0,,,,140488
+snapshots,World::restore_rollback,500,4,1000,235300,380300,434700,,,1.675,0,,,,140488
+snapshots,World::restore_rollback,500,5,1000,231100,370100,435000,,,1.645,0,,,,140488
+snapshots,World::restore_rollback,500,median-of-5,5000,235300,380300,567700,231100,246900,1.675,0,,,,140488
+snapshots,World::write_image,500,1,1000,30200,33600,48000,,,0.214,0,,,,140808
+snapshots,World::write_image,500,2,1000,30200,35600,50400,,,0.214,0,,,,140808
+snapshots,World::write_image,500,3,1000,30200,52500,62700,,,0.214,0,,,,140808
+snapshots,World::write_image,500,4,1000,30200,38000,57900,,,0.214,0,,,,140808
+snapshots,World::write_image,500,5,1000,30200,33800,47100,,,0.214,0,,,,140808
+snapshots,World::write_image,500,median-of-5,5000,30200,35600,62700,30200,30200,0.214,0,,,,140808
+snapshots,World::read_image,500,1,1000,316200,485100,647600,,,2.246,0,,,,140808
+snapshots,World::read_image,500,2,1000,322800,448800,546800,,,2.292,0,,,,140808
+snapshots,World::read_image,500,3,1000,319900,428500,539800,,,2.272,0,,,,140808
+snapshots,World::read_image,500,4,1000,317100,386300,563000,,,2.252,0,,,,140808
+snapshots,World::read_image,500,5,1000,321700,456700,559400,,,2.285,0,,,,140808
+snapshots,World::read_image,500,median-of-5,5000,319900,448800,647600,316200,322800,2.272,0,,,,140808
+# snapshots: checked at 500 bodies: a restore after 3 more ticks gives the saved hash, and the world loaded from the image has the saved hash
+snapshots,World::save_rollback,1000,1,1000,56500,88900,209400,,,0.201,0,,,,280888
+snapshots,World::save_rollback,1000,2,1000,56500,88300,105800,,,0.201,0,,,,280888
+snapshots,World::save_rollback,1000,3,1000,56500,74100,95100,,,0.201,0,,,,280888
+snapshots,World::save_rollback,1000,4,1000,56500,79000,103400,,,0.201,0,,,,280888
+snapshots,World::save_rollback,1000,5,1000,56500,67300,80000,,,0.201,0,,,,280888
+snapshots,World::save_rollback,1000,median-of-5,5000,56500,79000,209400,56500,56500,0.201,0,,,,280888
+snapshots,World::restore_rollback,1000,1,1000,637100,842400,954400,,,2.268,0,,,,280888
+snapshots,World::restore_rollback,1000,2,1000,639400,863000,999000,,,2.276,0,,,,280888
+snapshots,World::restore_rollback,1000,3,1000,637400,877900,1062500,,,2.269,0,,,,280888
+snapshots,World::restore_rollback,1000,4,1000,636400,810900,972300,,,2.266,0,,,,280888
+snapshots,World::restore_rollback,1000,5,1000,636900,727400,894600,,,2.267,0,,,,280888
+snapshots,World::restore_rollback,1000,median-of-5,5000,637100,842400,1062500,636400,639400,2.268,0,,,,280888
+snapshots,World::write_image,1000,1,1000,60400,81200,94500,,,0.215,0,,,,281208
+snapshots,World::write_image,1000,2,1000,60300,82300,88800,,,0.214,0,,,,281208
+snapshots,World::write_image,1000,3,1000,60400,70900,100200,,,0.215,0,,,,281208
+snapshots,World::write_image,1000,4,1000,60300,74100,85600,,,0.214,0,,,,281208
+snapshots,World::write_image,1000,5,1000,60400,77200,106000,,,0.215,0,,,,281208
+snapshots,World::write_image,1000,median-of-5,5000,60400,77200,106000,60300,60400,0.215,0,,,,281208
+snapshots,World::read_image,1000,1,1000,842700,1164900,1212200,,,2.997,0,,,,281208
+snapshots,World::read_image,1000,2,1000,843600,1040200,1259800,,,3.000,0,,,,281208
+snapshots,World::read_image,1000,3,1000,849400,1073700,1228900,,,3.021,0,,,,281208
+snapshots,World::read_image,1000,4,1000,844500,1211900,1319000,,,3.003,0,,,,281208
+snapshots,World::read_image,1000,5,1000,847200,1183400,5007100,,,3.013,0,,,,281208
+snapshots,World::read_image,1000,median-of-5,5000,844500,1164900,5007100,842700,849400,3.003,0,,,,281208
+# snapshots: checked at 1000 bodies: a restore after 3 more ticks gives the saved hash, and the world loaded from the image has the saved hash
