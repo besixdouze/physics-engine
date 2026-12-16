@@ -146,7 +146,11 @@ nodes for `n` leaves) and grown only by `reserve`. Insertion chooses the sibling
 smallest growth of surface area; **every tie goes to the lower node index.** The tree is
 kept balanced by rotations, so its height is bounded and a walk uses a stack of fixed
 size; if a walk ever needed more room it would be an error of the step, never a pair left
-out (CLAUDE.md, never 17). The tree's shape is not state and is in no snapshot.
+out (CLAUDE.md, never 17). The tree's shape is not state: it is in no portable image and
+not in the hash, and it changes no result. **A rollback snapshot holds a copy of both
+trees,** to save a rebuild at a restore (`NETCODE.md` 2; AT-14-07; D-046). The loader of an
+image builds them from the state. (Until 2026-12-16 this line said that the tree "is in no
+snapshot"; finding M1 of the gate review.)
 Source: the dynamic tree of Box2D (E. Catto, MIT licence). The build run opens the file,
 names it and its version in the module header, and says there whether code was ported
 (then with the licence notice) or written from the description.
@@ -243,8 +247,9 @@ Reason: capsule against hull needs the general distance of two convex shapes.
 
 **C13. New state, the snapshot and the hash** (CLAUDE.md, "Determinism"). The
 enlarged boxes are new state and go into the image, the rollback snapshot and the hash
-in the same step that makes them state (step 4). Pairs, motion boxes and the trees are
-scratch or derived. The count of bodies outside the bound is derived from the positions.
+in the same step that makes them state (step 4). Pairs and motion boxes are scratch. The
+trees are derived: not in the image or the hash, and copied into a rollback snapshot (C1).
+The count of bodies outside the bound is derived from the positions.
 Capacities are not state.
 
 ## 5. The world bound

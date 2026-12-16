@@ -1,43 +1,81 @@
 # Phase 04 notes (written by Claude Code; rewritten every run)
 
-- Run type: **build**. Your order: "Phase 4, BUILD run."
+- Run type: **fix**. Your order: "Phase 4, small FIX run (gate review findings)", D-046.
 - Model and effort (as far as you know them): Claude Fable 5.2 (`claude-fable-5-2`).
   Effort setting: not known to me.
-- Date: 2026-12-15 and 2026-12-16. HEAD at the start: 1ebd516. Lock code in force:
-  **389dafea6c5d** (your word, with `P04-ci.patch`).
-- The notes of plan fix run 2 are `git show 1ebd516:docs/phases/phase-04/NOTES.md`.
+- Date: 2026-12-16. HEAD at the start: 0af9e31. Lock code in force: **389dafea6c5d** (your
+  word).
+- The notes of the build run are `git show 76d6cb1:docs/phases/phase-04/NOTES.md`. They have
+  the commits of the build, its slips and its deviations, which D-046 approves.
 
 ## Result in three lines
 
-1. Phase 4 is built: the pairs of every step, ray casts and overlap tests, capacities with
-   `reserve`, the world bound, and a desktop viewer with seven scenes. Nothing collides yet.
-2. All 55 locked tests pass in debug and in release on this PC; the whole workspace is
-   339 tests, none fails, none is ignored.
-3. Yours now: the gate review by another model (E9), the seven scenes (E10), and D-045, where
-   the code follows one document against another.
+1. The major finding (M1) and the six minor ones of the gate review are handled. No engine
+   code changed, and no locked file, test or tolerance.
+2. One new unit test holds the rule that had none (m1). It fails on the review's mutation, in
+   debug and in release, and passes on the engine.
+3. Yours now: the seven scenes (E10), your outside gate (E1), your approval (E11).
+
+## Review findings handled (fix runs only)
+
+| Finding | What was done | Evidence |
+|---|---|---|
+| **M1** PLAN.md C1 says the trees are in no snapshot | C1 says now: in no portable image and not in the hash; a rollback snapshot holds a copy. Also changed: C13 of the plan, a note in D-013 ("rebuilt from state" is true for the image only), one sentence in `BENCHMARKS.md` 8.4, STATUS.md. D-045 is marked as approved | A search of every `.md`, `.rs`, `.py` and `.toml` file for "tree" near "snapshot", "image", "saved", "copied" or "rebuilt". What still has the old sentence is a record: the two reviews, `P04-run-01-REPORT.md`, D-045's own quotation, and C1's note of what it said before |
+| **m1** no test for the motion box of stage 6 | New unit test `phys_world` `broadphase::tests::a_step_stores_the_box_of_the_whole_motion_of_a_dynamic_shape` | Below |
+| **m2** a sleeping kinematic body asks for pairs | Reminder 6 in the Phase 9 list of STATUS.md | |
+| **m3** CI time | STATUS.md, "In the Phase 6 plan run", with the three Windows times | |
+| **m4** the step is 4.6 times slower, no profile | STATUS.md, "Before the Phase 6 plan run: REQUIRED" | No profile was made in this run |
+| **m5** the CI result of the last commit is missing | "CI" below, and STATUS.md | |
+| **m6** `Unsupported` for a walk that runs out of room | `ARCHITECTURE.md` 7 lists every case that returns code 14, with the one that cannot happen; the comment in `error.rs` names the overlap case it had left out. No new error code (D-046, point 6: my choice) | A search of `crates/` for `Unsupported` |
+
+The review's section 9, item 2 (a tumbling body may leave the box a little in the middle of a
+tick) is not a finding. It is in the Phase 10 reminders of STATUS.md.
+
+### The test for m1, RUN
+
+What it does: 12 seeds, 40 dynamic bodies each with 1 to 3 shapes of all four kinds, at
+up to 100 m/s and up to 80 rad/s on each axis, 6 ticks: 5,766 motions. After
+each tick the stored box must hold the shape's reach box at the start of the tick, at the end
+and at three poses between, and it must be the box that `MATH.md` 5.2 names and no larger one.
+The test also tries two wrong rules on the same motions and counts where they fail: the box
+of the end alone (more than 2,000 motions), and the box around start and end without the turn
+between (more than 50).
+
+In a clone outside the project, with the review's mutation m16 (`refit` uses only the box at
+the end of the tick):
+
+    $ cargo test -p phys_world --locked --no-fail-fast
+    test broadphase::tests::a_step_stores_the_box_of_the_whole_motion_of_a_dynamic_shape ... FAILED
+    seed 60, slot 3: the stored box Aabb { ... } does not hold the way from (...) to (...)
+    test result: FAILED. 99 passed; 1 failed
+    $ cargo test -p phys_world --release --locked --no-fail-fast
+    test result: FAILED. 99 passed; 1 failed
+
+The 99 that pass are the ones the review ran: none of them sees the mutation. A second
+mutation, the box around start and end without the turn, also fails this test and no other
+(release only). With the engine as it is, in the same clone: 100 passed, 0 failed.
 
 ## Gate criteria and evidence
 
 Test names are `file::function` in `acceptance/tests/`. "RUN" is this PC (Windows 11, Ryzen 5
-5600X, rustc 1.100.1), on commit 8b0428b, the last one that changes code:
-`cargo test --workspace --locked --no-fail-fast`, and the same with `--release`.
+5600X, rustc 1.100.1), in this run.
 
 | Criterion | Test, command or document section | Status |
 |---|---|---|
 | G4.1 pairs equal brute force | `p04_pairs::at_04_01_pairs_equal_brute_force`; `p04_bound::at_04_05_pairs_with_bodies_far_outside_the_bound` | MET (RUN, debug and release) |
 | G4.2 pair order, also after a restore | `p04_pairs::at_04_02_pair_order_restore_and_rebuild`; the pair and box lines of `p04_determinism` | MET (RUN, debug and release) |
 | G4.3 queries equal brute force | `p04_queries::at_04_03_rays_equal_brute_force`, `at_04_03_overlaps_equal_brute_force`, `at_04_06_query_arguments` | MET (RUN, debug and release) |
-| G4.4 the viewer | the checklist below; `cargo tree -p sandbox_desktop`; the scenes below | MET as far as I can show it. **You have not opened the scenes (E10), and the gate review reads the viewer's source** |
+| G4.4 the viewer | the review read its source (section 3.1 there); `cargo tree -p sandbox_desktop`; its 36 unit tests; the scenes below | MET as far as the source and the tests show it. **You have not opened the scenes (E10)** |
 | G4.5 capacity: the documented error and count, nothing left out in silence | `p04_capacity::at_04_04_body_capacity`, `at_04_04_shape_capacity`, `at_04_04_pair_capacity`; `p04_reserve::at_04_04_a_request_above_the_limit_allocates_nothing`; `BufferTooSmall` in `at_04_06_query_arguments` | MET (RUN, debug and release) |
-| E1 your outside gate: no RED | yours. The project's copy: "Gate check" below | NOT RUN by you yet |
+| E1 your outside gate: no RED | yours. The project's copy: "Gate check" below | NOT RUN by you yet, as far as I know |
 | E2 earlier tests pass, debug and release | the 31 tests of Phase 3, unchanged | MET (RUN; CI: "CI" below) |
 | E3 every criterion maps to a test | this table | MET |
-| E4 restore covers every new piece of state | the new state is the stored box of each shape: `p03_state::at_03_08_*` on format version 2; `p04_image::at_03_08_the_image_holds_the_enlarged_boxes`; the restore part of AT-04-02, both snapshot kinds | MET (RUN, debug and release) |
-| E5 hashes equal on every CI platform | `p04_determinism::at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4`; the CI job `hashes` | MET for Windows, Linux and macOS on commit 3ebc934 (run 49707210632). **Missing: wasm32 (row K18).** For the last commit: "CI" below |
+| E4 restore covers every new piece of state | the new state is the stored box of each shape: `p03_state::at_03_08_*` on format version 2; `p04_image::at_03_08_the_image_holds_the_enlarged_boxes`; the restore part of AT-04-02, both snapshot kinds. This run added no state | MET (RUN, debug and release) |
+| E5 hashes equal on every CI platform | `p04_determinism::at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4`; the CI job `hashes` | MET for Windows, Linux and macOS on commit 76d6cb1 (run 49804982486). **Missing: wasm32 (row K18).** For this run's commit: "CI" below |
 | E6 no heap allocation in `World::step()` | `p04_alloc::at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4`; `p03_alloc::at_03_10_no_heap_allocation_in_step` | MET (RUN, debug and release) |
-| E7 benchmarks of the hot path | `docs/benchmarks/BENCHMARKS.md` section 8, seven raw files | MET |
+| E7 benchmarks of the hot path | `docs/benchmarks/BENCHMARKS.md` section 8, seven raw files. This run changed no hot path | MET |
 | E8 limits written down; README matches | "Known limits" below; README.md | MET |
-| E9 gate review by another model | | NOT RUN: yours to start |
+| E9 gate review by another model | `P04-gate-REVIEW.md`: PASS (Claude Opus 5.5). The changes of this run came after it and no one has reviewed them | MET |
 | E10 you opened the scenes | "Scenes to open" below | yours |
 | E11 your approval | | yours |
 
@@ -45,47 +83,34 @@ Test names are `file::function` in `acceptance/tests/`. "RUN" is this PC (Window
 
     $ cargo fmt --all --check                                             clean
     $ cargo clippy --workspace --all-targets --locked -- -D warnings      no warning
-    $ cargo test --workspace --locked --no-fail-fast                      339 ok, 0 FAILED, 0 ignored; 10 min
-    $ cargo test --workspace --locked --no-fail-fast --release            339 ok, 0 FAILED, 0 ignored; 3 min
+    $ cargo test --workspace --locked --no-fail-fast                      340 ok, 0 FAILED, 0 ignored; exit 0
+    $ cargo test --workspace --locked --no-fail-fast --release            340 ok, 0 FAILED, 0 ignored; exit 0
 
 | Tests | Number | Debug, seconds | Release, seconds |
 |---|---|---|---|
 | **locked:** `p03_alloc` | 1 | 10.1 | 1.6 |
-| `p03_determinism` | 1 | 37.8 | 4.1 |
-| `p03_mass` | 4 | 25.8 | 6.0 |
-| `p03_math` | 5 | 3.6 | 0.2 |
-| `p03_motion` | 13 | 11.8 | 1.8 |
-| `p03_state` | 7 | 33.5 | 4.3 |
-| `p04_alloc` | 1 | 74.9 | 18.4 |
-| `p04_bound` | 5 | 13.8 | 1.4 |
-| `p04_capacity` | 3 | 64.5 | 3.5 |
+| `p03_determinism` | 1 | 40.0 | 4.0 |
+| `p03_mass` | 4 | 26.6 | 5.9 |
+| `p03_math` | 5 | 3.8 | 0.3 |
+| `p03_motion` | 13 | 12.4 | 1.8 |
+| `p03_state` | 7 | 33.1 | 4.3 |
+| `p04_alloc` | 1 | 75.7 | 18.8 |
+| `p04_bound` | 5 | 13.2 | 1.6 |
+| `p04_capacity` | 3 | 62.6 | 3.7 |
 | `p04_determinism` | 1 | 65.2 | 12.2 |
 | `p04_image` | 1 | 0.9 | 0.1 |
-| `p04_owed` | 7 | 0.9 | 0.1 |
-| `p04_pairs` | 2 | 201.4 | 39.7 |
-| `p04_queries` | 3 | 65.7 | 9.1 |
+| `p04_owed` | 7 | 0.8 | 0.1 |
+| `p04_pairs` | 2 | 202.2 | 39.9 |
+| `p04_queries` | 3 | 69.7 | 8.8 |
 | `p04_reserve` | 1 | 0.1 | 0.0 |
 | **all 55 locked tests** | **55** | | |
-| unit tests: `phys_math` 63, `phys_collision` 49, `phys_dynamics` 26, `phys_world` 99, `phys_bench` 11, `sandbox_desktop` 36 | 284 | | |
-
-### The checklist of G4.4 (PLAN.md 6.4)
-
-| # | Item | Shown by |
-|---|---|---|
-| 1 | camera | right drag turns, middle drag pans, the wheel zooms, WASDQE flies; unit tests of `camera.rs`. The keys were tried in the real window, **the mouse was not** |
-| 2 | spawn | keys 1 to 4 and ENTER, M for 1,000; through `create_body` and `create_shape`. Tried in the window |
-| 3 | pause | SPACE. The tick counter stands still |
-| 4 | single step | N: one press is one `World::step()` |
-| 5 | boxes | B; the boxes are `debug_aabbs`, orange when `debug_pairs` names the shape; P draws a line for each pair |
-| 6 | stats | the left panel: tick, bodies, awake, asleep, shapes, pairs, outside the bound, milliseconds of physics, draw calls, instances |
-| 7 | instancing | unit test `ten_and_two_thousand_balls_take_the_same_draw_calls`; 1,120 bodies took 8 draw calls |
-| 8 | no physics of its own | `cargo tree`: no physics or collision library. Every motion comes from `World::step()`, every query from `phys_world`. The gate review checks this in the source |
+| unit tests: `phys_math` 63, `phys_collision` 49, `phys_dynamics` 26, `phys_world` 100 (was 99), `phys_bench` 11, `sandbox_desktop` 36 | 285 | | |
 
 ### Gate check
 
-RUN on 2026-12-16, with the code of commit 8b0428b and the documents of the last commit:
+RUN alone on 2026-12-16, on 0af9e31 with the changes of this run:
 
-    $ python tools/gate/gate.py check --phase 4 --type build
+    $ python tools/gate/gate.py check --phase 4 --type fix
       running format: cargo fmt --all --check
       running clippy: cargo clippy --workspace --all-targets --locked -- -D warnings
       running workspace-tests: cargo test --workspace --locked --no-fail-fast
@@ -100,52 +125,21 @@ No warning. After it only this section and one line of STATUS.md were written.
 
 ### CI
 
-- Commit 3ebc934, run 49707210632 (already reported): green, nothing cancelled, nothing rerun.
-  macOS aarch64 11 min, Ubuntu x86_64 16 min, Windows x86_64 23.5 min; on each 596 tests
-  passed (debug and release together), 0 failed, 0 ignored. "OK, p03-hashes: 6 files, 661
-  lines each, identical line by line." "OK, p04-hashes: 6 files, 391 lines each, identical
-  line by line."
+- Commit 76d6cb1 (the end of the build run), run 49804982486: green. Both comparisons pass:
+  "OK, p03-hashes: 6 files, 661 lines each, identical line by line." and "OK, p04-hashes: 6
+  files, 391 lines each, identical line by line." (as the review read them). macOS 13 min 57
+  s, Ubuntu 23 min 14 s, Windows 36 min 11 s. It is the first time Linux and macOS built the
+  viewer.
+- Commit 0af9e31 (the gate review, one document), run 49824091982: **red, and not because of
+  the code.** Ubuntu (28 min 31 s) and Windows (37 min 59 s) are green. The macOS job never
+  started: "The job was not acquired by Runner of type hosted even after multiple attempts".
+  The comparison then failed, as it must, because the files of macOS were missing.
 - **The run for this push: NOT READ when this was committed.** Its result is in the closing
-  message of the run. It is the first time Linux and macOS build the viewer, and the first
-  comparison after the change of the rollback snapshot.
-
-## What each commit holds
-
-| Step of PLAN.md | Commit | Turned green |
-|---|---|---|
-| D-044 | 7db7f30 | |
-| 1 boxes | 5c33a57 (wrong message, see "My slips") | unit tests only |
-| 2 the tree | 3192969 | unit tests only |
-| 3 pairs | b1acf19 | AT-04-01, AT-04-02, AT-03-08 (image), AT-03-10 (Phase 4). It also holds the boxes in the image record: snapshot, hash and record are one struct |
-| 4 boxes in the image | ff6b3fe | all of Phase 3 on format version 2 |
-| 5 `reserve` | e721665 | the four tests of AT-04-04 |
-| 6 world bound | bab7249 | the five tests of AT-04-05 |
-| 7 queries | 5873ffd | AT-04-03 (two), AT-04-06 |
-| 8 E5, E6, the CI patch | bc03961; you applied it: 3ebc934 | AT-03-09 (Phase 4) |
-| 9 benchmarks | ad3b1a8 (runner), b06b31a (results) | |
-| 10 viewer | f26aaa6 | its 36 unit tests |
-| the trees in the rollback snapshot | 8b0428b | two new unit tests (deviation 1) |
-| 11 documents | the last commit of this run | |
+  message of the run.
 
 ## Deviations from the spec or plan
 
-All are in **D-045**, not approved. The three that depart from a text:
-
-1. **The rollback snapshot holds a copy of the trees. Your approved plan says it does not.**
-   PLAN.md C1: "is in no snapshot". `NETCODE.md` 2: "the broad-phase tree is copied to save a
-   rebuild". The locked `ACCEPTANCE.md`, AT-14-07: "from the in-process snapshot (tree
-   copied)". I built the plan's version first and saw the contradiction only while checking
-   the documents at the end. I followed the locked text. A restore of 1,000 bodies: 637
-   microseconds before, 55 now. The snapshot is 100,760 bytes larger.
-2. **The turn of a motion box is the chord and not the angle** (`MATH.md` 5.2 changed). The
-   box is never larger and needs no trigonometric function.
-3. **Three version numbers went from 1 to 2;** the plan names the image format only.
-
-And in the viewer: in scene S2 the plan says the pair is tinted "one tick before" the fast
-cube reaches the ball. Between two presses of N nobody can see that: the pair is there in the
-first picture in which the cube reaches the ball. The scene's text says this.
-
-Points 4 to 12 of D-045 fill gaps where no document gives a rule.
+None new. Those of the build run are D-045, approved in D-046.
 
 ## BLOCKED
 
@@ -156,9 +150,12 @@ None.
 - **Nothing collides.** A pair says "may touch". There is no contact, no solver, no sleeping
   rule and no joint.
 - **The step is slow with many overlapping boxes:** 10,000 take 110 ms, seven times a tick's
-  16.7 ms. 1,000 take 2.2 ms. Not optimised; Phase 15 is for that.
-- **The trees get worse as bodies move,** and nothing repairs them except
-  `rebuild_broadphase`. Seen with a probe outside the project; a hint, not a result.
+  16.7 ms. 1,000 take 2.2 ms. There is no profile; one is required before the Phase 6 plan.
+- **The trees seem to get worse as bodies move,** and nothing repairs them except
+  `rebuild_broadphase`. A hint from a probe outside the project, not a result.
+- **A sleeping kinematic body with a velocity looks for pairs** and does not move (Phase 9).
+- **The box of a tick's motion** holds the straight way with one turn. What the substeps of a
+  tumbling body do beside it is not tested (Phase 10).
 - **The queries:** a capsule or a hull as the volume of an `overlap` is `Unsupported` until
   Phase 6. No test counts whether a query allocates; the code has no allocation in it that I
   know of, and the rule covers `World::step()`.
@@ -166,28 +163,18 @@ None.
 - **`reserve` and `World::new` end the process if the system has no memory left** (finding m10
   of the Phase 3 review; your choice: Phase 5).
 - **wasm32 builds and runs no test** (row K18).
-- **The viewer** was opened on one Windows PC. Its window was driven with keys only. That it
-  builds on Linux and macOS is INFERENCE until CI has run. A binary of it that is given to
+- **CI on Windows takes 36 to 38 of its 60 minutes.**
+- **The viewer** was opened on one Windows PC, and its window was driven with keys only. CI
+  builds it on Linux and macOS and runs its unit tests there. A binary of it that is given to
   others needs the notices of its crates collected; 50 of them have no licence file in their
   package.
 
 ## Benchmarks
 
-Machine: Ryzen 5 5600X, 32 GB, Windows 11, power plan "High performance", release build, one
-thread. Command, once for each mode:
-`cargo run --release --locked -q -p phys_bench -- <mode> --out docs/benchmarks/raw/p04-<date>-<mode>.csv`.
-Raw output: the seven `p04-*` files there. All results: `docs/benchmarks/BENCHMARKS.md`
-section 8. Medians:
-
-| What | Now | Phase 3 |
-|---|---|---|
-| `World::step`, 1,000 moving bodies | 1.91 ms | 0.42 ms |
-| `World::step`, 1,000 / 10,000 overlapping boxes | 2.24 ms / 110 ms | |
-| `save_rollback`, 1,000 bodies | 0.068 ms, 381,648 bytes | 0.053 ms, 252,088 bytes |
-| `restore_rollback`, 1,000 bodies | 0.055 ms | 0.042 ms |
-| `read_image`, 1,000 bodies | 0.86 ms | 0.17 ms |
-| `state_hash`, 1,000 bodies | 0.245 ms | 0.221 ms |
-| `ray_cast` into 100 / 1,000 / 10,000 bodies | 0.5 / 2.4 / 11.2 microseconds | |
+NOT RUN in this run: no hot path changed. Machine, commands and results of the build run:
+`docs/benchmarks/BENCHMARKS.md` section 8, with the seven raw files `p04-*`. Medians on this
+PC: `World::step` with 1,000 moving bodies 1.91 ms (Phase 3: 0.42 ms); with 1,000 and 10,000
+overlapping boxes 2.24 and 110 ms; `restore_rollback` of 1,000 bodies 0.055 ms.
 
 ## Scenes to open
 
@@ -205,46 +192,36 @@ shows the boxes, P the pair lines. The first start compiles for a few minutes.
 | **S6** The world bound | `cargo run --release --locked -p sandbox_desktop -- s6` | watch "outside the bound"; X makes a body at x = 4,010 m | the counter goes up at about 1.6 s, then at 2, 3 and 4 s; the bodies fly on. X is answered with InvalidArgument | a body stops at the bound; the counter stays 0 |
 | **S7** Kinematic motion | `cargo run --release --locked -p sandbox_desktop -- s7` | let it run | the blue cube goes straight at 1.5 m/s, its marks 0.5 m apart at one height. The marks of the yellow cube, which falls, get farther and farther apart. The grey cube stands | the blue marks bend down or come nearer to each other |
 
-I looked at all seven in pictures made by the window's own drawing code
-(`-- --picture s1 <file> <words>`), and drove the real window with keys.
+The scenes are those of the build run; this run did not open them again.
 
 ## My slips
 
-1. **Eight commands were refused by the guard.** All eight were read-only, and nothing was
-   written. Three named a locked file in a `sed -n` (the gate script, `p04_bp.rs`,
-   `ROADMAP.md`). Four had a backslash, a star or slashes in a search pattern that the guard
-   read as a file name, the last of them in step 11 on `STATUS.md`. One had `*.rs`. Each was
-   redone once with the Read, Grep or Glob tool or without the pattern. **Your rule forbids
-   all of these, and I repeated the mistake after it was recorded.** One more read-only `grep`
-   named `docs/BRIEF.md` and was let through.
-2. **More than one `cd` in one command, three times, and once a `cd` that was not first**
-   (read-only, none refused).
-3. **Commit 5c33a57 has the wrong message.** It says "D-044 ..." and holds the code of step 1.
-   I sent the commit together with the writing of its message file, and that write had been
-   refused. The history is not rewritten.
-4. **The message of commit 8b0428b names `NETCODE.md` and not the sentence of PLAN.md against
-   it.** I found that sentence after the commit. D-045 has both sides.
-5. **`BENCHMARKS.md`, as committed in b06b31a, said that copying the trees was "not decided"**,
-   while two documents had decided it. Corrected in the last commit.
+1. **Two read-only `grep` commands in the shell reached locked files:** one named
+   `acceptance/tests`, and both had `docs/spec/*.md`, which takes in `ACCEPTANCE.md`. The guard
+   let both through and nothing was written. Your rule says the Grep tool; I used it for such
+   searches afterwards.
+2. **My first limits for the new test's own sample were guesses, and two were wrong.** The
+   test passed on the engine's rule and failed on its count of motions that tell the second
+   wrong rule apart: 17, then 72, then 93, where I had asked for 100. I moved the shapes
+   farther from the centre, raised two of the spins, and set the two limits below the
+   measured counts (2,823 and 93) to 2,000 and 50. They judge the sample and not the engine.
 
 ## What I am least sure about
 
-1. **The distance from a point or a box to a hull** (`overlap`). It is my own code, and my unit
-   tests found one real fault in it before the first commit: a far triangle was measured in
-   place of the near one. The locked tests and the unit tests pass; very thin hulls are where
-   I would look first.
-2. **Why the cost of pairs grows so fast with the count.** I have a probe that points at the
-   trees, and no profile.
-3. **The viewer with a mouse,** and on any computer but this one.
-4. **Deviation 1:** whether you want the larger snapshot. The code is small and goes back
-   easily.
+1. **The new test computes the boxes it compares with `phys_collision`'s own functions**
+   (`reach`, `motion_box`). Those have tests of their own against the corners of the shapes. A
+   fault in both at once would not show here. What this test holds is which box `refit`
+   stores.
+2. **Whether CI gets a macOS machine for this push.** It did not for the last one.
+3. From the build run, unchanged: the distance from a point or a box to a thin hull
+   (`overlap`); why the cost of pairs grows so fast; the viewer with a mouse.
 
 ## Questions for the user
 
-1. **D-045:** do you accept its twelve points? Point 1 needs a real answer, because two of your
-   documents contradict each other: a rollback snapshot with the trees (built, larger, fast to
-   restore) or without them (smaller, and then AT-14-07 and `NETCODE.md` 2 change).
-2. Which model does the gate review (E9)?
+1. **D-046, point 6:** is the list in `ARCHITECTURE.md` 7 enough for finding m6, or do you
+   want an error code of its own for the case that cannot happen? I recommend the list: the
+   codes become the C interface in Phase 5, and a code that nothing can return would be in it
+   for good.
 
 ## Plain-language explanation
 
@@ -256,24 +233,23 @@ and towns inside countries. To find the neighbours of one shape, the engine goes
 into the parts of the tree whose box it touches. What comes out is a list of pairs that **may**
 touch. Phase 6 will look at the real shapes of each pair.
 
-The box is larger than the shape on purpose, by about 10 centimetres on each side: while a
-shape moves inside its box, nothing has to be changed. That makes the box part of the world's memory, so it
-is saved and hashed. The tree is only a way to search faster. It can be thrown away and built
-again, and the list of pairs is the same.
+**What this run added.** A fast body is in one place at the start of a tick and in another at
+the end. Its box must cover the whole way between, not only the place where it arrives; else a
+later phase that asks "did it pass through something on the way?" would look in the wrong
+place. The engine did that already, but if someone had broken it, no test would have said so.
+Now one does.
 
-The same tree answers two questions of a game: "what does this ray hit first?" and "what is
-inside this ball?" There the answer comes from the real shapes and not from the boxes.
-
-When the list of pairs is full, the engine does not leave a pair out. It refuses the whole step,
-says how much room it needs, and nothing moves until the game gives it the room.
+The other point was a sentence. A save for going back in time ("rollback") keeps a copy of the
+tree, because copying makes going back more than ten times faster than building it again. The plan said the
+opposite of what the engine does; now it says the same.
 
 **Three questions to check your understanding:**
 1. Two shapes are in the list of pairs. Do they touch?
-2. Why is the box of a shape saved with the world, when the tree is not part of the state?
-3. A step answers "no room: 21 pairs needed". What has moved in the world, and what must the
-   game do?
+2. Why does the box of a fast body have to cover its whole way through the tick?
+3. The tree is copied into a rollback save, and it is not in the image that another computer
+   gets. Why can it be left out there?
 
 (Answers: 1. Perhaps; only their boxes are sure to overlap, or, for a kinematic body, the path
-of this tick. 2. The box depends on where the shape was before, so two worlds with the same
-positions and other boxes could list other pairs; the tree changes only how fast they are found.
-3. Nothing; it calls `reserve` with at least 21 pairs and steps again.)
+of this tick. 2. Because a thing it flies past in the middle of the tick would be missed if
+only the place of arrival were looked at. 3. It can be built again from the boxes, and the
+pairs come out the same; and nothing that can be computed is taken from outside.)
