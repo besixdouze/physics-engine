@@ -13,7 +13,8 @@
 //! cargo run --release -p phys_bench -- <mode> [--out <file>] [--note <text>]...
 //! ```
 //!
-//! Modes: `det`, `products`, `integrate`, `step`, `hash`, `snapshots`.
+//! Modes: `det`, `products`, `integrate`, `step`, `hash`, `snapshots`, and from Phase 4
+//! `pairs`, `refit`, `queries`.
 //!
 //! Output: text lines on standard output, and the same lines in `<file>` with `--out`. A
 //! line that starts with `#` is a note. The others are CSV with the columns of [`COLUMNS`].
@@ -26,8 +27,9 @@
 use phys_dynamics::{BodyCold, BodyHot, BodyType, integrate};
 use phys_math::det;
 use phys_world::{
-    AssetId, AssetTable, BodyDesc, BodyHandle, Capacities, Mat3, PhysError, Quat, RollbackSnapshot,
-    ShapeDesc, ShapeKind, Vec3, World, WorldConfig,
+    AssetId, AssetTable, BodyDesc, BodyHandle, Capacities, Mat3, PhysError, Quat, QueryFilter, Ray,
+    RayHit, RollbackSnapshot, ShapeDesc, ShapeHandle, ShapeKind, Vec3, WakeMode, World,
+    WorldConfig,
 };
 use std::hint::black_box;
 use std::time::Instant;
@@ -51,6 +53,14 @@ const INTEGRATOR_BODIES: usize = 1024;
 /// Ticks a world runs before its state is hashed or saved, so that forces, velocities and
 /// rotations are what a running game has.
 const SETTLE_TICKS: u32 = 100;
+/// Row B7 is 10,000 boxes; the smaller counts show how the time grows.
+const CROWD_COUNTS: [u32; 3] = [100, 1000, 10_000];
+/// Queries in one sample: one alone would be short against the clock's steps of 100 ns.
+const QUERIES: usize = 256;
+/// The rooms of the `pairs` scenes hold this many cubic metres for each body, at every count.
+const ROOM_FOR_A_BODY: f32 = 51.2;
+/// Ticks after which the bodies of the `pairs` scenes turn round, so that they stay together.
+const TURN_ROUND: usize = 60;
 /// One seed for every input. The same build times the same numbers every time.
 const SEED: u64 = 0x0003_BE7C_0000_0001;
 const HULL_ID: AssetId = 1;
@@ -66,7 +76,8 @@ const LOOP_NOTE: &str = "# these are times in a loop over independent inputs: th
 works on several calls at once and the compiler may use vector instructions, so one call inside \
 a longer computation can cost more than per_item_ns";
 
-const USAGE: &str = "usage: phys_bench <det|products|integrate|step|hash|snapshots> \
+const USAGE: &str = "usage: phys_bench \
+<det|products|integrate|step|hash|snapshots|pairs|refit|queries> \
 [--out <file>] [--note <text>]...";
 
 // ---- Seeded inputs --------------------------------------------------------------------------
@@ -801,8 +812,13 @@ fn hull_points() -> [Vec3; 8] {
 /// `bodies` dynamic bodies with seeded places, rotations and velocities: a sphere, a box, a
 /// capsule and a hull in turn; every fifth body has a second shape, every third has
 /// damping. The engine's default settings: 60 Hz, 4 substeps, gravity on. Nothing collides
-/// in Phase 3 and nothing sleeps, so every body is simulated in every tick.
+/// yet and nothing falls asleep, so every body is simulated in every tick.
 fn build_scene(bodies: u32) -> Scene {
+    build_scene_in(bodies, 50.0)
+}
+
+/// The same in a cube whose half side is `reach` metres.
+fn build_scene_in(bodies: u32, reach: f32) -> Scene {
     let capacities = Capacities {
         bodies,
         shapes: bodies * 2,
@@ -825,7 +841,7 @@ fn build_scene(bodies: u32) -> Scene {
         let damped = index % 3 == 0;
         let body = world
             .create_body(&BodyDesc {
-                position: rng.vec3(50.0),
+                position: rng.vec3(reach),
                 rotation: rng.rotation(),
                 linear_velocity: rng.vec3(5.0),
                 angular_velocity: rng.vec3(4.0),
@@ -957,9 +973,13 @@ fn bench_step(report: &mut Report) {
          centre and a torque",
     );
     report.line(
-        "# step: nothing collides in Phase 3 and nothing sleeps. awake_min and awake_max are \
+        "# step: nothing collides yet and nothing falls asleep. awake_min and awake_max are \
          the fewest and the most bodies that a timed tick simulated. refused counts the timed \
          steps that returned an error; their time is in the samples",
+    );
+    report.line(
+        "# step: the scene is the one of the Phase 3 results; since Phase 4 the step also \
+         finds the candidate pairs and keeps the boxes",
     );
     report.line("# step: per_item_ns is the median over (bodies x substeps)");
     for bodies in BODY_COUNTS {
@@ -1117,6 +1137,331 @@ fn bench_snapshots(report: &mut Report) {
     }
 }
 
+// ---- pairs and refit: the broad-phase inside the step -----------------------------------------
+
+/// Dynamic cubes without gravity. A cube has three equal moments, so the integrator takes
+/// its short path and little of the step is anything but the broad-phase.
+struct Crowd {
+    world: World,
+    bodies: Vec<BodyHandle>,
+}
+
+impl Crowd {
+    fn new(bodies: u32) -> Crowd {
+        let config = WorldConfig {
+            gravity: Vec3::ZERO,
+            capacities: Capacities {
+                bodies,
+                shapes: bodies,
+                assets: 0,
+                pairs: 1 << 20,
+            },
+            ..WorldConfig::default()
+        };
+        Crowd {
+            world: World::new(&config).expect("a world"),
+            bodies: Vec::with_capacity(bodies as usize),
+        }
+    }
+
+    fn add(&mut self, body: &BodyDesc, side: Option<f32>) {
+        let handle = self.world.create_body(body).expect("room for the body");
+        if let Some(side) = side {
+            let half = side / 2.0;
+            let cube = ShapeDesc {
+                kind: ShapeKind::Box {
+                    half_extents: Vec3::new(half, half, half),
+                },
+                ..ShapeDesc::default()
+            };
+            self.world.create_shape(handle, &cube).expect("room");
+        }
+        self.bodies.push(handle);
+    }
+
+    /// Turns every body round: the same speed the other way. Never timed.
+    fn turn_round(&mut self) {
+        for &body in &self.bodies {
+            let mut state = self.world.body_state(body).expect("alive");
+            state.linear_velocity = state.linear_velocity.scale(-1.0);
+            state.angular_velocity = state.angular_velocity.scale(-1.0);
+            self.world
+                .set_body_state(body, &state, WakeMode::Keep)
+                .expect("a finite state");
+        }
+    }
+}
+
+/// Row B7: cubes with sides from 0.1 to 10 m, as many small ones as large ones on a scale
+/// of ratios, in a room whose volume grows with their number. Up to 2 m/s on each axis.
+/// Without `shapes`, the same bodies and no shape at all.
+fn mixed_crowd(bodies: u32, shapes: bool) -> Crowd {
+    let mut rng = Rng(SEED ^ 0xB7);
+    let reach = (bodies as f32 * ROOM_FOR_A_BODY).cbrt() / 2.0;
+    let mut crowd = Crowd::new(bodies);
+    for _ in 0..bodies {
+        let body = BodyDesc {
+            position: rng.vec3(reach),
+            rotation: rng.rotation(),
+            linear_velocity: rng.vec3(2.0),
+            angular_velocity: rng.vec3(1.0),
+            ..BodyDesc::default()
+        };
+        let side = 0.1 * 100.0f32.powf(rng.range(0.0, 1.0));
+        crowd.add(&body, shapes.then_some(side));
+    }
+    crowd
+}
+
+/// Cubes of 0.5 m in a grid, 3 m apart, all with the same velocity along X and no spin: no
+/// two ever come near each other, so there are no pairs and the rest is the boxes' upkeep.
+fn grid_crowd(bodies: u32, speed: f32, shapes: bool) -> Crowd {
+    let width = (1..=bodies)
+        .find(|width| width * width * width >= bodies)
+        .unwrap_or(1);
+    let mut crowd = Crowd::new(bodies);
+    for index in 0..bodies {
+        let cell = [
+            index % width,
+            index / width % width,
+            index / (width * width),
+        ];
+        let [x, y, z] = cell.map(|cell| cell as f32 * 3.0);
+        let body = BodyDesc {
+            position: Vec3::new(x, y, z),
+            linear_velocity: Vec3::new(speed, 0.0, 0.0),
+            ..BodyDesc::default()
+        };
+        crowd.add(&body, shapes.then_some(0.5));
+    }
+    crowd
+}
+
+/// Times the steps of a crowd that is built new for every run, and says how many pairs the
+/// timed ticks had.
+fn time_crowd(report: &mut Report, bench: &str, name: &str, turn: bool, build: impl Fn() -> Crowd) {
+    let mut data = Vec::with_capacity(RUNS);
+    let (mut fewest, mut most, mut size) = (u32::MAX, 0u32, 0u64);
+    for _ in 0..RUNS {
+        let mut crowd = build();
+        size = crowd.bodies.len() as u64;
+        let mut samples = Vec::with_capacity(SAMPLES);
+        let (mut low, mut high, mut refused) = (u32::MAX, 0u32, 0u32);
+        for tick in 0..WARM_UP + SAMPLES {
+            // The first turn comes after half the time, so a body swings about its place.
+            if turn && tick % TURN_ROUND == TURN_ROUND / 2 {
+                crowd.turn_round();
+            }
+            let start = Instant::now();
+            let result = crowd.world.step();
+            let nanos = nanos_since(start);
+            if tick < WARM_UP {
+                continue;
+            }
+            samples.push(nanos);
+            match result {
+                Ok(counters) => {
+                    low = low.min(counters.awake_bodies);
+                    high = high.max(counters.awake_bodies);
+                    fewest = fewest.min(counters.pairs);
+                    most = most.max(counters.pairs);
+                }
+                Err(_) => refused += 1,
+            }
+        }
+        data.push(RunData {
+            samples,
+            awake: Some((low.min(high), high)),
+            refused: Some(refused),
+        });
+    }
+    let case = Case {
+        bench,
+        name,
+        size,
+        items: size,
+        bytes: None,
+    };
+    emit(report, &case, data);
+    report.line(format!(
+        "# {bench}: {name}, {size} bodies: {fewest} to {most} pairs in a timed tick"
+    ));
+}
+
+fn bench_pairs(report: &mut Report) {
+    report.line(format!(
+        "# pairs: row B7. `size` dynamic cubes, sides 0.1 to 10 m (uniform in the logarithm), \
+         in a cubic room of {ROOM_FOR_A_BODY} m^3 for each body, up to 2 m/s on each axis and \
+         1 rad/s, no gravity, 60 Hz, 4 substeps. Nothing collides: they pass through each other"
+    ));
+    report.line(format!(
+        "# pairs: every {TURN_ROUND} ticks, outside the timing, the host turns every velocity \
+         round, so that the bodies stay in the room"
+    ));
+    report.line(
+        "# pairs: the engine has no call for the broad-phase alone, and none is made for a \
+         benchmark. 'World::step' is the whole step. 'no shapes' is the whole step of the same \
+         bodies without their shapes. The difference is what the shapes cost: finding and \
+         sorting the pairs, and the boxes. per_item_ns is for one body",
+    );
+    for bodies in CROWD_COUNTS {
+        time_crowd(report, "pairs", "World::step", true, || {
+            mixed_crowd(bodies, true)
+        });
+        time_crowd(report, "pairs", "World::step; no shapes", true, || {
+            mixed_crowd(bodies, false)
+        });
+        let mut crowd = mixed_crowd(bodies, true);
+        for _ in 0..TURN_ROUND / 2 {
+            crowd.world.step().expect("a tick");
+        }
+        let hash = crowd.world.state_hash().expect("a hash");
+        let data = runs(|| crowd.world.rebuild_broadphase().expect("a usable world"));
+        assert_eq!(crowd.world.state_hash(), Ok(hash), "a rebuild is not state");
+        let case = Case {
+            bench: "pairs",
+            name: "World::rebuild_broadphase",
+            size: u64::from(bodies),
+            items: u64::from(bodies),
+            bytes: None,
+        };
+        emit(report, &case, data);
+    }
+}
+
+fn bench_refit(report: &mut Report) {
+    report.line(
+        "# refit: `size` dynamic cubes of 0.5 m in a grid, 3 m apart, all with the same \
+         velocity along X, no spin, no gravity, 60 Hz, 4 substeps: there are no pairs. One \
+         sample is one World::step(). per_item_ns is for one body",
+    );
+    report.line(
+        "# refit: at 0 m/s no shape ever leaves its box, so the tick computes every tight box \
+         and compares it, and changes nothing. At 20 m/s every box is made again in every \
+         tick. 'no shapes' is the step of the same bodies without shapes",
+    );
+    for bodies in CROWD_COUNTS {
+        time_crowd(report, "refit", "no shapes; 0 m/s", false, || {
+            grid_crowd(bodies, 0.0, false)
+        });
+        for speed in [0.0f32, 1.0, 20.0] {
+            let name = format!("cubes; {speed} m/s");
+            time_crowd(report, "refit", &name, false, || {
+                grid_crowd(bodies, speed, true)
+            });
+        }
+    }
+}
+
+// ---- queries: rays and overlaps ---------------------------------------------------------------
+
+const NO_HIT: RayHit = RayHit {
+    shape: ShapeHandle::NONE,
+    body: BodyHandle::NONE,
+    distance: 0.0,
+    point: Vec3::ZERO,
+    normal: Vec3::ZERO,
+};
+
+/// The mixed bodies of the step benchmark in a room of 8 m^3 for each, after ten ticks.
+fn query_scene(bodies: u32) -> (Scene, f32) {
+    let reach = (bodies as f32).cbrt();
+    let mut scene = build_scene_in(bodies, reach);
+    for _ in 0..10 {
+        push(&mut scene);
+        scene.world.step().expect("a tick");
+    }
+    (scene, reach)
+}
+
+/// A direction of length 1: the image of the X axis under a random rotation.
+fn direction(rng: &mut Rng) -> Vec3 {
+    rng.rotation().rotate(Vec3::new(1.0, 0.0, 0.0))
+}
+
+fn bench_queries(report: &mut Report) {
+    report.line(format!(
+        "# queries: `size` bodies, the shapes of the step benchmark (sphere, box, capsule and \
+         hull in turn, every fifth body with a second shape), in a cubic room of 8 m^3 for each \
+         body, after 10 ticks. One sample is {QUERIES} queries with seeded inputs; per_item_ns \
+         is one query"
+    ));
+    report.line(
+        "# queries: rays start in the room in any direction and are 50 m long. The sphere has \
+         a radius of 1 m, the box has sides of 2 m and any rotation",
+    );
+    let filter = QueryFilter::default();
+    for bodies in CROWD_COUNTS {
+        let (scene, reach) = query_scene(bodies);
+        let world = &scene.world;
+        let mut rng = Rng(SEED ^ 0x4A75);
+        let rays: Vec<Ray> = (0..QUERIES)
+            .map(|_| Ray {
+                origin: rng.vec3(reach),
+                direction: direction(&mut rng),
+                max_distance: 50.0,
+            })
+            .collect();
+        let places: Vec<(Vec3, Quat)> = (0..QUERIES)
+            .map(|_| (rng.vec3(reach), rng.rotation()))
+            .collect();
+        let shapes = world.in_use(phys_world::CapacityKind::Shapes) as usize;
+        let mut hits = vec![NO_HIT; shapes];
+        let mut found = vec![ShapeHandle::NONE; shapes];
+        let time = |report: &mut Report, name: &str, work: &mut dyn FnMut() -> u32| {
+            let total = work();
+            let case = Case {
+                bench: "queries",
+                name,
+                size: u64::from(bodies),
+                items: QUERIES as u64,
+                bytes: None,
+            };
+            emit(report, &case, runs(&mut *work));
+            report.line(format!(
+                "# queries: {name}, {bodies} bodies with {shapes} shapes: {total} results in \
+                 {QUERIES} queries"
+            ));
+        };
+        time(report, "World::ray_cast", &mut || {
+            let mut sum = 0;
+            for ray in black_box(&rays[..]) {
+                let hit = black_box(world.ray_cast(ray, &filter)).expect("a valid ray");
+                sum += u32::from(hit.is_some());
+            }
+            sum
+        });
+        time(report, "World::ray_cast_all", &mut || {
+            let mut sum = 0;
+            for ray in black_box(&rays[..]) {
+                sum += world
+                    .ray_cast_all(ray, &filter, black_box(&mut hits))
+                    .expect("a valid ray");
+            }
+            sum
+        });
+        for (name, volume) in [
+            ("World::overlap; sphere", ShapeKind::Sphere { radius: 1.0 }),
+            (
+                "World::overlap; box",
+                ShapeKind::Box {
+                    half_extents: Vec3::new(1.0, 1.0, 1.0),
+                },
+            ),
+        ] {
+            time(report, name, &mut || {
+                let mut sum = 0;
+                for &(place, turn) in black_box(&places[..]) {
+                    sum += world
+                        .overlap(&volume, place, turn, &filter, black_box(&mut found))
+                        .expect("a valid volume");
+                }
+                sum
+            });
+        }
+    }
+}
+
 // ---- The command line -----------------------------------------------------------------------
 
 fn usage() -> ! {
@@ -1167,7 +1512,7 @@ fn header(report: &mut Report, mode: &str, notes: &[String]) {
         "# RUSTFLAGS in the environment of this run: {}",
         std::env::var("RUSTFLAGS").unwrap_or_else(|_| "(not set)".to_string())
     ));
-    report.line("# threads: 1 (the engine has no threads in Phase 3)");
+    report.line("# threads: 1 (the engine has no threads yet)");
     let (image, determinism, engine) = versions();
     report.line(format!(
         "# image format version {image}, determinism version {determinism}, engine version \
@@ -1197,6 +1542,9 @@ fn main() {
         "step" => bench_step,
         "hash" => bench_hash,
         "snapshots" => bench_snapshots,
+        "pairs" => bench_pairs,
+        "refit" => bench_refit,
+        "queries" => bench_queries,
         _ => usage(),
     };
     let mut report = Report { lines: Vec::new() };
@@ -1315,6 +1663,78 @@ mod tests {
         // A push changes the state: the forces are in the hash until the tick clears them.
         push(&mut a);
         assert_ne!(a.world.state_hash().expect("a hash"), hash);
+    }
+
+    #[test]
+    fn the_crowd_of_the_pairs_scene_stays_together_and_has_pairs() {
+        let mut crowd = mixed_crowd(300, true);
+        let mut bare = mixed_crowd(300, false);
+        let reach = (300.0 * ROOM_FOR_A_BODY).cbrt() / 2.0;
+        for tick in 0..4 * TURN_ROUND {
+            if tick % TURN_ROUND == TURN_ROUND / 2 {
+                crowd.turn_round();
+                bare.turn_round();
+            }
+            let counters = crowd.world.step().expect("a tick");
+            assert!(counters.pairs > 100, "{}", counters.pairs);
+            assert_eq!(counters.awake_bodies, 300);
+            let counters = bare.world.step().expect("a tick");
+            assert_eq!((counters.pairs, counters.awake_bodies), (0, 300));
+        }
+        for (&body, &other) in crowd.bodies.iter().zip(&bare.bodies) {
+            let place = crowd.world.body_state(body).expect("alive").position;
+            let same = bare.world.body_state(other).expect("alive").position;
+            // Half of `TURN_ROUND` ticks at 2 m/s is 1 m. With and without a shape a body
+            // makes the same way: nothing collides.
+            for (at, same) in [(place.x, same.x), (place.y, same.y), (place.z, same.z)] {
+                assert!(at.abs() < reach + 1.1);
+                assert!((at - same).abs() < 1.0e-3);
+            }
+        }
+    }
+
+    #[test]
+    fn the_grid_of_the_refit_scene_never_has_a_pair() {
+        for (bodies, speed) in [(1, 0.0), (8, 1.0), (30, 20.0)] {
+            let mut crowd = grid_crowd(bodies, speed, true);
+            for _ in 0..200 {
+                let counters = crowd.world.step().expect("a tick");
+                assert_eq!((counters.pairs, counters.awake_bodies), (0, bodies));
+            }
+            let mut places: Vec<[u32; 3]> = crowd
+                .bodies
+                .iter()
+                .map(|&body| crowd.world.body_state(body).expect("alive").position)
+                .map(|p| [p.x, p.y, p.z].map(f32::to_bits))
+                .collect();
+            places.sort_unstable();
+            places.dedup();
+            assert_eq!(places.len(), bodies as usize);
+        }
+    }
+
+    #[test]
+    fn the_query_scene_is_hit() {
+        let (scene, reach) = query_scene(200);
+        let mut rng = Rng(SEED);
+        let (mut hits, filter) = (0, QueryFilter::default());
+        for _ in 0..200 {
+            let way = direction(&mut rng);
+            assert!((way.length() - 1.0).abs() < 1.0e-5);
+            let ray = Ray {
+                origin: rng.vec3(reach),
+                direction: way,
+                max_distance: 50.0,
+            };
+            hits += u32::from(
+                scene
+                    .world
+                    .ray_cast(&ray, &filter)
+                    .expect("valid")
+                    .is_some(),
+            );
+        }
+        assert!((40..200).contains(&hits), "{hits}");
     }
 
     #[test]
