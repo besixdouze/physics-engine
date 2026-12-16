@@ -754,6 +754,76 @@ fn a_restore_and_a_load_have_the_trees_of_their_state_and_no_pairs() {
     assert_eq!(loaded.state_hash(), world.state_hash());
 }
 
+/// The trees of a world, node for node.
+fn trees(world: &World) -> String {
+    format!("{:?}", world.broad.trees)
+}
+
+#[test]
+fn a_restore_copies_the_trees_that_were_saved() {
+    // `NETCODE.md` 2: "the broad-phase tree is copied to save a rebuild". After a history
+    // the trees are not those a rebuild gives, so equal nodes show the copy. It goes back
+    // into the world it came from, and into another one that has room for exactly the
+    // slots the snapshot uses and held other trees.
+    let mut unlike_a_rebuild = 0;
+    for seed in 40..48u64 {
+        let mut random = Random(seed);
+        let mut world = world_with(20_000);
+        let mut bodies: Vec<BodyHandle> = (0..30)
+            .map(|_| add_body(&mut world, &mut random, 4.0))
+            .collect();
+        for _ in 0..20 {
+            random_command(&mut world, &mut random, &mut bodies);
+            world.step().expect("a tick");
+        }
+        let mut saved = RollbackSnapshot::new();
+        world.save_rollback(&mut saved).expect("usable");
+        let (want, want_boxes) = (trees(&world), boxes(&world));
+
+        let mut other = World::new(&WorldConfig {
+            capacities: Capacities {
+                bodies: world.hot.len() as u32,
+                shapes: world.shapes.len() as u32,
+                assets: 1,
+                pairs: 20_000,
+            },
+            ..WorldConfig::default()
+        })
+        .expect("a world");
+        other.register_hull(HULL, &hull_points()).expect("a hull");
+        for _ in 0..5 {
+            add_body(&mut other, &mut random, 4.0);
+        }
+
+        let mut first = Vec::new();
+        for _ in 0..10 {
+            let pairs = world.step().expect("a tick").pairs;
+            first.push((pairs, world.state_hash().expect("usable")));
+        }
+        for world in [&mut world, &mut other] {
+            let room = world.broad.room_bytes();
+            world.restore_rollback(&saved).expect("room and assets");
+            assert_eq!(trees(world), want);
+            assert_eq!(world.broad.room_bytes(), room, "a restore takes no memory");
+            check_boxes(world);
+            // Trees built from the same state hold the same boxes.
+            let mut table = AssetTable::new(1).expect("a table");
+            table.register_hull(HULL, &hull_points()).expect("a hull");
+            let mut again =
+                World::read_image(&image(world), &table, &config(20_000).capacities).expect("ours");
+            assert_eq!(boxes(&again), want_boxes);
+            unlike_a_rebuild += u32::from(trees(&again) != want);
+            for want in &first {
+                for world in [&mut *world, &mut again] {
+                    let pairs = world.step().expect("a tick").pairs;
+                    assert_eq!((pairs, world.state_hash().expect("usable")), *want);
+                }
+            }
+        }
+    }
+    assert!(unlike_a_rebuild > 8, "{unlike_a_rebuild} of 16");
+}
+
 const KINDS: [CapacityKind; 4] = [
     CapacityKind::Bodies,
     CapacityKind::Shapes,

@@ -538,7 +538,8 @@ impl World {
 
     /// Puts the records of a state into the arrays and clears the poison. Total: it
     /// reads whatever the parts hold. The caller has checked that the counts fit the
-    /// capacities, so no array grows beyond the room taken in `World::new`.
+    /// capacities, so no array grows beyond the room taken in `World::new`. The caller
+    /// gives the broad-phase its trees next: they are not part of the state.
     fn fill(&mut self, parts: &[Part<'_>; PART_COUNT]) {
         let row = WorldRow::read(parts[PART_WORLD].records);
         self.tick = row.tick;
@@ -574,8 +575,6 @@ impl World {
         for record in records(&parts[PART_SHAPE_FREE], SlotRow::LEN) {
             self.shape_free.push(SlotRow::read(record).slot);
         }
-        // The trees follow from the state, and their shape is not state.
-        self.reset_broadphase();
         self.poisoned = false;
     }
 
@@ -589,10 +588,10 @@ impl World {
         Ok(hash.finish())
     }
 
-    /// Copies the state into the snapshot's own buffers (`docs/spec/NETCODE.md` 2). The
-    /// buffers grow to the size of the state on the first save and are used again by
-    /// every later one. A poisoned world gives `WorldPoisoned` and leaves the snapshot as
-    /// it was.
+    /// Copies the state into the snapshot's own buffers, and the broad-phase trees beside
+    /// it so that a restore need not build them (`docs/spec/NETCODE.md` 2). The buffers
+    /// grow to the size of the state on the first save and are used again by every later
+    /// one. A poisoned world gives `WorldPoisoned` and leaves the snapshot as it was.
     pub fn save_rollback(&self, into: &mut RollbackSnapshot) -> Result<(), PhysError> {
         self.usable()?;
         into.state.clear();
@@ -601,6 +600,7 @@ impl World {
             into.state.reserve(needed);
         }
         self.write_state(&mut into.state);
+        self.save_trees(&mut into.trees);
         into.signature = layout_signature();
         Ok(())
     }
@@ -666,6 +666,9 @@ impl World {
         // the ones registered after it go, so that section 3 is the saved one again.
         self.assets.truncate(counts.assets);
         self.fill(&parts);
+        // Trees of no more shape slots than this world has room for (checked above), so
+        // they fit (`phys_collision`, `tree.rs`).
+        self.restore_trees(&from.trees);
         Ok(())
     }
 
@@ -768,6 +771,8 @@ impl World {
             world.assets.adopt(&AssetRow::read(record), assets.list())?;
         }
         world.fill(&parts);
+        // Nothing derived comes from outside: the trees are built from the state.
+        world.reset_broadphase();
         Ok(world)
     }
 }
@@ -1038,10 +1043,16 @@ mod tests {
         assert_eq!(snapshot.size_bytes(), 0);
         world.save_rollback(&mut snapshot).expect("usable");
         let saved = image(&world);
-        // What it holds is sections 2 to 10: the image without its header and its end.
+        // Its state is sections 2 to 10: the image without its header and its end. Beside it
+        // are the trees (Phase 4), and its size counts both.
+        assert_eq!(
+            snapshot.state.len(),
+            saved.len() - HEADER_LEN as usize - END_LEN as usize
+        );
+        assert!(snapshot.trees.used_bytes() > 0);
         assert_eq!(
             snapshot.size_bytes(),
-            saved.len() - HEADER_LEN as usize - END_LEN as usize
+            snapshot.state.len() + snapshot.trees.used_bytes()
         );
         let room = snapshot.state.capacity();
         // The run that is to be repeated.
@@ -1190,6 +1201,7 @@ mod tests {
         let other = RollbackSnapshot {
             signature: snapshot.signature ^ 1,
             state: snapshot.state.clone(),
+            trees: phys_collision::BoxTrees::new(0),
         };
         assert_eq!(
             target.restore_rollback(&other),
