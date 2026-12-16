@@ -1,0 +1,29 @@
+[package]
+name = "sandbox_desktop"
+description = "The debug viewer: it shows what the engine does and has no physics code of its own."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The engine, as a game uses it, and the crates the user accepted for the viewer
+# (docs/DECISIONS.md D-042, point 7; docs/phases/phase-04/PLAN.md 6.2). Each is pinned with
+# "=". No engine crate depends on any of them, and none is a physics or collision library.
+[dependencies]
+# phys_world: the engine. phys_collision: HullAsset only, for the triangles of a hull that is
+# drawn; the viewer asks phys_collision nothing about a world.
+phys_collision = { path = "../../crates/phys_collision" }
+phys_world = { path = "../../crates/phys_world" }
+
+bytemuck = "=1.25.2"
+# Without "default_fonts" egui has no font and draws no text. The fonts' licences are in
+# font-licences/ next to this file.
+egui = { version = "=0.38.0", features = ["default_fonts"] }
+# 0.38.0 asks for wgpu ^30.0, so wgpu is 30.x and not 31.
+egui-wgpu = "=0.38.0"
+egui-winit = { version = "=0.38.0", default-features = false, features = ["wayland", "x11"] }
+pollster = "=1.0.3"
+wgpu = "=30.0.2"
+# With its default features: "wayland-dlopen" among them is why a Linux build needs no
+# system package (docs/phases/phase-04/NOTES.md, R3).
+winit = "=0.30.13"
