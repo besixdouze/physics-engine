@@ -4498,7 +4498,7 @@ is about the lab, not the engine.**
   another finding (m10 of the Phase 3 gate review): `docs/phases/phase-05/PLAN.md` section 7.
 - Approved by user: **yes (2026-12-16), the words above.**
 
-### D-048: The choices of the Phase 5 plan (proposed, 2026-12-16)
+### D-048: The choices of the Phase 5 plan (2026-12-16)
 - Phase: 5 (plan run). Each is written out in `docs/phases/phase-05/PLAN.md`; the number of the
   section is given.
 - Decision, proposed:
@@ -4529,7 +4529,70 @@ is about the lab, not the engine.**
   `docs/phases/phase-05/NOTES.md`.
 - What would make us change it: your no to any of them. For 2: a Unity version that does it
   another way. For 11: GitHub changes its words for a job that no machine took.
-- Approved by user: **no, asked.**
+- Approved by user: **yes (2026-12-16), ten of the twelve points as they stand. Point 5 is
+  changed by D-049, point 3 there, and point 10 by D-049, point 4.**
+
+### D-049: What the Phase 5 test review changes; D-048 is answered (2026-12-16)
+- Phase: 5 (plan fix run, after `docs/phases/phase-05/P05-test-REVIEW.md`, verdict FAIL, no
+  blocker, four major findings). The user's order of 2026-12-16; the words in quotation marks
+  are the user's.
+- **1. The motion must come from the library** (M1): "the Unity tests must prove the motion
+  comes from the native library: use a scene whose result C# cannot compute in closed form
+  (several bodies, pushes, a mass change), compare it with the same scene run through the Rust
+  ABI (same commands, same tick count; positions and rotations converted; state hash through
+  the ABI), so a C# layer that computes motion itself fails."
+- **2. A small allocation that fails** (M2): "out of memory on a small allocation inside
+  phys_world_create (and the other create calls) must return the documented error, not abort."
+  The error is `OutOfMemory`, 15 (D-048, point 4).
+- **3. Handles of destroyed worlds** (M3), in place of D-048, point 5: "a handle from a
+  destroyed world must be refused by every later world, always, not only after 64 worlds. …
+  handles carry the world's identity (a per-process world generation)."
+- **4. The gate runs the Unity tests** (M4), in place of D-048, point 10: "the gate runs
+  integrations/unity/run_tests.py (Unity 6000.3.9f1, batchmode) from phase 5 on and counts its
+  tests like the Rust ones; a Unity test that fails, is skipped, ignored, explicit or
+  inconclusive is RED." CI still has no Unity.
+- **5. The other ten points of D-048: "accepted."** With point 8, the review's m8: the refusal
+  of a wrong tick has a test now. With point 11: a run in which macOS is NOT RUN does not count
+  for E5.
+- **6. The spike** (G5.3): "the build run must collect a built Windows player, a size figure for
+  'a fraction of the engine's size', and the exact editor builds (6000.3.9f1 and 6000.6.3f1,
+  which I am installing)." That answers D-048, point 12: both versions are used.
+
+  **Run's reading, not seen by the user before this run. Each needs a yes or a no:**
+  - **a. One more function in Phase 5: `phys_body_apply_impulse`.** The order asks for a scene
+    with pushes through the ABI, and the ABI had no call for one; forces belong to Phase 11. It
+    is the smallest that does it: one body, one impulse, one point in the world, the rule of
+    `World::apply_impulse` (AT-03-11). It makes 14 functions, not 13. Phase 11 keeps the batched
+    form for every frame.
+  - **b. The world's identity is in the generation, not in a field of its own.** 64 bits hold
+    the kind, the place, the index and one generation of 32 bits; an identity that never repeats
+    has no room beside them. So every world starts its handles at a generation that its place in
+    the registry has never used in this process, and a body's or a shape's generation counts on
+    from there. Place and generation together then name one world, for ever, and no handle is
+    ever given twice (`docs/phases/phase-05/PLAN.md` section 5). A place that has used up its
+    generations (2^31) is not used again; the create call says `CapacityExceeded` when no place
+    is left. No length of one session reaches that: at 1,000 worlds a second in one place it
+    takes 24 days.
+  - **c. The gate's script did not need a change.** `run_tests.py` now prints the lines that
+    `cargo test` prints, and the gate reads them as it reads Rust's: skipped, ignored, explicit
+    and inconclusive as `ignored`, a test that did not run as `filtered out`. Both are RED in
+    every run type. A failed test is RED through the exit code; in a plan run it is a warning,
+    as for new Rust tests.
+  - **d. The number for "a fraction": at most a quarter** of the source lines of the four core
+    crates (6,652 today). The adapter's size is worked out from the commands that one body, one
+    collider and one ray need and from the measured size of a function of `phys_ffi` (PLAN.md
+    section 10). It is written down before the spike, so that the result cannot be read to fit.
+- Options considered: for a, only a mass change and no push (the order says pushes); the batched
+  call of Phase 11 (more than this phase needs). For b, a table from C handles to worlds (memory
+  and a lookup for every call); the review's XOR with a hash (it makes a repetition rare and not
+  impossible: the test finds it); handles of 128 bits (another ABI). For c, a second parser in
+  `gate.py`, which needs a step of the user for the outside copy.
+- Why: the user's order; the reasons stated in a to d.
+- Evidence: `docs/phases/phase-05/PLAN.md` section 17 and `NOTES.md`: the throwaway engine
+  passes everything; the reviewer's wrong ones and the new ones fail.
+- What would make us change it: the user. For b: a host that keeps one process for years and
+  makes worlds without end.
+- Approved by user: **yes (2026-12-16), points 1 to 6, by the order itself. a to d: no, asked.**
 
 ---
 

@@ -1,0 +1,1253 @@
+diff --git a/acceptance/tests/p05_alloc.rs b/acceptance/tests/p05_alloc.rs
+index bc43450..86125ee 100644
+--- a/acceptance/tests/p05_alloc.rs
++++ b/acceptance/tests/p05_alloc.rs
+@@ -1,6 +1,6 @@
+ //! Gate item E6 in Phase 5: "No heap allocation inside `World::step()` after warm-up"
+-//! (`docs/ROADMAP.md`, "Every gate"), for the calls a host makes in every frame: the step and
+-//! the copy of the poses through the C interface.
++//! (`docs/ROADMAP.md`, "Every gate"), for the calls a host makes in every frame: the step, the
++//! copy of the poses, a push and a new mass through the C interface.
+ //!
+ //! A test binary of its own with one test in it: `support/p04_counting.rs` replaces the global
+ //! allocator.
+@@ -43,6 +43,7 @@ fn e6_the_calls_of_every_frame_allocate_nothing() {
+             counts[0] > 0,
+             "N-oracle: making a world is not counted as allocating"
+         );
++        let mut bodies = Vec::new();
+         for k in 0..BODIES {
+             let speed = rng.range(0.0, 10.0);
+             let given = BodyDesc {
+@@ -55,12 +56,14 @@ fn e6_the_calls_of_every_frame_allocate_nothing() {
+             };
+             let b = body(w, &given);
+             shape(w, b, &shape_desc());
++            bodies.push(b);
+         }
+         steps(w, WARM_UP);
+         let mut out = vec![NO_STATE; BODIES as usize];
+         let (mut count, mut pairs) = (0u32, 0u64);
+         for tick in 0..TICKS {
+             let mut report = step_report();
++            let pushed = bodies[tick % bodies.len()];
+             let (statuses, counts) = watch(|| {
+                 // SAFETY: the pointers are to living values of the declared types, and the
+                 // buffer holds `BODIES` records.
+@@ -71,12 +74,14 @@ fn e6_the_calls_of_every_frame_allocate_nothing() {
+                         // A refusal is an everyday answer too.
+                         phys_bodies_copy_states(w, out.as_mut_ptr(), 1, 64, &mut count),
+                         phys_world_step(0, &mut report),
++                        push(w, pushed, [0.0, 0.5, 0.0], [0.0; 3]),
++                        phys_body_set_mass(w, pushed, 1.0 + tick as f32),
+                     ]
+                 }
+             });
+             assert_eq!(
+                 statuses,
+-                [OK, OK, BUFFER_TOO_SMALL, INVALID_HANDLE],
++                [OK, OK, BUFFER_TOO_SMALL, INVALID_HANDLE, OK, OK],
+                 "seed {seed:#x}, tick {tick}"
+             );
+             assert_eq!(
+diff --git a/acceptance/tests/p05_convert.rs b/acceptance/tests/p05_convert.rs
+index 7300bee..ef3a0a4 100644
+--- a/acceptance/tests/p05_convert.rs
++++ b/acceptance/tests/p05_convert.rs
+@@ -14,7 +14,7 @@ use p03::scenes as base;
+ use p05::abi;
+ use p05::mirror::{self, Map};
+ use phys_ffi::convert::{self, Convention};
+-use phys_world::{BodyDesc, BodyMass, BodyType, ShapeKind, World};
++use phys_world::{BodyDesc, BodyHandle, BodyMass, BodyType, ShapeKind, Vec3, World};
+ 
+ /// AT-05-01: "1e4 random rotations, vectors and angular velocities".
+ const CASES: usize = 10_000;
+@@ -341,10 +341,15 @@ fn world_of(desc: &abi::WorldDesc, all: &[Given]) -> (u64, Vec<u64>) {
+     (world, bodies)
+ }
+ 
+-/// The same world made with the Rust API, in the engine's axes and with no C interface.
+-fn rust_world(desc: &abi::WorldDesc, all: &[Given]) -> World {
+-    // `as f32` of the `f64` of an `f32` is that `f32`, so nothing is rounded on the way.
+-    let v = |x: [f32; 3]| base::vec3(v3_of(x));
++/// `as f32` of the `f64` of an `f32` is that `f32`, so nothing is rounded on the way.
++fn v(x: [f32; 3]) -> Vec3 {
++    base::vec3(v3_of(x))
++}
++
++/// The same world made with the Rust API, in the engine's axes and with no C interface, and
++/// its bodies.
++fn rust_world(desc: &abi::WorldDesc, all: &[Given]) -> (World, Vec<BodyHandle>) {
++    let mut bodies = Vec::new();
+     let q = |x: [f32; 4]| base::quat(x.map(f64::from));
+     let mut caps = base::capacities(desc.max_bodies, desc.max_shapes, desc.max_assets);
+     caps.pairs = desc.max_pairs;
+@@ -397,8 +402,42 @@ fn rust_world(desc: &abi::WorldDesc, all: &[Given]) -> World {
+         world
+             .create_shape(body, &desc)
+             .expect("create_shape refused a valid shape");
++        bodies.push(body);
+     }
+-    world
++    (world, bodies)
++}
++
++/// A push and a new mass for one body each, as a host gives them between two ticks.
++struct Between {
++    pushed: usize,
++    impulse: [f32; 3],
++    point: [f32; 3],
++    weighed: usize,
++    mass: f32,
++}
++
++fn between(rng: &mut Rng) -> Between {
++    let mut one = || rng.int(0, BODIES as i64 - 1) as usize;
++    let (pushed, weighed) = (one(), one());
++    let size = rng.log_range(1.0, 1000.0);
++    Between {
++        pushed,
++        impulse: f3(scale(rng.unit_vec(), size)),
++        point: f3(scale(rng.unit_vec(), rng.range(0.0, 100.0))),
++        weighed,
++        mass: rng.log_range(0.1, 1000.0) as f32,
++    }
++}
++
++/// The same through the C interface, the push as `map` has it.
++fn give(world: u64, bodies: &[u64], given: &Between, map: Option<&Map>) {
++    let turned = |x: [f32; 3]| map.map_or(x, |map| (map.vector)(x));
++    let (impulse, point) = (turned(given.impulse), turned(given.point));
++    let status = abi::push(world, bodies[given.pushed], impulse, point);
++    assert_eq!(status, abi::OK, "phys_body_apply_impulse");
++    // SAFETY: a handle may be any number.
++    let status = unsafe { abi::phys_body_set_mass(world, bodies[given.weighed], given.mass) };
++    assert_eq!(status, abi::OK, "phys_body_set_mass");
+ }
+ 
+ fn plain_body() -> BodyDesc {
+@@ -441,12 +480,14 @@ fn mirrored(unity: &[abi::BodyState], bodies: &[u64], engine: &[abi::BodyState])
+ // and one is made with the Rust API and no C interface. A correct conversion changes signs
+ // only, so all three hold the same state, to the bit: the state hashes are equal when the
+ // worlds are made and after every tick, and what the Unity world reports is the mirror of
+-// what the engine world reports.
+-// Catches: a field that is converted on the way in and not on the way out, or not at all
+-// (gravity, the pose of a shape in its body, an angular velocity); the naive rotation; a
+-// conversion that is done twice; a conversion done in the state, so that a Unity peer and
+-// another one could never compare hashes; a C layer that passes a field in another's place;
+-// a batch copy in another order than ascending slots.
++// what the engine world reports. Between ticks all three get the same push and the same new
++// mass.
++// Catches: a push whose impulse or point is not converted, or is converted as a spin; a field
++// that is converted on the way in and not on the way out, or not at all (gravity, the pose of
++// a shape in its body, an angular velocity); the naive rotation; a conversion that is done
++// twice; a conversion done in the state, so that a Unity peer and another one could never
++// compare hashes; a C layer that passes a field in another's place; a batch copy in another
++// order than ascending slots.
+ // Negative check (N-oracle): for each of the five wrong maps, a world whose numbers were
+ // converted with it has another state hash.
+ #[test]
+@@ -466,8 +507,8 @@ fn at_05_01_a_unity_world_is_the_mirror_of_an_engine_world() {
+             };
+             let (unity, bodies) = world_of(&desc_of(abi::UNITY, gravity, rate_hz), &all);
+             let (engine_desc, engine_all) = with(&mirror::UNITY);
+-            let (engine, _) = world_of(&engine_desc, &engine_all);
+-            let mut rust = rust_world(&engine_desc, &engine_all);
++            let (engine, engine_bodies) = world_of(&engine_desc, &engine_all);
++            let (mut rust, rust_bodies) = rust_world(&engine_desc, &engine_all);
+ 
+             for tick in 0..=TICKS {
+                 let want = rust.state_hash().expect("state_hash of a healthy world");
+@@ -482,6 +523,19 @@ fn at_05_01_a_unity_world_is_the_mirror_of_an_engine_world() {
+                     "{at}, tick {tick}: the world that converts from Unity's axes"
+                 );
+                 mirrored(&abi::states(unity), &bodies, &abi::states(engine));
++                let given = between(&mut rng);
++                give(unity, &bodies, &given, None);
++                give(engine, &engine_bodies, &given, Some(&mirror::UNITY));
++                let turned = |x| v((mirror::UNITY.vector)(x));
++                rust.apply_impulse(
++                    rust_bodies[given.pushed],
++                    turned(given.impulse),
++                    turned(given.point),
++                )
++                .expect("apply_impulse refused a valid push");
++                let mass = BodyMass::Total(given.mass);
++                rust.set_body_mass(rust_bodies[given.weighed], mass)
++                    .expect("set_body_mass refused a valid mass");
+                 abi::steps(unity, 1);
+                 abi::steps(engine, 1);
+                 rust.step().expect("World::step");
+diff --git a/acceptance/tests/p05_determinism.rs b/acceptance/tests/p05_determinism.rs
+index 309a9b4..de2376c 100644
+--- a/acceptance/tests/p05_determinism.rs
++++ b/acceptance/tests/p05_determinism.rs
+@@ -2,8 +2,8 @@
+ //! (`docs/ROADMAP.md`, "Every gate"; `docs/spec/ACCEPTANCE.md` AT-03-09).
+ //!
+ //! The scenes of this phase are worlds that a host drives through the C interface, in
+-//! Unity's axes, with masses that the host sets and changes between ticks, bodies that come
+-//! and go. On one platform, in one build profile, the test:
++//! Unity's axes, with masses that the host sets and changes between ticks, pushes, bodies that
++//! come and go. On one platform, in one build profile, the test:
+ //! 1. runs each scene twice in the same process and compares, after every tick, the state
+ //!    hash and the bytes of every pose that the host reads;
+ //! 2. writes the hashes as text lines to `target/tmp/p05-hashes-<os>-<arch>-<profile>.txt` and
+@@ -95,13 +95,19 @@ fn drawn_shape(rng: &mut Rng) -> ShapeDesc {
+     }
+ }
+ 
+-/// The bytes of every record, field by field, as one hash.
+-fn hash_of_states(world: u64) -> u64 {
++/// The bytes of every record, field by field, as one hash. `made` holds every handle the host
++/// got, in the order it got them.
++fn hash_of_states(world: u64, made: &[u64]) -> u64 {
+     let mut bytes = Vec::new();
+     for s in states(world) {
+-        // The C handle names the world it belongs to, so two runs have other handles: the
+-        // slot and the generation are the same (PLAN.md section 5).
+-        bytes.extend((s.body & 0xFFFF_FFFF_00FF_FFFF).to_le_bytes());
++        // A handle names the world it belongs to, and no two worlds of a process share one
++        // (PLAN.md section 5), so two runs have other handles. A host knows a body by when it
++        // made it, and that is the same in both.
++        let body = made
++            .iter()
++            .rposition(|&handle| handle == s.body)
++            .unwrap_or_else(|| panic!("{:#018x} names no body the host made", s.body));
++        bytes.extend((body as u64).to_le_bytes());
+         for x in (s.position.iter().chain(&s.rotation))
+             .chain(&s.linear_velocity)
+             .chain(&s.angular_velocity)
+@@ -136,14 +142,16 @@ fn run(seed: u64, scene: usize, nudge: bool) -> Run {
+         }
+         made.push(b);
+     }
++    // Every handle ever, the dead ones too; `made` holds the living ones.
++    let mut ever = made.clone();
+     let mut out = Run {
+         state: vec![hash(w)],
+-        poses: vec![hash_of_states(w)],
++        poses: vec![hash_of_states(w, &ever)],
+     };
+     for _ in 0..TICKS {
+-        // What a host does between ticks: a new mass, a body less, a body more.
++        // What a host does between ticks: a new mass, a body less, a body more, a push.
+         let k = rng.int(0, made.len() as i64 - 1) as usize;
+-        match rng.int(0, 5) {
++        match rng.int(0, 7) {
+             0 | 1 => {
+                 let mass = f(&mut rng, 0.05, 500.0);
+                 // SAFETY: a handle may be any number.
+@@ -153,13 +161,21 @@ fn run(seed: u64, scene: usize, nudge: bool) -> Run {
+                 // SAFETY: a handle may be any number.
+                 assert_eq!(unsafe { phys_body_destroy(w, made[k]) }, OK);
+                 made[k] = body(w, &drawn_body(&mut rng));
++                ever.push(made[k]);
+                 shape(w, made[k], &drawn_shape(&mut rng));
+             }
++            3 | 4 => {
++                let (impulse, point) = (vector(&mut rng, 50.0), vector(&mut rng, 12.0));
++                // Some of these bodies are dynamic and have neither a shape nor a set mass:
++                // such a body takes no push (D-039).
++                let status = push(w, made[k], impulse, point);
++                assert!(status == OK || status == UNSUPPORTED, "a push: {status}");
++            }
+             _ => {}
+         }
+         steps(w, 1);
+         out.state.push(hash(w));
+-        out.poses.push(hash_of_states(w));
++        out.poses.push(hash_of_states(w, &ever));
+     }
+     destroy(w);
+     out
+diff --git a/acceptance/tests/p05_errors.rs b/acceptance/tests/p05_errors.rs
+index 921edc9..1134757 100644
+--- a/acceptance/tests/p05_errors.rs
++++ b/acceptance/tests/p05_errors.rs
+@@ -114,6 +114,10 @@ fn calls_with_world(world: u64, body: u64, shape: u64) -> Vec<(&'static str, u32
+             ),
+             ("phys_body_destroy", phys_body_destroy(world, body)),
+             ("phys_body_set_mass", phys_body_set_mass(world, body, 1.0)),
++            (
++                "phys_body_apply_impulse",
++                push(world, body, [1.0, 2.0, 3.0], [0.5; 3]),
++            ),
+             (
+                 "phys_shape_create",
+                 phys_shape_create(world, body, &shape_desc(), &mut handle),
+@@ -142,6 +146,10 @@ fn calls_with_body(world: u64, body: u64) -> Vec<(&'static str, u32)> {
+     let statuses = unsafe {
+         vec![
+             ("phys_body_set_mass", phys_body_set_mass(world, body, 1.0)),
++            (
++                "phys_body_apply_impulse",
++                push(world, body, [1.0, 2.0, 3.0], [0.5; 3]),
++            ),
+             (
+                 "phys_shape_create",
+                 phys_shape_create(world, body, &shape_desc(), &mut handle),
+@@ -407,6 +415,7 @@ fn forced_panic() {
+                         phys_body_create(hit, &body_desc(), &mut out),
+                     ),
+                     ("phys_body_set_mass", phys_body_set_mass(hit, b, 1.0)),
++                    ("phys_body_apply_impulse", push(hit, b, [1.0; 3], [0.0; 3])),
+                     (
+                         "phys_shape_create",
+                         phys_shape_create(hit, b, &shape_desc(), &mut out),
+@@ -802,6 +811,16 @@ fn at_05_02_bad_arguments() {
+         let status = unsafe { phys_body_set_mass(w, b, mass) };
+         refused(&format!("a set mass of {mass}"), status, INVALID_ARGUMENT);
+     }
++    for x in NOT_FINITE {
++        for axis in 0..3 {
++            let mut bad = [0.5; 3];
++            bad[axis] = x;
++            let status = push(w, b, bad, [0.5; 3]);
++            refused(&format!("an impulse with {x}"), status, INVALID_ARGUMENT);
++            let status = push(w, b, [0.5; 3], bad);
++            refused(&format!("an impulse at {x}"), status, INVALID_ARGUMENT);
++        }
++    }
+     let (good_body, good_shape) = (body_desc(), shape_desc());
+     let mut count = 77u32;
+     let mut buffer = [NO_STATE; 4];
+@@ -822,6 +841,11 @@ fn at_05_02_bad_arguments() {
+         refused("a null place for the hash", status, INVALID_ARGUMENT);
+         let status = phys_world_last_error(w, null_mut());
+         refused("a null place for the last error", status, INVALID_ARGUMENT);
++        let three = [0.5f32; 3];
++        let status = phys_body_apply_impulse(w, b, null(), three.as_ptr());
++        refused("a null impulse", status, INVALID_ARGUMENT);
++        let status = phys_body_apply_impulse(w, b, three.as_ptr(), null());
++        refused("an impulse at a null point", status, INVALID_ARGUMENT);
+         for size in wrong_sizes(32) {
+             let mut report = step_report();
+             report.struct_size = size;
+@@ -841,6 +865,20 @@ fn at_05_02_bad_arguments() {
+             refused("a shape description, misaligned", status, INVALID_ARGUMENT);
+             let status = phys_body_create(w, &good_body, room.put(offset, &0u64));
+             refused("a place for a handle, misaligned", status, INVALID_ARGUMENT);
++            let status = phys_shape_create(w, b, &good_shape, room.put(offset, &0u64));
++            refused("a shape's handle, misaligned", status, INVALID_ARGUMENT);
++            assert_eq!(room.get::<u64>(offset), 0, "a refused call wrote there");
++            let status = phys_world_last_error(w, room.put(offset, &error_detail()));
++            refused("the last error, misaligned", status, INVALID_ARGUMENT);
++            let off = room.put(offset, &three).cast();
++            let status = phys_body_apply_impulse(w, b, off, three.as_ptr());
++            refused("an impulse, misaligned", status, INVALID_ARGUMENT);
++            let status = phys_body_apply_impulse(w, b, three.as_ptr(), off);
++            refused("an impulse's point, misaligned", status, INVALID_ARGUMENT);
++            let at = buffer.as_mut_ptr();
++            let status = phys_bodies_copy_states(w, at, 4, 64, room.put(offset, &0u32));
++            refused("the count's place, misaligned", status, INVALID_ARGUMENT);
++            assert_eq!(room.get::<u32>(offset), 0, "a refused call wrote there");
+             let status = phys_world_step(w, room.put(offset, &step_report()));
+             refused("a step's report, misaligned", status, INVALID_ARGUMENT);
+             let status = phys_world_state_hash(w, room.put(offset, &0u64));
+@@ -883,13 +921,310 @@ fn at_05_02_bad_arguments() {
+             (1, 2, 0),
+             "N-oracle: {report:?}"
+         );
++        // A push, and the detail and the count at such an address.
++        let numbers = from.put(4, &[0.5f32; 3]).cast_const().cast::<f32>();
++        let at_rest = hash(w);
++        let status = phys_body_apply_impulse(w, b, numbers, numbers);
++        assert_eq!(status, OK, "N-oracle: a good impulse");
++        assert_ne!(hash(w), at_rest, "N-oracle: an impulse changes the hash");
++        let status = phys_world_last_error(w, to.put(4, &error_detail()));
++        assert_eq!(status, OK, "N-oracle: a good place for the last error");
++        let status = phys_bodies_copy_states(w, buffer.as_mut_ptr(), 4, 64, to.put(4, &0u32));
++        assert_eq!((status, to.get::<u32>(4)), (OK, 2), "N-oracle: the count");
+     }
++    // A push on a dynamic body that has no mass at all says so (D-039), as in the Rust API.
++    let empty = body(w, &body_desc());
++    let last = hash(w);
++    assert_eq!(push(w, empty, [1.0; 3], [0.0; 3]), UNSUPPORTED, "no mass");
++    assert_eq!(hash(w), last, "a refused push changed the world");
+     assert_ne!(hash(w), before, "N-oracle: the good calls change the hash");
+     // SAFETY: a handle may be any number.
+     assert_eq!(unsafe { phys_shape_destroy(w, s) }, OK);
+     destroy(w);
+ }
+ 
++// Two things wrong in one call, the order of PLAN.md section 4.2: the version; the world
++// handle; a poisoned world; (the float settings: `p05_float_env.rs`); the pointers and the
++// `struct_size`; the handle of the body or the shape; the numbers; the room.
++// Catches: a library that looks at a pointer before it knows the world, so that a host with a
++// poisoned world is told that its argument is wrong; two builds that answer the same mistake
++// with two statuses; a full world that hides a bad number.
++// Negative check (N-oracle): each second fault, alone, gives its own status.
++#[test]
++fn at_05_02_two_faults_in_one_call() {
++    let (good_world, good_body, good_shape) = (world_desc(UNITY), body_desc(), shape_desc());
++    let bad_size = BodyDesc {
++        struct_size: 4,
++        ..good_body
++    };
++    let bad_size_shape = ShapeDesc {
++        struct_size: 4,
++        kind: 9,
++        ..good_shape
++    };
++    let nan_body = BodyDesc {
++        gravity_scale: f32::NAN,
++        ..good_body
++    };
++    let (no_kind, hull) = (
++        ShapeDesc {
++            kind: 9,
++            ..good_shape
++        },
++        ShapeDesc {
++            kind: 3,
++            ..good_shape
++        },
++    );
++    let two_wrong = WorldDesc {
++        struct_size: 4,
++        convention: 7,
++        ..good_world
++    };
++    let (nan, three) = ([f32::NAN; 3], [0.5f32; 3]);
++
++    let gone = world(&good_world);
++    let gone_body = body(gone, &good_body);
++    destroy(gone);
++    let (hit, w) = (world(&good_world), world(&good_world));
++    let (hit_body, b) = (body(hit, &good_body), body(w, &good_body));
++    let s = shape(w, b, &good_shape);
++    // A world that is full: one body, one shape.
++    let full = world(&WorldDesc {
++        max_bodies: 1,
++        max_shapes: 1,
++        ..good_world
++    });
++    let full_body = body(full, &good_body);
++    shape(full, full_body, &good_shape);
++    // SAFETY: a handle may be any number.
++    assert_eq!(unsafe { phys_debug_force_panic(hit) }, PANIC);
++
++    let (mut out, mut count) = (77u64, 77u32);
++    let before = [hash(w), hash(full)];
++    // SAFETY: a pointer is null or to a living value of the declared type; a handle may be any
++    // number.
++    let calls: Vec<(&str, u32, u32)> = unsafe {
++        vec![
++            (
++                "another version and no description",
++                phys_world_create(0x0002_0000, null(), &mut out),
++                VERSION_MISMATCH,
++            ),
++            (
++                "another version and a wrong size",
++                phys_world_create(0x0002_0000, &two_wrong, &mut out),
++                VERSION_MISMATCH,
++            ),
++            (
++                "a wrong size and a convention there is not",
++                phys_world_create(VERSION, &two_wrong, &mut out),
++                INVALID_ARGUMENT,
++            ),
++            // No such world.
++            (
++                "no world: step, null",
++                phys_world_step(gone, null_mut()),
++                INVALID_HANDLE,
++            ),
++            (
++                "no world: hash, null",
++                phys_world_state_hash(gone, null_mut()),
++                INVALID_HANDLE,
++            ),
++            (
++                "no world: last error, null",
++                phys_world_last_error(gone, null_mut()),
++                INVALID_HANDLE,
++            ),
++            (
++                "no world: body, null",
++                phys_body_create(gone, null(), null_mut()),
++                INVALID_HANDLE,
++            ),
++            (
++                "no world: shape, null",
++                phys_shape_create(gone, gone_body, null(), null_mut()),
++                INVALID_HANDLE,
++            ),
++            (
++                "no world: push, null",
++                phys_body_apply_impulse(gone, gone_body, null(), null()),
++                INVALID_HANDLE,
++            ),
++            (
++                "no world: states, null",
++                phys_bodies_copy_states(gone, null_mut(), 4, 0, null_mut()),
++                INVALID_HANDLE,
++            ),
++            (
++                "no world: a mass that is none",
++                phys_body_set_mass(gone, gone_body, f32::NAN),
++                INVALID_HANDLE,
++            ),
++            // A poisoned world.
++            (
++                "poisoned: step, null",
++                phys_world_step(hit, null_mut()),
++                WORLD_POISONED,
++            ),
++            (
++                "poisoned: hash, null",
++                phys_world_state_hash(hit, null_mut()),
++                WORLD_POISONED,
++            ),
++            (
++                "poisoned: body, null",
++                phys_body_create(hit, null(), null_mut()),
++                WORLD_POISONED,
++            ),
++            (
++                "poisoned: shape on a dead body",
++                phys_shape_create(hit, gone_body, &no_kind, &mut out),
++                WORLD_POISONED,
++            ),
++            (
++                "poisoned: push, null",
++                phys_body_apply_impulse(hit, hit_body, null(), null()),
++                WORLD_POISONED,
++            ),
++            (
++                "poisoned: a mass for a dead body",
++                phys_body_set_mass(hit, gone_body, f32::NAN),
++                WORLD_POISONED,
++            ),
++            (
++                "poisoned: destroy a dead body",
++                phys_body_destroy(hit, gone_body),
++                WORLD_POISONED,
++            ),
++            (
++                "poisoned: destroy a body as a shape",
++                phys_shape_destroy(hit, hit_body),
++                WORLD_POISONED,
++            ),
++            // The two reads that a poisoned world answers look at their pointers.
++            (
++                "poisoned: last error, null",
++                phys_world_last_error(hit, null_mut()),
++                INVALID_ARGUMENT,
++            ),
++            (
++                "poisoned: states, no count",
++                phys_bodies_copy_states(hit, null_mut(), 0, 64, null_mut()),
++                INVALID_ARGUMENT,
++            ),
++            // Pointers and sizes before the other handle.
++            (
++                "a shape on a dead body, null",
++                phys_shape_create(w, gone_body, null(), &mut out),
++                INVALID_ARGUMENT,
++            ),
++            (
++                "a shape on a dead body, a wrong size",
++                phys_shape_create(w, gone_body, &bad_size_shape, &mut out),
++                INVALID_ARGUMENT,
++            ),
++            (
++                "a push on a dead body, null",
++                phys_body_apply_impulse(w, gone_body, three.as_ptr(), null()),
++                INVALID_ARGUMENT,
++            ),
++            (
++                "a body of a wrong size in a full world",
++                phys_body_create(full, &bad_size, &mut out),
++                INVALID_ARGUMENT,
++            ),
++            // The other handle before the numbers.
++            (
++                "a mass that is none for a dead body",
++                phys_body_set_mass(w, gone_body, f32::NAN),
++                INVALID_HANDLE,
++            ),
++            (
++                "a push of NaN on a dead body",
++                push(w, gone_body, nan, nan),
++                INVALID_HANDLE,
++            ),
++            (
++                "a kind there is not, on a dead body",
++                phys_shape_create(w, gone_body, &no_kind, &mut out),
++                INVALID_HANDLE,
++            ),
++            (
++                "a hull on a dead body",
++                phys_shape_create(w, gone_body, &hull, &mut out),
++                INVALID_HANDLE,
++            ),
++            // The numbers before the room.
++            (
++                "NaN in a full world",
++                phys_body_create(full, &nan_body, &mut out),
++                INVALID_ARGUMENT,
++            ),
++            (
++                "a kind there is not, in a full world",
++                phys_shape_create(full, full_body, &no_kind, &mut out),
++                INVALID_ARGUMENT,
++            ),
++            // N-oracle: the second faults, each alone.
++            (
++                "alone: the convention",
++                phys_world_create(
++                    VERSION,
++                    &WorldDesc {
++                        convention: 7,
++                        ..good_world
++                    },
++                    &mut out,
++                ),
++                UNSUPPORTED,
++            ),
++            (
++                "alone: a dead body",
++                push(w, gone_body, three, three),
++                INVALID_HANDLE,
++            ),
++            ("alone: NaN", push(w, b, nan, nan), INVALID_ARGUMENT),
++            (
++                "alone: a kind there is not",
++                phys_shape_create(w, b, &no_kind, &mut out),
++                INVALID_ARGUMENT,
++            ),
++            (
++                "alone: a hull",
++                phys_shape_create(w, b, &hull, &mut out),
++                UNSUPPORTED,
++            ),
++            (
++                "alone: a full world",
++                phys_body_create(full, &good_body, &mut out),
++                CAPACITY_EXCEEDED,
++            ),
++            (
++                "alone: null",
++                phys_bodies_copy_states(w, null_mut(), 4, 64, &mut count),
++                INVALID_ARGUMENT,
++            ),
++        ]
++    };
++    for (what, status, want) in calls {
++        assert_eq!(status, want, "{what}");
++    }
++    assert_eq!((out, count), (77, 77), "a refused call wrote a result");
++    let after = [hash(w), hash(full)];
++    assert_eq!(after, before, "a refused call changed a world");
++    let (detail, message) = last_error(hit);
++    assert!(
++        detail.status == PANIC && !message.is_empty(),
++        "the poisoned world lost its panic's record: {}",
++        detail.status
++    );
++    // SAFETY: a handle may be any number.
++    assert_eq!(unsafe { phys_shape_destroy(w, s) }, OK, "a living shape");
++    [hit, w, full].into_iter().for_each(destroy);
++}
++
+ // ---------------------------------------------------------------- room
+ 
+ // Catches: a buffer that is written although it is too small, or whose missing count is not
+@@ -1102,6 +1437,226 @@ fn at_05_02_every_world_there_is() {
+     );
+ }
+ 
++// ---------------------------------------------------------------- handles of destroyed worlds
++
++/// Rounds in which one place of a full registry changes hands, for each seed.
++const ROUNDS: usize = 120;
++/// Worlds that come and go in one place while the first handles are still held: more than a
++/// counter of 16 bits can tell apart.
++const LONG_ROUNDS: usize = 70_000;
++/// Worlds, one after the other in one place, whose one slot is used `LONG_ROUNDS` times.
++const LONG_LIVES: usize = 3;
++
++/// Every handle that one world gave out, and the ones that still live.
++struct Given {
++    world: u64,
++    bodies: Vec<u64>,
++    shapes: Vec<u64>,
++    living: Vec<(u64, u64)>,
++}
++
++/// A small world in which `churn` bodies are destroyed and made again, each with its shape, so
++/// that its slots reach higher and higher generations.
++fn churned(rng: &mut Rng, churn: usize) -> Given {
++    let w = world(&world_desc(UNITY));
++    let mut made = Given {
++        world: w,
++        bodies: Vec::new(),
++        shapes: Vec::new(),
++        living: Vec::new(),
++    };
++    let many = rng.int(1, 4) as usize;
++    for k in 0..many + churn {
++        if k >= many {
++            let gone = rng.int(0, many as i64 - 1) as usize;
++            let (b, _) = made.living.swap_remove(gone);
++            // SAFETY: a handle may be any number.
++            assert_eq!(unsafe { phys_body_destroy(w, b) }, OK, "a living body");
++        }
++        let b = body(w, &body_desc());
++        let s = shape(w, b, &shape_desc());
++        made.bodies.push(b);
++        made.shapes.push(s);
++        made.living.push((b, s));
++    }
++    made
++}
++
++/// In a process of its own, because it takes every world there is.
++fn destroyed_worlds() {
++    // Every number the library ever gave out, over all seeds: one process, one life.
++    let mut ever = std::collections::BTreeSet::new();
++    let mut old: Vec<Given> = Vec::new();
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x4502);
++        // "63 live worlds": one place is left, so each new world takes the place of the one
++        // that was destroyed a moment ago.
++        let others: Vec<Given> = (1..MAX_WORLDS).map(|_| churned(&mut rng, 0)).collect();
++        for round in 0..ROUNDS {
++            let at = format!("seed {seed:#x}, round {round}");
++            // Long and short lives in every order: the slots of the world before may have had
++            // more generations than those of this one, or fewer.
++            let churn = [0, 0, rng.int(0, 3), rng.int(0, 40)][rng.int(0, 3) as usize] as usize;
++            let now = churned(&mut rng, churn);
++            let given = (now.bodies.iter()).chain(&now.shapes).chain([&now.world]);
++            for &handle in given {
++                assert!(
++                    ever.insert(handle),
++                    "{at}: the handle {handle:#018x} was given out before in this process"
++                );
++            }
++            let guest = &others[rng.int(0, others.len() as i64 - 1) as usize];
++            let before = [hash(now.world), hash(guest.world)];
++            // The worlds that went last, and some of the older ones.
++            let last = old.len().saturating_sub(4);
++            let older = (0..if last > 0 { 12 } else { 0 })
++                .map(|_| rng.int(0, last as i64 - 1) as usize)
++                .collect::<Vec<_>>();
++            for gone in (older.into_iter().chain(last..old.len())).map(|k| &old[k]) {
++                let what = "a destroyed world";
++                let calls = calls_with_world(gone.world, now.bodies[0], now.shapes[0]);
++                all_refused(&calls, what, gone.world);
++                for &b in &gone.bodies {
++                    let what = "a body of a destroyed world";
++                    all_refused(&calls_with_body(now.world, b), what, b);
++                }
++                for &s in &gone.shapes {
++                    let what = "a shape of a destroyed world";
++                    all_refused(&calls_with_shape(now.world, s), what, s);
++                }
++                // The worlds in the other places refuse them too.
++                let (b, s) = (gone.bodies[0], gone.shapes[0]);
++                let what = "a handle of a destroyed world, in a world beside it";
++                all_refused(&calls_with_body(guest.world, b), what, b);
++                all_refused(&calls_with_shape(guest.world, s), what, s);
++            }
++            assert_eq!(
++                [hash(now.world), hash(guest.world)],
++                before,
++                "{at}: a handle of a destroyed world changed a living one"
++            );
++
++            // N-oracle: the living handles are taken, so nothing above was refused because the
++            // library refuses everything; and the copies name the same bodies.
++            let mut named: Vec<u64> = states(now.world).iter().map(|s| s.body).collect();
++            let mut living: Vec<u64> = now.living.iter().map(|(b, _)| *b).collect();
++            named.sort_unstable();
++            living.sort_unstable();
++            assert_eq!(named, living, "{at}: the bodies the copied states name");
++            for &(b, s) in &now.living {
++                // SAFETY: a handle may be any number.
++                let status = unsafe { phys_body_set_mass(now.world, b, 2.0) };
++                assert_eq!(status, OK, "N-oracle, {at}: a living body");
++                // SAFETY: as above.
++                let status = unsafe { phys_shape_destroy(now.world, s) };
++                assert_eq!(status, OK, "N-oracle, {at}: a living shape");
++            }
++            assert_ne!(hash(now.world), before[0], "N-oracle, {at}: the hash");
++            steps(now.world, 1);
++            destroy(now.world);
++            old.push(now);
++        }
++        for other in others {
++            destroy(other.world);
++            old.push(other);
++        }
++    }
++
++    // And after more worlds than a counter of 16 bits can tell apart.
++    let small = WorldDesc {
++        max_bodies: 1,
++        max_shapes: 1,
++        max_pairs: 1,
++        ..world_desc(UNITY)
++    };
++    let others: Vec<u64> = (1..MAX_WORLDS).map(|_| world(&small)).collect();
++    let first = world(&small);
++    let first_body = body(first, &body_desc());
++    let first_shape = shape(first, first_body, &shape_desc());
++    destroy(first);
++    for round in 0..LONG_ROUNDS {
++        let now = world(&small);
++        let b = body(now, &body_desc());
++        let s = shape(now, b, &shape_desc());
++        // SAFETY: a handle may be any number.
++        let statuses = unsafe {
++            [
++                phys_world_destroy(first),
++                phys_shape_destroy(now, first_shape),
++                phys_body_set_mass(now, first_body, 2.0),
++                phys_body_destroy(now, first_body),
++            ]
++        };
++        assert_eq!(
++            statuses, [INVALID_HANDLE; 4],
++            "handles of a world destroyed {round} worlds ago, in its place: {first:#018x}, \
++             {first_body:#018x}, {first_shape:#018x} against {now:#018x}, {b:#018x}, {s:#018x}"
++        );
++        destroy(now);
++    }
++
++    // And in worlds with long lives, whose one slot is used more often than a counter of 16 bits
++    // can tell apart: the next world in the place must start above all of that.
++    let mut before: [Vec<u64>; 2] = [Vec::new(), Vec::new()];
++    for life in 0..LONG_LIVES {
++        let now = world(&small);
++        let mut given: [Vec<u64>; 2] = [Vec::new(), Vec::new()];
++        for used in 1..=LONG_ROUNDS {
++            let b = body(now, &body_desc());
++            given[0].push(b);
++            given[1].push(shape(now, b, &shape_desc()));
++            if used < LONG_ROUNDS {
++                // SAFETY: a handle may be any number.
++                assert_eq!(unsafe { phys_body_destroy(now, b) }, OK, "a living body");
++            }
++        }
++        for &handle in given[0].iter().chain(&given[1]).chain([&now]) {
++            assert!(
++                ever.insert(handle),
++                "long life {life}: the handle {handle:#018x} was given out before in this process"
++            );
++        }
++        for (&b, &s) in before[0].iter().zip(&before[1]) {
++            // SAFETY: as above.
++            let statuses = unsafe { [phys_body_set_mass(now, b, 2.0), phys_shape_destroy(now, s)] };
++            assert_eq!(
++                statuses, [INVALID_HANDLE; 2],
++                "long life {life}: {b:#018x} and {s:#018x} are of the world before"
++            );
++        }
++        // SAFETY: as above.
++        let status = unsafe { phys_body_set_mass(now, given[0][LONG_ROUNDS - 1], 2.0) };
++        assert_eq!(status, OK, "N-oracle, long life {life}: the living body");
++        destroy(now);
++        before = given;
++    }
++    others.into_iter().for_each(destroy);
++}
++
++// Catches: a body or a shape of a destroyed world that the world in its place takes for its
++// own, at once when 63 worlds live (finding M3 of the Phase 5 test review), or after 64 worlds,
++// or after 65,536, or after a world in which one slot was used 256 or 65,536 times; a generation
++// of the world that is mixed into the handle and can meet another one (added, with one step for
++// each world; or by XOR).
++// Negative checks (N-oracle, inside): the living handles of every world are taken. N-mutation,
++// in the plan fix run: the handles of the plan before D-049 and three other ways to mix the
++// world in fail this test (`docs/phases/phase-05/PLAN.md` section 17).
++#[test]
++fn at_05_02_handles_of_destroyed_worlds() {
++    const NAME: &str = "at_05_02_handles_of_destroyed_worlds";
++    if child::part().is_some() {
++        destroyed_worlds();
++        child::done();
++        return;
++    }
++    let ended = child::run(NAME, "destroyed worlds");
++    assert!(
++        ended.finished,
++        "the process that keeps handles of destroyed worlds did not get to its end: {}",
++        ended.told
++    );
++}
++
+ // ---------------------------------------------------------------- two calls at once
+ 
+ // Catches: no busy flag, so that two threads change one world at the same time; a flag that is
+diff --git a/acceptance/tests/p05_float_env.rs b/acceptance/tests/p05_float_env.rs
+index e5275b2..67f64f7 100644
+--- a/acceptance/tests/p05_float_env.rs
++++ b/acceptance/tests/p05_float_env.rs
+@@ -70,7 +70,21 @@ fn at_05_03_float_environment() {
+                 let (mut out, mut report) = (77u64, step_report());
+                 // SAFETY, for all: the pointers are to living values of the declared types; a
+                 // handle may be any number.
+-                let calls: [(&str, (u32, bool)); 7] = [
++                let numbers = [0.5f32; 3];
++                let calls: [(&str, (u32, bool)); 9] = [
++                    (
++                        "phys_body_apply_impulse",
++                        float::under(Some(setting), || unsafe {
++                            phys_body_apply_impulse(w, body_0, numbers.as_ptr(), numbers.as_ptr())
++                        }),
++                    ),
++                    // Two things wrong: the settings come before the pointers (PLAN.md 4.2).
++                    (
++                        "phys_body_create, with no description,",
++                        float::under(Some(setting), || unsafe {
++                            phys_body_create(w, std::ptr::null(), &mut out)
++                        }),
++                    ),
+                     (
+                         "phys_world_create",
+                         float::under(Some(setting), || unsafe {
+@@ -131,12 +145,31 @@ fn at_05_03_float_environment() {
+             let (status, untouched) = float::under(None, || step(w).0);
+             assert_eq!((status, untouched), (OK, true), "N-oracle: the default");
+             assert_ne!(hash(w), before, "N-oracle: a step changes the hash");
++            assert_eq!(push(w, body_0, [0.5; 3], [0.5; 3]), OK, "N-oracle");
+             // SAFETY: a handle may be any number.
+             unsafe {
+                 assert_eq!(phys_body_set_mass(w, body_0, 3.0), OK, "N-oracle");
+                 assert_eq!(phys_shape_destroy(w, shape_0), OK, "N-oracle");
+                 assert_eq!(phys_body_destroy(w, body_0), OK, "N-oracle");
+             }
++            // A poisoned world says so whatever the settings are, and no world is none.
++            // SAFETY: as above.
++            assert_eq!(unsafe { phys_debug_force_panic(w) }, PANIC, "N-oracle");
++            for setting in &float::SETTINGS {
++                let mut report = step_report();
++                let (poisoned, _) =
++                    // SAFETY: the pointer is to a living value of the declared type.
++                    float::under(Some(setting), || unsafe { phys_world_step(w, &mut report) });
++                let (none, _) =
++                    // SAFETY: as above.
++                    float::under(Some(setting), || unsafe { phys_world_step(0, &mut report) });
++                assert_eq!(
++                    (poisoned, none),
++                    (WORLD_POISONED, INVALID_HANDLE),
++                    "\"{}\", a poisoned world and no world",
++                    setting.name
++                );
++            }
+             destroy(w);
+         }
+ 
+diff --git a/acceptance/tests/p05_mass.rs b/acceptance/tests/p05_mass.rs
+index 7f7a46a..b7e16d6 100644
+--- a/acceptance/tests/p05_mass.rs
++++ b/acceptance/tests/p05_mass.rs
+@@ -168,7 +168,7 @@ fn wrong_models(parts: &[Part], total: f64) -> [(&'static str, Props); 3] {
+ // Catches: an engine that stores the mass and keeps the old inertia, so that a heavy box
+ // spins like a light one; a centre of mass moved to the body's origin; a set mass that is
+ // multiplied by the number of shapes, or lost when a shape is attached or removed; a mass that
+-// cannot be given back to the densities.
++// cannot be given back to the densities; a mass that is reported and that a push does not find.
+ // Negative checks (N-oracle): three wrong models (`wrong_models`) are refused; the rule of the
+ // oracle gives the numbers Unity gave.
+ #[test]
+@@ -254,6 +254,30 @@ fn at_05_04_a_set_mass_with_shapes() {
+                 before,
+                 "{at}: a new mass moved the body or changed its velocity"
+             );
++            // A push finds the new mass and the new inertia, and not only the report does
++            // (the rule of AT-03-11, with the numbers that were held to the oracle above).
++            let rng = d.rng();
++            let impulse = v3_of(v3_to_f32(scale(rng.unit_vec(), rng.log_range(0.01, 100.0))));
++            let point = v3_of(v3_to_f32(scale(rng.unit_vec(), rng.range(0.0, 5.0))));
++            let stored = push::stored_of(&base::reported(&world, late));
++            let start = Pose {
++                origin: base::v3(before.position),
++                q: base::q4(before.rotation),
++                v: base::v3(before.linear_velocity),
++                w: base::v3(before.angular_velocity),
++            };
++            world
++                .apply_impulse(late, base::vec3(impulse), base::vec3(point))
++                .unwrap_or_else(|why| panic!("{at}: an impulse on a set mass: {why:?}"));
++            let state = world.body_state(late).expect("body_state");
++            let after = (
++                base::v3(state.linear_velocity),
++                base::v3(state.angular_velocity),
++            );
++            let rule = push::impulse_rule(&stored, &start, impulse, point, after, PUSH_ULP);
++            if let Err(why) = rule {
++                panic!("{at}: a push on a set mass of {total} kg: {why}");
++            }
+ 
+             // A shape goes: the mass stays, and the rest shares it.
+             if parts.len() > 1 {
+@@ -679,6 +703,14 @@ fn at_05_04_the_c_interface_sets_the_same_mass() {
+                     .set_body_mass(body, BodyMass::Total(mass))
+                     .expect("set_body_mass refused a valid mass");
+                 same(&world, "a new mass");
++                let (impulse, point) = ([0.25 * mass, 0.0, -0.5 * mass], [0.5, 1.0, -0.25]);
++                let status = abi::push(c_world, c_body, impulse, point);
++                assert_eq!(status, abi::OK, "{at}: phys_body_apply_impulse");
++                let turned = |x| base::vec3(v3_of(x));
++                world
++                    .apply_impulse(body, turned(impulse), turned(point))
++                    .expect("apply_impulse refused a valid push");
++                same(&world, "a push");
+                 abi::steps(c_world, 1);
+                 base::plain_step(&mut world);
+                 same(&world, "a step");
+diff --git a/acceptance/tests/p05_memory.rs b/acceptance/tests/p05_memory.rs
+index 667106f..fd77f86 100644
+--- a/acceptance/tests/p05_memory.rs
++++ b/acceptance/tests/p05_memory.rs
+@@ -147,6 +147,7 @@ fn worlds_and_reserves() {
+                 CapacityKind::Bodies,
+                 CapacityKind::Shapes,
+                 CapacityKind::Pairs,
++                CapacityKind::Assets,
+             ] {
+                 let more = filled(&config).capacity(kind) + rng.int(1, 500) as u32;
+                 let requests = refuse_each(
+@@ -165,6 +166,11 @@ fn worlds_and_reserves() {
+                         );
+                     },
+                 );
++                // The capacity for assets may be a number only: the room for an asset is taken
++                // when one is registered (`ARCHITECTURE.md` 4), and the test below refuses that.
++                if kind == CapacityKind::Assets && requests == 0 {
++                    continue;
++                }
+                 assert!(requests > 0, "N-oracle, {at}: reserve asks for no memory");
+                 // After a refusal the world goes on, and the same call works later.
+                 let mut world = filled(&config);
+@@ -308,6 +314,194 @@ fn at_05_05_images_snapshots_and_hulls_without_memory() {
+     );
+ }
+ 
++/// The k-th request refused, that one alone or with all after it, through one call of the C
++/// interface that may make something. `call` returns the status and what it left in its
++/// out-pointer (77 if it has none, or if it wrote nothing). `same` looks at the world after a
++/// refusal, outside the window. Then the same call is made with all the memory it wants, and
++/// `undo` takes its result away again. Returns how many requests the call makes.
++fn refuse_each_call(
++    what: &str,
++    call: &mut dyn FnMut() -> (u32, u64),
++    same: &mut dyn FnMut(&str),
++    undo: &mut dyn FnMut(u64),
++) -> u64 {
++    let mut requests = 0;
++    for only in [false, true] {
++        let mut from = 0;
++        loop {
++            assert!(from < MOST_REQUESTS, "{what} never gets all it asks for");
++            let rule = Refuse {
++                from,
++                only,
++                above: usize::MAX,
++            };
++            let ((status, out), seen) = window(rule, &mut *call);
++            if seen.refused == 0 {
++                assert_eq!(status, abi::OK, "N-oracle: {what} with all the memory");
++                undo(out);
++                requests = seen.asked;
++                break;
++            }
++            let at = format!("{what}, request {from} refused, only that one: {only}");
++            assert_eq!(
++                (status, out, seen.kept),
++                (abi::OUT_OF_MEMORY, 77, 0),
++                "{at}: (status, out-pointer, bytes nobody will give back), {seen:?}"
++            );
++            same(&at);
++            from += 1;
++        }
++    }
++    requests
++}
++
++fn the_c_interface() {
++    // The most worlds that live at once (PLAN.md section 4).
++    const MAX_WORLDS: usize = 64;
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x3505);
++        for case in 0..CASES {
++            let at = format!("seed {seed:#x}, case {case}");
++            let caps = config_of(&mut rng).capacities;
++            let desc = abi::WorldDesc {
++                max_bodies: caps.bodies.max(2),
++                max_shapes: caps.shapes.max(2),
++                max_assets: caps.assets,
++                max_pairs: caps.pairs,
++                ..abi::world_desc([abi::UNITY, abi::ENGINE][case % 2])
++            };
++            let mut none = |_: &str| {};
++            let requests = refuse_each_call(
++                &format!("{at}: phys_world_create"),
++                &mut || {
++                    let mut out = 77u64;
++                    // SAFETY: the pointers are to living values of the declared types.
++                    let status = unsafe { abi::phys_world_create(abi::VERSION, &desc, &mut out) };
++                    (status, out)
++                },
++                &mut none,
++                &mut |world| {
++                    abi::steps(world, 1);
++                    abi::destroy(world);
++                },
++            );
++            // Small pieces, all of them: the arrays of a world of a few bodies, its box and
++            // whatever the registry takes.
++            assert!(
++                requests >= 5,
++                "N-oracle, {at}: phys_world_create asks for memory {requests} times only"
++            );
++
++            // The calls on a world. One that asks for nothing (the room was reserved with the
++            // world) has no request that can be refused; then the call simply succeeds.
++            let w = abi::world(&desc);
++            let b = abi::body(w, &abi::body_desc());
++            abi::shape(w, b, &abi::shape_desc());
++            abi::steps(w, 1);
++            let before = std::cell::Cell::new(abi::hash(w));
++            let mut same = |at: &str| {
++                assert_eq!(abi::hash(w), before.get(), "{at}: the state hash");
++                assert_eq!(
++                    abi::last_error(w).0.status,
++                    abi::OUT_OF_MEMORY,
++                    "{at}: the last error"
++                );
++            };
++            let body_desc = abi::BodyDesc {
++                mass: rng.range(0.1, 50.0) as f32,
++                ..abi::body_desc()
++            };
++            refuse_each_call(
++                &format!("{at}: phys_body_create"),
++                &mut || {
++                    let mut out = 77u64;
++                    // SAFETY: as above; a handle may be any number.
++                    let status = unsafe { abi::phys_body_create(w, &body_desc, &mut out) };
++                    (status, out)
++                },
++                &mut same,
++                &mut |body| {
++                    // SAFETY: a handle may be any number.
++                    assert_eq!(unsafe { abi::phys_body_destroy(w, body) }, abi::OK, "{at}");
++                    before.set(abi::hash(w));
++                },
++            );
++            let (kind, size) = [
++                (abi::SPHERE, [0.5, 0.0, 0.0]),
++                (abi::BOX, [0.5, 1.0, 1.5]),
++                (abi::CAPSULE, [0.5, 0.25, 0.0]),
++            ][case % 3];
++            let shape_desc = abi::ShapeDesc {
++                kind,
++                size,
++                ..abi::shape_desc()
++            };
++            refuse_each_call(
++                &format!("{at}: phys_shape_create"),
++                &mut || {
++                    let mut out = 77u64;
++                    // SAFETY: as above.
++                    let status = unsafe { abi::phys_shape_create(w, b, &shape_desc, &mut out) };
++                    (status, out)
++                },
++                &mut same,
++                &mut |shape| {
++                    // SAFETY: a handle may be any number.
++                    let status = unsafe { abi::phys_shape_destroy(w, shape) };
++                    assert_eq!(status, abi::OK, "{at}");
++                    before.set(abi::hash(w));
++                },
++            );
++            let mut again = |_: u64| before.set(abi::hash(w));
++            refuse_each_call(
++                &format!("{at}: phys_body_set_mass"),
++                // SAFETY: a handle may be any number.
++                &mut || (unsafe { abi::phys_body_set_mass(w, b, 7.0) }, 77),
++                &mut same,
++                &mut again,
++            );
++            refuse_each_call(
++                &format!("{at}: phys_body_apply_impulse"),
++                &mut || (abi::push(w, b, [1.0, 2.0, 3.0], [0.5; 3]), 77),
++                &mut same,
++                &mut again,
++            );
++            abi::steps(w, 1);
++            abi::destroy(w);
++        }
++
++        // A refused world gives its place back: every world there is can still be made, after
++        // more refusals than there are places.
++        let small = abi::world_desc(abi::UNITY);
++        for from in 0..2 * MAX_WORLDS as u64 {
++            let rule = Refuse {
++                from: from % 5,
++                only: from % 2 == 0,
++                above: usize::MAX,
++            };
++            let (made, _) = window(rule, || abi::try_world(&small));
++            assert_eq!(made, Err(abi::OUT_OF_MEMORY), "refusal {from}");
++        }
++        let worlds: Vec<u64> = (0..MAX_WORLDS).map(|_| abi::world(&small)).collect();
++        for world in worlds {
++            abi::steps(world, 1);
++            abi::destroy(world);
++        }
++    }
++}
++
++// Catches: a small allocation in the C layer or in the engine under it, of a few bytes and not
++// of the 64 MiB of `huge_worlds`, whose failure ends the host's process (finding M2 of the
++// Phase 5 test review: a `Box::new` in `phys_world_create` passed every test); a failure told
++// as another error, `Internal` or `Panic`; a handle written by a call that failed; a place of
++// the registry, or bytes, lost with every refusal; a world changed by a refused call.
++// Negative checks (N-oracle): the allocator refuses what it is told to; `phys_world_create`
++// asks for memory at least 5 times; with all of it every call succeeds.
++#[test]
++fn at_05_05_the_c_interface_without_memory() {
++    in_a_child("at_05_05_the_c_interface_without_memory", the_c_interface);
++}
++
+ fn huge_worlds() {
+     let huge = Refuse {
+         from: u64::MAX,
+diff --git a/acceptance/tests/support/p05_abi.rs b/acceptance/tests/support/p05_abi.rs
+index f9a6995..1bb3480 100644
+--- a/acceptance/tests/support/p05_abi.rs
++++ b/acceptance/tests/support/p05_abi.rs
+@@ -144,6 +144,12 @@ unsafe extern "C-unwind" {
+     pub fn phys_body_create(world: u64, desc: *const BodyDesc, out_body: *mut u64) -> u32;
+     pub fn phys_body_destroy(world: u64, body: u64) -> u32;
+     pub fn phys_body_set_mass(world: u64, body: u64, mass: f32) -> u32;
++    pub fn phys_body_apply_impulse(
++        world: u64,
++        body: u64,
++        impulse: *const f32,
++        point: *const f32,
++    ) -> u32;
+     pub fn phys_shape_create(
+         world: u64,
+         body: u64,
+@@ -283,6 +289,12 @@ pub fn shape(world: u64, body: u64, desc: &ShapeDesc) -> u64 {
+     shape
+ }
+ 
++/// An impulse in kg m/s at a point of the world, both in the world's own convention.
++pub fn push(world: u64, body: u64, impulse: [f32; 3], point: [f32; 3]) -> u32 {
++    // SAFETY: both pointers are to three living numbers.
++    unsafe { phys_body_apply_impulse(world, body, impulse.as_ptr(), point.as_ptr()) }
++}
++
+ /// One step and its status.
+ pub fn step(world: u64) -> (u32, StepReport) {
+     let mut report = step_report();

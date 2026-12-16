@@ -242,6 +242,8 @@ No formula in section 9 is wrong. Five are incomplete as test definitions.
 - Change G5.3 to: "Spike on 6000.3 and, if it cannot select a backend there, on 6000.6.3f1 or
   newer installed alongside." And add to section 7: "The package must work without the backend
   API, through its own components. The backend is an optional extra."
+- Answered for the spike on 2026-12-16 (D-049, point 6): you install 6000.6.3f1, and the spike runs
+  in both versions. `ROADMAP.md` and the brief keep their words.
 
 ### BC-22. Section 5.2: contact end events
 - A long-time Unity user's complaint: built-in 3D physics does not send "exit" events when an
@@ -1291,4 +1293,26 @@ The exact text of all three is `docs/phases/phase-05/P05-accept.patch`, for
   for more.
 - Change: AT-05-05, after AT-05-04: the new code 15, `OutOfMemory`; everything else stays what it
   was. Outside ACCEPTANCE.md: the sentence of `FFI.md` 4 and the table of `ARCHITECTURE.md` 7.
-- The tests: the three of `acceptance/tests/p05_memory.rs`.
+- The tests: the three of `acceptance/tests/p05_memory.rs` (four since BC-59).
+
+### BC-59. Phase 5: what the test review changes in AT-05-01, 02 and 05, and in the gate
+- Your order of 2026-12-16 (D-049), on `docs/phases/phase-05/P05-test-REVIEW.md`. **Nothing is
+  loosened:** no tolerance, range or case count went down, and no test went away.
+- What was wrong, and the change:
+  - M1: a C# layer that works out the motion by itself passed every Unity test. AT-05-01 gets a
+    second Unity scene without a solution in closed form; its expected values are the library's own,
+    from a second world that the test drives without the package. With it, the refusal of a tick that
+    is not Unity's (m8).
+  - M2: a small allocation that ended the process inside `phys_world_create` passed every test.
+    AT-05-05 refuses every request inside the create calls of the C interface; `reserve` of assets is
+    tested too (m9).
+  - M3: a body of a destroyed world was taken by the next world in its place. AT-05-02: refused by
+    every later world, always; no handle is given twice. With it, the order of the checks (m4).
+  - M4: the gate did not run the Unity tests. `tools/gate/gate.json` gets the command
+    `unity-tests`, from phase 5 on, and wider patterns for tests that are left out (m11).
+- The patches: `P05-accept.patch` (the texts), `P05-tests.patch` (the locked Rust tests),
+  `P05-gate-config.patch`. The Unity tests and `run_tests.py` are not locked yet and were edited.
+- The tests: three new ones in Rust (`at_05_02_two_faults_in_one_call`,
+  `at_05_02_handles_of_destroyed_worlds`, `at_05_05_the_c_interface_without_memory`) and three in
+  Unity (`AT_05_01_ThePushedSceneMovesAsTheLibrarySays`, `AT_05_01_ATickThatIsNotUnitysIsRefused`,
+  `AT_05_02_HandlesOfADestroyedWorldAreRefusedInItsPlace`); more cases in six files.

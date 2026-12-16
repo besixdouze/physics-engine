@@ -1,9 +1,9 @@
 diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
-index 6e33c2b..3cc0e8a 100644
+index 6e33c2b..fe522a9 100644
 --- a/.github/workflows/ci.yml
 +++ b/.github/workflows/ci.yml
 @@ -79,7 +79,8 @@ jobs:
-
+ 
        # The tests of AT-03-09 wrote one file each in each of the two test steps above
        # (at_03_09_same_hashes_run_against_run in acceptance/tests/p03_determinism.rs, and
 -      # at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4 in p04_determinism.rs).
@@ -18,12 +18,12 @@ index 6e33c2b..3cc0e8a 100644
              target/tmp/p04-hashes-*.txt
 +            target/tmp/p05-hashes-*.txt
            if-no-files-found: error
-
+ 
        - name: Build for wasm32
 @@ -103,6 +105,38 @@ jobs:
        - name: Gate self-test
          run: python tools/gate/selftest.py
-
+ 
 +      # CI has no Unity (docs/phases/phase-05/PLAN.md section 9). The rules of the C interface
 +      # are tested by the p05 tests above, which link the library into a Rust program. This step
 +      # shows that the shared library itself can be built, loaded and called from outside Rust.
@@ -42,8 +42,8 @@ index 6e33c2b..3cc0e8a 100644
 +          FUNCTIONS = """
 +              phys_abi_version phys_world_create phys_world_destroy phys_world_step
 +              phys_world_state_hash phys_world_last_error phys_body_create phys_body_destroy
-+              phys_body_set_mass phys_shape_create phys_shape_destroy phys_bodies_copy_states
-+              phys_debug_force_panic
++              phys_body_set_mass phys_body_apply_impulse phys_shape_create phys_shape_destroy
++              phys_bodies_copy_states phys_debug_force_panic
 +          """.split()
 +          library = ctypes.CDLL(str(pathlib.Path("target/release", NAMES[sys.platform]).resolve()))
 +          missing = [name for name in FUNCTIONS if not hasattr(library, name)]
