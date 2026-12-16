@@ -14,10 +14,12 @@ No document defined that schema or the byte layout. This one does. It changes no
 enlarged box of every shape** (`MATH.md` 5.2; the user's decision of 2026-12-14,
 `docs/DECISIONS.md` D-042, point 1) and is what this document describes. The two differ in
 the version word (section 2) and in the shape record (section 4, section 6 of the image),
-and in nothing else. **The engine writes version 1 until the Phase 4 build run**, and
-version 2 from then on. From then on its loader lists version 2 only and answers
-`VersionMismatch` to version 1 (`NETCODE.md` 5): no image of version 1 exists outside this
-repository's tests.
+and in nothing else. **The engine writes version 2 since the Phase 4 build run**
+(2026-12-15). Its loader takes version 2 only and answers `VersionMismatch` to version 1
+(`NETCODE.md` 5): no image of version 1 exists outside this repository's tests. The
+determinism version and the engine version went from 1 to 2 in the same run: the state hash
+of the same commands changed, and with it the layout signature of a rollback snapshot
+(`NETCODE.md` 2).
 
 ## 1. Rules of the byte stream
 
@@ -36,9 +38,9 @@ repository's tests.
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 8 | magic: the bytes `50 48 59 53 49 4D 47 00` ("PHYSIMG" and a zero) |
-| 8 | 4 | image format version, `u32`. This document: 2 (1 until the Phase 4 build run) |
-| 12 | 4 | determinism version, `u32` (`DETERMINISM.md` 1) |
-| 16 | 4 | engine version, `u32` |
+| 8 | 4 | image format version, `u32`. This document: 2 |
+| 12 | 4 | determinism version, `u32` (`DETERMINISM.md` 1). 2 since Phase 4 |
+| 16 | 4 | engine version, `u32`. 2 since Phase 4; the loader does not judge it |
 | 20 | 4 | flags, `u32`. 0 in versions 1 and 2 |
 | 24 | 8 | total length of the image in bytes, `u64` |
 | 32 | 4 | number of sections, `u32`. Always 11 |

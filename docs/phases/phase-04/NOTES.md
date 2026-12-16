@@ -19,7 +19,7 @@
 | 1 boxes | 5c33a57 (with a wrong message, see "My slips") | done. Unit tests only; it turns no acceptance test green |
 | 2 the tree | "P04 build: step 2" | done. Unit tests only. Box2D 2.4.1's tree was opened (MIT); the code was written from the description, not ported. An insertion always goes down to a leaf, so the height has a proof (at most 34 for 2^24 shapes) and the fixed stack of 64 cannot run out |
 | 3 pairs | "P04 build: step 3" | done. Green: `at_04_01_pairs_equal_brute_force`, `at_04_02_pair_order_restore_and_rebuild`, `at_03_08_the_image_holds_the_enlarged_boxes`, `at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4` (release). The commit also holds the boxes in the image record: the snapshot, the hash and the record are one struct, so the step could not be built without them |
-| 4 boxes in the image | | |
+| 4 boxes in the image | "P04 build: step 4" | done. The code came with step 3; this step added the loader's unit test (every field of the box in every slot: which values are refused and where, which are taken and written back) and SNAPSHOT.md. Green: all Phase 3 tests on version 2 |
 | 5 `reserve` | | |
 | 6 world bound | | |
 | 7 queries | | |
