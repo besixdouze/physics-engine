@@ -412,6 +412,128 @@ fn a_box_is_kept_while_it_holds_what_it_must_and_else_made_with_the_margin() {
     assert!(kept > 500 && made > 500, "{kept} {made}");
 }
 
+/// Five poses of the straight way with one turn, the short way round, from `start` to
+/// `end`: the start itself, three between, and the end itself.
+fn poses_between(start: (Vec3, Quat), end: (Vec3, Quat)) -> [(Vec3, Quat); 5] {
+    let ((x, a), (y, b)) = (start, end);
+    // `b` and `-b` are one orientation. The nearer of the two gives the short way.
+    let same_side = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w >= 0.0;
+    let sign = if same_side { 1.0 } else { -1.0 };
+    let at = |s: f32| {
+        let mix = |p: f32, q: f32| p * (1.0 - s) + q * s;
+        let turned = Quat {
+            x: mix(a.x, sign * b.x),
+            y: mix(a.y, sign * b.y),
+            z: mix(a.z, sign * b.z),
+            w: mix(a.w, sign * b.w),
+        };
+        (
+            v(mix(x.x, y.x), mix(x.y, y.y), mix(x.z, y.z)),
+            turned.normalized(),
+        )
+    };
+    [start, at(0.25), at(0.5), at(0.75), end]
+}
+
+#[test]
+fn a_step_stores_the_box_of_the_whole_motion_of_a_dynamic_shape() {
+    // `MATH.md` 5.2, "Stage 6 uses the box as the reach box of every awake dynamic shape";
+    // `docs/DECISIONS.md` D-045, point 10. The stored box is state, and the sweep of Phase
+    // 10 will read it. After a tick it holds the reach box at the start, at the end and on
+    // the way between. What the substeps do beside that way is not judged here.
+    //
+    // Two rules that hold less are tried on the same motions, so that the sample is known
+    // to tell them apart: the box of the end alone (the gate review's mutation m16), and
+    // the box around the start and the end, which a turning corner leaves in between.
+    let (mut shapes, mut end_alone_fails, mut both_ends_fail) = (0, 0, 0);
+    for seed in 60..72u64 {
+        let mut random = Random(seed);
+        let mut world = world_with(20_000);
+        for k in 0..40 {
+            // Every speed with every spin, from a body at rest to 1.7 m and more than a
+            // quarter turn in a tick.
+            let speed = [0.0, 1.0, 10.0, 100.0][k % 4];
+            let spin = [0.0, 5.0, 50.0, 80.0][k / 4 % 4];
+            let body = world
+                .create_body(&BodyDesc {
+                    position: random.vec(4.0),
+                    rotation: random.rotation(),
+                    linear_velocity: random.vec(speed),
+                    angular_velocity: random.vec(spin),
+                    ..BodyDesc::default()
+                })
+                .expect("room");
+            for _ in 0..1 + random.below(3) {
+                // Far from the centre, so that a turn moves them far.
+                let desc = ShapeDesc {
+                    kind: kind(&mut random),
+                    local_position: random.vec(2.0),
+                    local_rotation: random.rotation(),
+                    ..ShapeDesc::default()
+                };
+                world.create_shape(body, &desc).expect("room");
+            }
+        }
+        for _ in 0..6 {
+            let before = world.shapes.clone();
+            let starts: Vec<(Vec3, Quat)> = world
+                .hot
+                .iter()
+                .map(|hot| (hot.position, hot.orientation))
+                .collect();
+            world.step().expect("a tick");
+            check_boxes(&world);
+            let hulls = world.assets.hulls();
+            for (slot, record) in world.shapes.iter().enumerate() {
+                let body = record.body as usize;
+                let cold = &world.cold[body];
+                let start = starts[body];
+                let end = (world.hot[body].position, world.hot[body].orientation);
+                let needs = poses_between(start, end).map(|pose| reach(record, cold, pose, hulls));
+                let holds_the_way = |stored: &Aabb| {
+                    needs.iter().enumerate().all(|(k, need)| {
+                        // The poses between are this test's own and rounded to `f32`.
+                        let rounding = if k == 0 || k == 4 { 0.0 } else { 1.0e-5 };
+                        stored.contains(&need.grown(-rounding).outward())
+                    })
+                };
+                assert!(
+                    holds_the_way(&record.aabb),
+                    "seed {seed}, slot {slot}: the stored box {:?} does not hold the way from \
+                     {start:?} to {end:?}",
+                    record.aabb
+                );
+                // Not larger than the rule says either: the old box or the rule's new one.
+                let motion = record
+                    .geometry
+                    .motion_box(
+                        &frame(record, cold, start),
+                        &Motion::between(start, end),
+                        hulls,
+                    )
+                    .expect("a registered hull");
+                let old = before[slot].aabb;
+                assert_eq!(
+                    record.aabb,
+                    refitted(old, &motion),
+                    "seed {seed}, slot {slot}"
+                );
+
+                let mut both = needs[0];
+                both.include(needs[4].min);
+                both.include(needs[4].max);
+                shapes += 1;
+                end_alone_fails += u32::from(!holds_the_way(&refitted(old, &needs[4])));
+                both_ends_fail += u32::from(!holds_the_way(&refitted(old, &both)));
+            }
+        }
+    }
+    assert!(
+        end_alone_fails > 2_000 && both_ends_fail > 50,
+        "of {shapes} motions {end_alone_fails} and {both_ends_fail} tell the rules apart"
+    );
+}
+
 #[test]
 fn the_motion_list_is_searched_by_shape() {
     let boxed = |x: f32| Aabb {

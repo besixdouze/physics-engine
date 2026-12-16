@@ -1,30 +1,51 @@
 # Status
 
-- Current phase: 4 (broad-phase, queries and a debug viewer). **The build run is finished
-  (2026-12-15 and 16). The phase is not approved.** The 55 acceptance tests are locked; Phase
+- Current phase: 4 (broad-phase, queries and a debug viewer). **Built, reviewed (PASS) and
+  fixed (2026-12-16). The phase is not approved.** The 55 acceptance tests are locked; Phase
   3 is approved and tagged `phase-03-approved` (your words, D-040).
   **Next, yours:**
-  1. answer **D-045** (`docs/DECISIONS.md`): twelve choices of the build run. Point 1 is the
-     one that matters: PLAN.md says that no snapshot holds the trees of the broad-phase,
-     `NETCODE.md` 2 and the locked AT-14-07 say that the rollback snapshot does. The code
-     follows the second;
-  2. open the seven scenes (E10): `cargo run --release --locked -p sandbox_desktop -- s1`, and
+  1. open the seven scenes (E10): `cargo run --release --locked -p sandbox_desktop -- s1`, and
      so on to `s7`; what is correct and what is wrong: `docs/phases/phase-04/NOTES.md`;
-  3. the gate review in a new session by another model (E9), and your outside gate (E1).
+  2. your outside gate (E1);
+  3. your approval (E11), and the tag;
+  4. one small choice of the fix run: **D-046, point 6** (`docs/DECISIONS.md`).
+
+  **Before the Phase 6 plan run:** a profile of the broad-phase step, and that plan proposes
+  a CI change ("Reminders by phase" below).
 
   What exists: everything of Phase 3 (the world, the step, the image, the state hash,
   rollback, `FixedStep`), and new: the stored boxes and the trees of the broad-phase, the
   candidate pairs of every step, capacities with `reserve`, the world bound, ray casts and
   overlap tests, and the viewer `apps/sandbox_desktop`. Image format, determinism and engine
   version are 2. **Nothing collides.**
-- Last finished run: Phase 4 **build run** (2026-12-15 and 16), on your order (D-044). Its
-  report is `docs/phases/phase-04/NOTES.md`.
+- Last finished run: Phase 4 **fix run** (2026-12-16), on the gate review
+  (`docs/phases/phase-04/P04-gate-REVIEW.md`: PASS, no blocker, one major finding in a
+  document, six minor) and your order, **D-046**. Its report is
+  `docs/phases/phase-04/NOTES.md`.
+  - **D-045 is approved, all twelve points.** PLAN.md no longer says that the trees of the
+    broad-phase are in no snapshot (M1).
+  - **One new unit test** (m1): the stored box of a moving dynamic shape is the box of its
+    whole movement in the tick. It fails on the review's mutation and passes on the engine.
+    No engine code changed; one comment did.
+  - m2, m3 and m4 are reminders below (Phases 9 and 6); m5 is the CI result below; m6 is a
+    list in `ARCHITECTURE.md` 7.
+  - **RUN on this PC: 340 tests pass, none fails, none is ignored, in debug and in
+    release.** All 55 locked tests are among them, unchanged. The gate check:
+    `VERDICT: GREEN`, no warning, lock code 389dafea6c5d.
+  - **CI of the two commits before this run.** Run 49804982486 on 76d6cb1 (the end of the
+    build run): green on Windows, Linux and macOS, the first time Linux and macOS built the
+    viewer; the hash files of Phases 3 and 4 are identical on all three, debug and release.
+    Run 49824091982 on 0af9e31 (the review, a document only): **red, and not because of the
+    code.** GitHub had no macOS machine free ("The job was not acquired by Runner of type
+    hosted even after multiple attempts"), so that job never started, and the comparison
+    failed because its files were missing. Windows and Linux are green. The result for the
+    fix run's commit is in the run's closing message.
+- Before it: the Phase 4 **gate review** (2026-12-16) by Claude Opus 5.5, verdict PASS.
+- Before it: Phase 4 **build run** (2026-12-15 and 16), on your order (D-044). Its
+  report is `git show 76d6cb1:docs/phases/phase-04/NOTES.md`.
   - **RUN on this PC: 339 tests pass, none fails, none is ignored, in debug and in
     release.** All 55 locked tests are among them. The gate check: `VERDICT: GREEN`,
     lock code 389dafea6c5d.
-  - **CI:** run 49707210632 on commit 3ebc934 (your CI patch): green on Windows, Linux and
-    macOS, and the hash files of Phases 3 and 4 are identical on all three, debug and
-    release. The result for the last commit is in the run's closing message.
   - **Speed** (`docs/benchmarks/BENCHMARKS.md` section 8): a step of 1,000 moving bodies takes
     1.91 ms, 4.6 times Phase 3's. **10,000 overlapping boxes take 110 ms for one step.**
     Nothing is optimised; that is Phase 15.
@@ -1133,11 +1154,11 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     - `gravity_scale` has no range today (`set_gravity_scale` takes any finite number).
       If Phase 4 or a later phase gives it one, the loader refuses the test's image and
       the test has to change. That would be a decision of yours.
-- **For the Phase 4 gate review** (the build run is done; another model reviews it, E9):
-  - **The viewer's source is read too**, not only `cargo tree` (PLAN.md 6.4, item 8): no
-    physics of its own.
-  - **D-045, point 1:** PLAN.md C1 says the tree "is in no snapshot"; `NETCODE.md` 2 and the
-    locked AT-14-07 say the rollback snapshot copies it. The code follows the second.
+- **From Phase 4** (the gate review is done, 2026-12-16: PASS; its findings were handled in
+  the fix run of the same day, D-046). What stays true later:
+  - **A rollback snapshot holds a copy of the broad-phase trees; the image does not, and they
+    are not hashed** (D-045, point 1, approved). Phase 14 measures what the bytes of a
+    rollback history cost.
   - **The fonts of the viewer are "accepted for the viewer only"** (D-043, point 5): no
     engine crate and no binding may depend on `epaint_default_fonts`. Checked in the build
     run with `cargo tree -i`; the texts are in `apps/sandbox_desktop/font-licences/`. Hack
@@ -1145,9 +1166,42 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   - **The viewer's crates are held at the versions whose licences were read**
     (`Cargo.lock`). A plain `cargo update` would take newer ones; then the list in PLAN.md
     6.2 has to be made again.
-  - **Speed, for Phase 15:** the step costs 4.6 times Phase 3's at 1,000 bodies, and 10,000
-    overlapping boxes take 110 ms (`BENCHMARKS.md` 8.1). A hint and no result: the trees get
-    worse as bodies move, and nothing repairs them.
+  - **Speed:** the profile before the Phase 6 plan run, next item. Optimising is Phase 15.
+- **Before the Phase 6 plan run: REQUIRED, a profile of the broad-phase step** (your order of
+  2026-12-16, D-046; finding m4 of the Phase 4 gate review). Not done; you order it when you
+  want it.
+  - **What is known** (`BENCHMARKS.md` section 8): a step of 1,000 moving bodies takes 1.91
+    ms, 4.6 times Phase 3's 0.42 ms; 1,000 overlapping boxes 2.24 ms; 10,000 take 110 ms. The
+    cost for one body grows faster than `MATH.md` 5.1 expects: 2.2 microseconds at 1,000
+    bodies, 10.9 at 10,000.
+  - **What is only a hint:** the trees seem to get worse as bodies move. A probe of the build
+    run, outside the project and with no raw file, counted 150 to 210 nodes for one search in
+    a new tree of 1,000 shapes and about 280 after some hundred ticks. Nothing repairs the
+    trees except `rebuild_broadphase`.
+  - **What the profile has to answer** (the fix run's list, not your words): how the time is
+    split between the boxes, the searches, the sorting and putting shapes back into the
+    trees; whether the searches get slower with the ticks since the last rebuild, on engine
+    code and with a raw file; what the processor's caches have to do with it.
+  - **Why before Phase 6:** the goal is 8 ms for a step of 1,000 awake bodies
+    (`BENCHMARKS.md` section 3). Contacts and the solver have to fit into it too.
+- **In the Phase 6 plan run: propose a CI change before the time limit is reached** (your
+  order of 2026-12-16, D-046; finding m3 of the Phase 4 gate review). The workflow is a locked
+  file, so the plan makes a patch and you apply it.
+  - The limit is 60 minutes for each system (`timeout-minutes`, your patch of 2026-12-15).
+    Windows is the slowest:
+
+    | CI run | Commit | Windows |
+    |---|---|---|
+    | 49707210632 | 3ebc934, before the viewer | 23.5 min |
+    | 49804982486 | 76d6cb1, the end of the build run | 36 min 11 s (debug tests 21 min 24 s, release tests 11 min 35 s) |
+    | 49824091982 | 0af9e31, only a document changed | 37 min 59 s (debug tests 22 min 41 s, release tests 11 min 57 s) |
+
+  - That is 12.7 minutes more within Phase 4. The gate review expects the limit to be reached
+    in two or three phases, around Phase 6 or 7 (INFERENCE from two runs). The third run shows
+    that the same code can take about 2 minutes more.
+  - **Phase 5 comes first and adds tests too.** Its runs report the Windows time of CI.
+  - No test, case count or tolerance may go to save time without your decision (CLAUDE.md
+    "Never" 6 and 15).
 - In Phase 7: the plan run names, in its PLAN.md, the gap of row K16 for AT-07-05's
   largest mesh (D-025).
 - Before Phase 5: Unity 6000.6.3f1 is not installed, by your decision (D-007). On 6000.3
@@ -1308,10 +1362,23 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
      `LINEAR_SLOP` (2 mm) in place or `SLEEP_SPEED` (0.05 m/s) in speed; a turn counts
      by how far it moves the farthest point of the body's shapes. The Phase 9 plan run
      decides the sleep rules and says whether this one stays.
+  6. **From Phase 4: a sleeping kinematic body with a velocity looks for pairs as if it
+     moved** (your order of 2026-12-16, D-046; D-045, point 4; finding m2 of the gate
+     review). Stage 1 gives it a motion box and lists its pairs (`moves_by_itself` in
+     `phys_world`, `broadphase.rs`, does not look at sleep). Stage 5 does not move it
+     (`BodyHot::is_simulated` leaves out sleeping bodies). So there can be pairs too many,
+     never one too few. The Phase 9 plan run decides what sleep means for a kinematic body
+     and makes both places agree; `MATH.md` 5.3 and unit test `phys_world`
+     `broadphase::tests::who_asks_is_who_the_rule_names` then say the same.
 - In Phase 10: measure the cost of continuous collision (D-017; your words of 2026-12-05:
   "cost measured in Phase 10"). By D-025: Phase 10 builds the sweep and shows the impact
   speed of row K13 first, and its plan run names, in its PLAN.md, the gap of K16 for a
   body that is turned and pushed by a kinematic plate.
+  - **From the Phase 4 gate review** (its section 9, item 2; a suggestion of the reviewer):
+    the box of a tick's motion holds the straight way with one turn. The substeps of a fast,
+    tumbling body do not turn about one fixed axis, so a point in the middle of a tick can be
+    a little outside. Nothing reads the box inside a tick today; the sweep will. The Phase 10
+    plan run checks it with such a body. The unit test of D-046 does not judge it.
 - **In Phases 12 to 14: the grab-force rule is the toolkit's headline feature** (your
   decision of 2026-12-08; D-031, point 1 b). The rule is one sentence of `MATH.md` 11.5:
   when the grab's force is over its limit, the joint applies exactly `F_max` along the
@@ -1495,8 +1562,9 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   the proposals of the Phase 4 plan run, and **D-042** your answers: the enlarged boxes are
   state, the world bound, the CI patch in the build run. **D-043** (2026-12-15) is your order
   on the Phase 4 test review, and **D-044** your acceptance of the choices open in both.
-  **D-045** (2026-12-16) lists twelve choices of the Phase 4 build run: **not approved yet.**
-  Choices that the runs made inside D-027 to D-045 and that you have not seen or decided are
+  **D-045** (2026-12-16) lists twelve choices of the Phase 4 build run, and **D-046** approves
+  all of them and has your order on the findings of the Phase 4 gate review.
+  Choices that the runs made inside D-027 to D-046 and that you have not seen or decided are
   named in each entry's approval line.
 - **Locked files.** No Phase 1 run touched one. The two changes that waited for you are
   made: the brief patch (commit fd8a4fb), and CLAUDE.md line 4 together with the 8 lint

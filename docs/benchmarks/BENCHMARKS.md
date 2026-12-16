@@ -425,9 +425,10 @@ worst sample at 100 bodies (12 ms) is one sample of 5,000; its cause was not loo
   | 500 | 235.3 | 27.3 |
   | 1,000 | 637.1 | 54.8 |
 
-  The first run followed PLAN.md of Phase 4 ("in no snapshot"). `NETCODE.md` 2 ("copied to
-  save a rebuild") and AT-14-07 ("tree copied") say the other thing, and the code follows
-  them now (`docs/DECISIONS.md` D-045, point 1). The copy costs bytes: 381,648 and not
+  The first run followed PLAN.md of Phase 4 as it stood then ("in no snapshot").
+  `NETCODE.md` 2 ("copied to save a rebuild") and AT-14-07 ("tree copied") say the other
+  thing, and the code follows them (`docs/DECISIONS.md` D-045, point 1; approved in D-046,
+  and PLAN.md is corrected). The copy costs bytes: 381,648 and not
   280,888 at 1,000 bodies, and a save takes 68.2 microseconds and not 56.5.
 - At 1,000 bodies a save and a restore take 0.12 ms together (Phase 3: 0.095 ms), at 200
   bodies 0.023 ms.

@@ -733,6 +733,9 @@ is about the lab, not the engine.**
   - The broad-phase tree's shape and the islands are **derived**: rebuilt from state, never
     hashed. BRIEF section 6 lists "broad-phase state" and "islands" as snapshot contents;
     here the enlarged boxes and the sleep flags are the state, and the rest follows.
+    (Note of 2026-12-16, D-046: "rebuilt from state" holds for the portable image. The
+    rollback snapshot keeps a copy of the trees beside the state, as `NETCODE.md` 2 says.
+    They are still not state and not hashed.)
   - The loader is strict: unknown sections and unknown versions are errors.
   - The state hash is 64-bit FNV-1a over the image's state sections.
 - Options considered: one format for both uses; an arena copy (needs `unsafe`); snapshot
@@ -4380,7 +4383,8 @@ is about the lab, not the engine.**
 - Approved by user: **yes (2026-12-15), the words above.**
 
 ### D-045: Phase 4 build run: what the run chose, and where it departs from the plan (2026-12-16)
-- Phase: 4 (build run). Nothing here is approved yet. Points 1 to 3 depart from a text that
+- Phase: 4 (build run). **All twelve points were approved on 2026-12-16: D-046.** The text
+  below is as the build run wrote it. Points 1 to 3 depart from a text that
   was approved or proposed before; points 4 to 12 fill a gap.
 - **1. A rollback snapshot holds a copy of the broad-phase trees. PLAN.md of Phase 4 says the
   opposite**, and the documents contradict each other:
@@ -4442,7 +4446,41 @@ is about the lab, not the engine.**
   `docs/phases/phase-04/NOTES.md`.
 - What would make us change it: the user. For point 1, also Phase 14: if the bytes of a
   rollback history cost more than the time of a rebuild.
-- Approved by user: **not yet.**
+- Approved by user: **yes (2026-12-16), all twelve points; see D-046.**
+
+### D-046: D-045 is approved; what the Phase 4 gate review's findings change (2026-12-16)
+- Phase: 4 (fix run after the gate review, `docs/phases/phase-04/P04-gate-REVIEW.md`,
+  verdict PASS). The user's order of 2026-12-16; the words in quotation marks are the
+  user's.
+- **1. D-045, point 1, is approved:** "the rollback snapshot keeps a copy of the search trees
+  (follows NETCODE.md and the locked AT-14-07; restore 55 µs vs 637 µs)." The trees stay
+  what they were: not state, in no portable image, not in the hash. PLAN.md of Phase 4, C1,
+  said "in no snapshot" and is corrected (finding M1), with C13 of the same plan, a note in
+  D-013 and the sentence about it in `BENCHMARKS.md` 8.4. The reviews and the generated files
+  `P04-run-01-*` quote the old sentence and stay as they are: they are records.
+- **2. D-045, points 2 to 12, are approved.** For point 4 the Phase 9 plan gets a reminder
+  (`docs/STATUS.md`, "Reminders by phase"): a sleeping kinematic body with a velocity looks
+  for pairs as if it moved, and it does not move (finding m2).
+- **3. The box of stage 6 has a unit test** (finding m1; D-045, point 10): `phys_world`
+  `broadphase::tests::a_step_stores_the_box_of_the_whole_motion_of_a_dynamic_shape`. It fails
+  on the review's mutation m16 and passes on the engine.
+- **4. Before the Phase 6 plan: a profile of the broad-phase step** (finding m4): the step of
+  1,000 bodies takes 4.6 times as long as in Phase 3, and the trees seem to get worse as
+  bodies move.
+- **5. CI time** (finding m3): "the Phase 6 plan must propose a CI change before the limit is
+  reached."
+- **6. Finding m6 is settled in the documents and not with a new error.** `ARCHITECTURE.md` 7
+  now lists every case that returns `Unsupported`, with the one that cannot happen. The
+  run's choice between the two ways the review offers; the order asks for documents and unit
+  tests, and a new code would change the fixed table.
+- Options considered: none by the run for points 1 to 5; these are answers. For point 6, an
+  error code of its own.
+- Why: the user's order; the reason stated in point 6.
+- Evidence: `docs/phases/phase-04/NOTES.md`, "Review findings handled".
+- What would make us change it: the user. Point 1 as D-045 says: Phase 14, if the bytes cost
+  more than the time.
+- Approved by user: **yes (2026-12-16), points 1 to 5. Point 6 is the run's choice and is not
+  approved yet.**
 
 ---
 

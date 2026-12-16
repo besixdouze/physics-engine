@@ -109,8 +109,8 @@ approved on 2026-12-13):
 
 ## Built in phase 4, not yet through its gate
 
-Phase 4 is built and its tests pass. The review by a second reviewer and the approval have
-not happened, so it is listed here and not above.
+Phase 4 is built, its tests pass, and the gate review by a second reviewer passed it
+(2026-12-16). The approval has not happened, so it is listed here and not above.
 
 - **Candidate pairs.** Every step finds the pairs of shapes whose enlarged boxes overlap, in
   a fixed order. Compared with a test of every two shapes over 300 ticks, with 10 to 2,000

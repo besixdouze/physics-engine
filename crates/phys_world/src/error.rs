@@ -41,8 +41,9 @@ pub enum PhysError {
     Panic,
     /// 13: the calling thread's float settings would change results (FFI).
     FpEnvironment,
-    /// 14: a valid request this build cannot do. Today: a step at the last tick number,
-    /// and a force, a torque or an impulse on a dynamic body with no mass.
+    /// 14: a valid request this build cannot do. Today: a step at the last tick number; a
+    /// force, a torque or an impulse on a dynamic body with no mass; an overlap query with
+    /// a capsule or a hull. `ARCHITECTURE.md` section 7 has the whole list.
     Unsupported,
 }
 

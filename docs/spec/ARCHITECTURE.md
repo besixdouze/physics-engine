@@ -411,9 +411,18 @@ One enum, with fixed numbers that the C ABI reuses (`FFI.md` 3).
 | 13 | `FpEnvironment` | the calling thread's float settings would change results (FFI) |
 | 14 | `Unsupported` | valid request this build cannot do |
 
-Where the Phase 3 code returns `Unsupported` (`docs/DECISIONS.md` D-038 i and D-039):
-`step` at tick `u64::MAX` (the tick counter does not wrap), and a force, a torque or an
-impulse on a dynamic body with no mass (section 6).
+Where the code returns `Unsupported` (`docs/DECISIONS.md` D-038 i and D-039; the Phase 4
+calls: D-046, finding m6 of the gate review):
+- `step` at tick `u64::MAX` (the tick counter does not wrap);
+- a force, a torque or an impulse on a dynamic body with no mass (section 6);
+- `overlap` with a capsule or a hull as the query volume, until the narrow-phase exists
+  (Phase 6);
+- **one case that cannot happen:** a walk through the broad-phase trees that runs out of its
+  room, in `step`, `ray_cast`, `ray_cast_all` and `overlap`. No tree is higher than 34 and a
+  walk has room for 64 (the reasoning is at the top of `phys_collision`, `tree.rs`). The call
+  would be refused, and no pair or hit left out in silence. Code 14 alone would not tell a
+  host which of these cases it met. A later change of the trees that loses the bound on
+  their height gives this case an error of its own.
 
 A **poisoned** world refuses everything except restore, read-only state copies and
 destroy. An error never leaves a usable world half changed: every call either does all of
