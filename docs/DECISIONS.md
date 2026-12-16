@@ -4379,6 +4379,71 @@ is about the lab, not the engine.**
 - What would make us change it: the user.
 - Approved by user: **yes (2026-12-15), the words above.**
 
+### D-045: Phase 4 build run: what the run chose, and where it departs from the plan (2026-12-16)
+- Phase: 4 (build run). Nothing here is approved yet. Points 1 to 3 depart from a text that
+  was approved or proposed before; points 4 to 12 fill a gap.
+- **1. A rollback snapshot holds a copy of the broad-phase trees. PLAN.md of Phase 4 says the
+  opposite**, and the documents contradict each other:
+  - PLAN.md, C1: "The tree's shape is not state and is in no snapshot."
+  - `NETCODE.md` 2, the in-process snapshot: "yes (the broad-phase tree is copied to save a
+    rebuild)". `ACCEPTANCE.md`, AT-14-07 (locked): "from the portable image (tree rebuilt)
+    and from the in-process snapshot (tree copied)".
+  - The run first built what the plan says. A restore of 1,000 bodies then took 637
+    microseconds, 15 times as long as in Phase 3. With the copy it takes 55 (1.3 times). The
+    snapshot of that world grows from 280,888 to 381,648 bytes.
+  - The run followed the locked text. The trees are still **not state**: not in the image,
+    not in the hash, and they change no result.
+    `RollbackSnapshot::size_bytes` counts them.
+- **2. The turn of a motion between two known poses is the chord, `2 sin(angle / 2)`,** and
+  not the angle that `MATH.md` 5.2 had. A point at distance `r` from the axis moves exactly
+  `r` times the chord in a straight line, so the box still holds the shape, it is never
+  larger than before, and it needs no trigonometric function. `MATH.md` 5.2 says so now. A
+  moving kinematic shape uses `|w| T`, as PLAN.md C2 says.
+- **3. Three version numbers went from 1 to 2, and the plan names one** (the image format).
+  The determinism version goes up because the same commands give another state hash
+  (`DETERMINISM.md` 1). The engine version goes up because the record layout changed and the
+  layout signature of a rollback snapshot is made of these two (`NETCODE.md` 2).
+- **4. A sleeping kinematic body that has a velocity counts as moving** in the pair rule.
+  `MATH.md` 5.3 names sleep for dynamic bodies only. Phase 9 decides what sleep means for a
+  kinematic body.
+- **5. The check for non-finite values stands before the refit:** no box is made from a NaN.
+- **6. A refit also writes a kept box into the tree.** After an image with a wrong stored box
+  the tree holds another box than the stored one; when the stored box becomes right, the tree
+  must change over, or the world and a copy of it could list different pairs.
+- **7. `debug_pairs` names the shapes the pairs were found for,** also when the host has
+  destroyed one since: that handle is dead, and never another shape's.
+- **8. Two ray hits are compared by the distance that is returned** (an `f32`), then by shape
+  index. So the order is right in the numbers the caller sees.
+- **9. A query that meets a hull with no asset answers `AssetMissing`.** No call can make such
+  a world.
+- **10. The refit box of an awake dynamic shape is the box of its motion in the tick,** as
+  `MATH.md` 5.2 says, and not only the reach box at the new pose. This answers U15 of
+  PLAN.md. Nothing reads the difference before the sweep of Phase 10.
+- **11. The default capacities take 6.2 MB for a world,** which includes the pairs (65,536)
+  and the trees.
+- **12. The viewer:** it has two modes without a window, `--check` (run a scene and print its
+  numbers) and `--picture` (write a PNG with the window's own drawing code); the texts of a
+  scene are in a panel on the right; nine crates are held at the versions whose licences were
+  read. In scene S2 the pair of a fast kinematic cube is there **in the first picture in which
+  the cube reaches the ball**; PLAN.md section 7 says "one tick before", which nobody can see
+  between two presses of the key.
+- Options considered: for point 1, to keep the rebuild and change `NETCODE.md` and AT-14-07
+  (a smaller snapshot, a slower restore, and a locked text to change). For point 2, the angle
+  (a looser box, and an inverse trigonometric function in the step). For point 3, to raise
+  the format version only (peers with different hashes would carry the same determinism
+  version). For point 10, the reach box alone (stage 6 would then have to be changed for the
+  sweep).
+- Why: the reason stated with each.
+- Evidence: point 1: `docs/benchmarks/BENCHMARKS.md` 8.4; unit tests
+  `broadphase::tests::a_restore_copies_the_trees_that_were_saved` and
+  `tree::tests::a_copy_is_the_same_and_goes_on_the_same`;
+  `at_04_02_pair_order_restore_and_rebuild`. Point 6: unit test
+  `broadphase::tests::the_tree_follows_a_stored_box_that_becomes_right_again`. The rest:
+  `docs/phases/phase-04/NOTES.md`.
+- What would make us change it: the user. For point 1, also Phase 14: if the bytes of a
+  rollback history cost more than the time of a rebuild.
+- Approved by user: **not yet.**
+
 ---
 
 ## Questions to post to developers of co-op games

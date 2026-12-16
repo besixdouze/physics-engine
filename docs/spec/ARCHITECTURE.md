@@ -126,7 +126,7 @@ it longer.
 | manifold (two buffers: last tick, this tick) | key, normal, pair material values, point count, rolling and spinning impulses; 1 to 4 points: both local anchors, separation, feature ID, accumulated normal impulse, tangent impulse as a world vector (`MATH.md` 9.2), approach speed at tick start, the slip flag of `MATH.md` 9.3 (one bit; added in fix run 3, unreviewed (fix run 3)) | sorted by key. The same fields as `NETCODE.md` 3, row 9 (the two lists differed; fix run, review findings R19 and R21) |
 | pair scratch | key | rebuilt each tick |
 | event | kind, key or handles, payload | sorted (`MATH.md` 13.1) |
-| broad-phase tree nodes | box, children, parent, height | derived data |
+| broad-phase tree nodes | box, children, parent, height | derived data: not in the image or the hash; a rollback snapshot holds a copy (`NETCODE.md` 2) |
 
 - The hot and cold split and "arrays of small structs" are the starting point. Moving to
   one array per field (BRIEF section 8's "structure of arrays") is a Phase 15 question,
@@ -206,7 +206,10 @@ that moves a shape updates its broad-phase entry in the same call.
 - Stages are fixed. Threads (Phase 15) may split the work inside a stage, never reorder
   stages or change the order results are merged in (`DETERMINISM.md` rule 6).
 
-## 6. Public API of `phys_world` (shape of it; names may change in the Phase 3 plan)
+## 6. Public API of `phys_world`
+
+Since the Phase 4 build run the lines of Phases 3 and 4 are as built. A line marked `later`
+is a plan and not in the code; its names may change.
 
 ```rust
 // World
@@ -214,13 +217,14 @@ World::new(config: &WorldConfig) -> Result<World, PhysError>
 world.step() -> Result<StepReport, PhysError>            // one fixed tick
 world.reserve(kind: CapacityKind, count: u32) -> Result<(), PhysError>   // may allocate; only between ticks
 world.capacity(kind) -> u32;  world.in_use(kind) -> u32
-world.tick() -> u64;  world.config() -> &WorldConfig
-world.shift_origin(offset: Vec3) -> Result<(), PhysError>
-world.rebuild_broadphase()                                // changes no result (AT-04-02)
+world.tick() -> u64;  world.config() -> &WorldConfig;  world.substep_seconds() -> f32
+world.out_of_range_bodies() -> u32                        // section 4.2
+world.rebuild_broadphase() -> Result<(), PhysError>       // changes no result (AT-04-02)
+world.shift_origin(offset: Vec3) -> Result<(), PhysError>              // later (4.2)
 
 // Assets
 world.register_hull(id: AssetId, points: &[Vec3]) -> Result<AssetHash, PhysError>
-world.register_mesh(id: AssetId, vertices: &[Vec3], triangles: &[[u32; 3]]) -> Result<AssetHash, PhysError>
+world.register_mesh(id: AssetId, vertices: &[Vec3], triangles: &[[u32; 3]]) -> Result<AssetHash, PhysError>   // later (Phase 7)
 
 // Bodies and shapes
 world.create_body(desc: &BodyDesc) -> Result<BodyHandle, PhysError>
@@ -230,34 +234,39 @@ world.destroy_shape(h) -> Result<(), PhysError>
 world.body_state(h) -> Result<BodyState, PhysError>       // position, rotation, velocities, asleep
 world.set_body_state(h, state: &BodyState, wake: WakeMode) -> Result<(), PhysError>
 world.apply_force(h, force, at_point) / apply_impulse / apply_torque -> Result<(), PhysError>
-world.set_body_type / set_gravity_scale / set_damping / set_enabled / set_bullet(...)
-world.set_shape_material / set_shape_filter(...)
+world.body_mass_properties(h) -> Result<MassProperties, PhysError>
+world.set_body_type / set_gravity_scale / set_damping / set_enabled / set_asleep(...)
+world.set_shape_material(...)
+world.set_bullet / set_shape_filter(...)                   // later
 
-// Joints
+// Joints (later)
 world.create_joint(desc: &JointDesc) -> Result<JointHandle, PhysError>
 world.destroy_joint(h);  world.set_joint_target(h, target: &JointTarget);  world.joint_state(h) -> JointState
 
-// Batches (no per-object calls per frame)
+// Batches (later; no per-object calls per frame)
 world.copy_body_states(out: &mut [BodyStateOut]) -> Result<u32, PhysError>   // ascending index
 world.copy_changed_bodies(out: &mut [BodyHandle]) -> Result<u32, PhysError>  // moved, woke, slept or set since last call; clears the list. The list is not state (NETCODE.md 3)
 world.events() -> &[Event]                                 // this tick's, in the documented order
 world.touching_pairs() -> impl Iterator                    // "stay", in key order
 
 // Queries (read only)
-world.ray_cast(ray, filter) -> Option<RayHit>;  world.ray_cast_all(ray, filter, out: &mut [RayHit]) -> u32
-world.overlap(shape, pose, filter, out: &mut [ShapeHandle]) -> u32
-world.shape_cast(shape, pose, motion, filter) -> Option<CastHit>
-world.closest_point(shape, pose, filter, max_distance) -> Option<ClosestHit>
+world.ray_cast(ray: &Ray, filter: &QueryFilter) -> Result<Option<RayHit>, PhysError>
+world.ray_cast_all(ray: &Ray, filter: &QueryFilter, out: &mut [RayHit]) -> Result<u32, PhysError>
+world.overlap(shape: &ShapeKind, position, rotation, filter: &QueryFilter, out: &mut [ShapeHandle]) -> Result<u32, PhysError>
+world.shape_cast(shape, pose, motion, filter) -> Option<CastHit>                   // later
+world.closest_point(shape, pose, filter, max_distance) -> Option<ClosestHit>      // later
 
 // State
-world.state_hash() -> u64
-world.save_rollback(into: &mut RollbackSnapshot)           // in-process only; buffers reused
+world.state_hash() -> Result<u64, PhysError>
+world.save_rollback(into: &mut RollbackSnapshot) -> Result<(), PhysError>   // in-process only; buffers reused
 world.restore_rollback(from: &RollbackSnapshot) -> Result<(), PhysError>
 world.write_image(out: &mut [u8]) -> Result<usize, PhysError>     // portable, versioned
-World::read_image(bytes: &[u8], assets: &AssetTable, config_limits) -> Result<World, PhysError>
+World::read_image(bytes: &[u8], assets: &AssetTable, limits: &Capacities) -> Result<World, PhysError>
 
 // Debug (read only; never needed for correctness)
-world.debug_contacts() / debug_islands() / debug_aabbs() / debug_joint_errors() / counters()
+world.debug_pairs(out: &mut [ShapePair]) -> Result<u32, PhysError>
+world.debug_aabbs(out: &mut [ShapeAabb]) -> Result<u32, PhysError>
+world.debug_contacts() / debug_islands() / debug_joint_errors() / counters()       // later
 ```
 
 - Every function that can fail returns `Result`. Nothing in the public API panics on bad
@@ -358,11 +367,11 @@ world.debug_contacts() / debug_islands() / debug_aabbs() / debug_joint_errors() 
 - **Where the Phase 3 plan's API differs from the block above** (`state_hash` and
   `save_rollback` return a `Result`; `substep_seconds`, `body_mass_properties`,
   `set_asleep`, a density on `ShapeDesc`, `image_schema`): the table in
-  `docs/phases/phase-03/PLAN.md` section 3. The block above is not edited until the plan
-  is approved.
+  `docs/phases/phase-03/PLAN.md` section 3 says why. The block above was brought up to the
+  code in the Phase 4 build run.
 - **Phase 4 (the user's decisions of 2026-12-14, `docs/DECISIONS.md` D-042; built in the
-  Phase 4 build run).** The table in `docs/phases/phase-04/PLAN.md` section 3 is the API;
-  where it differs from the block above, the table is right.
+  Phase 4 build run).** The table in `docs/phases/phase-04/PLAN.md` section 3 has the
+  reasons.
   - `ray_cast`, `ray_cast_all` and `overlap` return a `Result`. Shapes are solid for a
     ray. The normal of a hit is the shape's outward surface normal at the hit point; a ray
     that starts inside a shape hits it at t = 0 with the normal against the ray (D-043,
@@ -468,7 +477,8 @@ Capacities are set in `WorldConfig` and can be raised with `reserve` between tic
 ## 9. Rendering is separate
 
 - The core crates draw nothing and know no renderer type. `apps/sandbox_desktop` and
-  `apps/sandbox_web` read `copy_body_states` and the debug views, and draw.
+  `apps/sandbox_web` read `copy_body_states` and the debug views, and draw. (Until
+  `copy_body_states` exists, the viewer of Phase 4 reads `body_state` of each body.)
 - The viewer contains no physics: no collision test, no integration, no "fix-ups" of what
   it reads (CLAUDE.md rule 9). Interpolating between two ticks for display is allowed and
   labeled, and never written back.
