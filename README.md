@@ -4,8 +4,8 @@ A 3D rigid-body physics engine, written from scratch in Rust, for developers of 
 Unity comes first, Unreal later.
 
 > **Status: early. Bodies move, the engine finds which ones are near each other, and nothing
-> collides yet.** There is no Unity package and nothing to install. Nothing under "Planned"
-> works today.
+> collides yet.** There is nothing to install: the Unity package in `integrations/unity` is an
+> outline, and every call in it fails. Nothing under "Planned" works today.
 
 Every item below names the test that shows it, and says what that test measures.
 - A name that starts with `at_` is a locked acceptance test in `acceptance/tests/`. Run
@@ -107,10 +107,7 @@ approved on 2026-12-13):
   ticks of worlds whose bodies are added and removed between steps
   (`at_03_10_no_heap_allocation_in_step`).
 
-## Built in phase 4, not yet through its gate
-
-Phase 4 is built, its tests pass, and the gate review by a second reviewer passed it
-(2026-12-16). The approval has not happened, so it is listed here and not above.
+And from phase 4 (reviewed by a second reviewer, approved on 2026-12-16):
 
 - **Candidate pairs.** Every step finds the pairs of shapes whose enlarged boxes overlap, in
   a fixed order. Compared with a test of every two shapes over 300 ticks, with 10 to 2,000
@@ -168,11 +165,15 @@ Nothing collides in these scenes, so the numbers say nothing about a scene with 
 - Contacts, friction, stacking, joints, sleeping, fast-moving bodies
 - A mass set directly on a body, with or without shapes (as Unity's `Rigidbody.mass`).
   Today a body's mass comes only from its shapes and their densities
+- An error instead of the end of the program when the computer has no memory for a world with
+  very large limits. Today such a `World::new` ends the program
 - Identical results from identical inputs across the tested platforms, with the platforms
   listed
 - Session record and replay
 - Grab, carry, rope and ragdoll tools for co-op games
-- A Unity package (Windows first) built on a C interface; Unreal later
+- A Unity package (Windows first) built on a C interface; Unreal later. The outline of both and
+  their tests are in the repository (`crates/phys_ffi`, `integrations/unity`); the bodies of
+  the functions are not written
 - A small web preview
 
 ## What it will not do

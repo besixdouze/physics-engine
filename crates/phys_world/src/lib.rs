@@ -43,4 +43,4 @@ pub use snapshot::{
     AssetHash, AssetId, AssetTable, FieldKind, FieldSchema, PartSchema, RollbackSnapshot,
     SectionSchema, image_schema,
 };
-pub use world::{StepReport, World};
+pub use world::{BodyInfo, StepReport, World};

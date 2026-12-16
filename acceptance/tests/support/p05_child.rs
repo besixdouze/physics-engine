@@ -45,7 +45,14 @@ pub fn run(test: &str, part: &str) -> Ended {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    // The harness's summary of the child is not quoted. The child is always started for one test,
+    // so it says "5 filtered out", and the gate, which reads every such line of the output, took
+    // that for tests left out of the run itself. How the child ended is in its status, and what
+    // failed is in the lines that are quoted.
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|l| !l.trim().is_empty() && !l.starts_with("test result: "))
+        .collect();
     let tail = lines[lines.len().saturating_sub(12)..].join("\n    ");
     Ended {
         finished: output.status.success() && text.contains(DONE),

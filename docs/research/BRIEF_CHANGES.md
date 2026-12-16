@@ -1246,3 +1246,49 @@ clone outside the project.
   - AT-03-16 and AT-04-06: in their texts, BC-49 and BC-50.
 - The last sentence of AT-04-01's text writes down what the test asserts about its own
   scenes; the pairs of very different sizes are new there (finding m8).
+
+## From the Phase 5 plan run (2026-12-16)
+
+The exact text of all three is `docs/phases/phase-05/P05-accept.patch`, for
+`docs/spec/ACCEPTANCE.md`. Not approved yet. The tests are written to the new text.
+
+### BC-56. Phase 5: AT-05-01, AT-05-02 and AT-05-03, what their texts leave open
+- What is wrong:
+  - AT-05-01 gives "1e4 random rotations, vectors and angular velocities" for the conversion
+    functions and no range for the way through the C interface or for the Unity scene. Its
+    Unity tolerance, 1e-5 over a tilted spin, cannot be met at every speed: the engine's turn
+    falls short by `(w h)^2 / 12` of the angle (`MATH.md` 3.3), and over one second that is
+    more than 1e-5 rad from 1.9 rad/s on (from the formula, with 240 substeps; a first version
+    of the test with faster spins failed on a right engine, RUN).
+  - AT-05-02 says "the same as a C program in CI on the three native platforms". The pinned
+    toolchain has no C compiler, and AT-16-01 brings a C++ program later.
+  - AT-05-03 has its negative check on the Rust side only. `docs/spec/FFI.md` section 15 names
+    Unity's threads as the thing it is least sure about.
+- Change: AT-05-01 says the cases of the two new parts, that the spins of the Unity scene go up
+  to 1.04 rad/s and why, and that the state hash of a Unity world equals that of an engine world
+  with converted numbers, in Rust and in the Unity scene (without this a library that converts
+  nothing passes the Unity scene: RUN). **The tolerances stay.** AT-05-02: a Rust program that declares the C
+  functions and structs for itself; every bad handle goes to every call that takes one. AT-05-03:
+  the 10,000 quiet steps also on Unity's main thread, a managed thread and a job's thread.
+- The tests: `acceptance/tests/p05_convert.rs`, `p05_errors.rs`, `p05_float_env.rs`; in
+  `integrations/unity/com.physics-engine.unity/Tests/`: `TiltedSpinTests.cs`,
+  `PanicAndHandleTests.cs`, `LayoutTests.cs`, `FloatEnvironmentTests.cs`.
+
+### BC-57. Phase 5: a new test AT-05-04, a mass that the host sets
+- What is wrong: known limit K21. `docs/STATUS.md` asks the Phase 5 plan for the rule and "the
+  locked test"; ACCEPTANCE.md has none.
+- Change: AT-05-04, after AT-05-03. The rule is in `docs/phases/phase-05/PLAN.md` section 6, with
+  what was measured in Unity 6000.3.9f1.
+- The tests: the five of `acceptance/tests/p05_mass.rs`;
+  `AT_05_04_TheMassOfTheComponentIsTheMassOfTheBody` in `TiltedSpinTests.cs`. They need
+  `P05-locked.patch` too: the set mass is state, so the image gets format version 3, which the
+  locked helpers of Phases 3 and 4 do not know.
+
+### BC-58. Phase 5: a new test AT-05-05, a system without memory
+- What is wrong: finding m10 of the Phase 3 gate review. A world with huge capacities ends the
+  process when there is no memory (RUN: exit code 0xc0000409), and no test says otherwise.
+  `docs/spec/FFI.md` section 4 promises an error, `CapacityExceeded`, which tells a host to ask
+  for more.
+- Change: AT-05-05, after AT-05-04: the new code 15, `OutOfMemory`; everything else stays what it
+  was. Outside ACCEPTANCE.md: the sentence of `FFI.md` 4 and the table of `ARCHITECTURE.md` 7.
+- The tests: the three of `acceptance/tests/p05_memory.rs`.

@@ -1,24 +1,52 @@
 # Status
 
-- Current phase: 4 (broad-phase, queries and a debug viewer). **Built, reviewed (PASS) and
-  fixed (2026-12-16). The phase is not approved.** The 55 acceptance tests are locked; Phase
-  3 is approved and tagged `phase-03-approved` (your words, D-040).
+- Current phase: 5 (early Unity checks). **Planned (2026-12-16); the plan is not approved and
+  its tests are not locked.** Phase 4 is approved and tagged `phase-04-approved` (your words in
+  the order for this run); D-046, point 6, is settled (D-047).
   **Next, yours:**
-  1. open the seven scenes (E10): `cargo run --release --locked -p sandbox_desktop -- s1`, and
-     so on to `s7`; what is correct and what is wrong: `docs/phases/phase-04/NOTES.md`;
-  2. your outside gate (E1);
-  3. your approval (E11), and the tag;
-  4. one small choice of the fix run: **D-046, point 6** (`docs/DECISIONS.md`).
+  1. read `docs/phases/phase-05/PLAN.md`, section 0 first; say yes or no to the twelve points of
+     **D-048** (`docs/DECISIONS.md`). Two of them are questions only you can answer: may Unity
+     6000.6.3f1 be installed for the spike (point 12), and 1 kg m^2 for a body with a set mass
+     and no shape (point 2);
+  2. a review of the tests, if you want one as in Phases 3 and 4;
+  3. apply the patches of `docs/phases/phase-05/`, then lock:
+
+     | Patch | What | When |
+     |---|---|---|
+     | `P05-ci.patch` | macOS without a machine: says "NOT RUN", tries again by itself | any time; now is best |
+     | `P05-accept.patch` | the acceptance text (BC-56 to BC-58) | with your approval of the plan, before the lock |
+     | `P05-locked.patch` | three locked test files learn image format version 3 | the same; it also passes on today's engine |
+     | `P05-gate-config.patch` | the gate protects the Unity tests and looks for C# stubs | the same |
+     | `P05-ci-hashes.patch` | CI compares the Phase 5 hashes and loads the library | **later**, in the build run, when its test first passes; on top of `P05-ci.patch` |
+
+  4. then the build run.
 
   **Before the Phase 6 plan run:** a profile of the broad-phase step, and that plan proposes
   a CI change ("Reminders by phase" below).
 
-  What exists: everything of Phase 3 (the world, the step, the image, the state hash,
-  rollback, `FixedStep`), and new: the stored boxes and the trees of the broad-phase, the
-  candidate pairs of every step, capacities with `reserve`, the world bound, ray casts and
-  overlap tests, and the viewer `apps/sandbox_desktop`. Image format, determinism and engine
-  version are 2. **Nothing collides.**
-- Last finished run: Phase 4 **fix run** (2026-12-16), on the gate review
+  What exists: everything of Phases 3 and 4 (the world, the step, the image, the state hash,
+  rollback, `FixedStep`, candidate pairs, capacities, the world bound, queries, the viewer).
+  Image format, determinism and engine version are 2. **Nothing collides.** Of Phase 5 there are
+  signatures, stubs and tests; nothing can be called from C or from Unity yet.
+- Last finished run: Phase 5 **plan run** (2026-12-16), on your order (D-047). Its report is
+  `docs/phases/phase-05/NOTES.md`.
+  - **Unity on this PC:** 6000.3.9f1 (7a9955a4f2fa) and 6000.2.7f2 are installed. 6000.3.9f1 runs
+    in batchmode with exit code 0; the licence (Unity Personal) is active. Nothing was
+    installed and you need not sign in.
+  - **25 new tests: 19 in Rust, 6 in Unity.** All fail at stubs, the three about memory at
+    today's real end of the process. The 340 earlier tests pass, in debug and in release. The
+    gate check: "PLAN: REVIEW THE TESTS", no RED, lock code 389dafea6c5d. CI will be red on
+    the 19 Rust tests until the build run.
+  - **Shown to be passable, and to catch:** a throwaway engine in a clone outside the project
+    passes all 25; 32 wrong ones fail; without its panic guard the Unity editor dies and the
+    script says so (PLAN.md section 17).
+  - **Finding m10 of Phase 3 is no longer an inference:** `World::new` without memory ends the
+    process (RUN).
+  - **The macOS job of CI** got no machine in six tries of five runs (48374244737, 48839682033,
+    49824091982, 49840622088 twice, 49872152128): cancelled after 15 minutes, no step run. On the
+    last commit of Phase 4 (7702e0b, run 49872152128) Windows took 37 minutes and Linux 23, both
+    green; **macOS has not run on that commit.**
+- Before it: Phase 4 **fix run** (2026-12-16), on the gate review
   (`docs/phases/phase-04/P04-gate-REVIEW.md`: PASS, no blocker, one major finding in a
   document, six minor) and your order, **D-046**. Its report is
   `docs/phases/phase-04/NOTES.md`.
@@ -894,7 +922,8 @@
   this file named 527368d before); 1 (tag `phase-01-approved` at commit fd8a4fb, "P01
   approved: brief patch, ACCEPTANCE.md locked"); 2 (tag `phase-02-approved` at commit
   7316e64, "P02 fix: gate review F1 F2 F3, cfg marker", 2026-12-09); **3 (tag
-  `phase-03-approved`; D-040, 2026-12-13).** Lock codes:
+  `phase-03-approved`; D-040, 2026-12-13)**; **4 (tag `phase-04-approved` at commit 7702e0b,
+  2026-12-16).** Lock codes:
   2981a3e5d9a2 at the end of Phase 1; 5912c359291d since the lock of commit 709545e;
   125ec7d06695 since your lock of commit 822ad00; 9c3e12b8346d since your lock of commit
   b974d15; **42a011a2a90b since your lock of commit 7316e64**, after `P02-fix.patch`
@@ -943,7 +972,7 @@
   - **Since the Phase 3 build run (2026-12-11) there is engine code, and it has no
     contacts.** `phys_math`, `phys_collision` (shapes, hull assets, boxes, the trees, rays
     and distances), `phys_dynamics` (the integrator) and `phys_world` are written;
-    `phys_toolkit`, `phys_ffi` and `phys_wasm` are empty. The 55 locked tests of Phases 3
+    `phys_toolkit` and `phys_wasm` are empty, `phys_ffi` has stubs. The 55 locked tests of Phases 3
     and 4 pass, and there are numbers from engine code (`docs/benchmarks/BENCHMARKS.md`
     sections 7 and 8). Bodies fall, spin and are pushed, and the engine lists which ones are
     near each other; they pass through each other. **Every number
@@ -979,7 +1008,7 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | K4 | KT-2's settle check misses any movement that ends before tick 60: a slide or a lean, not only a deep sink. No kill test judges how deep a stack sinks | KT-2, "What the check still catches, and what it no longer does" | **Phase 2** (G2.7; D-025). KT-2's verdict feeds one decision, Path A or Path B, and that is where a pass that hides an early slide, lean or sink would mislead. G2.7 reports, next to each KT-2 verdict, how far each cube moved between tick 0 and tick 60 (measured, not judged), and you decide with that in view. **Reported** (D-028; `G2.7-RESULTS.md` section 4): no outside engine passed KT-2, so no pass hides anything; the seven 10-cube cells that pass moved 0.5 to 32 mm before tick 60 |
 | K5 | KT-2's run with 10 cubes: its margins are one model's (16 mm from the settled pose and 48.8 mm from the start; review 5's model: 24.6 mm and 54.7 mm). With contacts at 60 Hz, not a default, the 10 cubes move near the 0.01 m/s limit (0.0095, 0.0110 and 0.0092 m/s in three models) | KT-2, "Expected result of this engine"; ACCEPTANCE.md section 10, item 21 | **Phase 8** (D-025). The prototypes of gate G8.1 are the first running code of this engine's contacts, and scene 1 of the solver comparison is this stack: they replace the model's margins with measured ones, and G8.1 fixes the contact frequency the margins depend on. Phase 2 (G2.7) showed the run on outside engines first: Rapier and Box3D pass the 10-cube run at every grid point (rule 1 at most 1.06 mm), Jolt at one of three (D-028) |
 | K6 | D-011, free rotation by a splitting rule: approved "with caution". **The literature was opened in the Phase 3 plan run** (six papers; PLAN.md section 11). They support the splitting into axis turns. **The rational turn of `MATH.md` 3.3 is in none of them: it is this project's own variant**, and that its properties carry over is INFERENCE from the derivation and the models | D-011; `docs/phases/phase-03/PLAN.md` section 11 | **Phase 3:** AT-03-06 checks it (your words), with AT-03-04 and AT-03-05. The tests are written; their wrong models are rejected in every case. **Build run, 2026-12-11: the engine with the rational turn passes all three, in debug and in release, on this PC.** The Phase 3 gate settles it |
-| K7 | D-016: `cbindgen` is under MPL-2.0. A build tool under that licence, or a header written by hand | D-016 | **Phase 5** decides the licence |
+| K7 | D-016: `cbindgen` is under MPL-2.0. A build tool under that licence, or a header written by hand | D-016; D-048, point 9 | **Phase 5** decides the licence. **The Phase 5 plan proposes to move it to Phase 11:** no C or C++ code uses the interface before that (not approved) |
 | K8 | D-017, continuous collision: the cost is not measured. At 60 Hz almost every body faster than 1.2 m/s is swept | D-017 | **Phase 10** measures it |
 | K9 | D-018, friction at the limit: the cost is counted (166 arithmetic operations per pass for a point at the limit), not timed. The error table gives the largest of each sample, not a bound | D-018; `MATH.md` 9.1; benchmark row B9 | **Phase 8** times it (the prototypes of G8.1) |
 | K10 | The contact softness and slop defaults (`MATH.md` 1 and 8.3) are [PROPOSED] | D-014; `MATH.md` 8.7 | **Phase 8:** the solver comparison decides them with the solver. Before its plan run, the investigation of D-031, point 1 a, says whether a second, stiffer softness for contacts with static bodies fixes the 20-cube stack; taking one would be a decision of its own |
@@ -993,7 +1022,7 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | K18 | **wasm32 is not run in CI** (your decision of 2026-12-09, D-034; review finding m11). CI builds for wasm32 and has no test runner for it, so AT-03-09's "identical on all four platforms" is shown for three (Windows, Linux, macOS; debug and release), and E5 and G3.7 are met for three once `P03-ci.patch` is applied. **Applied by you (commit 2105d83); met for the three in CI run 48838042546 (2026-12-11).** The comparison job names wasm32 as not run. Also: CI's wasm32 step builds `phys_wasm` alone, which depends on no engine crate. **Your answer of 2026-12-10 (D-035, point 6): "the existing build-only step stays; running tests on wasm32 is a known limit."** So until `phys_wasm` depends on the engine, CI compiles no engine code for wasm32 | `DETERMINISM.md` 6; `P03-ci.patch`; BC-44 | **Phase 17** (`ACCEPTANCE.md` AT-17-01 is where wasm32 first runs), or earlier if you order a wasm runner in CI (a change of the locked CI file) |
 | K19 | **Phase 3 has no world bound** (your decision of 2026-12-09, D-034; review finding M1). The loader of an image requires a position to be finite and nothing more; a body at `f32::MAX` loads. `NETCODE.md` 6 asks for "a stated world bound". **No Phase 3 test depends on the missing bound any more** (your decision of 2026-12-10, D-036; second review, finding M3): AT-03-12 poisons a world with the body at the origin, a velocity of `-f32::MAX` and a gravity scale of `f32::MAX`. RUN: the reviewer's throwaway engine with a loader that refuses a body beyond 4 km passes all 31 tests. The unlock that this row planned until then is removed | `NETCODE.md` 6; D-016 (working range 4 km from the origin); D-036 | **Phase 4**, the phase that adds the broad-phase, enforces the bound. Nothing of Phase 3 has to be unlocked for it. **Decided by you on 2026-12-14 (D-042, point 2): commands refuse a position outside the cube of 4,000 m; a step and the loader count such a body and do not touch it; "any image the engine writes, its loader must accept". `NETCODE.md` 6 says so now. Built in the Phase 4 build run (2026-12-15); the five tests of `p04_bound.rs` (AT-04-05) pass. The Phase 4 gate closes this row** |
 | K20 | **A math module made of `std` calls fails no test on one computer** (second test review, finding m3; BLOCKED B6 of the plan fix run 3; accepted by you on 2026-12-10, D-037). On one computer a platform's `sin` is a correct function within AT-03-03's 2 ulp; what is wrong with it is that another platform's library may give other bits. RUN in the plan fix runs 3 and 4: the reviewer's fake with the nine `f32` std calls passes all 31 tests in debug and in release, and so does the reviewer's own engine, whose math module is `f64` std calls rounded to `f32`. **The guards are the lint and the CI comparison** (your words: "the lint and the cross-platform CI comparison (P03-ci.patch, applied when AT-03-09 first passes)"). RUN: Clippy with the gate's lint list names each of the fake's nine calls. Until the CI patch is applied, the lint alone stands between the engine and `std` math; and the CI job compares Windows, Linux and macOS, not wasm32 (K18) | D-036 ("What could not be shown"); D-037, point 1; PLAN.md, R15; BC-40 and BC-44 | **Phase 3 build run:** the lint runs in every gate check; the CI comparison starts when you apply `P03-ci.patch`. **Phase 17** for wasm32 (K18). A test on one computer would need correctly rounded results (a change of AT-03-03's tolerance and of scope) and is not planned. **Build run, 2026-12-11: the module is the `msun` port and calls no `std` math; the lint passes; you applied the CI patch (commit 2105d83); the comparison passed on its first run (48838042546): Windows, Linux and macOS, debug and release, identical** |
-| K21 | **A dynamic body with no shape has no mass. It falls under gravity, and a force, a torque or an impulse on it returns the error `Unsupported` and changes nothing** (your decision of 2026-12-13, D-039, after the gate review's finding M3; until then the call returned `Ok`). Density is stored on each shape and mass is derived from the shapes (D-033), so a body without a shape has nothing to derive it from. **Your remark of 2026-12-11: "in Unity a Rigidbody with no collider still responds to forces with its set mass, so this may need an explicit mass in a later phase."** A Unity developer who makes a Rigidbody first and adds colliders later, or uses one with no collider at all (a joint anchor), gets an error from `AddForce` until then. **An explicit mass is planned** (your decision of 2026-12-13): a mass that the host sets on a body, with or without shapes, like Unity's `Rigidbody.mass`. It is not built | D-039; D-038 b; `ARCHITECTURE.md` 6; `MATH.md` 2.4; unit test `phys_world` `world::tests::a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing` | **Phase 5 [PROPOSED by the fix run; `ROADMAP.md` names no phase for it; yours to confirm or move].** Why Phase 5: it has the first C interface, and an explicit mass is new state in the image and the hash (`SNAPSHOT.md` 4, a new image format version) and a change of D-033, cheaper before that interface is fixed. It must exist before the Unity package (Phase 11) and before a body with no collider is used as a joint anchor (Phase 12). The Phase 5 plan run writes its rule (a mass with the centre and inertia from the shapes, or all three set) and its locked test; the item is under "Reminders by phase" |
+| K21 | **A dynamic body with no shape has no mass. It falls under gravity, and a force, a torque or an impulse on it returns the error `Unsupported` and changes nothing** (your decision of 2026-12-13, D-039, after the gate review's finding M3; until then the call returned `Ok`). Density is stored on each shape and mass is derived from the shapes (D-033), so a body without a shape has nothing to derive it from. **Your remark of 2026-12-11: "in Unity a Rigidbody with no collider still responds to forces with its set mass, so this may need an explicit mass in a later phase."** A Unity developer who makes a Rigidbody first and adds colliders later, or uses one with no collider at all (a joint anchor), gets an error from `AddForce` until then. **An explicit mass is planned** (your decision of 2026-12-13): a mass that the host sets on a body, with or without shapes, like Unity's `Rigidbody.mass`. It is not built | D-039; D-038 b; `ARCHITECTURE.md` 6; `MATH.md` 2.4; unit test `phys_world` `world::tests::a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing` | **Phase 5 [PROPOSED by the fix run; `ROADMAP.md` names no phase for it; yours to confirm or move].** Why Phase 5: it has the first C interface, and an explicit mass is new state in the image and the hash (`SNAPSHOT.md` 4, a new image format version) and a change of D-033, cheaper before that interface is fixed. It must exist before the Unity package (Phase 11) and before a body with no collider is used as a joint anchor (Phase 12). The Phase 5 plan run writes its rule (a mass with the centre and inertia from the shapes, or all three set) and its locked test; the item is under "Reminders by phase". **Planned, 2026-12-16: the rule is in `docs/phases/phase-05/PLAN.md` section 6 (D-048, points 1 to 3), the tests are in `p05_mass.rs` (not locked)** |
 
 ## Reminders by phase
 
@@ -1209,7 +1238,19 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   (BRIEF_CHANGES.md BC-21, not decided). The question comes back then. Also in Phase 5:
   the `cbindgen` licence question of D-016 (your words of 2026-12-05: "cbindgen licence
   decided in Phase 5").
-- **For the Phase 5 plan run, from the Phase 3 gate review** (D-039):
+- **In the Phase 5 build run:** PLAN.md section 2 has the steps. Three things it must not forget:
+  the exports become `extern "C"` (they are `"C-unwind"` for the stubs); no `Vec::with_capacity`,
+  `vec![]`, `Box::new` or `collect` in a call that a host can reach; `P05-ci-hashes.patch` is
+  yours to apply when the hash test first passes.
+- **From Phase 5 on, every run that touches the C interface** runs
+  `python integrations/unity/run_tests.py` and shows its output: neither the gate nor CI has a
+  Unity.
+- **In the Phase 11 plan run** (proposed by the Phase 5 plan, D-048): the flag `HIT_FROM_INSIDE`
+  of the ray query and its test, with Unity's behaviour as the default; `cbindgen` or a header
+  by hand (K7); a package README that says that the engine's default shape weighs 523.6 kg and the
+  component's default body 1 kg, and that a C handle must not be sent to a peer.
+- **For the Phase 5 plan run, from the Phase 3 gate review** (D-039). **Answered by the plan of
+  2026-12-16, each point as a proposal** (PLAN.md sections 6, 7 and 11):
   1. **An explicit mass on a body** (row K21; your decision of 2026-12-13 that it is
      planned; Phase 5 is the fix run's proposal, yours to confirm). A mass that the host
      sets, with or without shapes, like Unity's `Rigidbody.mass`. The plan run writes:
@@ -1238,8 +1279,9 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
      behaviour it exposes; the Phase 5 plan says which, and its test and its documents say
      it too. The engine's rule stays (AT-04-06). To leave such hits out, the layer can ask
      `ray_cast_all` and skip the hits at distance 0 (the run's suggestion, not tried). That
-     Unity does this is your statement; no run has tried it in Unity or opened its manual
-     for it.
+     Unity does this is your statement; no run had tried it in Unity or opened its manual
+     for it. **Both done in the Phase 5 plan run, and your statement is right:** for a sphere, a
+     box, a capsule and a convex mesh, and for a ray that starts exactly on the surface too.
 - **Before the Phase 8 plan run: REQUIRED, the 20-cube stack** (your condition of
   2026-12-08; D-031, point 1 a). The Phase 8 plan run does not start until this is done
   and reported to you. Nothing of it is done yet; you order it when you want it.

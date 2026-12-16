@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "com.physics-engine.unity": "file:../../com.physics-engine.unity",
+    "com.unity.test-framework": "1.6.0",
+    "com.unity.modules.physics": "1.0.0"
+  },
+  "testables": [
+    "com.physics-engine.unity"
+  ]
+}

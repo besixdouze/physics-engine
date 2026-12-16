@@ -1,0 +1,9 @@
+{
+  "name": "com.physics-engine.unity",
+  "version": "0.0.0",
+  "displayName": "Physics Engine (native)",
+  "description": "Drives GameObjects with the native rigid-body library phys_ffi. It is separate from Unity's own physics: a Rigidbody and a body of this package do not touch each other. Phase 5 plan run: every call is a stub that throws.",
+  "unity": "6000.3",
+  "license": "MIT OR Apache-2.0",
+  "hideInEditor": false
+}

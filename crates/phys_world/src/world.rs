@@ -38,6 +38,15 @@ pub struct StepReport {
     pub out_of_range_bodies: u32,
 }
 
+/// One body, as [`World::body_at`] gives it: what a host needs to draw it and to name it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BodyInfo {
+    pub body: BodyHandle,
+    pub state: BodyState,
+    pub body_type: BodyType,
+    pub enabled: bool,
+}
+
 /// One simulated world. It owns every array; several worlds share nothing.
 #[derive(Debug)]
 pub struct World {
@@ -718,6 +727,24 @@ impl World {
             angular_velocity: hot.angular_velocity,
             asleep: hot.asleep(),
         })
+    }
+
+    /// How many body slots have ever been used. Every body that exists is in one of the
+    /// slots `0..body_slots()`; some of them may be empty. Also answers in a poisoned world.
+    ///
+    /// Plan run of Phase 5: a stub (`docs/phases/phase-05/PLAN.md` section 3).
+    pub fn body_slots(&self) -> u32 {
+        unimplemented!("Phase 5 build run: World::body_slots")
+    }
+
+    /// The body in a slot, or `None` if the slot is empty or there is no such slot. With
+    /// `body_slots` this walks all bodies in ascending slot order without a list and without
+    /// allocating. Also answers in a poisoned world.
+    ///
+    /// Plan run of Phase 5: a stub (`docs/phases/phase-05/PLAN.md` section 3).
+    pub fn body_at(&self, slot: u32) -> Option<BodyInfo> {
+        let _ = slot;
+        unimplemented!("Phase 5 build run: World::body_at")
     }
 
     /// Sets origin, rotation and velocities. `wake` decides the sleep flag: `Wake` clears
