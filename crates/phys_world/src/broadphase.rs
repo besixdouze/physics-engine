@@ -14,7 +14,7 @@
 //! then no pair may be missed. The tree's leaf holds the box that is used.
 
 use crate::body::ShapeHandle;
-use crate::config::Capacities;
+use crate::config::{Capacities, MAX_SLOTS};
 use crate::error::{CapacityKind, PhysError};
 use crate::world::World;
 use phys_collision::{AABB_MARGIN, BoxTrees, Frame, Group, HullAsset, Motion, ShapeRecord, Visit};
@@ -88,6 +88,11 @@ impl BroadPhase {
             + self.starts.capacity() * size_of::<(Vec3, Quat)>()
             + self.generations.capacity() * size_of::<u32>()
     }
+}
+
+/// Gives a list room for `count` entries, whatever it holds now.
+fn make_room<T>(list: &mut Vec<T>, count: usize) {
+    list.reserve_exact(count.saturating_sub(list.len()));
 }
 
 /// Which tree the shapes of such a body are in (`MATH.md` 5.1).
@@ -444,9 +449,46 @@ impl World {
     /// (`ARCHITECTURE.md` section 8). A `count` at or below the capacity changes nothing
     /// and is `Ok`. More than 2^24 bodies, shapes or pairs is `InvalidArgument`: nothing
     /// is allocated and nothing changes. Capacities are not state and are not hashed.
+    ///
+    /// All the memory is taken here, so that no step takes any. Room for assets is only a
+    /// limit: their memory is taken as they are registered.
     pub fn reserve(&mut self, kind: CapacityKind, count: u32) -> Result<(), PhysError> {
-        let _ = (kind, count);
-        unimplemented!("Phase 4 build run: World::reserve")
+        self.usable()?;
+        if kind != CapacityKind::Assets && count > MAX_SLOTS {
+            return Err(PhysError::InvalidArgument);
+        }
+        if count <= self.capacity(kind) {
+            return Ok(());
+        }
+        let room = count as usize;
+        let broad = &mut self.broad;
+        match kind {
+            CapacityKind::Bodies => {
+                make_room(&mut self.hot, room);
+                make_room(&mut self.cold, room);
+                make_room(&mut self.body_free, room);
+                make_room(&mut broad.starts, room);
+                self.config.capacities.bodies = count;
+            }
+            CapacityKind::Shapes => {
+                make_room(&mut self.shapes, room);
+                make_room(&mut self.shape_free, room);
+                make_room(&mut broad.motions, room);
+                make_room(&mut broad.generations, room);
+                broad.trees.reserve(room);
+                self.config.capacities.shapes = count;
+            }
+            CapacityKind::Assets => {
+                self.assets.set_capacity(count);
+                self.config.capacities.assets = count;
+            }
+            CapacityKind::Pairs => {
+                make_room(&mut broad.pairs, room);
+                make_room(&mut broad.found, room);
+                self.config.capacities.pairs = count;
+            }
+        }
+        Ok(())
     }
 
     /// The room the world has for this kind.

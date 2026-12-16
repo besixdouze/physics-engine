@@ -853,6 +853,12 @@ impl AssetList {
         }
     }
 
+    /// Another limit for the number of assets. The caller does not lower it below the
+    /// number there is.
+    pub(crate) fn set_capacity(&mut self, capacity: u32) {
+        self.capacity = capacity;
+    }
+
     /// The rows of section 3, by slot.
     pub(crate) fn rows(&self) -> &[AssetRow] {
         &self.rows

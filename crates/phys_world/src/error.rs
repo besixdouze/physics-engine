@@ -6,8 +6,7 @@ pub enum CapacityKind {
     Bodies,
     Shapes,
     Assets,
-    /// Candidate pairs of one step (`ARCHITECTURE.md` section 8). Added in the Phase 4
-    /// plan run; no call returns it until the build run.
+    /// Candidate pairs of one step (`ARCHITECTURE.md` section 8). `World::step` names it.
     Pairs,
 }
 
