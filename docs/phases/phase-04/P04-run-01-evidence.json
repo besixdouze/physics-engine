@@ -1,0 +1,237 @@
+{
+  "verdict": "RED",
+  "red": [
+    "Locked test p04_alloc::at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4 in 'acceptance-debug': FAILED",
+    "Locked test p04_bound::at_04_05_a_body_that_leaves_the_bound_is_counted_and_not_touched in 'acceptance-debug': FAILED",
+    "Locked test p04_bound::at_04_05_commands_refuse_a_position_outside_the_bound in 'acceptance-debug': FAILED",
+    "Locked test p04_bound::at_04_05_pairs_with_bodies_far_outside_the_bound in 'acceptance-debug': FAILED",
+    "Locked test p04_bound::at_04_05_the_loader_takes_a_position_outside_the_bound_and_counts_it in 'acceptance-debug': FAILED",
+    "Locked test p04_bound::at_04_05_the_loader_takes_every_image_the_engine_writes in 'acceptance-debug': FAILED",
+    "Locked test p04_capacity::at_04_04_body_capacity in 'acceptance-debug': FAILED",
+    "Locked test p04_capacity::at_04_04_pair_capacity in 'acceptance-debug': FAILED",
+    "Locked test p04_capacity::at_04_04_shape_capacity in 'acceptance-debug': FAILED",
+    "Locked test p04_determinism::at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4 in 'acceptance-debug': FAILED",
+    "Locked test p04_image::at_03_08_the_image_holds_the_enlarged_boxes in 'acceptance-debug': FAILED",
+    "Locked test p04_pairs::at_04_01_pairs_equal_brute_force in 'acceptance-debug': FAILED",
+    "Locked test p04_pairs::at_04_02_pair_order_restore_and_rebuild in 'acceptance-debug': FAILED",
+    "Locked test p04_queries::at_04_03_overlaps_equal_brute_force in 'acceptance-debug': FAILED",
+    "Locked test p04_queries::at_04_03_rays_equal_brute_force in 'acceptance-debug': FAILED",
+    "Locked test p04_queries::at_04_06_query_arguments in 'acceptance-debug': FAILED",
+    "Locked test p04_reserve::at_04_04_a_request_above_the_limit_allocates_nothing in 'acceptance-debug': FAILED",
+    "Locked test p04_alloc::at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4 in 'acceptance-release': FAILED",
+    "Locked test p04_bound::at_04_05_a_body_that_leaves_the_bound_is_counted_and_not_touched in 'acceptance-release': FAILED",
+    "Locked test p04_bound::at_04_05_commands_refuse_a_position_outside_the_bound in 'acceptance-release': FAILED",
+    "Locked test p04_bound::at_04_05_pairs_with_bodies_far_outside_the_bound in 'acceptance-release': FAILED",
+    "Locked test p04_bound::at_04_05_the_loader_takes_a_position_outside_the_bound_and_counts_it in 'acceptance-release': FAILED",
+    "Locked test p04_bound::at_04_05_the_loader_takes_every_image_the_engine_writes in 'acceptance-release': FAILED",
+    "Locked test p04_capacity::at_04_04_body_capacity in 'acceptance-release': FAILED",
+    "Locked test p04_capacity::at_04_04_pair_capacity in 'acceptance-release': FAILED",
+    "Locked test p04_capacity::at_04_04_shape_capacity in 'acceptance-release': FAILED",
+    "Locked test p04_determinism::at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4 in 'acceptance-release': FAILED",
+    "Locked test p04_image::at_03_08_the_image_holds_the_enlarged_boxes in 'acceptance-release': FAILED",
+    "Locked test p04_pairs::at_04_01_pairs_equal_brute_force in 'acceptance-release': FAILED",
+    "Locked test p04_pairs::at_04_02_pair_order_restore_and_rebuild in 'acceptance-release': FAILED",
+    "Locked test p04_queries::at_04_03_overlaps_equal_brute_force in 'acceptance-release': FAILED",
+    "Locked test p04_queries::at_04_03_rays_equal_brute_force in 'acceptance-release': FAILED",
+    "Locked test p04_queries::at_04_06_query_arguments in 'acceptance-release': FAILED",
+    "Locked test p04_reserve::at_04_04_a_request_above_the_limit_allocates_nothing in 'acceptance-release': FAILED"
+  ],
+  "approval": [],
+  "warn": [
+    "Command 'workspace-tests' failed with exit code 101 (can be expected in a plan run; read the output)",
+    "Command 'acceptance-debug' failed with exit code 101 (can be expected in a plan run; read the output)",
+    "Command 'acceptance-release' failed with exit code 101 (can be expected in a plan run; read the output)",
+    "13 code markers to read (see the marker list)"
+  ],
+  "lock_code": "d7930a53a7ad",
+  "saved_code": "d7930a53a7ad",
+  "script_matches": true,
+  "locked_test_count": 55,
+  "new_tests": [],
+  "modified": [],
+  "deleted": [],
+  "added": [],
+  "forbidden": [],
+  "core": [],
+  "markers": [
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/broadphase.rs:4",
+      "text": "//! **Phase 4 plan run: signatures only.** Every body is `unimplemented!()`. The build run"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/broadphase.rs:35",
+      "text": "unimplemented!(\"Phase 4 build run: World::reserve\")"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/broadphase.rs:41",
+      "text": "unimplemented!(\"Phase 4 build run: World::capacity\")"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/broadphase.rs:48",
+      "text": "unimplemented!(\"Phase 4 build run: World::in_use\")"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/broadphase.rs:57",
+      "text": "unimplemented!(\"Phase 4 build run: World::out_of_range_bodies\")"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/broadphase.rs:63",
+      "text": "unimplemented!(\"Phase 4 build run: World::rebuild_broadphase\")"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/broadphase.rs:72",
+      "text": "unimplemented!(\"Phase 4 build run: World::debug_pairs\")"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/broadphase.rs:80",
+      "text": "unimplemented!(\"Phase 4 build run: World::debug_aabbs\")"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/lib.rs:13",
+      "text": "//! and every one of them is `unimplemented!()`."
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/query.rs:5",
+      "text": "//! **Phase 4 plan run: signatures only.** Every body is `unimplemented!()`. The rules"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/query.rs:67",
+      "text": "unimplemented!(\"Phase 4 build run: World::ray_cast\")"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/query.rs:80",
+      "text": "unimplemented!(\"Phase 4 build run: World::ray_cast_all\")"
+    },
+    {
+      "rule": "unfinished code",
+      "level": "FAIL",
+      "plan_ok": true,
+      "where": "crates/phys_world/src/query.rs:99",
+      "text": "unimplemented!(\"Phase 4 build run: World::overlap\")"
+    }
+  ],
+  "notes_hash": "80f2bb80fbf7402c699d5600a9cff0c1a5cbd2934adc50301c0fa7350fd6e183",
+  "commands": [
+    {
+      "name": "format",
+      "argv": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit": 0,
+      "seconds": 2.0,
+      "totals": null
+    },
+    {
+      "name": "clippy",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit": 0,
+      "seconds": 3.0,
+      "totals": null
+    },
+    {
+      "name": "workspace-tests",
+      "argv": [
+        "cargo",
+        "test",
+        "--workspace",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 101,
+      "seconds": 104.1,
+      "totals": {
+        "passed": 221,
+        "failed": 17,
+        "ignored": 0,
+        "filtered": 0
+      }
+    },
+    {
+      "name": "acceptance-debug",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "phys_acceptance",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 101,
+      "seconds": 96.0,
+      "totals": {
+        "passed": 38,
+        "failed": 17,
+        "ignored": 0,
+        "filtered": 0
+      }
+    },
+    {
+      "name": "acceptance-release",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "phys_acceptance",
+        "--release",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 101,
+      "seconds": 22.9,
+      "totals": {
+        "passed": 38,
+        "failed": 17,
+        "ignored": 0,
+        "filtered": 0
+      }
+    }
+  ]
+}
