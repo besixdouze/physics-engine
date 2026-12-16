@@ -1,0 +1,46 @@
+# Starts the jobs of a ci run again that did not succeed. The job `machines` in ci.yml asks for
+# it when GitHub had no machine for a system. It cannot be done from inside that run: a run has
+# to be over before it can be started again.
+#
+# `workflow_dispatch`, because it is the event that the token of a workflow may cause; most
+# others start nothing. GitHub reads this file from the default branch only.
+#
+# Protected file (.github/workflows/** in tools/gate/gate.json).
+name: rerun
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The number of the ci run
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: start the run again
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+    steps:
+      - name: Wait for the end of the run, then start its failed jobs again
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ inputs.run_id }}
+        run: |
+          for _ in $(seq 60); do
+            status=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .status)
+            echo "run $RUN: $status"
+            if [ "$status" = completed ]; then
+              gh api --method POST "repos/$GH_REPO/actions/runs/$RUN/rerun-failed-jobs"
+              exit
+            fi
+            sleep 15
+          done
+          echo "The run did not end in 15 minutes: not started again."
+          exit 1

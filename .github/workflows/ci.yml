@@ -9,6 +9,13 @@
 # D-042, D-044) each phase whose scenes are hashed has a file of its own, and each is compared
 # apart.
 #
+# GitHub sometimes has no macOS machine to give: it then cancels the job after 15 minutes, and
+# not one step has run. The job `machines` finds that out from GitHub's own record, starts the
+# run again (rerun.yml; only what did not succeed runs again) and is red until the system has
+# run. The job `hashes` compares the systems that did run and names the one that did not. So a
+# run is green only when every system was compared, and a red `hashes` always means that files
+# differ or that a system which ran wrote none.
+#
 # Protected file (.github/workflows/** in tools/gate/gate.json). Once the user has locked it,
 # only the user changes it.
 #
@@ -96,11 +103,93 @@ jobs:
       - name: Gate self-test
         run: python tools/gate/selftest.py
 
-  # Gate items G3.7 and E5. Runs also when a `checks` job failed or was cancelled, so that a
-  # missing system is named and fails the job, and is never passed over in silence.
-  hashes:
-    name: state hashes equal on every platform
+  # Says which systems got no machine, and asks for another try. A job that started and then
+  # failed, hung or was cancelled is not one of them: that is a result. "Re-run failed jobs"
+  # would repeat it too, so after such a result no other try is asked for. If this job
+  # cannot read GitHub's record it names no system, and `hashes` then fails on the missing files.
+  machines:
+    name: every system got a machine
     needs: checks
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # write: to start rerun.yml. read: the jobs of this run and what GitHub wrote about them.
+      actions: write
+      checks: read
+    outputs:
+      not_run: ${{ steps.ask.outputs.not_run }}
+    steps:
+      - name: Ask GitHub which jobs never started
+        id: ask
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+          # GitHub starts rerun.yml from this branch only.
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          import json
+          import os
+          import subprocess
+          import sys
+
+          SYSTEMS = {
+              "checks (windows-latest)": "windows-x86_64",
+              "checks (ubuntu-latest)": "linux-x86_64",
+              "checks (macos-latest)": "macos-aarch64",
+          }
+          # GitHub's words on a job that no machine took. With other words a job is not counted
+          # as "never started" and nothing is tried again.
+          NO_MACHINE = "was not acquired by Runner"
+          # Each try waits 15 minutes for a machine. After the last one: "Re-run failed jobs" on
+          # the page of the run, which GitHub allows for 30 days.
+          TRIES = 6
+
+
+          def ask(path):
+              return json.loads(subprocess.run(["gh", "api", path], check=True, capture_output=True).stdout)
+
+
+          repo, run, attempt = os.environ["GH_REPO"], os.environ["RUN"], int(os.environ["ATTEMPT"])
+          jobs = ask(f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100")["jobs"]
+          not_run, not_good = [], []
+          for job in jobs:
+              if job["name"] not in SYSTEMS:
+                  continue
+              never = False
+              if job["conclusion"] == "cancelled" and not job["steps"]:
+                  notes = ask(f"repos/{repo}/check-runs/{job['id']}/annotations")
+                  never = any(NO_MACHINE in note["message"] for note in notes)
+              print(f"  {job['name']}: " + ("NOT RUN, GitHub gave no machine" if never else str(job["conclusion"])))
+              if never:
+                  not_run.append(SYSTEMS[job["name"]])
+              elif job["conclusion"] != "success":
+                  not_good.append(SYSTEMS[job["name"]])
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("not_run=" + " ".join(not_run) + "\n")
+          if not not_run:
+              print("OK: no job was left without a machine.")
+              sys.exit(0)
+          print(f"NOT RUN in try {attempt} of {TRIES}: {', '.join(not_run)}. This is not a test result.")
+          if not_good:
+              print(f"No other try: {', '.join(not_good)} ran and did not succeed, and that is not repeated here.")
+          elif attempt < TRIES:
+              asked = subprocess.run(["gh", "api", "--method", "POST",
+                                      f"repos/{repo}/actions/workflows/rerun.yml/dispatches",
+                                      "-f", f"ref={os.environ['BRANCH']}", "-f", f"inputs[run_id]={run}"])
+              print("Another try was asked for." if asked.returncode == 0 else "Another try could NOT be asked for.")
+          else:
+              print("No more tries. Press 'Re-run failed jobs' on the page of this run later.")
+          sys.exit(1)
+
+  # Gate items G3.7 and E5. Runs also when a `checks` job failed or was cancelled, so that a
+  # missing system is named, and is never passed over in silence.
+  hashes:
+    name: state hashes equal on every platform that ran
+    needs: [checks, machines]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -119,11 +208,16 @@ jobs:
           python-version: "3.15"
 
       # The whole rule is here, in a locked file. A file that is missing, empty or different
-      # fails the job. The lines that all systems agree on are printed in full.
+      # fails the job. The only files that may be missing are those of a system that got no
+      # machine: the job `machines` is red for it. If such a file is there all the same, from
+      # an earlier try, it is compared. The lines that all systems agree on are printed in full.
       - name: Compare the hash files
         if: always()
         shell: python
+        env:
+          NO_MACHINE: ${{ needs.machines.outputs.not_run }}
         run: |
+          import os
           import pathlib
           import sys
 
@@ -133,11 +227,15 @@ jobs:
           FAMILIES = ["p03-hashes", "p04-hashes"]
           # AT-03-09 names four platforms. This workflow builds wasm32 and has no test runner for it.
           NOT_RUN = ["wasm32, debug and release: built by the checks job, never run (no test runner in CI)"]
+          # Systems that got no machine in this try.
+          NO_MACHINE = os.environ["NO_MACHINE"].split()
+          NOT_RUN += [f"{system}, debug and release: GitHub gave no machine in this try" for system in NO_MACHINE]
 
 
           def compare(family, folder):
               """Compares the files of one family. Prints what it sees; returns the problems."""
               expected = [f"{family}-{system}-{build}.txt" for system in SYSTEMS for build in BUILDS]
+              excused = [f"{family}-{system}-{build}.txt" for system in NO_MACHINE for build in BUILDS]
               first_line = f"{family} format 1"
               found = {}
               if folder.is_dir():
@@ -149,6 +247,8 @@ jobs:
               for name in expected:
                   if name in found:
                       print(f"  present     {name}  ({len(found[name])} bytes)")
+                  elif name in excused:
+                      print(f"  NOT RUN     {name}  (no machine)")
                   else:
                       print(f"  MISSING     {name}")
                       problems.append(f"{name} is missing: that system or build wrote no such hashes in this run")
@@ -213,4 +313,7 @@ jobs:
               for problem in problems:
                   print(f"  - {problem}")
               sys.exit(1)
+          if NO_MACHINE:
+              print(f"OK for the systems that ran. NOT COMPARED: {', '.join(NO_MACHINE)}. The job `machines` is red for it.")
+              sys.exit(0)
           print(f"OK: {len(FAMILIES)} families of files, each the same on every system and in both builds.")
