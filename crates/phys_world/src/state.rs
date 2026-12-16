@@ -1485,6 +1485,81 @@ mod tests {
     }
 
     #[test]
+    fn a_stored_box_is_a_box_and_is_not_judged_otherwise() {
+        let (world, _) = sample();
+        let good = image(&world);
+        // Slot 0 is free, slots 1 to 5 are in use.
+        for record in 1..6usize {
+            let lower = field_at(&good, PART_SHAPES, record, "aabb_min");
+            let upper = field_at(&good, PART_SHAPES, record, "aabb_max");
+            assert_eq!(upper, lower + 12);
+            let start = field_at(&good, PART_SHAPES, record, "generation");
+            assert_eq!(lower, start + 80);
+            let edited = |at: usize, value: f32| {
+                let mut bytes = good.clone();
+                put(&mut bytes, at, &value.to_le_bytes());
+                bytes
+            };
+            for axis in 0..3 {
+                let (low, high) = (lower + 4 * axis, upper + 4 * axis);
+                for (field, at) in [(lower, low), (upper, high)] {
+                    for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+                        assert_eq!(
+                            load(&edited(at, value)).err(),
+                            Some(PhysError::BadImage {
+                                offset: field as u64
+                            }),
+                            "record {record}, axis {axis}, {value}"
+                        );
+                    }
+                }
+                // A minimum above the maximum, by one step of f32 and by far.
+                let top = f32::from_le_bytes(good[high..high + 4].try_into().expect("4"));
+                for value in [top.next_up(), top + 1.0, f32::MAX] {
+                    assert_eq!(
+                        load(&edited(low, value)).err(),
+                        Some(PhysError::BadImage {
+                            offset: lower as u64
+                        }),
+                        "record {record}, axis {axis}, {value}"
+                    );
+                }
+                // A flat box, a huge one, and one that does not hold the shape are boxes:
+                // they are taken, and every byte is written back.
+                let low_value = f32::from_le_bytes(good[low..low + 4].try_into().expect("4"));
+                for bytes in [
+                    edited(low, top),
+                    edited(high, low_value),
+                    edited(low, -f32::MAX),
+                    edited(high, f32::MAX),
+                ] {
+                    let loaded = load(&bytes).expect("a box");
+                    assert_eq!(image(&loaded), bytes);
+                    assert_ne!(loaded.state_hash(), world.state_hash());
+                }
+            }
+        }
+        // A free slot holds zeros there too.
+        for name in ["aabb_min", "aabb_max"] {
+            for axis in 0..3 {
+                for value in [1.0f32, -0.0] {
+                    let mut bytes = good.clone();
+                    let at = field_at(&bytes, PART_SHAPES, 0, name) + 4 * axis;
+                    put(&mut bytes, at, &value.to_le_bytes());
+                    let start = field_at(&bytes, PART_SHAPES, 0, "generation");
+                    assert_eq!(
+                        load(&bytes).err(),
+                        Some(PhysError::BadImage {
+                            offset: start as u64
+                        }),
+                        "{name}[{axis}] = {value}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn an_image_that_is_not_canonical_is_refused() {
         let (world, _) = sample();
         let good = image(&world);
