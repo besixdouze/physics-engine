@@ -1,6 +1,6 @@
 [package]
 name = "phys_ffi"
-description = "The C ABI of the engine. Empty scaffold: it exports nothing."
+description = "The C ABI of the engine. Phase 5, plan run: signatures only, every function is a stub."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,7 +10,7 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-# No dependencies yet: an empty crate uses none, and Cargo warns about a dependency that
-# is declared and not used. Each one is added with the first code that needs it.
+# No dependencies yet: the stubs of the plan run use none. The build run of Phase 5 adds
+# phys_world, with the first code that calls it (and its line in Cargo.lock).
 # docs/spec/ARCHITECTURE.md section 1 allows: phys_world, phys_toolkit.
 [dependencies]

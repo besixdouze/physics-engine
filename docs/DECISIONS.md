@@ -4479,8 +4479,24 @@ is about the lab, not the engine.**
 - Evidence: `docs/phases/phase-04/NOTES.md`, "Review findings handled".
 - What would make us change it: the user. Point 1 as D-045 says: Phase 14, if the bytes cost
   more than the time.
-- Approved by user: **yes (2026-12-16), points 1 to 5. Point 6 is the run's choice and is not
-  approved yet.**
+- Approved by user: **yes (2026-12-16), points 1 to 5. Point 6 was the run's choice; it is
+  approved since: D-047 (2026-12-16).**
+
+### D-047: D-046 point 6 is accepted: no new error code for finding m6 (2026-12-16)
+- Phase: 5 (plan run). The user's order of 2026-12-16, word for word: "D-046 point 6: the
+  list in ARCHITECTURE.md 7 is enough for m6; no new error code."
+- Decision: `Unsupported` (code 14) stays the answer in every case that `ARCHITECTURE.md`
+  section 7 lists, the one that cannot happen included (a walk through the broad-phase trees
+  that runs out of its room).
+- Options considered: an error code of its own for that case (the other way that the Phase 4
+  gate review offers).
+- Why: the user's order.
+- Evidence: `docs/spec/ARCHITECTURE.md` 7; `docs/phases/phase-04/P04-gate-REVIEW.md`, m6.
+- What would make us change it: a later change of the trees that loses the bound on their
+  height. `ARCHITECTURE.md` 7 says that the case then gets an error of its own.
+- Not part of this decision: code 15, `OutOfMemory`, which the Phase 5 plan proposes for
+  another finding (m10 of the Phase 3 gate review): `docs/phases/phase-05/PLAN.md` section 7.
+- Approved by user: **yes (2026-12-16), the words above.**
 
 ---
 

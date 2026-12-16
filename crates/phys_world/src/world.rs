@@ -5,8 +5,8 @@
 //! snapshot) is in `state.rs`.
 
 use crate::body::{
-    BodyDesc, BodyHandle, BodyState, BodyType, Material, ShapeDesc, ShapeHandle, ShapeKind,
-    WakeMode, is_unit_within_tolerance,
+    BodyDesc, BodyHandle, BodyMass, BodyState, BodyType, Material, ShapeDesc, ShapeHandle,
+    ShapeKind, WakeMode, is_unit_within_tolerance,
 };
 use crate::broadphase::BroadPhase;
 use crate::config::WorldConfig;
@@ -480,8 +480,13 @@ impl World {
     /// a coordinate beyond the working range of 4,000 m, if the rotation's length is not
     /// within 1e-3 of 1, or if a damping is negative. A static body does not move, so the
     /// velocities of `desc` are not stored for one.
+    ///
+    /// Plan run of Phase 5: `desc.mass` other than `FromShapes` is a stub.
     pub fn create_body(&mut self, desc: &BodyDesc) -> Result<BodyHandle, PhysError> {
         self.usable()?;
+        if desc.mass != BodyMass::FromShapes {
+            unimplemented!("Phase 5 build run: create_body with a set mass");
+        }
         let numbers_ok = is_in_range(desc.position)
             && is_unit_within_tolerance(desc.rotation)
             && desc.linear_velocity.is_finite()
@@ -827,6 +832,22 @@ impl World {
             principal_moments: Vec3::new(back(d.x), back(d.y), back(d.z)),
             principal_rotation: cold.principal_rotation,
         })
+    }
+
+    /// Says where the body's mass comes from ([`BodyMass`]) and recomputes its mass
+    /// properties, with the rule of `create_shape` for the origin and the velocities. The
+    /// choice stays when shapes come and go and when the body's type changes; a static or a
+    /// kinematic body keeps it and has no mass until it is made dynamic. It is state: in the
+    /// image, the rollback snapshot and the hash. The call does not wake the body.
+    ///
+    /// `InvalidArgument` and nothing changes if the mass is not positive and finite, or if
+    /// the body is dynamic and would have an inverse mass or an inverse moment that is not a
+    /// positive, finite `f32`.
+    ///
+    /// Plan run of Phase 5: a stub (`docs/phases/phase-05/PLAN.md` section 6).
+    pub fn set_body_mass(&mut self, body: BodyHandle, mass: BodyMass) -> Result<(), PhysError> {
+        let _ = (body, mass);
+        unimplemented!("Phase 5 build run: World::set_body_mass")
     }
 
     /// The copies a force, a torque or an impulse works on, or `None` if the body takes
@@ -1268,6 +1289,7 @@ mod tests {
     fn create_body_checks_every_number_and_stores_what_it_is_given() {
         let mut world = world();
         let good = BodyDesc {
+            mass: BodyMass::FromShapes,
             body_type: BodyType::Kinematic,
             position: v(1.0, -2.0, 3.0),
             rotation: Quat {

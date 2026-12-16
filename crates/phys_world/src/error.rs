@@ -45,10 +45,14 @@ pub enum PhysError {
     /// force, a torque or an impulse on a dynamic body with no mass; an overlap query with
     /// a capsule or a hull. `ARCHITECTURE.md` section 7 has the whole list.
     Unsupported,
+    /// 15: the system has no memory for the capacities or the copy that was asked for.
+    /// Nothing changed. **Plan run of Phase 5: the code exists and no call returns it yet**
+    /// (`docs/phases/phase-05/PLAN.md` section 7).
+    OutOfMemory,
 }
 
 impl PhysError {
-    /// The fixed number of `ARCHITECTURE.md` section 7 (1 to 14).
+    /// The fixed number of `ARCHITECTURE.md` section 7 (1 to 15).
     pub fn code(self) -> u32 {
         match self {
             PhysError::InvalidHandle => 1,
@@ -65,6 +69,7 @@ impl PhysError {
             PhysError::Panic => 12,
             PhysError::FpEnvironment => 13,
             PhysError::Unsupported => 14,
+            PhysError::OutOfMemory => 15,
         }
     }
 }
@@ -97,6 +102,7 @@ mod tests {
             (12, PhysError::Panic),
             (13, PhysError::FpEnvironment),
             (14, PhysError::Unsupported),
+            (15, PhysError::OutOfMemory),
         ];
         for (code, error) in table {
             assert_eq!(error.code(), code, "{error:?}");
