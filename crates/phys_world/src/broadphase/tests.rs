@@ -754,18 +754,175 @@ fn a_restore_and_a_load_have_the_trees_of_their_state_and_no_pairs() {
     assert_eq!(loaded.state_hash(), world.state_hash());
 }
 
+const KINDS: [CapacityKind; 4] = [
+    CapacityKind::Bodies,
+    CapacityKind::Shapes,
+    CapacityKind::Assets,
+    CapacityKind::Pairs,
+];
+
+/// The room every array has that depends on a capacity: bodies, shapes, pairs.
+fn rooms(world: &World) -> [usize; 3] {
+    let broad = &world.broad;
+    let least = |list: &[usize]| list.iter().copied().min().expect("not empty");
+    [
+        least(&[
+            world.hot.capacity(),
+            world.cold.capacity(),
+            world.body_free.capacity(),
+            broad.starts.capacity(),
+        ]),
+        least(&[
+            world.shapes.capacity(),
+            world.shape_free.capacity(),
+            broad.motions.capacity(),
+            broad.generations.capacity(),
+        ]),
+        least(&[broad.pairs.capacity(), broad.found.capacity()]),
+    ]
+}
+
+#[test]
+fn reserve_gives_every_array_its_room_and_changes_no_state() {
+    let mut world = world_with(16);
+    row(&mut world, 9);
+    world.step().expect("room");
+    let hash = world.state_hash().expect("usable");
+    let boxed = boxes(&world);
+    let pairs = world.broad.pairs.clone();
+    for (kind, count) in [
+        (CapacityKind::Bodies, 500),
+        (CapacityKind::Shapes, 900),
+        (CapacityKind::Assets, 7),
+        (CapacityKind::Pairs, 4000),
+    ] {
+        let others: Vec<u32> = KINDS.iter().map(|k| world.capacity(*k)).collect();
+        let trees = world.broad.trees.room_bytes();
+        world.reserve(kind, count).expect("within the limit");
+        for (k, before) in KINDS.iter().zip(others) {
+            let want = if *k == kind { count } else { before };
+            assert_eq!(world.capacity(*k), want);
+        }
+        if kind == CapacityKind::Shapes {
+            // Two nodes for a leaf less one, and one link: `tree.rs`.
+            let trees_of_a_new_world = BoxTrees::new(900).room_bytes();
+            assert!(world.broad.trees.room_bytes() >= trees_of_a_new_world);
+        } else {
+            assert_eq!(world.broad.trees.room_bytes(), trees);
+        }
+    }
+    let [bodies, shapes, pair_room] = rooms(&world);
+    assert!(bodies >= 500 && shapes >= 900 && pair_room >= 4000);
+    assert_eq!(world.state_hash(), Ok(hash));
+    assert_eq!(boxes(&world), boxed);
+    assert_eq!(world.broad.pairs, pairs);
+
+    // At or below the capacity: `Ok`, and nothing changes.
+    let (room, bytes) = (rooms(&world), world.broad.room_bytes());
+    for (kind, capacity) in KINDS.into_iter().zip([500, 900, 7, 4000]) {
+        for count in [0, 1, capacity - 1, capacity] {
+            assert_eq!(world.reserve(kind, count), Ok(()));
+            assert_eq!(world.capacity(kind), capacity);
+        }
+    }
+    // Above the limit: refused, and nothing changes.
+    for kind in [
+        CapacityKind::Bodies,
+        CapacityKind::Shapes,
+        CapacityKind::Pairs,
+    ] {
+        for count in [MAX_SLOTS + 1, u32::MAX] {
+            assert_eq!(world.reserve(kind, count), Err(PhysError::InvalidArgument));
+        }
+    }
+    assert_eq!((rooms(&world), world.broad.room_bytes()), (room, bytes));
+    assert_eq!(world.state_hash(), Ok(hash));
+    // Assets have no such limit: the number is only compared.
+    assert_eq!(world.reserve(CapacityKind::Assets, u32::MAX), Ok(()));
+    assert_eq!(world.capacity(CapacityKind::Assets), u32::MAX);
+}
+
+#[test]
+fn a_full_world_goes_on_after_reserve() {
+    let mut world = World::new(&WorldConfig {
+        capacities: Capacities {
+            bodies: 3,
+            shapes: 3,
+            assets: 0,
+            pairs: 1,
+        },
+        ..WorldConfig::default()
+    })
+    .expect("a world");
+    row(&mut world, 3);
+    let refused = |kind, needed| Some(PhysError::CapacityExceeded { kind, needed });
+    assert_eq!(world.step().err(), refused(CapacityKind::Pairs, 2));
+    world.reserve(CapacityKind::Pairs, 2).expect("room");
+    assert_eq!(world.step().expect("room").pairs, 2);
+
+    let far = BodyDesc {
+        position: v(0.0, 50.0, 0.0),
+        ..BodyDesc::default()
+    };
+    assert_eq!(
+        world.create_body(&far).err(),
+        refused(CapacityKind::Bodies, 4)
+    );
+    world.reserve(CapacityKind::Bodies, 4).expect("room");
+    let body = world.create_body(&far).expect("room");
+    assert_eq!((body.index(), body.generation()), (3, 1));
+    assert_eq!(
+        world.create_shape(body, &ShapeDesc::default()).err(),
+        refused(CapacityKind::Shapes, 4)
+    );
+    world.reserve(CapacityKind::Shapes, 4).expect("room");
+    let shape = world
+        .create_shape(body, &ShapeDesc::default())
+        .expect("room");
+    assert_eq!((shape.index(), shape.generation()), (3, 1));
+    assert_eq!(
+        world.register_hull(HULL, &hull_points()).err(),
+        refused(CapacityKind::Assets, 1)
+    );
+    world.reserve(CapacityKind::Assets, 1).expect("room");
+    world.register_hull(HULL, &hull_points()).expect("room");
+    check_boxes(&world);
+    assert_eq!(world.step().expect("room").pairs, 2);
+
+    // An image of it is loaded with the capacities it has now.
+    let bytes = image(&world);
+    let mut table = AssetTable::new(1).expect("a table");
+    table.register_hull(HULL, &hull_points()).expect("a hull");
+    let loaded = World::read_image(&bytes, &table, &world.config().capacities).expect("room");
+    assert_eq!(loaded.state_hash(), world.state_hash());
+}
+
+#[test]
+fn a_poisoned_world_refuses_what_changes_it_and_still_answers_what_looks_at_it() {
+    let mut world = world_with(16);
+    row(&mut world, 3);
+    world.step().expect("room");
+    world.poisoned = true;
+    for kind in KINDS {
+        for count in [0, 1000, u32::MAX] {
+            assert_eq!(world.reserve(kind, count), Err(PhysError::WorldPoisoned));
+        }
+    }
+    assert_eq!(world.rebuild_broadphase(), Err(PhysError::WorldPoisoned));
+    assert_eq!(KINDS.map(|kind| world.capacity(kind)), [64, 128, 2, 16]);
+    assert_eq!(KINDS.map(|kind| world.in_use(kind)), [3, 3, 1, 2]);
+    assert_eq!(world.debug_pairs(&mut [NO_PAIR; 2]), Ok(2));
+    let none = ShapeAabb {
+        shape: ShapeHandle::NONE,
+        aabb: Aabb::ZERO,
+    };
+    assert_eq!(world.debug_aabbs(&mut [none; 3]), Ok(3));
+}
+
 #[test]
 fn the_counts_are_what_exists() {
     let mut world = world_with(16);
-    let count = |world: &World| {
-        [
-            CapacityKind::Bodies,
-            CapacityKind::Shapes,
-            CapacityKind::Assets,
-            CapacityKind::Pairs,
-        ]
-        .map(|kind| world.in_use(kind))
-    };
+    let count = |world: &World| KINDS.map(|kind| world.in_use(kind));
     assert_eq!(count(&world), [0, 0, 1, 0]);
     let balls = row(&mut world, 4);
     assert_eq!(count(&world), [4, 4, 1, 0]);
@@ -777,14 +934,5 @@ fn the_counts_are_what_exists() {
     assert_eq!(count(&world), [3, 2, 1, 3]);
     world.step().expect("a tick");
     assert_eq!(count(&world), [3, 2, 1, 0]);
-    assert_eq!(
-        [
-            CapacityKind::Bodies,
-            CapacityKind::Shapes,
-            CapacityKind::Assets,
-            CapacityKind::Pairs,
-        ]
-        .map(|kind| world.capacity(kind)),
-        [64, 128, 2, 16]
-    );
+    assert_eq!(KINDS.map(|kind| world.capacity(kind)), [64, 128, 2, 16]);
 }
