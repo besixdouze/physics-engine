@@ -1,12 +1,12 @@
 # The C interface (FFI)
 
 Phase 1, written 2026-12-02. **Status: proposed.** Since the Phase 5 plan run (2026-12-16) the
-13 functions of that phase and their structs exist as stubs; none of them works yet. What that
-phase builds, byte for byte, is `docs/phases/phase-05/PLAN.md` section 4. Notes marked "Phase 5
-plan" below are that plan's proposals.
+14 functions of that phase and their structs exist as stubs; none of them works yet. What that
+phase builds, byte for byte, is `docs/phases/phase-05/PLAN.md` section 4. Notes marked "Phase 5,
+D-048" or "D-049" below are approved and not built yet.
 
 `phys_ffi` is a C library (`cdylib`) around `phys_world` and `phys_toolkit`. Unity's C#
-wrapper, a later Unreal plugin and the C++ test program all use the same header.
+wrapper, a later Unreal plugin and the C++ test program all use the same functions.
 
 Path A or B is not decided (D-001, D-006). Section 14 says what changes under Path B: most of
 this document does not.
@@ -36,9 +36,11 @@ this document does not.
    constant; `phys_world_create` takes the caller's value and returns `VersionMismatch`
    when the major differs or the caller's minor is newer. (Rapier's C bindings have such a
    check: VERIFIED in Phase 0.)
-9. **The header is generated** from the Rust source in CI, checked in, and compiled by a
-   C++ program that then runs (G16.1) [PROPOSED tool: `cbindgen`, a build-time tool of
-   `phys_ffi` only, never a dependency of a core crate].
+9. **From Phase 11 there is a C header.** There is none before: Phase 5 has no C or C++ user,
+   and C# declares the functions for itself (Phase 5, D-048 point 9). The plan was to
+   generate it from the Rust source in CI, check it in, and compile it with a C++ program
+   that then runs (G16.1) [PROPOSED tool: `cbindgen`, a build-time tool of `phys_ffi` only,
+   never a dependency of a core crate]. The Phase 11 plan decides how it is made.
 10. **Additive within a major version:** functions and trailing struct fields may be
     added. Nothing is removed or changed without a new major.
 
@@ -46,10 +48,13 @@ this document does not.
 
 - Worlds, bodies, shapes and joints are `u64` handles: generation and index
   (`ARCHITECTURE.md` 3). 0 is "none".
-- [PROPOSED, Phase 5 plan] **A handle of the C interface also says its kind and its world**
+- (Phase 5, D-049) **A handle of the C interface also says its kind and its world**
   (`docs/phases/phase-05/PLAN.md` section 5). The engine's own handles do not, so a body of one
-  world would pass for a body of another. **The price: a C handle is good on one machine only.
-  Never send it to a peer, save it or hash it;** use `user_tag` to name a body for others.
+  world would pass for a body of another. **A handle of a destroyed world is refused by every
+  later world of the process:** each world counts its generations on from where the last world
+  in its place stopped, so no C handle is ever given twice. **The price: a C handle is good in
+  one process only. Never send it to a peer, save it or hash it;** use `user_tag` to name a
+  body for others.
 - **World handles** index a registry inside `phys_ffi`. A null, stale, random or
   wrong-kind handle returns `InvalidHandle`. It is an array lookup and a generation
   compare, never a pointer dereference, so a bad handle cannot be undefined behaviour.
@@ -72,7 +77,7 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
 `InvalidHandle`, 2 `InvalidArgument`, 3 `CapacityExceeded`, 4 `WorldPoisoned`, 5 `Busy`,
 6 `BufferTooSmall`, 7 `BadImage`, 8 `VersionMismatch`, 9 `AssetMissing`, 10
 `AssetMismatch`, 11 `NonFinite`, 12 `Panic`, 13 `FpEnvironment`, 14 `Unsupported`, 15
-`OutOfMemory` [PROPOSED, Phase 5 plan].
+`OutOfMemory` (Phase 5, D-048 point 4).
 
 - A failed call changes nothing (all or nothing). The two exceptions are `Panic` and
   `NonFinite`: they poison the world (section 4; `ARCHITECTURE.md` 7).
@@ -98,10 +103,12 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
     compile-time check), and the build profile is in the locked configuration.
   - Stack overflow. The core uses no recursion; tree walks use fixed-size explicit stacks.
   - Running out of memory. Allocation happens only in create, register and `reserve`
-    calls, through fallible reservation that returns `OutOfMemory` [PROPOSED, Phase 5 plan;
+    calls, through fallible reservation that returns `OutOfMemory` (Phase 5, D-048 point 4;
     the first text said `CapacityExceeded`, which tells a host to ask for more. Today such a
-    call still ends the process]. `step()` never allocates. On a system that hands out memory
-    it does not have, the end can still come at the first write.
+    call still ends the process). That holds for the smallest request too, also one of
+    `phys_ffi` itself (D-049 point 2). `step()` never allocates. On a system that hands out
+    memory it does not have, the end can still come at the first write. A panic while there is
+    no memory ends the process as well, because Rust asks for some to carry it (INFERENCE).
   - A panic while already panicking.
   "Never abort the host editor" is therefore a goal with these named exceptions.
 
@@ -143,7 +150,7 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
 
 - Queries take a pointer to a query struct and fill a caller buffer with hits in the
   documented order. Batched ray casts take an array of rays.
-- [PROPOSED, Phase 5 plan, section 11] **A ray that starts inside a shape** does not hit that
+- (D-048 point 7; built in Phase 11) **A ray that starts inside a shape** does not hit that
   shape, as in Unity, unless the query struct has the flag `HIT_FROM_INSIDE`. The engine's own
   rule (a hit at distance 0, AT-04-06) does not change.
 - `phys_asset_register_hull` and `phys_asset_register_mesh` take vertex and index buffers
@@ -265,6 +272,10 @@ phys_toolkit_grab_begin, phys_toolkit_grab_end, phys_toolkit_rope_create,
 phys_toolkit_ragdoll_create, phys_toolkit_character_move
 phys_debug_force_panic, phys_debug_copy_contacts, phys_debug_copy_aabbs, phys_debug_counters
 ```
+
+Phase 5 has 14 functions (`docs/phases/phase-05/PLAN.md` section 4). Two of them are not in the
+list above: `phys_body_set_mass` (D-048 point 1) and `phys_body_apply_impulse`, one push for one
+body (D-049 a; waits for a yes). The call for every frame stays `phys_bodies_apply_forces`.
 
 ## 14. Under Path B (build on Box3D or Rapier)
 

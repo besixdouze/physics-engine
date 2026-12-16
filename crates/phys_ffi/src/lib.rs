@@ -15,8 +15,8 @@ mod exports;
 pub mod types;
 
 pub use exports::{
-    phys_abi_version, phys_bodies_copy_states, phys_body_create, phys_body_destroy,
-    phys_body_set_mass, phys_debug_force_panic, phys_shape_create, phys_shape_destroy,
-    phys_world_create, phys_world_destroy, phys_world_last_error, phys_world_state_hash,
-    phys_world_step,
+    phys_abi_version, phys_bodies_copy_states, phys_body_apply_impulse, phys_body_create,
+    phys_body_destroy, phys_body_set_mass, phys_debug_force_panic, phys_shape_create,
+    phys_shape_destroy, phys_world_create, phys_world_destroy, phys_world_last_error,
+    phys_world_state_hash, phys_world_step,
 };

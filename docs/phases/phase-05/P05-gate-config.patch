@@ -1,5 +1,5 @@
 diff --git a/tools/gate/gate.json b/tools/gate/gate.json
-index 7ab9b54..4289593 100644
+index 7ab9b54..062ad4b 100644
 --- a/tools/gate/gate.json
 +++ b/tools/gate/gate.json
 @@ -14,7 +14,11 @@
@@ -15,7 +15,18 @@ index 7ab9b54..4289593 100644
    ],
    "always_blocked": [".claude/**", "tools/gate/**", "tools/guard/**"],
    "warn_only": [".claude/settings.local.json"],
-@@ -57,9 +61,15 @@
+@@ -29,7 +33,9 @@
+     {"name": "acceptance-debug", "from_phase": 3, "parse_tests": true, "acceptance": true,
+      "run": ["cargo", "test", "-p", "phys_acceptance", "--locked", "--no-fail-fast"]},
+     {"name": "acceptance-release", "from_phase": 3, "parse_tests": true, "acceptance": true,
+-     "run": ["cargo", "test", "-p", "phys_acceptance", "--release", "--locked", "--no-fail-fast"]}
++     "run": ["cargo", "test", "-p", "phys_acceptance", "--release", "--locked", "--no-fail-fast"]},
++    {"name": "unity-tests", "from_phase": 5, "parse_tests": true,
++     "run": ["python", "integrations/unity/run_tests.py"]}
+   ],
+ 
+   "phases_requiring_tests": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+@@ -57,9 +63,18 @@
      {"name": "unfinished code", "level": "FAIL", "allowed_in_plan": true,
       "pattern": "\\b(todo|unimplemented)!\\s*[\\(\\[\\{]",
       "paths": ["crates", "apps", "integrations", "acceptance"]},
@@ -26,8 +37,11 @@ index 7ab9b54..4289593 100644
       "pattern": "#\\s*\\[\\s*(ignore\\b|cfg_attr\\b.*\\bignore\\b)",
       "paths": ["crates", "acceptance"]},
 +    {"name": "ignored test in C#", "level": "FAIL",
-+     "pattern": "\\[\\s*(Ignore|Explicit|UnityPlatform|Platform)\\b|\\bAssert\\s*\\.\\s*(Ignore|Inconclusive|Pass)\\b",
++     "pattern": "(?<![.\\w])(NUnit\\.Framework\\.|UnityEngine\\.TestTools\\.)?(Ignore|IgnoreReason|Explicit|ConditionalIgnore|ParametrizedIgnore|Platform|UnityPlatform|Culture|RequiresPlayMode)\\s*[(\\],=]|[\\[,]\\s*(Ignore|Explicit|Platform|UnityPlatform|Culture|RequiresPlayMode)\\s*$|\\.\\s*(Ignore|Explicit)\\s*\\(|\\b(Ignore|Explicit|ConditionalIgnore|ParametrizedIgnore|Platform|UnityPlatform|Culture|RequiresPlayMode)Attribute\\b|\\bAssert\\s*\\.\\s*(Ignore|Inconclusive|Pass)\\b|\\bAssume\\b\\s*\\.|\\b(Ignore|Inconclusive|Success|ResultState)Exception\\b|\\busing\\s+static\\s+NUnit\\b",
 +     "files": [".cs"], "paths": ["integrations"]},
++    {"name": "test left out by a compiler switch in C#", "level": "FAIL",
++     "pattern": "^\\s*#\\s*(if|elif|else|define|undef)\\b",
++     "files": [".cs"], "paths": ["integrations/unity/com.physics-engine.unity/Tests"]},
      {"name": "clippy ban switched off", "level": "FAIL",
       "pattern": "disallowed[_-](types|methods)",
       "files": [".rs", "Cargo.toml"], "paths": ["crates", "Cargo.toml"]},

@@ -21,7 +21,7 @@ determinism version and the engine version went from 1 to 2 in the same run: the
 of the same commands changed, and with it the layout signature of a rollback snapshot
 (`NETCODE.md` 2).
 
-**Version 3 [PROPOSED, Phase 5 plan run, 2026-12-16; not built]**
+**Version 3 (Phase 5; approved, D-048 point 1; not built)**
 (`docs/phases/phase-05/PLAN.md` section 6): the body record of section 4 gets one field at its
 end, `set_mass`, F32, at offset 156, and is 160 bytes long. It is the mass that the host set, in
 kg, or 0 if the mass comes from the shapes. The loader refuses a negative or non-finite value.

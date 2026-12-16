@@ -79,6 +79,12 @@ namespace PhysicsEngine.Tests
             return Native.phys_world_step(world, ref report);
         }
 
+        static PhysStatus Push(ulong world, ulong body)
+        {
+            return Native.phys_body_apply_impulse(
+                world, body, new UnityEngine.Vector3(1f, 2f, 3f), new UnityEngine.Vector3(0.5f, 0f, 0f));
+        }
+
         static PhysErrorDetail LastError(ulong world)
         {
             var detail = new PhysErrorDetail { structSize = (uint)sizeof(PhysErrorDetail) };
@@ -102,6 +108,7 @@ namespace PhysicsEngine.Tests
             Assert.AreEqual(PhysStatus.InvalidHandle, Native.phys_world_last_error(world, ref detail), at);
             Assert.AreEqual(PhysStatus.InvalidHandle, Native.phys_body_create(world, BodyDesc(), out _), at);
             Assert.AreEqual(PhysStatus.InvalidHandle, Native.phys_body_set_mass(world, body, 1f), at);
+            Assert.AreEqual(PhysStatus.InvalidHandle, Push(world, body), at);
             Assert.AreEqual(
                 PhysStatus.InvalidHandle, Native.phys_shape_create(world, body, ShapeDesc(), out _), at);
             Assert.AreEqual(PhysStatus.InvalidHandle, Native.phys_shape_destroy(world, shape), at);
@@ -116,6 +123,7 @@ namespace PhysicsEngine.Tests
         {
             string at = what + ", 0x" + bad.ToString("x16");
             Assert.AreEqual(PhysStatus.InvalidHandle, Native.phys_body_set_mass(world, bad, 1f), at);
+            Assert.AreEqual(PhysStatus.InvalidHandle, Push(world, bad), at);
             Assert.AreEqual(
                 PhysStatus.InvalidHandle, Native.phys_shape_create(world, bad, ShapeDesc(), out _), at);
         }
@@ -142,6 +150,7 @@ namespace PhysicsEngine.Tests
             Assert.AreEqual(PhysStatus.WorldPoisoned, Native.phys_world_state_hash(hit, out _));
             Assert.AreEqual(PhysStatus.WorldPoisoned, Native.phys_body_create(hit, BodyDesc(), out _));
             Assert.AreEqual(PhysStatus.WorldPoisoned, Native.phys_body_set_mass(hit, body, 2f));
+            Assert.AreEqual(PhysStatus.WorldPoisoned, Push(hit, body));
             Assert.AreEqual(PhysStatus.WorldPoisoned, Native.phys_shape_create(hit, body, ShapeDesc(), out _));
             Assert.AreEqual(PhysStatus.WorldPoisoned, Native.phys_shape_destroy(hit, shape));
             Assert.AreEqual(PhysStatus.WorldPoisoned, Native.phys_body_destroy(hit, body));
@@ -168,6 +177,54 @@ namespace PhysicsEngine.Tests
             ulong next = World();
             Assert.AreEqual(PhysStatus.Ok, Step(next));
             Assert.AreEqual(PhysStatus.Ok, Native.phys_world_destroy(next));
+        }
+
+        // Catches: a body of a destroyed world that the next world in its place takes for its own (finding M3 of
+        // the Phase 5 test review); a world that starts too close after the last one, so that a slot used a few
+        // times gets a number of that one. With every other place taken, the next world gets that very place.
+        // Negative check (N-oracle): the new world's own body and shape are taken.
+        [Test]
+        public void AT_05_02_HandlesOfADestroyedWorldAreRefusedInItsPlace()
+        {
+            var others = new List<ulong>();
+            for (int k = 0; k < 63; k++)
+            {
+                others.Add(World());
+            }
+            var old = new List<(ulong world, ulong body, ulong shape)>();
+            for (int round = 0; round < 20; round++)
+            {
+                ulong world = World();
+                var (body, shape) = Body(world);
+                var mine = new List<(ulong world, ulong body, ulong shape)> { (world, body, shape) };
+                // The same slots again, four times, three, two, one and not at all: a world that starts only a
+                // little after the one before it then gives out the same number in the next round.
+                for (int again = 4 - round % 5; again > 0; again--)
+                {
+                    Assert.AreEqual(PhysStatus.Ok, Native.phys_shape_destroy(world, shape), "N-oracle");
+                    Assert.AreEqual(PhysStatus.Ok, Native.phys_body_destroy(world, body), "N-oracle");
+                    (body, shape) = Body(world);
+                    mine.Add((world, body, shape));
+                }
+                ulong before = Hash(world);
+                foreach (var gone in old)
+                {
+                    string what = "of a world destroyed before round " + round;
+                    AllRefuseTheWorld(gone.world, body, shape, "a world " + what);
+                    AllRefuseTheThing(world, gone.body, "a body " + what);
+                    Assert.AreEqual(PhysStatus.InvalidHandle, Native.phys_body_destroy(world, gone.body), what);
+                    Assert.AreEqual(PhysStatus.InvalidHandle, Native.phys_shape_destroy(world, gone.shape), what);
+                }
+                Assert.AreEqual(before, Hash(world), "a refused call changed the world");
+                Assert.AreEqual(PhysStatus.Ok, Native.phys_shape_destroy(world, shape), "N-oracle");
+                Assert.AreEqual(PhysStatus.Ok, Native.phys_body_destroy(world, body), "N-oracle");
+                Assert.AreEqual(PhysStatus.Ok, Native.phys_world_destroy(world));
+                old.AddRange(mine);
+            }
+            foreach (ulong world in others)
+            {
+                Assert.AreEqual(PhysStatus.Ok, Native.phys_world_destroy(world));
+            }
         }
 
         // Catches: an index used without a check; a generation that is not compared; a handle that says
@@ -233,6 +290,7 @@ namespace PhysicsEngine.Tests
                 Assert.AreEqual(before, Hash(world), "a refused call changed the world");
                 Assert.AreEqual(otherBefore, Hash(other), "a refused call changed the other world");
 
+                Assert.AreEqual(PhysStatus.Ok, Push(world, body), "N-oracle");
                 Assert.AreEqual(PhysStatus.Ok, Native.phys_body_set_mass(world, body, 2f), "N-oracle");
                 Assert.AreEqual(PhysStatus.Ok, Native.phys_shape_destroy(world, shape), "N-oracle");
                 Assert.AreEqual(PhysStatus.Ok, Native.phys_body_destroy(world, body), "N-oracle");

@@ -1,4 +1,4 @@
-// The 13 functions of the C interface, version 1.0 (docs/spec/FFI.md;
+// The 14 functions of the C interface, version 1.0 (docs/spec/FFI.md;
 // docs/phases/phase-05/PLAN.md section 4).
 //
 // PLAN RUN OF PHASE 5: STUBS. Every body throws. The build run puts
@@ -10,6 +10,7 @@
 // Every struct is blittable and goes behind a pointer, so no call allocates.
 
 using System;
+using UnityEngine;
 
 namespace PhysicsEngine
 {
@@ -72,6 +73,12 @@ namespace PhysicsEngine
         public static PhysStatus phys_body_set_mass(ulong world, ulong body, float mass)
         {
             throw Stub(nameof(phys_body_set_mass));
+        }
+
+        /// <summary>An impulse in kg m/s at a point of the world: the velocities change at once.</summary>
+        public static PhysStatus phys_body_apply_impulse(ulong world, ulong body, in Vector3 impulse, in Vector3 point)
+        {
+            throw Stub(nameof(phys_body_apply_impulse));
         }
 
         public static PhysStatus phys_shape_create(ulong world, ulong body, in PhysShapeDesc desc, out ulong shape)

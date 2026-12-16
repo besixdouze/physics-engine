@@ -103,7 +103,8 @@ An arrow points at what a crate may use. Nothing points the other way, and nothi
 - A slot whose generation reaches `u32::MAX` is retired and never reused; a counter
   reports retired slots.
 - These are the handles of the Rust API, the image and the state hash. The handles of the C
-  interface also carry the kind and the world (`FFI.md` 2; [PROPOSED], Phase 5 plan).
+  interface also carry the kind and the world, and are never given twice in one process
+  (`FFI.md` 2; D-049; not built yet).
 
 ## 4. Data layout
 
@@ -415,7 +416,7 @@ One enum, with fixed numbers that the C ABI reuses (`FFI.md` 3).
 | 12 | `Panic` | a Rust panic was caught at the boundary (FFI) |
 | 13 | `FpEnvironment` | the calling thread's float settings would change results (FFI) |
 | 14 | `Unsupported` | valid request this build cannot do |
-| 15 | `OutOfMemory` | the system gave no memory; nothing changed. **[PROPOSED, Phase 5 plan: the code has its number, and no call returns it yet]** (`docs/phases/phase-05/PLAN.md` section 7) |
+| 15 | `OutOfMemory` | the system gave no memory; nothing changed. **Approved (D-048 point 4), and no call returns it yet** (`docs/phases/phase-05/PLAN.md` section 7) |
 
 Where the code returns `Unsupported` (`docs/DECISIONS.md` D-038 i and D-039; the Phase 4
 calls: D-046, finding m6 of the gate review):

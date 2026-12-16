@@ -80,7 +80,7 @@ So does a dynamic body that has no shape yet (what the Phase 3 code does,
 `docs/DECISIONS.md` D-038 b): its mass comes from its shapes, and it has none. Gravity
 still moves it, since `v' = v + h g s` needs no mass; a force, a torque or an impulse on
 it is refused with `Unsupported` (`ARCHITECTURE.md` 6; D-039). A mass `m` that the host sets
-is planned for the Phase 5 build run, not built (known limit K21; the proposal is in
+is for the Phase 5 build run, not built (known limit K21; approved, D-048; the rule is in
 `docs/phases/phase-05/PLAN.md` section 6): the centre of mass is that of the shapes, the three
 moments are theirs times `m / (mass of the shapes)`; with no shape they are 1 kg m^2.
 

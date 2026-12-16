@@ -5,6 +5,7 @@
 
 using System;
 using Unity.Collections;
+using UnityEngine;
 
 namespace PhysicsEngine
 {
@@ -67,6 +68,13 @@ namespace PhysicsEngine
         public PhysStatus SetMass(ulong body, float kilograms)
         {
             throw Stub(nameof(SetMass));
+        }
+
+        /// <summary>Changes the velocities of a body at once by an impulse in kg m/s at a point of the
+        /// world, as Rigidbody.AddForceAtPosition does with ForceMode.Impulse.</summary>
+        public PhysStatus ApplyImpulse(ulong body, Vector3 impulse, Vector3 point)
+        {
+            throw Stub(nameof(ApplyImpulse));
         }
 
         public PhysStatus CreateShape(ulong body, PhysShapeDesc desc, out ulong shape)

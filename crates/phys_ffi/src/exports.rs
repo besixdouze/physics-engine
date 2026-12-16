@@ -1,6 +1,6 @@
 //! The exported functions of ABI version 1.0 (`docs/spec/FFI.md`;
 //! `docs/phases/phase-05/PLAN.md` section 4): make a world, put bodies with shapes into it,
-//! step it, read the poses, learn what went wrong.
+//! push them, step it, read the poses, learn what went wrong.
 //!
 //! Every function but `phys_abi_version` returns a status, the numbers of
 //! `docs/spec/ARCHITECTURE.md` 7 (0 is success). A refused call changes nothing and writes to
@@ -115,6 +115,24 @@ pub extern "C-unwind" fn phys_body_destroy(world: u64, body: u64) -> u32 {
 pub extern "C-unwind" fn phys_body_set_mass(world: u64, body: u64, mass: f32) -> u32 {
     let _ = (world, body, mass);
     unimplemented!("Phase 5 build run: phys_body_set_mass")
+}
+
+/// Changes the velocities of a body at once by an impulse of `impulse` (3 numbers, kg m/s) at
+/// the point `point` (3 numbers) of the world, both in the world's convention
+/// (`phys_world::World::apply_impulse`): ignored on a static, a kinematic or a disabled body;
+/// `Unsupported` on a dynamic body with neither a shape nor a set mass.
+///
+/// # Safety
+/// See the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C-unwind" fn phys_body_apply_impulse(
+    world: u64,
+    body: u64,
+    impulse: *const f32,
+    point: *const f32,
+) -> u32 {
+    let _ = (world, body, impulse, point);
+    unimplemented!("Phase 5 build run: phys_body_apply_impulse")
 }
 
 /// Attaches a shape to a body.
