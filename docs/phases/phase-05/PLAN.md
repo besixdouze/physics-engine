@@ -679,9 +679,57 @@ The rule is the one of every phase: BLOCKED in NOTES.md with the evidence, and s
 
 ## 17. What the throwaway engine and the wrong ones showed
 
-All RUN on this PC (Windows 11, Rust 1.100.1, Unity 6000.3.9f1). The throwaway engine is an
+All RUN on this PC (Windows 11, Rust 1.100.1, Unity 6000.3.9f1). A throwaway engine is an
 implementation of sections 4 to 8 in a clone outside the project. **Nothing of it is in the project,
 and the build run does not copy it.**
+
+### 17.1 The plan fix run: the reviewer's throwaway, finished
+
+The reviewer's engine passed 16 of the 19 Rust tests of then. This run finished it (the set mass as
+state, fallible memory everywhere, the handles of section 5, the 14th function) and ran the tests as
+they are now, with `P05-tests.patch` and `P05-locked.patch`:
+
+| What | Result |
+|---|---|
+| all 77 acceptance tests (55 earlier, 22 of Phase 5), debug and release | pass, none ignored; the Phase 5 hash file of the two builds is the same |
+| the 9 Unity tests, through `run_tests.py` | pass. The pushed scene: 24 bodies, 120 ticks, 240 pushes, 40 new masses; a Transform is at most 6.0e-8 away from the library's state (allowed: 1e-5) |
+| the load step of `P05-ci-hashes.patch` on its library | 14 functions, version 1.0 |
+
+**The reviewer's 21 wrong versions.** 20 can be built, and all 20 fail now; the 21st (a ray from
+inside) cannot, because the C interface has no query yet:
+
+| # | Wrong version | Fails in Rust | Fails in Unity |
+|---|---|---|---|
+| 1 to 5 | X mirrored; the naive quaternion; the spin not converted, or as an ordinary vector; gravity not converted | `at_05_01_*` | both scenes of AT-05-01 (4: not run in Unity) |
+| 6, 8 | no guard; an index not checked | `forced_panic`; `bad_handles` | the editor ends, no results file, all tests "filtered out" |
+| 7, 9, 10 | no poisoning; a stale handle taken; the engine's handles | `forced_panic`; `bad_handles` | `AT_05_02_*` |
+| 11 | the mass ignored | `the_c_interface_sets_the_same_mass` | `AT_05_04_…` |
+| **12a, 12b** | **a small allocation that ends the process**, after or before `World::new` | **`at_05_05_the_c_interface_without_memory`** | not run |
+| 13 to 16 | no float probe; the record replaced; no busy flag; the stride not checked | one test of its own each | not run |
+| **17** | **C# writes the exact free motion** | | **`AT_05_01_ThePushedScene…`** |
+| 18 to 20 | C# with an integrator; a Transform one tick late; C# converts as well | | AT-05-01, and AT-05-04 for 20 |
+
+**New wrong versions of this run: 22, and all fail.**
+- **C# (9), all in Unity:** the engine's own integrator copied into C#, in double precision; one tick
+  computed in C# from the library's state; a second world that C# drives and shows; a push kept in
+  C#; a push converted twice; a push at the centre; a mass kept in C#; any tick taken; a wrong tick
+  replaced without a word.
+- **Memory (4), in Rust:** `phys_body_create` or `phys_shape_create` ends the process; a refused world
+  loses its place; a refusal with another code.
+- **Handles (4), in Rust:** the plan run's handles (the fault of M3); the next world one generation
+  later; the world's number mixed in by XOR; 16 bits for the world. The first two fail in Unity too;
+  the other two repeat a handle only after hundreds or thousands of uses, which the Rust test makes.
+- **Pushes (4), in Rust and in Unity:** ignored; not converted; converted as a spin; the point not
+  converted.
+- **The order of the checks (1), in Rust:** a pointer looked at before the world.
+
+**Two of them passed at first, and the tests changed, not the list:** the XOR passed all 22 Rust tests
+until one slot was used 70,000 times in a world; "one generation later" passed the Unity test until
+its worlds used their slots again.
+
+### 17.2 The plan run
+
+The numbers below are of that run's own throwaway engine and of the tests as they were then (19 and 6).
 
 **The project itself, with stubs:**
 
@@ -727,11 +775,16 @@ living shape in its own list; spins too fast for an oracle of exact motion; `1f 
 last error read after it had been replaced (a gap in the design, now 4.3); tests that shared the 64
 places of one process.
 
-## 18. What this run did not do
+**Mistakes of the plan fix run, found by the finished throwaway and corrected in the tests, none by
+loosening a tolerance:** the memory test gave a sphere sizes that its kind does not use; it expected
+`reserve` of assets to ask for memory, which `ARCHITECTURE.md` 4.1 says it does not.
 
-- No engine code. No locked file, test, tolerance or config changed; the patches are yours to apply.
-- Nothing ran on Linux, macOS or arm64. No IL2CPP player. No Unity window was opened.
-- The patched workflow files ran nowhere; their Python parts did, on this PC, with the data of real
-  runs. No YAML parser has read them (NOTES.md, refusal 8).
-- The spike was not started.
+## 18. What the two runs did not do
+
+- No engine code. No locked file, tolerance or config changed; the patches are yours to apply.
+- The throwaway engines ran on Windows only. No IL2CPP player. No Unity window was opened.
+- `P05-ci-hashes.patch` ran nowhere as a workflow; its Python part did, on this PC. `P05-ci.patch` is
+  applied and ran on GitHub (run 49902360304): it named macOS "NOT RUN" and asked for no other try,
+  because Windows and Linux had failed tests. Its second try has not been seen yet.
+- The spike was not started, no player was built, and 6000.6.3f1 was not there.
 - No benchmark.
