@@ -1,25 +1,30 @@
 # Status
 
-- Current phase: 5 (early Unity checks). **Planned (2026-12-16); the plan is not approved and
-  its tests are not locked.** Phase 4 is approved and tagged `phase-04-approved` (your words in
-  the order for this run); D-046, point 6, is settled (D-047).
+- Current phase: 5 (early Unity checks). **Planned; the test review (FAIL, four major findings) is
+  answered in the plan fix run of 2026-12-16. Its patches are not applied, so the locked Phase 5
+  tests are still the ones from before the review.** Phase 4 is approved and tagged
+  `phase-04-approved`. D-048 is answered (D-049).
   **Next, yours:**
-  1. read `docs/phases/phase-05/PLAN.md`, section 0 first; say yes or no to the twelve points of
-     **D-048** (`docs/DECISIONS.md`). Two of them are questions only you can answer: may Unity
-     6000.6.3f1 be installed for the spike (point 12), and 1 kg m^2 for a body with a set mass
-     and no shape (point 2);
-  2. a review of the tests, if you want one as in Phases 3 and 4;
-  3. apply the patches of `docs/phases/phase-05/`, then lock:
+  1. say yes or no to four readings of the plan fix run: **D-049, a to d** (`docs/DECISIONS.md`): a
+     14th C function for one push; how a handle names its world; how the gate counts Unity's
+     tests; a quarter of the engine's lines as the limit for "go" in the spike;
+  2. look at the test changes, or have them reviewed again;
+  3. apply the patches of `docs/phases/phase-05/` **in this order, then lock once**:
 
-     | Patch | What | When |
-     |---|---|---|
-     | `P05-ci.patch` | macOS without a machine: says "NOT RUN", tries again by itself | any time; now is best |
-     | `P05-accept.patch` | the acceptance text (BC-56 to BC-58) | with your approval of the plan, before the lock |
-     | `P05-locked.patch` | three locked test files learn image format version 3 | the same; it also passes on today's engine |
-     | `P05-gate-config.patch` | the gate protects the Unity tests and looks for C# stubs | the same |
-     | `P05-ci-hashes.patch` | CI compares the Phase 5 hashes and loads the library | **later**, in the build run, when its test first passes; on top of `P05-ci.patch` |
+     | # | Patch | What | When |
+     |---|---|---|---|
+     | 1 | `P05-tests.patch` | the Rust tests for the review's findings | now |
+     | 2 | `P05-accept.patch` | the acceptance text (BC-56 to BC-59) | now |
+     | 3 | `P05-locked.patch` | three locked test files learn image format version 3 | now; it also passes on today's engine |
+     | 4 | `P05-gate-config.patch` | the gate runs and protects the Unity tests, and looks for C# stubs and left-out tests | now |
+     | 5 | `P05-ci-hashes.patch` | CI compares the Phase 5 hashes and loads the library | **later**, in the build run, when its test first passes |
 
-  4. then the build run.
+     (`P05-ci.patch` is applied since 3d4a0d7.)
+  4. install Unity 6000.6.3f1, with "Windows Build Support" (not there yet on 2026-12-16);
+  5. **GitHub billing:** GitHub refused to start two jobs of run 49911806297, "because recent account
+     payments have failed or your spending limit needs to be increased". Until you settle it, CI
+     may not run;
+  6. then the build run.
 
   **Before the Phase 6 plan run:** a profile of the broad-phase step, and that plan proposes
   a CI change ("Reminders by phase" below).
@@ -28,8 +33,23 @@
   rollback, `FixedStep`, candidate pairs, capacities, the world bound, queries, the viewer).
   Image format, determinism and engine version are 2. **Nothing collides.** Of Phase 5 there are
   signatures, stubs and tests; nothing can be called from C or from Unity yet.
-- Last finished run: Phase 5 **plan run** (2026-12-16), on your order (D-047). Its report is
+- Last finished run: Phase 5 **plan fix run** (2026-12-16), on the test review
+  (`docs/phases/phase-05/P05-test-REVIEW.md`) and your order, **D-049**. Its report is
   `docs/phases/phase-05/NOTES.md`.
+  - **The four major findings are fixed:** a Unity scene that C# cannot compute (M1); every small
+    allocation in the C interface's create calls refused (M2); handles that no later world takes
+    (M3); the gate runs the Unity tests (M4, with `P05-gate-config.patch`).
+  - **22 Rust tests and 9 Unity tests** for Phase 5 (19 and 6 before). In the project all of them
+    fail at stubs or at today's real end of the process; every earlier test passes.
+  - **Proof:** the reviewer's throwaway engine, finished, passes all 77 acceptance tests in debug
+    and release and all 9 Unity tests. The reviewer's 20 wrong versions that can be built all
+    fail, and so do 22 new ones (PLAN.md 17.1).
+  - **CI on ab2abce** (run 49911806297): Windows, Linux and macOS ran; on each exactly the 19
+    Phase 5 tests of then failed. The two jobs after them did not start (the billing message
+    above).
+- Before it: the Phase 5 **test review** (2026-12-16) by Claude Opus 5.5, verdict FAIL, no blocker.
+- Before it: Phase 5 **plan run** (2026-12-16), on your order (D-047). Its report is
+  `git show e859c11:docs/phases/phase-05/NOTES.md`. What follows is as that run left it.
   - **Unity on this PC:** 6000.3.9f1 (7a9955a4f2fa) and 6000.2.7f2 are installed. 6000.3.9f1 runs
     in batchmode with exit code 0; the licence (Unity Personal) is active. Nothing was
     installed and you need not sign in.
