@@ -1,7 +1,9 @@
 # Phase 5 plan: early Unity checks
 
 - Run type: plan (2026-12-16), on your order and D-047; changed the same day by a plan fix run,
-  on the test review (`P05-test-REVIEW.md`) and your order, D-049. Lock code 1d56d4705d2b.
+  on the test review (`P05-test-REVIEW.md`) and your order, D-049. That run stopped at a usage
+  limit and was finished on 2026-12-22: sections 9.4 and 17.1 have what was run then. Lock code
+  1d56d4705d2b.
 - **Status: nothing in it is built.** The choices of D-048 are approved, with the changes of
   D-049. Four readings of the plan fix run wait for your yes or no: D-049, a to d; section 0
   names them. The Rust tests of Phase 5 are locked as they were before the review; their changes
@@ -451,6 +453,16 @@ every run type: `python integrations/unity/run_tests.py`. The script prints the 
   33 ways to write such a test: the script catches 32, and the 33rd, a `ConditionalIgnore` whose
   condition is not met, did run; the gate's two patterns find all but a method that is not public,
   which Unity itself fails. The patterns are quiet on the project's own C#.
+- **RUN with the gate itself on 2026-12-22, in two clones that have the four patches.** With the
+  project's stubs, as a plan run: `running unity-tests: python integrations/unity/run_tests.py`, then
+  `[warn] Command 'unity-tests' failed with exit code 1 (can be expected in a plan run; read the
+  output)`; 9 tests counted, all failed, none ignored, none left out; no forbidden marker, so the
+  patterns for left-out C# tests are quiet on the project's own files. With the throwaway engine and
+  the file of the 33 ways among its tests, as a build run: `[red] Command 'unity-tests' failed with
+  exit code 1`, `[red] 'unity-tests' filtered out 1 tests`, `[red] 'unity-tests' has 27 ignored
+  tests`, `[red] 34 forbidden code markers`; beside them the gate counts 11 passed, the 9 real tests
+  and the two of the file that do run. A gate check of an earlier phase does not start the command
+  (read in `gate.py`: `from_phase`; not run).
 - What neither finds: a test that returns before its first check. The lock and a reader hold that.
 - **The gate check needs the editor from phase 5 on**, the licence, and the test project closed. On a PC
   without Unity 6000.3.9f1 it is RED. The order says "from phase 5 on", so this holds for every
@@ -687,27 +699,34 @@ and the build run does not copy it.**
 
 The reviewer's engine passed 16 of the 19 Rust tests of then. This run finished it (the set mass as
 state, fallible memory everywhere, the handles of section 5, the 14th function) and ran the tests as
-they are now, with `P05-tests.patch` and `P05-locked.patch`:
+they are now, with `P05-tests.patch` and `P05-locked.patch`.
+
+**Everything in this section was run again on 2026-12-22, in one go, after the last change of the
+tests** (the run of 2026-12-16 had been made in pieces while the tests still changed). The clone is
+commit 9a0091f with the four patches applied, and over it the 18 files of the throwaway engine. By
+SHA-256, no file under `acceptance/`, no Unity test and not `run_tests.py` differs from the project
+with the patches.
 
 | What | Result |
 |---|---|
-| all 77 acceptance tests (55 earlier, 22 of Phase 5), debug and release | pass, none ignored; the Phase 5 hash file of the two builds is the same |
-| the 9 Unity tests, through `run_tests.py` | pass. The pushed scene: 24 bodies, 120 ticks, 240 pushes, 40 new masses; a Transform is at most 6.0e-8 away from the library's state (allowed: 1e-5) |
-| the load step of `P05-ci-hashes.patch` on its library | 14 functions, version 1.0 |
+| all 77 acceptance tests (55 earlier, 22 of Phase 5), debug and release | pass, none ignored; the hash files of Phases 3, 4 and 5 are the same in the two builds (661, 391 and 169 lines) |
+| the 9 Unity tests, through `run_tests.py` | pass; Unity's exit code is 0 for both platforms. The pushed scene: 24 bodies, 120 ticks, 240 pushes, 40 new masses; a Transform is at most 6.0e-8 away from the library's state (allowed: 1e-5) |
+| the load step of `P05-ci-hashes.patch` on its library | 14 functions, version 1.0 (RUN on 2026-12-16; not run again) |
 
 **The reviewer's 21 wrong versions.** 20 can be built, and all 20 fail now; the 21st (a ray from
-inside) cannot, because the C interface has no query yet:
+inside) cannot, because the C interface has no query yet. In Rust each was run against the seven
+`p05` files in debug; in Unity against both platforms:
 
 | # | Wrong version | Fails in Rust | Fails in Unity |
 |---|---|---|---|
-| 1 to 5 | X mirrored; the naive quaternion; the spin not converted, or as an ordinary vector; gravity not converted | `at_05_01_*` | both scenes of AT-05-01 (4: not run in Unity) |
-| 6, 8 | no guard; an index not checked | `forced_panic`; `bad_handles` | the editor ends, no results file, all tests "filtered out" |
-| 7, 9, 10 | no poisoning; a stale handle taken; the engine's handles | `forced_panic`; `bad_handles` | `AT_05_02_*` |
-| 11 | the mass ignored | `the_c_interface_sets_the_same_mass` | `AT_05_04_…` |
+| 1 to 5 | X mirrored; the naive quaternion; the spin not converted, or as an ordinary vector; gravity not converted | both `at_05_01_*` (5: the mirror test) | both scenes of AT-05-01 |
+| 6, 8 | no guard; an index not checked | 6: `forced_panic`, `two_faults_in_one_call`, `float_environment`; 8: `bad_handles`; each time the test's own process ends (0xc0000409) | the editor ends (0xC0000409), no results file, the five editor tests "filtered out" |
+| 7, 9, 10 | no poisoning; a stale handle taken; the engine's handles | 7: `forced_panic`, `two_faults_in_one_call`, `float_environment`; 9 and 10: `bad_handles`, `handles_of_destroyed_worlds`, `every_world_there_is` and one or two more | `AT_05_02_*` (7: three of them; 9 and 10: two) |
+| 11 | the mass ignored | `the_c_interface_sets_the_same_mass`, `bad_arguments`, the mirror test | `AT_05_04_…` |
 | **12a, 12b** | **a small allocation that ends the process**, after or before `World::new` | **`at_05_05_the_c_interface_without_memory`** | not run |
-| 13 to 16 | no float probe; the record replaced; no busy flag; the stride not checked | one test of its own each | not run |
+| 13 to 16 | no float probe; the record replaced; no busy flag; the stride not checked | `float_environment`; `forced_panic` and `two_faults_in_one_call`; `two_calls_at_once`; `room_and_the_last_error` and `bad_arguments` | not run |
 | **17** | **C# writes the exact free motion** | | **`AT_05_01_ThePushedScene…`** |
-| 18 to 20 | C# with an integrator; a Transform one tick late; C# converts as well | | AT-05-01, and AT-05-04 for 20 |
+| 18 to 20 | C# with an integrator; a Transform one tick late; C# converts as well | | both scenes of AT-05-01, and AT-05-04 for 20 |
 
 **New wrong versions of this run: 22, and all fail.**
 - **C# (9), all in Unity:** the engine's own integrator copied into C#, in double precision; one tick
