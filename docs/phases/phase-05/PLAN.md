@@ -5,7 +5,7 @@
   limit and was finished on 2026-12-22: sections 9.4 and 17.1 have what was run then. Lock code
   1d56d4705d2b.
 - **Status: nothing in it is built.** The choices of D-048 are approved, with the changes of
-  D-049. Four readings of the plan fix run wait for your yes or no: D-049, a to d; section 0
+  D-049. Five readings of the plan fix run wait for your yes or no: D-049, a to e; section 0
   names them. The Rust tests of Phase 5 are locked as they were before the review; their changes
   are in `P05-tests.patch`, which you apply before you lock again.
 - Words in quotation marks after a file name are copied from that file.
@@ -14,7 +14,7 @@
 
 ## 0. What the review must check hardest
 
-**New since the test review (D-049), a to d being my readings:**
+**New since the test review (D-049), a to e being my readings:**
 
 - a. **A 14th function, `phys_body_apply_impulse`** (section 4). Your order asks for a scene with
   pushes through the ABI; the ABI had no call for one.
@@ -23,6 +23,11 @@
 - c. **The gate reads Unity's tests as it reads Rust's** (section 9.4), because `run_tests.py`
   prints the same lines. `gate.py` does not change.
 - d. **The number behind "a fraction of the engine's size"** (section 10), fixed before the spike.
+- e. **The one place where `P05-tests.patch` makes something happen less often** (found on
+  2026-12-22): the scenes of the hash test got pushes, and the draw of what a host does between two
+  ticks went from six choices to eight. A new mass comes in a quarter of the ticks where it came in
+  a third, a replaced body in an eighth where it was a sixth. The other way is 400 or 420 ticks
+  instead of 300.
 
 **From the plan run:**
 
@@ -77,7 +82,7 @@ tests inside the crate, and ends with the named tests passing unchanged in debug
 
 | # | Step | Passes when it is done |
 |---|---|---|
-| 0 | **Yours, before the run:** your answers to a to d of section 0; `P05-tests.patch`, `P05-accept.patch`, `P05-locked.patch`, `P05-gate-config.patch`; the lock; Unity 6000.6.3f1 | the 55 earlier tests pass with the patches |
+| 0 | **Yours, before the run:** your answers to a to e of section 0; `P05-tests.patch`, `P05-accept.patch`, `P05-locked.patch`, `P05-gate-config.patch`; the lock; Unity 6000.6.3f1 | the 55 earlier tests pass with the patches |
 | 1 | Handles as bits; `body_slots`, `body_at` (section 3) | unit tests |
 | 2 | The set mass (section 6): the rule, the image field, format version 3, the hash, the rollback snapshot | AT-05-04 without its C part; AT-03-08 and `p04_image` again |
 | 3 | `OutOfMemory` (section 7) in every call that takes memory | `at_05_05_a_world_without_memory`, `at_05_05_images_snapshots_and_hulls_without_memory` |
@@ -483,7 +488,7 @@ hash of the headers that were read, because they are "subject to rapid change":
 | Editor | Changeset | Headers in `Editor/Data/PluginAPI/`, SHA-256 |
 |---|---|---|
 | 6000.3.9f1 | 7a9955a4f2fa | `IUnityPhysicsBackendSystem.h`: f663cf90c25e4096801bc7adec1eb4203558084ea87c3634d3af6edc099e8af9. That file and the 27 of `PhysicsBackend/`, joined in the order of their names (4,646 lines in the 27): 6242ac53babcc85a20574a77c2ce5f25161c621fc9e45847ad3127386b3061df |
-| 6000.6.3f1 | to be read when it is installed (2026-12-16: not there yet) | the same two hashes |
+| 6000.6.3f1 | to be read when it is installed (2026-12-22: not there yet) | the same two hashes |
 
 What the plan run already knows of 6000.3.9f1 (RUN or read in the installed headers):
 - `IUnityPhysicsBackendSystem` has one function, `Register`. A backend then answers numbered
@@ -715,7 +720,8 @@ with the patches.
 
 **The reviewer's 21 wrong versions.** 20 can be built, and all 20 fail now; the 21st (a ray from
 inside) cannot, because the C interface has no query yet. In Rust each was run against the seven
-`p05` files in debug; in Unity against both platforms:
+`p05` files in debug and in release, and the same tests fail in both; in Unity against both
+platforms:
 
 | # | Wrong version | Fails in Rust | Fails in Unity |
 |---|---|---|---|

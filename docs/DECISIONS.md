@@ -4582,17 +4582,27 @@ is about the lab, not the engine.**
     crates (6,652 today). The adapter's size is worked out from the commands that one body, one
     collider and one ray need and from the measured size of a function of `phys_ffi` (PLAN.md
     section 10). It is written down before the spike, so that the result cannot be read to fit.
+  - **e. (Added on 2026-12-22, when the run was resumed and `P05-tests.patch` was read again.) In
+    the scenes of the hash test (`p05_determinism`) a host now also pushes, and for that the draw
+    of what it does between two ticks went from six choices to eight.** A new mass comes in 2 of 8
+    ticks where it came in 2 of 6, and a body is replaced in 1 of 8 where it was 1 of 6: over the
+    300 ticks of a scene about 75 new masses and 37 replaced bodies, where there were 100 and 50.
+    About 75 pushes are new. No constant of the test changed (300 ticks, 4 scenes, 150 bodies,
+    the seeds). It is the one place where the patch makes something that was tested happen less
+    often; every other change of it adds. The other way: 400 ticks (or 420, a multiple of the 60
+    ticks between two hash lines), so that no count goes down; the test then takes about a third
+    longer and its hash file gets more lines.
 - Options considered: for a, only a mass change and no push (the order says pushes); the batched
   call of Phase 11 (more than this phase needs). For b, a table from C handles to worlds (memory
   and a lookup for every call); the review's XOR with a hash (it makes a repetition rare and not
   impossible: the test finds it); handles of 128 bits (another ABI). For c, a second parser in
   `gate.py`, which needs a step of the user for the outside copy.
-- Why: the user's order; the reasons stated in a to d.
+- Why: the user's order; the reasons stated in a to e.
 - Evidence: `docs/phases/phase-05/PLAN.md` section 17 and `NOTES.md`: the throwaway engine
   passes everything; the reviewer's wrong ones and the new ones fail.
 - What would make us change it: the user. For b: a host that keeps one process for years and
   makes worlds without end.
-- Approved by user: **yes (2026-12-16), points 1 to 6, by the order itself. a to d: no, asked.**
+- Approved by user: **yes (2026-12-16), points 1 to 6, by the order itself. a to e: no, asked.**
 
 ---
 
