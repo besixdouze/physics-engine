@@ -1,15 +1,18 @@
 # Status
 
 - Current phase: 5 (early Unity checks). **Planned; the test review (FAIL, four major findings) is
-  answered in the plan fix run of 2026-12-16. Its patches are not applied, so the locked Phase 5
-  tests are still the ones from before the review.** Phase 4 is approved and tagged
-  `phase-04-approved`. D-048 is answered (D-049).
+  answered in the plan fix run of 2026-12-16, finished on 2026-12-22. Its patches are not applied,
+  so the locked Phase 5 tests are still the ones from before the review.** Phase 4 is approved and
+  tagged `phase-04-approved`. D-048 is answered (D-049).
   **Next, yours:**
-  1. say yes or no to four readings of the plan fix run: **D-049, a to d** (`docs/DECISIONS.md`): a
+  1. say yes or no to five readings of the plan fix run: **D-049, a to e** (`docs/DECISIONS.md`): a
      14th C function for one push; how a handle names its world; how the gate counts Unity's
-     tests; a quarter of the engine's lines as the limit for "go" in the spike;
+     tests; a quarter of the engine's lines as the limit for "go" in the spike; and, new on
+     2026-12-22, that the hash test's scenes change masses and replace bodies less often since
+     they also push (a quarter and an eighth of the ticks, where it was a third and a sixth);
   2. look at the test changes, or have them reviewed again;
-  3. apply the patches of `docs/phases/phase-05/` **in this order, then lock once**:
+  3. apply the patches of `docs/phases/phase-05/` **in this order, then lock once** (applied in
+     this order in a fresh clone of 9a0091f on 2026-12-22, without a message from git):
 
      | # | Patch | What | When |
      |---|---|---|---|
@@ -20,7 +23,7 @@
      | 5 | `P05-ci-hashes.patch` | CI compares the Phase 5 hashes and loads the library | **later**, in the build run, when its test first passes |
 
      (`P05-ci.patch` is applied since 3d4a0d7.)
-  4. install Unity 6000.6.3f1, with "Windows Build Support" (not there yet on 2026-12-16);
+  4. install Unity 6000.6.3f1, with "Windows Build Support" (not there yet on 2026-12-22);
   5. **GitHub billing:** GitHub refused to start two jobs of run 49911806297, "because recent account
      payments have failed or your spending limit needs to be increased". Until you settle it, CI
      may not run;
@@ -33,17 +36,35 @@
   rollback, `FixedStep`, candidate pairs, capacities, the world bound, queries, the viewer).
   Image format, determinism and engine version are 2. **Nothing collides.** Of Phase 5 there are
   signatures, stubs and tests; nothing can be called from C or from Unity yet.
-- Last finished run: Phase 5 **plan fix run** (2026-12-16), on the test review
-  (`docs/phases/phase-05/P05-test-REVIEW.md`) and your order, **D-049**. Its report is
-  `docs/phases/phase-05/NOTES.md`.
+- Last finished run: Phase 5 **plan fix run** (2026-12-16, stopped by a usage limit; resumed and
+  finished on 2026-12-22), on the test review (`docs/phases/phase-05/P05-test-REVIEW.md`) and
+  your order, **D-049**. Its report is `docs/phases/phase-05/NOTES.md`.
   - **The four major findings are fixed:** a Unity scene that C# cannot compute (M1); every small
     allocation in the C interface's create calls refused (M2); handles that no later world takes
     (M3); the gate runs the Unity tests (M4, with `P05-gate-config.patch`).
   - **22 Rust tests and 9 Unity tests** for Phase 5 (19 and 6 before). In the project all of them
     fail at stubs or at today's real end of the process; every earlier test passes.
-  - **Proof:** the reviewer's throwaway engine, finished, passes all 77 acceptance tests in debug
-    and release and all 9 Unity tests. The reviewer's 20 wrong versions that can be built all
-    fail, and so do 22 new ones (PLAN.md 17.1).
+  - **Proof, run again in one go on 2026-12-22 on the tests as they are** (a clone of 9a0091f with
+    the four patches; the tests had changed once more after most of the first proof): the
+    reviewer's throwaway engine, finished, passes all 77 acceptance tests in debug and in release,
+    none ignored, and all 9 Unity tests. The reviewer's 20 wrong versions that can be built all
+    fail, and so do 22 new ones: 30 wrong libraries in debug and in release, 13 wrong C# layers
+    in Unity (PLAN.md 17.1). The raw output is in `D:\dev\phase-05-evidence\plan-fix-2\`.
+  - **The gate with `P05-gate-config.patch`, RUN in two clones:** it starts the Unity tests and
+    counts them; with the project's stubs, as a plan run, a failing Unity run is a warning and the
+    verdict is RED on the modified locked files and the 19 locked p05 tests; with 33 ways to leave
+    a Unity test out, as a build run, it is RED on "27 ignored tests", "filtered out 1 tests", the
+    failed command and 34 forbidden markers (NOTES.md, "The gate with the patches").
+  - **The gate check of the project** (`--phase 5 --type plan`, 2026-12-22): `VERDICT: RED`, lock
+    code 1d56d4705d2b. Its only red lines are the 19 locked p05 tests, which fail at stubs, in
+    debug and in release. No locked file is modified; format and Clippy pass; 340 tests pass,
+    the 55 earlier locked ones among them; nothing is ignored or filtered out. It stays RED
+    until the build run makes those tests pass.
+  - **No test, patch or engine file changed on 2026-12-22.** New there: D-049 e, and the numbers
+    in PLAN.md 9.4 and 17.1.
+  - **This PC shut down without warning during the run** (12:39 on 2026-12-22; Windows' log has
+    15 such shutdowns since 2026-12-10). One test run was lost and repeated; nothing in the
+    project was touched.
   - **CI on ab2abce** (run 49911806297): Windows, Linux and macOS ran; on each exactly the 19
     Phase 5 tests of then failed. The two jobs after them did not start (the billing message
     above).
@@ -1254,9 +1275,9 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
 - In Phase 7: the plan run names, in its PLAN.md, the gap of row K16 for AT-07-05's
   largest mesh (D-025).
 - **Before the Phase 5 build run: Unity 6000.6.3f1**, which you are installing for the spike
-  (D-049, point 6; it answers BC-21). On 2026-12-16 the Hub's folder had 6000.2.7f2 and 6000.3.9f1
-  only. It needs "Windows Build Support", because the spike builds a player in both versions. The
-  project and its tests stay on 6000.3.9f1.
+  (D-049, point 6; it answers BC-21). On 2026-12-22 the Hub's folder still had 6000.2.7f2 and
+  6000.3.9f1 only. It needs "Windows Build Support", because the spike builds a player in both
+  versions. The project and its tests stay on 6000.3.9f1.
 - **In the Phase 5 build run:** PLAN.md section 2 has the steps. Three things it must not forget:
   the exports become `extern "C"` (they are `"C-unwind"` for the stubs); no `Vec::with_capacity`,
   `vec![]`, `Box::new` or `collect` in a call that a host can reach; `P05-ci-hashes.patch` is
