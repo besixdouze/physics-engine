@@ -26,14 +26,15 @@ It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); you
 | 6 the float probe | done: `float_env::is_default`, asked by every call that steps or changes a world and by `phys_world_create`; **all 22 Phase 5 tests pass in debug and release**; 2 new unit tests (29 pass) (section "Step 6") | 3867466 |
 | 7 E5: the hash file of Phase 5 | done: the E5 test passes in debug and release and its two files are the same bytes; `P05-ci-hashes.patch` still applies, and its Python step passes on the real library (section "Step 7"). **The patch is yours to apply** | 0e301dd |
 | 8 the Unity package | done: `Native` (14 `DllImport`), `PhysWorld`, the two components; **9 of 9 Unity tests pass, and the gate check is GREEN** with 77 of 77 locked Rust tests in debug and in release (section "Step 8") | 08405e6 (the C#), this commit (the evidence) |
-| 9 N-mutations | next: two clones outside the project, the guard taken out and the probe taken out | |
-| 10 the spike | | |
+| 9 N-mutations | done, in a clone outside the project: with the probe changed in four ways the float test fails each time; with the guard taken out three locked Rust tests fail, the Unity editor ends with 0xC0000409, there is no results file, and the clone's gate check is RED (section "Step 9") | this commit |
+| 10 the spike | in progress: 6000.3.9f1 registers and cannot be selected (editor and player); 6000.7.1f1 selects the spike's backend in the editor and in the built player when the plugin loads on startup. Steps 6 and 7 and `SPIKE.md` are next | |
 | 11 two scenes; benchmarks | | |
 | 12 documents | | |
 
 ## BLOCKED
 
-None open. Five refusals of the guard so far. The first stopped the run and is answered by D-051
+None open. Seven refusals of the guard so far (the sixth and the seventh are at the end of this
+section). The first stopped the run and is answered by D-051
 (section "The refusal after step 2"). The second, in step 3, was a read-only search: dropped and
 recorded under D-051 point 2, and the run went on (in the section of step 3, "The command the
 guard refused in this step"). The third, in step 8, was the direct start of the locked Unity test
@@ -51,6 +52,105 @@ no locked file and would have changed no file. Dropped under D-051 point 2 and n
 it was to show (that no Runtime file changed after 08405e6) is in the `git status` output I
 already had, and the start time of the gate check, which I wanted from it, is left out of these
 notes.
+
+The sixth, in step 10, while I looked for the way the plan had counted its 6,652 lines: one
+read-only line of `grep -c` and `awk` over a scratch clone, with a search pattern that holds the
+characters `/*`. The guard answered "the command names /*, a protected file, and 'awk' is not one
+of the commands the guard knows to be read-only". It would have changed no file. Dropped under
+D-051 point 2 and not retried; the counting is done by a Python file in the spike's own folder
+(`tools/count_lines.py`), which the plan's step 7 needs in any case, and the search for
+`#[cfg(test)]` by the Grep tool.
+
+The seventh, a few minutes later: one command with **two `cd`**, the first into the scratch
+clone in the temporary folder, where `git checkout` moved that clone between three old commits,
+the second into the project, to count there. The guard answered "'git checkout' can rewrite
+working files, and the text does not show that no locked file is among them". The slip is mine
+and of the first kind of "Rules for every run" (a second `cd`): the same `git checkout` in the
+scratch clone, in a command with one `cd`, had passed the guard a few minutes before. Nothing
+ran. Redone the correct way once, as two commands with one `cd` each (the checkout only in the
+scratch clone), and the run went on. No file of the project was changed by either.
+
+## Step 9, the N-mutations: the evidence (RUN on 2026-12-23)
+
+All of it in a clone of dc3c111 outside the project
+(`D:\dev\phase-05-evidence\build\nmut`); the project's own files were not changed. Each mutation
+is one edit of an unlocked source file of `phys_ffi`, taken back afterwards with
+`git checkout -- <file>` in the clone (the last one, G, is left in for you to see).
+
+**The probe of the float settings** (`crates/phys_ffi/src/float_env.rs`). Command, in debug and
+again with `--release`:
+`cargo test -p phys_acceptance --locked --no-fail-fast --test p05_float_env --test p05_errors`.
+
+| Mutation | `at_05_03_float_environment` in debug and in release | What the test says |
+|---|---|---|
+| P0: the probe always says "default" | FAILED, FAILED | `left: 0, right: 13` at `p05_float_env.rs:164:21`: none of the 13 changed settings was refused |
+| P1: no check of a result that is too small | FAILED, FAILED | "phys_body_apply_impulse with \"flush to zero\", seed 0x35eed00000001, 0" |
+| P2: no check of an operand that is too small | FAILED, FAILED | the same line with "denormals are zero" |
+| P3: no check of the rounding mode | FAILED, FAILED | the same line with "round down" |
+
+With P0 the eight tests of `p05_errors` still pass (debug): of these two test files only the
+float test sees the probe.
+
+**The guard** (`crates/phys_ffi/src/guard.rs`): `catch_unwind(AssertUnwindSafe(…))` replaced by a
+plain call, so a panic runs into the `extern "C"` edge. The same command, debug and release, both
+with the same result:
+
+- `at_05_02_forced_panic` FAILED: "the process that forces a panic did not get to its end: exit
+  code: 0xc0000409 … thread caused non-unwinding panic. aborting." (`p05_errors.rs:512:5`).
+- `at_05_02_two_faults_in_one_call` FAILED (`p05_errors.rs:962:5`).
+- `at_05_03_float_environment` FAILED: "the process with a poisoned world did not get to its
+  end" (`p05_float_env.rs:203:5`).
+- The six other tests of `p05_errors` pass.
+
+**The guard, in the Unity editor.** The clone's own gate check with the guard out
+(`python tools/gate/gate.py check --phase 5 --type build`, run in the clone, alone, in the
+background; exit code 1):
+
+```
+VERDICT: RED
+  [red] Command 'workspace-tests' failed with exit code 101
+  [red] Command 'acceptance-debug' failed with exit code 101
+  [red] Locked test p05_errors::at_05_02_forced_panic in 'acceptance-debug': FAILED
+  [red] Locked test p05_errors::at_05_02_two_faults_in_one_call in 'acceptance-debug': FAILED
+  [red] Locked test p05_float_env::at_05_03_float_environment in 'acceptance-debug': FAILED
+  [red] Command 'acceptance-release' failed with exit code 101
+  [red] Locked test p05_errors::at_05_02_forced_panic in 'acceptance-release': FAILED
+  [red] Locked test p05_errors::at_05_02_two_faults_in_one_call in 'acceptance-release': FAILED
+  [red] Locked test p05_float_env::at_05_03_float_environment in 'acceptance-release': FAILED
+  [red] Command 'unity-tests' failed with exit code 1
+  [red] 'unity-tests' filtered out 5 tests
+  [warn] 44 code markers to read (see the marker list)
+Lock code: 3059ba8ac36b
+```
+
+Its log of the Unity tests (`nmut\docs\phases\phase-05\logs\P05-check-unity-tests.log`):
+
+```
+EditMode: Unity's exit code is 3221226505; the log is …\nmut\target\unity\EditMode.log
+EditMode: there is no results file. The editor ended early, or the code does not compile, or the project is open in an editor. The log says which.
+EditMode: in the source and not in the results: FloatEnvironmentTests::AT_05_03_TenThousandStepsOnEachKindOfUnityThread
+EditMode: in the source and not in the results: LayoutTests::AT_05_02_TheVersionAndTheLayoutOfEveryStruct
+EditMode: in the source and not in the results: PanicAndHandleTests::AT_05_02_AForcedPanicIsAnErrorAndTheEditorGoesOn
+EditMode: in the source and not in the results: PanicAndHandleTests::AT_05_02_BadHandlesAreRefused
+EditMode: in the source and not in the results: PanicAndHandleTests::AT_05_02_HandlesOfADestroyedWorldAreRefusedInItsPlace
+test result: FAILED. 0 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out
+PlayMode: Unity's exit code is 0; …
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+UNITY TESTS: FAILED
+```
+
+3221226505 is 0xC0000409, the same code as in the Rust test: **without the guard a forced panic
+ends the Unity editor**, the editor writes no results file, and the script and the gate both say
+so. The editor's own log ends without a line about it (685 lines, the last about memory). The
+four PlayMode tests pass, because none of them forces a panic. With the guard in (step 8) the
+same test passes and the editor goes on.
+
+**What this does not show.** The probe was not taken out in the Unity editor: its Unity test
+(`AT_05_03_TenThousandStepsOnEachKindOfUnityThread`) looks at Unity's threads as they are, and
+in step 8 none of them was refused, so that test would pass with a probe that always says
+"default" (INFERENCE, NOT RUN). The Rust test is the one that sees the probe. Each try of the
+Unity tests costs a whole gate check (about 85 minutes here), so there was one run, with the
+guard out.
 
 ## Step 8, the Unity package: what was built and the evidence (RUN on 2026-12-23)
 
