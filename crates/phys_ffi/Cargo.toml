@@ -1,6 +1,6 @@
 [package]
 name = "phys_ffi"
-description = "The C ABI of the engine. Phase 5, plan run: signatures only, every function is a stub."
+description = "The C ABI of the engine. Phase 5: ABI 1.0, 14 functions: worlds, bodies, shapes, the step, the poses, the last error."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,7 +10,8 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-# No dependencies yet: the stubs of the plan run use none. The build run of Phase 5 adds
-# phys_world, with the first code that calls it (and its line in Cargo.lock).
+# Each dependency is added with the first code that needs it.
 # docs/spec/ARCHITECTURE.md section 1 allows: phys_world, phys_toolkit.
+# phys_world: the worlds that the exported functions make and call (Phase 5).
 [dependencies]
+phys_world = { path = "../phys_world" }

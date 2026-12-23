@@ -21,9 +21,9 @@ It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); you
 | 2 the set mass | done: the rule, the image field, format version 3, the hash, the rollback snapshot; evidence below | b37ddc1 |
 | D-051: your answer to the refusal | done: DECISIONS, the new rule in STATUS, the plan's sentence, and the unit test `the_loader_and_the_call_take_the_same_set_masses` (`phys_world`: 109 pass) | ee7f8bb |
 | 3 `OutOfMemory` | done: every call that takes memory asks for it and can be refused; the two tests of the step pass in debug and release; every acceptance test outside Phase 5 passes in debug and release with format version 3; the warning is read (section "Step 3") | 5daff04 |
-| 4 `phys_ffi`: the conversion | done: `convert::{vector, axial, rotation, triangle}` are no longer stubs; `at_05_01_the_conversion_functions` passes in debug and release; five unit tests in `phys_ffi` (section "Step 4") | this commit |
-| 5 `phys_ffi`: the registry, the guard, the 14 functions | **next** | |
-| 6 the float probe | | |
+| 4 `phys_ffi`: the conversion | done: `convert::{vector, axial, rotation, triangle}` are no longer stubs; `at_05_01_the_conversion_functions` passes in debug and release; five unit tests in `phys_ffi` (section "Step 4") | f71ed1b |
+| 5 `phys_ffi`: the registry, the guard, the 14 functions | done: no export is a stub; all are `extern "C"`; 21 of the 22 Phase 5 tests pass in debug and release (the 22nd is step 6's); 22 new unit tests in `phys_ffi` (27 pass) (section "Step 5") | this commit |
+| 6 the float probe | **next**: `at_05_03_float_environment` fails at its first call under a foreign setting, status 0 where 13 is asked | |
 | 7 E5: the hash file of Phase 5 | | |
 | 8 the Unity package | | |
 | 9 N-mutations | | |
@@ -34,8 +34,81 @@ It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); you
 ## BLOCKED
 
 None open. Two refusals of the guard so far. The first stopped the run and is answered by D-051
-(the section after the next). The second, in step 3, was a read-only search: dropped and recorded
-under D-051 point 2, and the run went on (next section, "The command the guard refused").
+(section "The refusal after step 2"). The second, in step 3, was a read-only search: dropped and
+recorded under D-051 point 2, and the run went on (in the section of step 3, "The command the
+guard refused in this step").
+
+## Step 5, the C interface: what was built and the evidence (RUN on 2026-12-22 and 23)
+
+**What exists now** (`docs/phases/phase-05/PLAN.md` sections 4 and 5), all in `crates/phys_ffi/src/`:
+- `exports.rs`: the 14 functions. Each is `extern "C"`. A function with a world is one call of
+  the guard and has no other code of its own.
+- `guard.rs`: `with_world`. It finds the world, takes the busy flag, refuses a poisoned world,
+  runs the call inside `catch_unwind`, records the error and gives the flag back through a `Drop`.
+  A caught panic and a `NonFinite` poison that world; the message is kept in 224 bytes, cut at a
+  character. `phys_world_create` and `phys_world_destroy` have their own `catch_unwind`.
+- `registry.rs`: 64 places in a `static`, the worlds stored in them and not behind a `Box`. One
+  atomic busy flag for each place, taken by compare-and-swap; no lock of the standard library.
+- `handle.rs`: the handle of PLAN section 5 (generation from the world's start, kind, place,
+  index), as arithmetic with no state.
+- `lib.rs`: `compile_error!` for a build with `panic = "abort"`.
+- `Cargo.toml` has `phys_world` as its one dependency, and `Cargo.lock` its line, written by hand:
+  every command below ran with `--locked`.
+
+| Command | Result |
+|---|---|
+| `cargo test -p phys_ffi --locked --lib` (debug, and with `--release`) | `27 passed; 0 failed` in both (5 of step 4, 22 new) |
+| `cargo test -p phys_acceptance --locked --no-fail-fast --test p05_convert --test p05_mass --test p05_alloc --test p05_errors --test p05_memory --test p05_determinism` (debug, and with `--release`) | 21 passed, 0 failed, the same in both: `p05_alloc` 1, `p05_convert` 2, `p05_determinism` 1, `p05_errors` 8, `p05_mass` 5, `p05_memory` 4 |
+| `cargo test -p phys_acceptance --locked --release --test p05_float_env` | `0 passed; 1 failed`: `left: 0, right: 13` at line 164, the first call under a foreign float setting. Step 6 |
+| `cargo fmt -p phys_ffi`, then `cargo fmt --all --check` | no output from the check |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | `Finished`, no warning (one lint error on the way, fixed: see below) |
+
+**Choices of this step that the plan did not fix** (to `docs/DECISIONS.md` in step 12):
+1. **`phys_world_create` takes its place before the engine looks at the numbers.** The order is:
+   version, pointers and `struct_size`, convention, a free place, then `World::new` (the numbers,
+   then the memory). So a description with a bad number, given while 64 worlds live, is
+   `CapacityExceeded` and not `InvalidArgument`. The other way round a world of 2^24 bodies would
+   be made and thrown away to say that there is no place. PLAN 4.5 has "a refused
+   `phys_world_create` gives its place back", which is this order.
+2. **Four kinds of use in the guard, not three.** `Change` (refused when poisoned), `Read` (the
+   hash: refused when poisoned), `Copy` (the states: answers when poisoned, and a failure is
+   recorded) and `Report` (the last error: answers when poisoned, and **never changes the record**,
+   also when the question itself is refused for a null pointer). The comment of the stub said "this
+   call never changes it"; the plan's table did not say what a refused question does.
+3. **Either zero is "from the shapes"** in `mass` (`-0.0 == 0.0`), and either zero is "not used" in
+   a shape's `size`. A unit test holds both.
+4. **With `capacity` 0, `phys_bodies_copy_states` does not look at `out` at all,** so any address
+   is taken there, not only null.
+5. **A shape's checks after the body's handle:** kind above 3 `InvalidArgument`; hull
+   `Unsupported`; a size that is not used and not 0 `InvalidArgument`; then the engine's numbers.
+   So a hull with a bad density is `Unsupported`, not `InvalidArgument`.
+6. **The create calls refuse a handle that would not fit before they change anything** (PLAN
+   section 5, point 5) with a rule that needs nothing from the engine: the next generation of any
+   slot is at most one above the highest that this world ever gave out, so the call is refused
+   when `start + highest` leaves 32 bits. That can refuse one call earlier than strictly needed,
+   after two thousand million uses of one slot. The record says `CapacityExceeded` of that kind
+   with a count of 0, because no count helps.
+7. **A poisoned world keeps its record also against a second panic** in a copy call.
+8. **`phys_debug_force_panic` is a call that changes the world** for the order of the checks: in a
+   poisoned world it is `WorldPoisoned`, as the plan's table says.
+
+**The lint error on the way.** `minor <= PHYS_ABI_VERSION & 0xFFFF` is "always true or always
+false" to Clippy while the minor is 0. The rule is now written as "the same major, and a number
+that is no larger", which is the same rule for every version; a unit test holds it for all
+callers from 0 to 0x40000.
+
+**The search of PLAN section 7, for `phys_ffi`.** RUN with the Grep tool over `crates/phys_ffi/src`
+for `Vec::`, `vec![`, `Box::new`, `Box<`, `String`, `format!`, `.collect`, `to_string`, `to_owned`,
+`to_vec`, `Mutex`, `RwLock`, `OnceLock`, `LazyLock`, `thread_local`, `Arc::`, `Rc::`,
+`with_capacity`, `.push(`. Outside the test modules there are two hits, and neither takes memory:
+`guard.rs` reads a panic's `String` (`downcast_ref`) and frees a panic's `Box<dyn Any + Send>`,
+both made by Rust's panic machinery and not by this crate. So the only request for memory behind
+the C interface is `World::new`, which asks and can be refused. `e6` (`p05_alloc`) counts the
+calls of a frame: nothing. `at_05_05_the_c_interface_without_memory` refuses every request.
+
+**What I did not test here, and why:** a start above 2^31 through the exported functions (it
+needs 2^31 worlds in one place); the unit tests reach it by setting a place's next start, in a
+registry of their own. A handle that would not fit: the same, by setting the highest generation.
 
 ## Step 4, the conversion: what was built and the evidence (RUN on 2026-12-22)
 
