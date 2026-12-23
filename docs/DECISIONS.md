@@ -4639,6 +4639,36 @@ is about the lab, not the engine.**
   that this can be seen.
 - Approved by user: **yes (2026-12-22), by the order itself.**
 
+### D-051: The loader takes the set masses the call takes; a refused command that would change no content does not stop a run (2026-12-22)
+- Phase: 5 (build run). The user's answer of 2026-12-22 to the BLOCKED after step 2
+  (`docs/phases/phase-05/NOTES.md`); the words in quotation marks are the user's.
+- Decision:
+  1. **The loader of an image and `World::set_body_mass` take the same masses.** "The loader
+     stays as you built it: it refuses every set mass that the mass call would refuse (negative,
+     negative zero, not finite, or an inverse that is not a finite f32)." The plan's sentence
+     (`docs/phases/phase-05/PLAN.md` section 6: "negative or not finite") is brought in line. "Add
+     a unit test over many masses, including the edge values, showing that the call and the loader
+     accept and refuse the same ones, so every image the engine writes can be loaded again": it is
+     `the_loader_and_the_call_take_the_same_set_masses` in `crates/phys_world/src/state.rs`.
+     The one value that only the image has is the zero with no bit set: there it says "from the
+     shapes", which the call spells `BodyMass::FromShapes`.
+  2. **A new rule for every run**, in `docs/STATUS.md`, "Rules for every run": "never run touch
+     or any other non-read-only command on a locked file. If the guard refuses a command that
+     would not have changed any file's content (such as touch), do not retry it or look for a way
+     around it. Drop it, record it in NOTES.md and go on. A refused command that would have
+     changed, moved or deleted a locked file still stops the run."
+- Options considered: for 1, the plan's sentence as it stood (the loader would then take 1e-39
+  kg and a negative zero, which no call gives a body; the body's next shape would be refused for
+  ever, and two images would say "from the shapes"). For 2: the rule as it was (every refusal
+  outside the three named slips stops the run), by which the run stopped after step 2.
+- Why: the user's order. For 1 the reason the locked test gives above
+  `at_05_04_the_set_mass_is_state`: "a loader that takes a mass no call would take".
+- Evidence: the unit test of point 1 (RUN in this run; NOTES.md has the output). For 2: the
+  refused command and the guard's answer in NOTES.md, section "The refusal after step 2".
+- What would make us change it: the user. For 1: a way for the host to set a mass that
+  `set_body_mass` refuses today (then the loader takes it too, in the same run).
+- Approved by user: **yes (2026-12-22), by the order itself.**
+
 ---
 
 ## Questions to post to developers of co-op games

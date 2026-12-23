@@ -296,8 +296,10 @@ measured in this run (a throwaway project, RUN; NOTES.md has the numbers):
 
 **New state.** One field in the body record of `SNAPSHOT.md` 4: `set_mass`, `f32`, kilograms, at
 offset 156, 0 for "from the shapes". The record grows from 156 to 160 bytes. **Image format,
-determinism and engine version become 3.** The loader refuses a value that is negative or not
-finite at its byte. It is in the hash and in the rollback snapshot.
+determinism and engine version become 3.** The loader refuses, at its byte, every value that
+`set_body_mass` would refuse: negative, a negative zero, not finite, or with an inverse that is not
+a finite `f32` (D-051, point 1, 2026-12-22; the sentence said "negative or not finite" until the
+build run). It is in the hash and in the rollback snapshot.
 
 In C and C#: `mass` in the descriptor and `phys_body_set_mass`; 0 means "from the shapes". The
 component's default is 1 kg, as `Rigidbody`'s. The engine's default stays `FromShapes`, so the
