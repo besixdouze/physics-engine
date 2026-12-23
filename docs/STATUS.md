@@ -32,8 +32,11 @@
   - **All twelve steps of PLAN.md section 2 are done.** No test, tolerance or locked file was
     changed; nothing is a stub.
   - **RUN on this PC: the 77 locked Rust tests pass in debug and in release, and 9 of 9 Unity
-    tests** (editor 6000.3.9f1). The gate check of the end of the run is in NOTES.md, "Gate
-    criteria and evidence", with its verdict and lock code.
+    tests** (editor 6000.3.9f1). 406 tests of the workspace pass, none fails, none is ignored.
+    **The gate check** (`--phase 5 --type build`, on commit c8711d8, 2026-12-23):
+    `VERDICT: GREEN`, lock code 3059ba8ac36b, one warning: "44 code markers to read". All 44
+    are `unsafe` in `crates/phys_ffi` (the C interface reads and writes through the caller's
+    pointers); NOTES.md lists them. The five core crates still forbid `unsafe`.
   - **G5.3, the spike** (`docs/phases/phase-05/SPIKE.md`; D-052, which waits): Unity 6000.3.9f1
     lists a plugin's backend and cannot select it, in the editor and in a built player: no-go.
     Unity 6000.7.1f1 (d6f3d73be958) selects it in the editor and in the built Windows player.
