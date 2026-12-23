@@ -20,9 +20,9 @@ It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); you
 | 1 handles as bits; `body_slots`, `body_at` | done: two new unit tests of `phys_world` (102 pass); `to_bits`, `from_bits`, `body_slots`, `body_at` are no longer stubs | c00e418 |
 | 2 the set mass | done: the rule, the image field, format version 3, the hash, the rollback snapshot; evidence below | b37ddc1 |
 | D-051: your answer to the refusal | done: DECISIONS, the new rule in STATUS, the plan's sentence, and the unit test `the_loader_and_the_call_take_the_same_set_masses` (`phys_world`: 109 pass) | ee7f8bb |
-| 3 `OutOfMemory` | done: every call that takes memory asks for it and can be refused; the two tests of the step pass in debug and release; every acceptance test outside Phase 5 passes in debug and release with format version 3; the warning is read (section "Step 3") | this commit |
-| 4 `phys_ffi`: the conversion | **next** | |
-| 5 `phys_ffi`: the registry, the guard, the 14 functions | | |
+| 3 `OutOfMemory` | done: every call that takes memory asks for it and can be refused; the two tests of the step pass in debug and release; every acceptance test outside Phase 5 passes in debug and release with format version 3; the warning is read (section "Step 3") | 5daff04 |
+| 4 `phys_ffi`: the conversion | done: `convert::{vector, axial, rotation, triangle}` are no longer stubs; `at_05_01_the_conversion_functions` passes in debug and release; five unit tests in `phys_ffi` (section "Step 4") | this commit |
+| 5 `phys_ffi`: the registry, the guard, the 14 functions | **next** | |
 | 6 the float probe | | |
 | 7 E5: the hash file of Phase 5 | | |
 | 8 the Unity package | | |
@@ -36,6 +36,27 @@ It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); you
 None open. Two refusals of the guard so far. The first stopped the run and is answered by D-051
 (the section after the next). The second, in step 3, was a read-only search: dropped and recorded
 under D-051 point 2, and the run went on (next section, "The command the guard refused").
+
+## Step 4, the conversion: what was built and the evidence (RUN on 2026-12-22)
+
+`crates/phys_ffi/src/convert.rs`: the four functions of `FFI.md` 9 and PLAN section 8. Each
+changes signs or the order of indices and nothing else, so nothing is rounded and there and back
+is the same bits.
+
+| Command | Result |
+|---|---|
+| `cargo test -p phys_ffi --locked --lib` | `5 passed; 0 failed` (all new) |
+| `cargo test -p phys_acceptance --locked --test p05_convert` (debug, and with `--release`) | `1 passed; 1 failed`, the same in both. Passing: `at_05_01_the_conversion_functions`, the one of this step. Failing: `at_05_01_a_unity_world_is_the_mirror_of_an_engine_world`, at `not implemented: Phase 5 build run: phys_world_create` (step 5) |
+| `cargo fmt -p phys_ffi`, then `cargo fmt --all --check` | no output from the check |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | `Finished`, no warning |
+
+**The five unit tests**, each over 2,000 or 4,000 seeded cases, and none against the functions'
+own output: a vector against the mirror matrix `diag(1, 1, -1)`; an axial vector against the
+cross product of two mirrored vectors, and the velocity of a point `w x r`; a rotation by "turn
+then mirror is mirror then turn", with the naive rule `(x, y, -z, w)` shown to fail in more than
+half of the cases (it is the turn the other way round); a triangle by its outward side; and the
+bits there and back, with zeros of both signs, infinities and NaNs, where exactly the sign bits
+the table names differ.
 
 ## Step 3, `OutOfMemory`: what was built and the evidence (RUN on 2026-12-22)
 
