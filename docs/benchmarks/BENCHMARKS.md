@@ -1,10 +1,10 @@
 # Benchmark plan
 
 Phase 1, written 2026-12-02 as a plan with no results. **Since Phase 3 (2026-12-11) it
-has its first results: section 7. Phase 4 (2026-12-15 and 16) is section 8.** Every other
-result cell still says NOT RUN. A number
-appears in this file only together with the command that produced it and a link to its
-raw output.
+has its first results: section 7. Phase 4 (2026-12-15 and 16) is section 8. Phase 5
+(2026-12-23), the C interface, is section 9.** Every other result cell still says NOT RUN.
+A number appears in this file only together with the command that produced it and a link to
+its raw output.
 
 ## 1. Rules for every benchmark
 
@@ -456,3 +456,108 @@ The same 0.87 ns for one byte; there are more bytes.
   it, and none was made for a benchmark.
 - A profile. Where a reason is given above, it is not measured with a profiler.
 - B1 to B4 and B8 to B15; any machine but this one; the viewer's drawing.
+
+## 9. Results: Phase 5 (2026-12-23)
+
+**In short.** A step through the C interface takes as long as the Rust call: from 100 to 1,000
+bodies the two medians differ by less than the runs of one of them differ among themselves.
+What the interface adds to one call is about 16 ns, measured on a world with no body. Reading
+every body with `phys_bodies_copy_states` takes about 14 ns a body, as much as reading them
+with the Rust calls, in the engine's axes and in Unity's. **None of this is Unity:** the C
+functions were called from Rust inside one program.
+
+- Machine, build, clock and counting: as in section 7 (the raw file holds them again; Windows
+  names itself "Windows 11 Home Single Language 10.0.26300" there). Image format version 3,
+  determinism version 3.
+- Commit: 763192b, clean working tree when the run began.
+- Command, with the machine facts as `--note` texts:
+  `cargo run --release --locked -q -p phys_bench -- ffi --out docs/benchmarks/raw/p05-2026-12-23-ffi.csv`
+- Raw output: `raw/p05-2026-12-23-ffi.csv`.
+- **The scene is not the one of sections 7 and 8.4**, so the times here are not to be set
+  beside those. It is made twice from the same seeded numbers, once with the Rust calls and
+  once with the C calls: dynamic bodies in free flight, a sphere, a box and a capsule in turn
+  (ABI 1.0 has no hull), every fifth with a second shape, every fourth with damping; 60 Hz, 4
+  substeps, gravity on. Before every tick, outside the timing, every tenth body gets an impulse
+  off its centre (ABI 1.0 has no force call); through the C interface the places for it come
+  from one `phys_bodies_copy_states`.
+- **The two are the same world.** After the 1,100 ticks of every run the state hash of the Rust
+  world and of the world behind the C interface were compared: 20 comparisons, none different.
+  For 9.3 a third world, told in Unity's axes, was compared too: 8 comparisons, none different.
+  The unit test `the_ffi_scene_is_the_same_world_through_the_rust_calls_and_the_c_calls` of
+  `tools/bench` holds the same for a smaller scene.
+- The functions are linked into the benchmark program from the crate `phys_ffi`: the same code
+  as in `phys_ffi.dll`, called as a C caller calls it, but not through a DLL and not from C#.
+
+### 9.1 A step: the Rust call and the C interface
+
+Times in microseconds. All bodies were awake in every tick, no step was refused, and no tick
+was over 16.7 ms.
+
+| Bodies | Call | Median | Spread | p99 | Worst |
+|---|---|---|---|---|---|
+| 100 | `World::step` | 91.3 | 90.6 to 92.0 | 145.6 | 243.6 |
+| | `phys_world_step` | 91.6 | 90.9 to 92.9 | 152.9 | 289.0 |
+| 200 | `World::step` | 234.2 | 230.3 to 236.4 | 330.1 | 482.5 |
+| | `phys_world_step` | 230.7 | 230.2 to 239.0 | 325.8 | 453.8 |
+| 500 | `World::step` | 792.8 | 791.4 to 802.1 | 938.5 | 10,595.9 |
+| | `phys_world_step` | 789.9 | 788.8 to 792.8 | 909.5 | 1,082.6 |
+| 1,000 | `World::step` | 1,764.4 | 1,758.4 to 1,767.7 | 2,100.9 | 2,320.7 |
+| | `phys_world_step` | 1,762.3 | 1,759.2 to 1,770.5 | 2,103.4 | 2,418.7 |
+
+The medians of the two calls are 0.3, 3.5, 2.9 and 2.1 microseconds apart, three times with
+the C interface as the faster one, and in every row the spreads of the two overlap. So the
+table shows no difference. The worst sample at 500 bodies (10.6 ms) is one sample of 5,000;
+its cause was not looked for.
+
+### 9.2 What one call costs
+
+A world with no body is stepped 256 times in one sample, because one call is far below the
+clock's steps of 100 ns. Times in nanoseconds for one step.
+
+| Call | Median | Spread | p99 |
+|---|---|---|---|
+| `World::step` of a world with no body | 9.0 | 9.0 to 9.0 | 16.8 |
+| `phys_world_step` of a world with no body | 24.6 | 24.2 to 24.6 | 31.6 |
+
+The difference, 15.6 ns, is what the C interface does around the engine's step: it finds the
+world by its handle and takes it, looks at the thread's float settings (six small sums and
+products), sets up the catching of a panic, and fills the report. It was not taken apart
+further.
+
+### 9.3 Reading every body
+
+One sample is 16 readings of every body, after 100 pushed ticks. Through the C interface a
+reading is one `phys_bodies_copy_states` into a buffer of 64 bytes a body; in Rust it is
+`World::body_at` for every slot, kept in a list. The first three number columns are one
+reading in microseconds, the last is nanoseconds for one body.
+
+| Bodies | Reading | Median | Spread | p99 | For one body |
+|---|---|---|---|---|---|
+| 100 | `World::body_at`, every slot | 1.46 | 1.46 to 1.46 | 1.60 | 14.6 |
+| | `phys_bodies_copy_states`, the engine's axes | 1.36 | 1.36 to 1.36 | 1.51 | 13.6 |
+| | `phys_bodies_copy_states`, Unity's axes | 1.39 | 1.38 to 1.39 | 1.68 | 13.9 |
+| 200 | `World::body_at`, every slot | 2.94 | 2.94 to 2.95 | 3.31 | 14.7 |
+| | `phys_bodies_copy_states`, the engine's axes | 2.76 | 2.75 to 2.76 | 3.22 | 13.8 |
+| | `phys_bodies_copy_states`, Unity's axes | 2.81 | 2.81 to 2.82 | 3.28 | 14.1 |
+| 500 | `World::body_at`, every slot | 7.39 | 7.38 to 7.41 | 8.85 | 14.8 |
+| | `phys_bodies_copy_states`, the engine's axes | 7.01 | 7.01 to 7.03 | 8.76 | 14.0 |
+| | `phys_bodies_copy_states`, Unity's axes | 7.14 | 7.14 to 7.16 | 8.91 | 14.3 |
+| 1,000 | `World::body_at`, every slot | 14.76 | 14.75 to 14.80 | 17.07 | 14.8 |
+| | `phys_bodies_copy_states`, the engine's axes | 14.21 | 14.21 to 14.22 | 17.13 | 14.2 |
+| | `phys_bodies_copy_states`, Unity's axes | 14.34 | 14.33 to 14.34 | 16.89 | 14.3 |
+
+- Reading 1,000 bodies takes 14 microseconds, under one hundredth of their step (9.1).
+- Unity's axes cost 0.1 to 0.3 ns a body more than the engine's: the conversion changes signs
+  and nothing else.
+- The one C call is a little faster than the loop of Rust calls. Why was not looked for; the
+  two do not write the same record.
+
+### 9.4 Not run
+
+- **A call from C#**, in the Unity editor or in a player: what Unity's own call into a native
+  library costs is in none of these numbers, and neither is the writing of the Transforms. The
+  frame time of a Unity scene was not measured.
+- The same functions through `phys_ffi.dll`.
+- The other functions of the interface one by one (`phys_body_create`, `phys_shape_create`,
+  `phys_body_apply_impulse`, `phys_body_set_mass`, `phys_world_state_hash`, the destroy calls).
+- More than 1,000 bodies; a profile; any machine but this one.
