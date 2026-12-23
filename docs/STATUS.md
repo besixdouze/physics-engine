@@ -45,7 +45,10 @@
   - **Speed** (`docs/benchmarks/BENCHMARKS.md` section 9): a step through the C interface takes
     as long as the Rust call (1.76 ms at 1,000 bodies of that scene); one call costs about 16 ns
     more; reading 1,000 bodies takes 0.014 ms. The C functions were called from Rust. **A call
-    from C# was not measured.**
+    from C# was not measured.** The step, the snapshots and the hash of the earlier phases were
+    measured again (9.4): at 1,000 bodies the step takes 1,923.0 microseconds (Phase 4:
+    1,914.7), `save_rollback` 62.4 (68.2), `restore_rollback` 54.7 (54.8), the hash 248.4
+    (245.0); a body is 4 bytes longer in every image and snapshot.
   - **The N-mutations** (a clone outside the project): with the float probe changed in four ways
     its Rust test fails each time; with the panic guard taken out three locked Rust tests fail,
     the Unity editor ends with code 0xC0000409, and that clone's gate check is RED.
