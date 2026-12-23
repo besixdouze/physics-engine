@@ -28,8 +28,8 @@ It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); you
 | 8 the Unity package | done: `Native` (14 `DllImport`), `PhysWorld`, the two components; **9 of 9 Unity tests pass, and the gate check is GREEN** with 77 of 77 locked Rust tests in debug and in release (section "Step 8") | 08405e6 (the C#), this commit (the evidence) |
 | 9 N-mutations | done, in a clone outside the project: with the probe changed in four ways the float test fails each time; with the guard taken out three locked Rust tests fail, the Unity editor ends with 0xC0000409, there is no results file, and the clone's gate check is RED (section "Step 9") | this commit |
 | 10 the spike | done, all seven steps in both editors as far as each applies: **6000.3.9f1 no-go** (registers, cannot be selected, editor and player); **6000.7.1f1: selected in the editor and in the built Windows player, and no go yet** (the size figure holds for the 21 commands seen and not for the list that must follow). Report: `SPIKE.md`; proposal: D-052, which waits for you | this commit |
-| 11 two scenes; benchmarks | the two scenes are done: made by a script, played in the editor without a window, and the steps for a newcomer are in the package's README (section "Step 11"). **Next: the benchmark of the C interface** | this commit (the scenes) |
-| 12 documents | | |
+| 11 two scenes; benchmarks | done. The two scenes: made by a script, played in the editor without a window, the steps for a newcomer in the package's README (section "Step 11"). The benchmark: `phys_bench ffi`, measured on 763192b; a step through the C interface takes as long as the Rust call, a call costs about 16 ns more, a reading of a body 14 ns (`BENCHMARKS.md` section 9) | 10505d0 (the scenes), 763192b (the benchmark's code, D-053), this commit (the results) |
+| 12 documents | next: README, STATUS, these notes from the template; then the final checks | |
 
 ## BLOCKED
 
