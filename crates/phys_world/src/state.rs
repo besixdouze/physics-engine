@@ -21,7 +21,7 @@ use crate::snapshot::{
     RollbackSnapshot, STATE_SECTIONS, ShapeRow, Sink, SliceSink, SlotRow, WorldRow,
     layout_signature, read_frame, walk, write_count, write_end, write_header,
 };
-use crate::world::{World, is_damping};
+use crate::world::{World, is_damping, is_settable_mass};
 use phys_collision::{Geometry, ShapeRecord};
 use phys_dynamics::{BodyCold, BodyHot, BodyType, FLAG_ALL, FLAG_TYPE_MASK, NO_SHAPE};
 use phys_math::Vec3;
@@ -54,6 +54,7 @@ fn body_row(hot: &BodyHot, cold: &BodyCold) -> BodyRow {
         gravity_scale: cold.gravity_scale,
         linear_damping: cold.linear_damping,
         angular_damping: cold.angular_damping,
+        set_mass: cold.set_mass,
     }
 }
 
@@ -88,6 +89,7 @@ fn body_from_row(row: &BodyRow) -> (BodyHot, BodyCold) {
             gravity_scale: row.gravity_scale,
             linear_damping: row.linear_damping,
             angular_damping: row.angular_damping,
+            set_mass: row.set_mass,
             first_shape: row.first_shape,
             user_tag: row.user_tag,
             generation: row.generation,
@@ -175,6 +177,12 @@ fn offset_of(fields: &[FieldSchema], name: &str) -> usize {
 /// judged (`NETCODE.md` 6: "What validation does not judge"), and neither is any finite
 /// position: a body outside the world bound is taken and counted, because the engine itself
 /// writes images of such worlds (`docs/DECISIONS.md` D-042, point 2).
+///
+/// The mass the host set (format version 3) is the zero of "from the shapes", written the
+/// one way there is (all bits zero), or a mass `set_body_mass` takes: positive, finite,
+/// with a finite inverse. So a negative number, a negative zero, a NaN and an infinity are
+/// refused at that field. Whether the stored inverse mass is the set mass's is not judged,
+/// as it is not judged against the shapes.
 fn check_body(row: &BodyRow, shapes: u32) -> Result<(), &'static str> {
     if row.generation == 0 {
         return Err("generation");
@@ -227,6 +235,9 @@ fn check_body(row: &BodyRow, shapes: u32) -> Result<(), &'static str> {
     }
     if !is_damping(row.angular_damping) {
         return Err("angular_damping");
+    }
+    if !(row.set_mass.to_bits() == 0 || is_settable_mass(row.set_mass)) {
+        return Err("set_mass");
     }
     let is_zero = |v: Vec3| v.x == 0.0 && v.y == 0.0 && v.z == 0.0;
     let d = row.inverse_inertia;
@@ -781,7 +792,7 @@ impl World {
 mod tests {
     use super::*;
     use crate::body::{
-        BodyDesc, BodyHandle, BodyState, ShapeDesc, ShapeHandle, ShapeKind, WakeMode,
+        BodyDesc, BodyHandle, BodyMass, BodyState, ShapeDesc, ShapeHandle, ShapeKind, WakeMode,
     };
     use crate::snapshot::{END_LEN, image_schema};
     use phys_math::Quat;
@@ -878,6 +889,14 @@ mod tests {
         let sleeper = world.create_body(&BodyDesc::default()).expect("room");
         world.create_shape(sleeper, &ball).expect("room");
         world.set_asleep(sleeper, true).expect("alive");
+        // A mass the host set: on a dynamic body, where it is the body's mass, and on a
+        // static one, which only keeps the choice.
+        world
+            .set_body_mass(sleeper, BodyMass::Total(4.5))
+            .expect("a mass");
+        world
+            .set_body_mass(fixed, BodyMass::Total(0.375))
+            .expect("a mass");
         let disabled = world
             .create_body(&BodyDesc {
                 enabled: false,
@@ -1067,6 +1086,13 @@ mod tests {
             .set_body_type(bodies[1], BodyType::Dynamic)
             .expect("usable");
         world.set_enabled(bodies[4], true).expect("alive");
+        // The sleeper's set mass goes, and a body that had none gets one.
+        world
+            .set_body_mass(bodies[3], BodyMass::FromShapes)
+            .expect("alive");
+        world
+            .set_body_mass(bodies[4], BodyMass::Total(2.0))
+            .expect("a mass");
         world.create_body(&BodyDesc::default()).expect("room");
         world.register_hull(5, &cube_points(2.0)).expect("room");
         world.restore_rollback(&snapshot).expect("its own snapshot");
@@ -1416,6 +1442,33 @@ mod tests {
                 (-0.5f32).to_le_bytes().to_vec(),
             ),
             (PART_BODIES, 1, "angular_damping", nan.to_vec()),
+            // The mass the host set: no call takes a negative one, a NaN, an infinity or
+            // one whose inverse is beyond `f32` (1e-39), and "from the shapes" is the zero
+            // with no bit set. On the body that has one (4, asleep), on a body that has
+            // none (1), and on the static body (3), which only keeps it.
+            (PART_BODIES, 4, "set_mass", (-1.0f32).to_le_bytes().to_vec()),
+            (PART_BODIES, 4, "set_mass", nan.to_vec()),
+            (
+                PART_BODIES,
+                4,
+                "set_mass",
+                f32::INFINITY.to_le_bytes().to_vec(),
+            ),
+            (
+                PART_BODIES,
+                4,
+                "set_mass",
+                f32::NEG_INFINITY.to_le_bytes().to_vec(),
+            ),
+            (
+                PART_BODIES,
+                4,
+                "set_mass",
+                1.0e-39f32.to_le_bytes().to_vec(),
+            ),
+            (PART_BODIES, 1, "set_mass", (-0.0f32).to_le_bytes().to_vec()),
+            (PART_BODIES, 1, "set_mass", nan.to_vec()),
+            (PART_BODIES, 3, "set_mass", (-2.0f32).to_le_bytes().to_vec()),
             // A kinematic and a static body with mass, a static body that moves.
             (PART_BODIES, 2, "inverse_mass", one.to_vec()),
             (PART_BODIES, 2, "inverse_inertia", [one, one, one].concat()),
@@ -1898,6 +1951,94 @@ mod tests {
             other
                 .set_shape_material(ShapeHandle::new(1, 1), &Material::default())
                 .is_ok()
+        );
+    }
+
+    #[test]
+    fn the_mass_the_host_set_is_state() {
+        // `SNAPSHOT.md` 4, format version 3: `set_mass` is the last field of a body's
+        // record, at offset 156. With one body and no asset the first record begins after
+        // the header (304), the world's record (32) and two counts (4 and 4).
+        let off_centre = ShapeDesc {
+            local_position: v(0.0, 1.5, 0.0),
+            density: 300.0,
+            ..ShapeDesc::default()
+        };
+        for kilograms in [0.01f32, 1.0, 4.5, 523.6, 10_000.0] {
+            for with_shape in [false, true] {
+                let what = format!("{kilograms} kg, shape {with_shape}");
+                let mut world = World::new(&WorldConfig {
+                    capacities: LIMITS,
+                    ..WorldConfig::default()
+                })
+                .expect("a world");
+                let body = world.create_body(&BodyDesc::default()).expect("room");
+                if with_shape {
+                    world
+                        .create_shape(body, &ShapeDesc::default())
+                        .expect("room");
+                }
+                let unset = (world.state_hash().expect("usable"), image(&world));
+                let at = field_at(&unset.1, PART_BODIES, 0, "set_mass");
+                assert_eq!(at, 304 + 32 + 4 + 4 + 156);
+                assert_eq!(unset.1[at..at + 4], [0u8; 4], "{what}");
+
+                world
+                    .set_body_mass(body, BodyMass::Total(kilograms))
+                    .expect("a mass");
+                let (hash, bytes) = (world.state_hash().expect("usable"), image(&world));
+                assert_ne!(hash, unset.0, "{what}");
+                assert_eq!(bytes[at..at + 4], kilograms.to_le_bytes(), "{what}");
+
+                // A world loaded from the image, and one restored from a snapshot after
+                // the choice was taken back, are the world that was saved.
+                let mut loaded = load(&bytes).expect("its own image");
+                assert_eq!(loaded.state_hash(), Ok(hash), "{what}");
+                assert_eq!(image(&loaded), bytes, "{what}");
+                let mut snapshot = RollbackSnapshot::new();
+                world.save_rollback(&mut snapshot).expect("usable");
+                world
+                    .set_body_mass(body, BodyMass::FromShapes)
+                    .expect("alive");
+                // Taking the choice back gives the world before it, to the byte.
+                assert_eq!(image(&world), unset.1, "{what}");
+                world.restore_rollback(&snapshot).expect("its own snapshot");
+                assert_eq!(image(&world), bytes, "{what}");
+
+                // In both, the next shape is weighed by the set mass.
+                for world in [&mut world, &mut loaded] {
+                    world.create_shape(body, &off_centre).expect("room");
+                    let mass = world.body_mass_properties(body).expect("alive").mass;
+                    assert!((mass - kilograms).abs() <= 1.0e-6 * kilograms, "{what}");
+                }
+                assert_eq!(loaded.state_hash(), world.state_hash(), "{what}");
+            }
+        }
+
+        // The same kilograms from the shapes and set by the host are two states: they part
+        // at the next shape, so the hash has to tell them apart before it.
+        let mut world = World::new(&WorldConfig {
+            capacities: LIMITS,
+            ..WorldConfig::default()
+        })
+        .expect("a world");
+        let body = world.create_body(&BodyDesc::default()).expect("room");
+        world
+            .create_shape(body, &ShapeDesc::default())
+            .expect("room");
+        let own = world.state_hash().expect("usable");
+        let same = world.body_mass_properties(body).expect("alive").mass;
+        world
+            .set_body_mass(body, BodyMass::Total(same))
+            .expect("a mass");
+        assert_ne!(world.state_hash(), Ok(own));
+
+        // A slot that is not in use writes no set mass, whatever memory holds.
+        let mut cold = world.cold[0];
+        cold.in_use = false;
+        assert_eq!(
+            body_row(&world.hot[0], &cold),
+            BodyRow::free(cold.generation)
         );
     }
 }

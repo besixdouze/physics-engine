@@ -194,6 +194,9 @@ loop or an unbounded allocation (BRIEF section 6; PROBLEMS.md P11).
    inverse mass 0) and is taken as well (AT-03-08).
    **An enlarged box** (image format version 2, `SNAPSHOT.md` 4) has finite numbers and no
    minimum above its maximum.
+   **A set mass** (image format version 3, `SNAPSHOT.md` 4; Phase 5 build run, D-048) is the
+   zero with no bit set, for "from the shapes", or a mass `set_body_mass` takes: positive,
+   finite, with an inverse that is a finite `f32`.
 4. **Structure.** Each free list contains exactly the free slots, each once (checked with
    a bit set, so a cycle cannot loop). Each body's shape list is acyclic and every shape
    on it names that body. Manifold keys are strictly ascending, name two live shapes on
@@ -212,6 +215,10 @@ loop or an unbounded allocation (BRIEF section 6; PROBLEMS.md P11).
     D-044). Such a box is kept and not used: the broad-phase takes the
     box a refit gives in its place (`MATH.md` 5.2), so a wrong box in an image costs no
     pair. The engine's own images never have one.
+  - **Nor whether a body's stored inverse mass is the inverse of its set mass** (Phase 5 build
+    run), as the mass is not judged against the shapes. The bits are kept; the next command
+    that recomputes the mass (a shape attached or removed, a change of type, `set_body_mass`)
+    uses the set mass. The engine's own images have the two in step.
 - **Fuzzing (gate G14.3; AT-14-03) [PROPOSED tools]:**
   - `cargo-fuzz` (libFuzzer) on the loader, on Linux CI. It needs a nightly toolchain
     (VERIFIED, its README), so it runs as a separate job outside the pinned build and can
