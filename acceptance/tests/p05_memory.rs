@@ -147,6 +147,7 @@ fn worlds_and_reserves() {
                 CapacityKind::Bodies,
                 CapacityKind::Shapes,
                 CapacityKind::Pairs,
+                CapacityKind::Assets,
             ] {
                 let more = filled(&config).capacity(kind) + rng.int(1, 500) as u32;
                 let requests = refuse_each(
@@ -165,6 +166,11 @@ fn worlds_and_reserves() {
                         );
                     },
                 );
+                // The capacity for assets may be a number only: the room for an asset is taken
+                // when one is registered (`ARCHITECTURE.md` 4), and the test below refuses that.
+                if kind == CapacityKind::Assets && requests == 0 {
+                    continue;
+                }
                 assert!(requests > 0, "N-oracle, {at}: reserve asks for no memory");
                 // After a refusal the world goes on, and the same call works later.
                 let mut world = filled(&config);
@@ -306,6 +312,194 @@ fn at_05_05_images_snapshots_and_hulls_without_memory() {
         "at_05_05_images_snapshots_and_hulls_without_memory",
         images_snapshots_and_hulls,
     );
+}
+
+/// The k-th request refused, that one alone or with all after it, through one call of the C
+/// interface that may make something. `call` returns the status and what it left in its
+/// out-pointer (77 if it has none, or if it wrote nothing). `same` looks at the world after a
+/// refusal, outside the window. Then the same call is made with all the memory it wants, and
+/// `undo` takes its result away again. Returns how many requests the call makes.
+fn refuse_each_call(
+    what: &str,
+    call: &mut dyn FnMut() -> (u32, u64),
+    same: &mut dyn FnMut(&str),
+    undo: &mut dyn FnMut(u64),
+) -> u64 {
+    let mut requests = 0;
+    for only in [false, true] {
+        let mut from = 0;
+        loop {
+            assert!(from < MOST_REQUESTS, "{what} never gets all it asks for");
+            let rule = Refuse {
+                from,
+                only,
+                above: usize::MAX,
+            };
+            let ((status, out), seen) = window(rule, &mut *call);
+            if seen.refused == 0 {
+                assert_eq!(status, abi::OK, "N-oracle: {what} with all the memory");
+                undo(out);
+                requests = seen.asked;
+                break;
+            }
+            let at = format!("{what}, request {from} refused, only that one: {only}");
+            assert_eq!(
+                (status, out, seen.kept),
+                (abi::OUT_OF_MEMORY, 77, 0),
+                "{at}: (status, out-pointer, bytes nobody will give back), {seen:?}"
+            );
+            same(&at);
+            from += 1;
+        }
+    }
+    requests
+}
+
+fn the_c_interface() {
+    // The most worlds that live at once (PLAN.md section 4).
+    const MAX_WORLDS: usize = 64;
+    for seed in seeds() {
+        let mut rng = Rng::new(seed, 0x3505);
+        for case in 0..CASES {
+            let at = format!("seed {seed:#x}, case {case}");
+            let caps = config_of(&mut rng).capacities;
+            let desc = abi::WorldDesc {
+                max_bodies: caps.bodies.max(2),
+                max_shapes: caps.shapes.max(2),
+                max_assets: caps.assets,
+                max_pairs: caps.pairs,
+                ..abi::world_desc([abi::UNITY, abi::ENGINE][case % 2])
+            };
+            let mut none = |_: &str| {};
+            let requests = refuse_each_call(
+                &format!("{at}: phys_world_create"),
+                &mut || {
+                    let mut out = 77u64;
+                    // SAFETY: the pointers are to living values of the declared types.
+                    let status = unsafe { abi::phys_world_create(abi::VERSION, &desc, &mut out) };
+                    (status, out)
+                },
+                &mut none,
+                &mut |world| {
+                    abi::steps(world, 1);
+                    abi::destroy(world);
+                },
+            );
+            // Small pieces, all of them: the arrays of a world of a few bodies, its box and
+            // whatever the registry takes.
+            assert!(
+                requests >= 5,
+                "N-oracle, {at}: phys_world_create asks for memory {requests} times only"
+            );
+
+            // The calls on a world. One that asks for nothing (the room was reserved with the
+            // world) has no request that can be refused; then the call simply succeeds.
+            let w = abi::world(&desc);
+            let b = abi::body(w, &abi::body_desc());
+            abi::shape(w, b, &abi::shape_desc());
+            abi::steps(w, 1);
+            let before = std::cell::Cell::new(abi::hash(w));
+            let mut same = |at: &str| {
+                assert_eq!(abi::hash(w), before.get(), "{at}: the state hash");
+                assert_eq!(
+                    abi::last_error(w).0.status,
+                    abi::OUT_OF_MEMORY,
+                    "{at}: the last error"
+                );
+            };
+            let body_desc = abi::BodyDesc {
+                mass: rng.range(0.1, 50.0) as f32,
+                ..abi::body_desc()
+            };
+            refuse_each_call(
+                &format!("{at}: phys_body_create"),
+                &mut || {
+                    let mut out = 77u64;
+                    // SAFETY: as above; a handle may be any number.
+                    let status = unsafe { abi::phys_body_create(w, &body_desc, &mut out) };
+                    (status, out)
+                },
+                &mut same,
+                &mut |body| {
+                    // SAFETY: a handle may be any number.
+                    assert_eq!(unsafe { abi::phys_body_destroy(w, body) }, abi::OK, "{at}");
+                    before.set(abi::hash(w));
+                },
+            );
+            let (kind, size) = [
+                (abi::SPHERE, [0.5, 0.0, 0.0]),
+                (abi::BOX, [0.5, 1.0, 1.5]),
+                (abi::CAPSULE, [0.5, 0.25, 0.0]),
+            ][case % 3];
+            let shape_desc = abi::ShapeDesc {
+                kind,
+                size,
+                ..abi::shape_desc()
+            };
+            refuse_each_call(
+                &format!("{at}: phys_shape_create"),
+                &mut || {
+                    let mut out = 77u64;
+                    // SAFETY: as above.
+                    let status = unsafe { abi::phys_shape_create(w, b, &shape_desc, &mut out) };
+                    (status, out)
+                },
+                &mut same,
+                &mut |shape| {
+                    // SAFETY: a handle may be any number.
+                    let status = unsafe { abi::phys_shape_destroy(w, shape) };
+                    assert_eq!(status, abi::OK, "{at}");
+                    before.set(abi::hash(w));
+                },
+            );
+            let mut again = |_: u64| before.set(abi::hash(w));
+            refuse_each_call(
+                &format!("{at}: phys_body_set_mass"),
+                // SAFETY: a handle may be any number.
+                &mut || (unsafe { abi::phys_body_set_mass(w, b, 7.0) }, 77),
+                &mut same,
+                &mut again,
+            );
+            refuse_each_call(
+                &format!("{at}: phys_body_apply_impulse"),
+                &mut || (abi::push(w, b, [1.0, 2.0, 3.0], [0.5; 3]), 77),
+                &mut same,
+                &mut again,
+            );
+            abi::steps(w, 1);
+            abi::destroy(w);
+        }
+
+        // A refused world gives its place back: every world there is can still be made, after
+        // more refusals than there are places.
+        let small = abi::world_desc(abi::UNITY);
+        for from in 0..2 * MAX_WORLDS as u64 {
+            let rule = Refuse {
+                from: from % 5,
+                only: from % 2 == 0,
+                above: usize::MAX,
+            };
+            let (made, _) = window(rule, || abi::try_world(&small));
+            assert_eq!(made, Err(abi::OUT_OF_MEMORY), "refusal {from}");
+        }
+        let worlds: Vec<u64> = (0..MAX_WORLDS).map(|_| abi::world(&small)).collect();
+        for world in worlds {
+            abi::steps(world, 1);
+            abi::destroy(world);
+        }
+    }
+}
+
+// Catches: a small allocation in the C layer or in the engine under it, of a few bytes and not
+// of the 64 MiB of `huge_worlds`, whose failure ends the host's process (finding M2 of the
+// Phase 5 test review: a `Box::new` in `phys_world_create` passed every test); a failure told
+// as another error, `Internal` or `Panic`; a handle written by a call that failed; a place of
+// the registry, or bytes, lost with every refusal; a world changed by a refused call.
+// Negative checks (N-oracle): the allocator refuses what it is told to; `phys_world_create`
+// asks for memory at least 5 times; with all of it every call succeeds.
+#[test]
+fn at_05_05_the_c_interface_without_memory() {
+    in_a_child("at_05_05_the_c_interface_without_memory", the_c_interface);
 }
 
 fn huge_worlds() {

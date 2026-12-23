@@ -115,6 +115,10 @@ fn calls_with_world(world: u64, body: u64, shape: u64) -> Vec<(&'static str, u32
             ("phys_body_destroy", phys_body_destroy(world, body)),
             ("phys_body_set_mass", phys_body_set_mass(world, body, 1.0)),
             (
+                "phys_body_apply_impulse",
+                push(world, body, [1.0, 2.0, 3.0], [0.5; 3]),
+            ),
+            (
                 "phys_shape_create",
                 phys_shape_create(world, body, &shape_desc(), &mut handle),
             ),
@@ -142,6 +146,10 @@ fn calls_with_body(world: u64, body: u64) -> Vec<(&'static str, u32)> {
     let statuses = unsafe {
         vec![
             ("phys_body_set_mass", phys_body_set_mass(world, body, 1.0)),
+            (
+                "phys_body_apply_impulse",
+                push(world, body, [1.0, 2.0, 3.0], [0.5; 3]),
+            ),
             (
                 "phys_shape_create",
                 phys_shape_create(world, body, &shape_desc(), &mut handle),
@@ -407,6 +415,7 @@ fn forced_panic() {
                         phys_body_create(hit, &body_desc(), &mut out),
                     ),
                     ("phys_body_set_mass", phys_body_set_mass(hit, b, 1.0)),
+                    ("phys_body_apply_impulse", push(hit, b, [1.0; 3], [0.0; 3])),
                     (
                         "phys_shape_create",
                         phys_shape_create(hit, b, &shape_desc(), &mut out),
@@ -802,6 +811,16 @@ fn at_05_02_bad_arguments() {
         let status = unsafe { phys_body_set_mass(w, b, mass) };
         refused(&format!("a set mass of {mass}"), status, INVALID_ARGUMENT);
     }
+    for x in NOT_FINITE {
+        for axis in 0..3 {
+            let mut bad = [0.5; 3];
+            bad[axis] = x;
+            let status = push(w, b, bad, [0.5; 3]);
+            refused(&format!("an impulse with {x}"), status, INVALID_ARGUMENT);
+            let status = push(w, b, [0.5; 3], bad);
+            refused(&format!("an impulse at {x}"), status, INVALID_ARGUMENT);
+        }
+    }
     let (good_body, good_shape) = (body_desc(), shape_desc());
     let mut count = 77u32;
     let mut buffer = [NO_STATE; 4];
@@ -822,6 +841,11 @@ fn at_05_02_bad_arguments() {
         refused("a null place for the hash", status, INVALID_ARGUMENT);
         let status = phys_world_last_error(w, null_mut());
         refused("a null place for the last error", status, INVALID_ARGUMENT);
+        let three = [0.5f32; 3];
+        let status = phys_body_apply_impulse(w, b, null(), three.as_ptr());
+        refused("a null impulse", status, INVALID_ARGUMENT);
+        let status = phys_body_apply_impulse(w, b, three.as_ptr(), null());
+        refused("an impulse at a null point", status, INVALID_ARGUMENT);
         for size in wrong_sizes(32) {
             let mut report = step_report();
             report.struct_size = size;
@@ -841,6 +865,20 @@ fn at_05_02_bad_arguments() {
             refused("a shape description, misaligned", status, INVALID_ARGUMENT);
             let status = phys_body_create(w, &good_body, room.put(offset, &0u64));
             refused("a place for a handle, misaligned", status, INVALID_ARGUMENT);
+            let status = phys_shape_create(w, b, &good_shape, room.put(offset, &0u64));
+            refused("a shape's handle, misaligned", status, INVALID_ARGUMENT);
+            assert_eq!(room.get::<u64>(offset), 0, "a refused call wrote there");
+            let status = phys_world_last_error(w, room.put(offset, &error_detail()));
+            refused("the last error, misaligned", status, INVALID_ARGUMENT);
+            let off = room.put(offset, &three).cast();
+            let status = phys_body_apply_impulse(w, b, off, three.as_ptr());
+            refused("an impulse, misaligned", status, INVALID_ARGUMENT);
+            let status = phys_body_apply_impulse(w, b, three.as_ptr(), off);
+            refused("an impulse's point, misaligned", status, INVALID_ARGUMENT);
+            let at = buffer.as_mut_ptr();
+            let status = phys_bodies_copy_states(w, at, 4, 64, room.put(offset, &0u32));
+            refused("the count's place, misaligned", status, INVALID_ARGUMENT);
+            assert_eq!(room.get::<u32>(offset), 0, "a refused call wrote there");
             let status = phys_world_step(w, room.put(offset, &step_report()));
             refused("a step's report, misaligned", status, INVALID_ARGUMENT);
             let status = phys_world_state_hash(w, room.put(offset, &0u64));
@@ -883,11 +921,324 @@ fn at_05_02_bad_arguments() {
             (1, 2, 0),
             "N-oracle: {report:?}"
         );
+        // A push, and the detail and the count at such an address.
+        let numbers = from.put(4, &[0.5f32; 3]).cast_const().cast::<f32>();
+        let at_rest = hash(w);
+        let status = phys_body_apply_impulse(w, b, numbers, numbers);
+        assert_eq!(status, OK, "N-oracle: a good impulse");
+        assert_ne!(hash(w), at_rest, "N-oracle: an impulse changes the hash");
+        let status = phys_world_last_error(w, to.put(4, &error_detail()));
+        assert_eq!(status, OK, "N-oracle: a good place for the last error");
+        let status = phys_bodies_copy_states(w, buffer.as_mut_ptr(), 4, 64, to.put(4, &0u32));
+        assert_eq!((status, to.get::<u32>(4)), (OK, 2), "N-oracle: the count");
     }
+    // A push on a dynamic body that has no mass at all says so (D-039), as in the Rust API.
+    let empty = body(w, &body_desc());
+    let last = hash(w);
+    assert_eq!(push(w, empty, [1.0; 3], [0.0; 3]), UNSUPPORTED, "no mass");
+    assert_eq!(hash(w), last, "a refused push changed the world");
     assert_ne!(hash(w), before, "N-oracle: the good calls change the hash");
     // SAFETY: a handle may be any number.
     assert_eq!(unsafe { phys_shape_destroy(w, s) }, OK);
     destroy(w);
+}
+
+// Two things wrong in one call, the order of PLAN.md section 4.2: the version; the world
+// handle; a poisoned world; (the float settings: `p05_float_env.rs`); the pointers and the
+// `struct_size`; the handle of the body or the shape; the numbers; the room.
+// Catches: a library that looks at a pointer before it knows the world, so that a host with a
+// poisoned world is told that its argument is wrong; two builds that answer the same mistake
+// with two statuses; a full world that hides a bad number.
+// Negative check (N-oracle): each second fault, alone, gives its own status.
+#[test]
+fn at_05_02_two_faults_in_one_call() {
+    const NAME: &str = "at_05_02_two_faults_in_one_call";
+    if child::part().is_some() {
+        two_faults();
+        child::done();
+        return;
+    }
+    let ended = child::run(NAME, "two faults");
+    assert!(
+        ended.finished,
+        "the process that makes calls with two faults did not get to its end: {}",
+        ended.told
+    );
+}
+
+/// In a process of its own, because it forces a panic: without the guard that ends the process.
+fn two_faults() {
+    let (good_world, good_body, good_shape) = (world_desc(UNITY), body_desc(), shape_desc());
+    let bad_size = BodyDesc {
+        struct_size: 4,
+        ..good_body
+    };
+    let bad_size_shape = ShapeDesc {
+        struct_size: 4,
+        kind: 9,
+        ..good_shape
+    };
+    let nan_body = BodyDesc {
+        gravity_scale: f32::NAN,
+        ..good_body
+    };
+    let (no_kind, hull) = (
+        ShapeDesc {
+            kind: 9,
+            ..good_shape
+        },
+        ShapeDesc {
+            kind: 3,
+            ..good_shape
+        },
+    );
+    let two_wrong = WorldDesc {
+        struct_size: 4,
+        convention: 7,
+        ..good_world
+    };
+    let (nan, three) = ([f32::NAN; 3], [0.5f32; 3]);
+
+    let gone = world(&good_world);
+    let gone_body = body(gone, &good_body);
+    destroy(gone);
+    let (hit, w) = (world(&good_world), world(&good_world));
+    let (hit_body, b) = (body(hit, &good_body), body(w, &good_body));
+    let s = shape(w, b, &good_shape);
+    // A world that is full: one body, one shape.
+    let full = world(&WorldDesc {
+        max_bodies: 1,
+        max_shapes: 1,
+        ..good_world
+    });
+    let full_body = body(full, &good_body);
+    shape(full, full_body, &good_shape);
+    // SAFETY: a handle may be any number.
+    assert_eq!(unsafe { phys_debug_force_panic(hit) }, PANIC);
+
+    let (mut out, mut count) = (77u64, 77u32);
+    let before = [hash(w), hash(full)];
+    // SAFETY: a pointer is null or to a living value of the declared type; a handle may be any
+    // number.
+    let calls: Vec<(&str, u32, u32)> = unsafe {
+        vec![
+            (
+                "another version and no description",
+                phys_world_create(0x0002_0000, null(), &mut out),
+                VERSION_MISMATCH,
+            ),
+            (
+                "another version and a wrong size",
+                phys_world_create(0x0002_0000, &two_wrong, &mut out),
+                VERSION_MISMATCH,
+            ),
+            (
+                "a wrong size and a convention there is not",
+                phys_world_create(VERSION, &two_wrong, &mut out),
+                INVALID_ARGUMENT,
+            ),
+            // No such world.
+            (
+                "no world: step, null",
+                phys_world_step(gone, null_mut()),
+                INVALID_HANDLE,
+            ),
+            (
+                "no world: hash, null",
+                phys_world_state_hash(gone, null_mut()),
+                INVALID_HANDLE,
+            ),
+            (
+                "no world: last error, null",
+                phys_world_last_error(gone, null_mut()),
+                INVALID_HANDLE,
+            ),
+            (
+                "no world: body, null",
+                phys_body_create(gone, null(), null_mut()),
+                INVALID_HANDLE,
+            ),
+            (
+                "no world: shape, null",
+                phys_shape_create(gone, gone_body, null(), null_mut()),
+                INVALID_HANDLE,
+            ),
+            (
+                "no world: push, null",
+                phys_body_apply_impulse(gone, gone_body, null(), null()),
+                INVALID_HANDLE,
+            ),
+            (
+                "no world: states, null",
+                phys_bodies_copy_states(gone, null_mut(), 4, 0, null_mut()),
+                INVALID_HANDLE,
+            ),
+            (
+                "no world: a mass that is none",
+                phys_body_set_mass(gone, gone_body, f32::NAN),
+                INVALID_HANDLE,
+            ),
+            // A poisoned world.
+            (
+                "poisoned: step, null",
+                phys_world_step(hit, null_mut()),
+                WORLD_POISONED,
+            ),
+            (
+                "poisoned: hash, null",
+                phys_world_state_hash(hit, null_mut()),
+                WORLD_POISONED,
+            ),
+            (
+                "poisoned: body, null",
+                phys_body_create(hit, null(), null_mut()),
+                WORLD_POISONED,
+            ),
+            (
+                "poisoned: shape on a dead body",
+                phys_shape_create(hit, gone_body, &no_kind, &mut out),
+                WORLD_POISONED,
+            ),
+            (
+                "poisoned: push, null",
+                phys_body_apply_impulse(hit, hit_body, null(), null()),
+                WORLD_POISONED,
+            ),
+            (
+                "poisoned: a mass for a dead body",
+                phys_body_set_mass(hit, gone_body, f32::NAN),
+                WORLD_POISONED,
+            ),
+            (
+                "poisoned: destroy a dead body",
+                phys_body_destroy(hit, gone_body),
+                WORLD_POISONED,
+            ),
+            (
+                "poisoned: destroy a body as a shape",
+                phys_shape_destroy(hit, hit_body),
+                WORLD_POISONED,
+            ),
+            // The two reads that a poisoned world answers look at their pointers.
+            (
+                "poisoned: last error, null",
+                phys_world_last_error(hit, null_mut()),
+                INVALID_ARGUMENT,
+            ),
+            (
+                "poisoned: states, no count",
+                phys_bodies_copy_states(hit, null_mut(), 0, 64, null_mut()),
+                INVALID_ARGUMENT,
+            ),
+            // Pointers and sizes before the other handle.
+            (
+                "a shape on a dead body, null",
+                phys_shape_create(w, gone_body, null(), &mut out),
+                INVALID_ARGUMENT,
+            ),
+            (
+                "a shape on a dead body, a wrong size",
+                phys_shape_create(w, gone_body, &bad_size_shape, &mut out),
+                INVALID_ARGUMENT,
+            ),
+            (
+                "a push on a dead body, null",
+                phys_body_apply_impulse(w, gone_body, three.as_ptr(), null()),
+                INVALID_ARGUMENT,
+            ),
+            (
+                "a body of a wrong size in a full world",
+                phys_body_create(full, &bad_size, &mut out),
+                INVALID_ARGUMENT,
+            ),
+            // The other handle before the numbers.
+            (
+                "a mass that is none for a dead body",
+                phys_body_set_mass(w, gone_body, f32::NAN),
+                INVALID_HANDLE,
+            ),
+            (
+                "a push of NaN on a dead body",
+                push(w, gone_body, nan, nan),
+                INVALID_HANDLE,
+            ),
+            (
+                "a kind there is not, on a dead body",
+                phys_shape_create(w, gone_body, &no_kind, &mut out),
+                INVALID_HANDLE,
+            ),
+            (
+                "a hull on a dead body",
+                phys_shape_create(w, gone_body, &hull, &mut out),
+                INVALID_HANDLE,
+            ),
+            // The numbers before the room.
+            (
+                "NaN in a full world",
+                phys_body_create(full, &nan_body, &mut out),
+                INVALID_ARGUMENT,
+            ),
+            (
+                "a kind there is not, in a full world",
+                phys_shape_create(full, full_body, &no_kind, &mut out),
+                INVALID_ARGUMENT,
+            ),
+            // N-oracle: the second faults, each alone.
+            (
+                "alone: the convention",
+                phys_world_create(
+                    VERSION,
+                    &WorldDesc {
+                        convention: 7,
+                        ..good_world
+                    },
+                    &mut out,
+                ),
+                UNSUPPORTED,
+            ),
+            (
+                "alone: a dead body",
+                push(w, gone_body, three, three),
+                INVALID_HANDLE,
+            ),
+            ("alone: NaN", push(w, b, nan, nan), INVALID_ARGUMENT),
+            (
+                "alone: a kind there is not",
+                phys_shape_create(w, b, &no_kind, &mut out),
+                INVALID_ARGUMENT,
+            ),
+            (
+                "alone: a hull",
+                phys_shape_create(w, b, &hull, &mut out),
+                UNSUPPORTED,
+            ),
+            (
+                "alone: a full world",
+                phys_body_create(full, &good_body, &mut out),
+                CAPACITY_EXCEEDED,
+            ),
+            (
+                "alone: null",
+                phys_bodies_copy_states(w, null_mut(), 4, 64, &mut count),
+                INVALID_ARGUMENT,
+            ),
+        ]
+    };
+    for (what, status, want) in calls {
+        assert_eq!(status, want, "{what}");
+    }
+    assert_eq!((out, count), (77, 77), "a refused call wrote a result");
+    let after = [hash(w), hash(full)];
+    assert_eq!(after, before, "a refused call changed a world");
+    let (detail, message) = last_error(hit);
+    assert!(
+        detail.status == PANIC && !message.is_empty(),
+        "the poisoned world lost its panic's record: {}",
+        detail.status
+    );
+    // SAFETY: a handle may be any number.
+    assert_eq!(unsafe { phys_shape_destroy(w, s) }, OK, "a living shape");
+    [hit, w, full].into_iter().for_each(destroy);
 }
 
 // ---------------------------------------------------------------- room
@@ -1098,6 +1449,226 @@ fn at_05_02_every_world_there_is() {
     assert!(
         ended.finished,
         "the process that makes {MAX_WORLDS} worlds did not get to its end: {}",
+        ended.told
+    );
+}
+
+// ---------------------------------------------------------------- handles of destroyed worlds
+
+/// Rounds in which one place of a full registry changes hands, for each seed.
+const ROUNDS: usize = 120;
+/// Worlds that come and go in one place while the first handles are still held: more than a
+/// counter of 16 bits can tell apart.
+const LONG_ROUNDS: usize = 70_000;
+/// Worlds, one after the other in one place, whose one slot is used `LONG_ROUNDS` times.
+const LONG_LIVES: usize = 3;
+
+/// Every handle that one world gave out, and the ones that still live.
+struct Given {
+    world: u64,
+    bodies: Vec<u64>,
+    shapes: Vec<u64>,
+    living: Vec<(u64, u64)>,
+}
+
+/// A small world in which `churn` bodies are destroyed and made again, each with its shape, so
+/// that its slots reach higher and higher generations.
+fn churned(rng: &mut Rng, churn: usize) -> Given {
+    let w = world(&world_desc(UNITY));
+    let mut made = Given {
+        world: w,
+        bodies: Vec::new(),
+        shapes: Vec::new(),
+        living: Vec::new(),
+    };
+    let many = rng.int(1, 4) as usize;
+    for k in 0..many + churn {
+        if k >= many {
+            let gone = rng.int(0, many as i64 - 1) as usize;
+            let (b, _) = made.living.swap_remove(gone);
+            // SAFETY: a handle may be any number.
+            assert_eq!(unsafe { phys_body_destroy(w, b) }, OK, "a living body");
+        }
+        let b = body(w, &body_desc());
+        let s = shape(w, b, &shape_desc());
+        made.bodies.push(b);
+        made.shapes.push(s);
+        made.living.push((b, s));
+    }
+    made
+}
+
+/// In a process of its own, because it takes every world there is.
+fn destroyed_worlds() {
+    // Every number the library ever gave out, over all seeds: one process, one life.
+    let mut ever = std::collections::BTreeSet::new();
+    let mut old: Vec<Given> = Vec::new();
+    for seed in seeds() {
+        let mut rng = Rng::new(seed, 0x4502);
+        // "63 live worlds": one place is left, so each new world takes the place of the one
+        // that was destroyed a moment ago.
+        let others: Vec<Given> = (1..MAX_WORLDS).map(|_| churned(&mut rng, 0)).collect();
+        for round in 0..ROUNDS {
+            let at = format!("seed {seed:#x}, round {round}");
+            // Long and short lives in every order: the slots of the world before may have had
+            // more generations than those of this one, or fewer.
+            let churn = [0, 0, rng.int(0, 3), rng.int(0, 40)][rng.int(0, 3) as usize] as usize;
+            let now = churned(&mut rng, churn);
+            let given = (now.bodies.iter()).chain(&now.shapes).chain([&now.world]);
+            for &handle in given {
+                assert!(
+                    ever.insert(handle),
+                    "{at}: the handle {handle:#018x} was given out before in this process"
+                );
+            }
+            let guest = &others[rng.int(0, others.len() as i64 - 1) as usize];
+            let before = [hash(now.world), hash(guest.world)];
+            // The worlds that went last, and some of the older ones.
+            let last = old.len().saturating_sub(4);
+            let older = (0..if last > 0 { 12 } else { 0 })
+                .map(|_| rng.int(0, last as i64 - 1) as usize)
+                .collect::<Vec<_>>();
+            for gone in (older.into_iter().chain(last..old.len())).map(|k| &old[k]) {
+                let what = "a destroyed world";
+                let calls = calls_with_world(gone.world, now.bodies[0], now.shapes[0]);
+                all_refused(&calls, what, gone.world);
+                for &b in &gone.bodies {
+                    let what = "a body of a destroyed world";
+                    all_refused(&calls_with_body(now.world, b), what, b);
+                }
+                for &s in &gone.shapes {
+                    let what = "a shape of a destroyed world";
+                    all_refused(&calls_with_shape(now.world, s), what, s);
+                }
+                // The worlds in the other places refuse them too.
+                let (b, s) = (gone.bodies[0], gone.shapes[0]);
+                let what = "a handle of a destroyed world, in a world beside it";
+                all_refused(&calls_with_body(guest.world, b), what, b);
+                all_refused(&calls_with_shape(guest.world, s), what, s);
+            }
+            assert_eq!(
+                [hash(now.world), hash(guest.world)],
+                before,
+                "{at}: a handle of a destroyed world changed a living one"
+            );
+
+            // N-oracle: the living handles are taken, so nothing above was refused because the
+            // library refuses everything; and the copies name the same bodies.
+            let mut named: Vec<u64> = states(now.world).iter().map(|s| s.body).collect();
+            let mut living: Vec<u64> = now.living.iter().map(|(b, _)| *b).collect();
+            named.sort_unstable();
+            living.sort_unstable();
+            assert_eq!(named, living, "{at}: the bodies the copied states name");
+            for &(b, s) in &now.living {
+                // SAFETY: a handle may be any number.
+                let status = unsafe { phys_body_set_mass(now.world, b, 2.0) };
+                assert_eq!(status, OK, "N-oracle, {at}: a living body");
+                // SAFETY: as above.
+                let status = unsafe { phys_shape_destroy(now.world, s) };
+                assert_eq!(status, OK, "N-oracle, {at}: a living shape");
+            }
+            assert_ne!(hash(now.world), before[0], "N-oracle, {at}: the hash");
+            steps(now.world, 1);
+            destroy(now.world);
+            old.push(now);
+        }
+        for other in others {
+            destroy(other.world);
+            old.push(other);
+        }
+    }
+
+    // And after more worlds than a counter of 16 bits can tell apart.
+    let small = WorldDesc {
+        max_bodies: 1,
+        max_shapes: 1,
+        max_pairs: 1,
+        ..world_desc(UNITY)
+    };
+    let others: Vec<u64> = (1..MAX_WORLDS).map(|_| world(&small)).collect();
+    let first = world(&small);
+    let first_body = body(first, &body_desc());
+    let first_shape = shape(first, first_body, &shape_desc());
+    destroy(first);
+    for round in 0..LONG_ROUNDS {
+        let now = world(&small);
+        let b = body(now, &body_desc());
+        let s = shape(now, b, &shape_desc());
+        // SAFETY: a handle may be any number.
+        let statuses = unsafe {
+            [
+                phys_world_destroy(first),
+                phys_shape_destroy(now, first_shape),
+                phys_body_set_mass(now, first_body, 2.0),
+                phys_body_destroy(now, first_body),
+            ]
+        };
+        assert_eq!(
+            statuses, [INVALID_HANDLE; 4],
+            "handles of a world destroyed {round} worlds ago, in its place: {first:#018x}, \
+             {first_body:#018x}, {first_shape:#018x} against {now:#018x}, {b:#018x}, {s:#018x}"
+        );
+        destroy(now);
+    }
+
+    // And in worlds with long lives, whose one slot is used more often than a counter of 16 bits
+    // can tell apart: the next world in the place must start above all of that.
+    let mut before: [Vec<u64>; 2] = [Vec::new(), Vec::new()];
+    for life in 0..LONG_LIVES {
+        let now = world(&small);
+        let mut given: [Vec<u64>; 2] = [Vec::new(), Vec::new()];
+        for used in 1..=LONG_ROUNDS {
+            let b = body(now, &body_desc());
+            given[0].push(b);
+            given[1].push(shape(now, b, &shape_desc()));
+            if used < LONG_ROUNDS {
+                // SAFETY: a handle may be any number.
+                assert_eq!(unsafe { phys_body_destroy(now, b) }, OK, "a living body");
+            }
+        }
+        for &handle in given[0].iter().chain(&given[1]).chain([&now]) {
+            assert!(
+                ever.insert(handle),
+                "long life {life}: the handle {handle:#018x} was given out before in this process"
+            );
+        }
+        for (&b, &s) in before[0].iter().zip(&before[1]) {
+            // SAFETY: as above.
+            let statuses = unsafe { [phys_body_set_mass(now, b, 2.0), phys_shape_destroy(now, s)] };
+            assert_eq!(
+                statuses, [INVALID_HANDLE; 2],
+                "long life {life}: {b:#018x} and {s:#018x} are of the world before"
+            );
+        }
+        // SAFETY: as above.
+        let status = unsafe { phys_body_set_mass(now, given[0][LONG_ROUNDS - 1], 2.0) };
+        assert_eq!(status, OK, "N-oracle, long life {life}: the living body");
+        destroy(now);
+        before = given;
+    }
+    others.into_iter().for_each(destroy);
+}
+
+// Catches: a body or a shape of a destroyed world that the world in its place takes for its
+// own, at once when 63 worlds live (finding M3 of the Phase 5 test review), or after 64 worlds,
+// or after 65,536, or after a world in which one slot was used 256 or 65,536 times; a generation
+// of the world that is mixed into the handle and can meet another one (added, with one step for
+// each world; or by XOR).
+// Negative checks (N-oracle, inside): the living handles of every world are taken. N-mutation,
+// in the plan fix run: the handles of the plan before D-049 and three other ways to mix the
+// world in fail this test (`docs/phases/phase-05/PLAN.md` section 17).
+#[test]
+fn at_05_02_handles_of_destroyed_worlds() {
+    const NAME: &str = "at_05_02_handles_of_destroyed_worlds";
+    if child::part().is_some() {
+        destroyed_worlds();
+        child::done();
+        return;
+    }
+    let ended = child::run(NAME, "destroyed worlds");
+    assert!(
+        ended.finished,
+        "the process that keeps handles of destroyed worlds did not get to its end: {}",
         ended.told
     );
 }

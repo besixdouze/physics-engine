@@ -14,7 +14,7 @@ use p03::scenes as base;
 use p05::abi;
 use p05::mirror::{self, Map};
 use phys_ffi::convert::{self, Convention};
-use phys_world::{BodyDesc, BodyMass, BodyType, ShapeKind, World};
+use phys_world::{BodyDesc, BodyHandle, BodyMass, BodyType, ShapeKind, Vec3, World};
 
 /// AT-05-01: "1e4 random rotations, vectors and angular velocities".
 const CASES: usize = 10_000;
@@ -341,10 +341,15 @@ fn world_of(desc: &abi::WorldDesc, all: &[Given]) -> (u64, Vec<u64>) {
     (world, bodies)
 }
 
-/// The same world made with the Rust API, in the engine's axes and with no C interface.
-fn rust_world(desc: &abi::WorldDesc, all: &[Given]) -> World {
-    // `as f32` of the `f64` of an `f32` is that `f32`, so nothing is rounded on the way.
-    let v = |x: [f32; 3]| base::vec3(v3_of(x));
+/// `as f32` of the `f64` of an `f32` is that `f32`, so nothing is rounded on the way.
+fn v(x: [f32; 3]) -> Vec3 {
+    base::vec3(v3_of(x))
+}
+
+/// The same world made with the Rust API, in the engine's axes and with no C interface, and
+/// its bodies.
+fn rust_world(desc: &abi::WorldDesc, all: &[Given]) -> (World, Vec<BodyHandle>) {
+    let mut bodies = Vec::new();
     let q = |x: [f32; 4]| base::quat(x.map(f64::from));
     let mut caps = base::capacities(desc.max_bodies, desc.max_shapes, desc.max_assets);
     caps.pairs = desc.max_pairs;
@@ -397,8 +402,42 @@ fn rust_world(desc: &abi::WorldDesc, all: &[Given]) -> World {
         world
             .create_shape(body, &desc)
             .expect("create_shape refused a valid shape");
+        bodies.push(body);
     }
-    world
+    (world, bodies)
+}
+
+/// A push and a new mass for one body each, as a host gives them between two ticks.
+struct Between {
+    pushed: usize,
+    impulse: [f32; 3],
+    point: [f32; 3],
+    weighed: usize,
+    mass: f32,
+}
+
+fn between(rng: &mut Rng) -> Between {
+    let mut one = || rng.int(0, BODIES as i64 - 1) as usize;
+    let (pushed, weighed) = (one(), one());
+    let size = rng.log_range(1.0, 1000.0);
+    Between {
+        pushed,
+        impulse: f3(scale(rng.unit_vec(), size)),
+        point: f3(scale(rng.unit_vec(), rng.range(0.0, 100.0))),
+        weighed,
+        mass: rng.log_range(0.1, 1000.0) as f32,
+    }
+}
+
+/// The same through the C interface, the push as `map` has it.
+fn give(world: u64, bodies: &[u64], given: &Between, map: Option<&Map>) {
+    let turned = |x: [f32; 3]| map.map_or(x, |map| (map.vector)(x));
+    let (impulse, point) = (turned(given.impulse), turned(given.point));
+    let status = abi::push(world, bodies[given.pushed], impulse, point);
+    assert_eq!(status, abi::OK, "phys_body_apply_impulse");
+    // SAFETY: a handle may be any number.
+    let status = unsafe { abi::phys_body_set_mass(world, bodies[given.weighed], given.mass) };
+    assert_eq!(status, abi::OK, "phys_body_set_mass");
 }
 
 fn plain_body() -> BodyDesc {
@@ -441,12 +480,14 @@ fn mirrored(unity: &[abi::BodyState], bodies: &[u64], engine: &[abi::BodyState])
 // and one is made with the Rust API and no C interface. A correct conversion changes signs
 // only, so all three hold the same state, to the bit: the state hashes are equal when the
 // worlds are made and after every tick, and what the Unity world reports is the mirror of
-// what the engine world reports.
-// Catches: a field that is converted on the way in and not on the way out, or not at all
-// (gravity, the pose of a shape in its body, an angular velocity); the naive rotation; a
-// conversion that is done twice; a conversion done in the state, so that a Unity peer and
-// another one could never compare hashes; a C layer that passes a field in another's place;
-// a batch copy in another order than ascending slots.
+// what the engine world reports. Between ticks all three get the same push and the same new
+// mass.
+// Catches: a push whose impulse or point is not converted, or is converted as a spin; a field
+// that is converted on the way in and not on the way out, or not at all (gravity, the pose of
+// a shape in its body, an angular velocity); the naive rotation; a conversion that is done
+// twice; a conversion done in the state, so that a Unity peer and another one could never
+// compare hashes; a C layer that passes a field in another's place; a batch copy in another
+// order than ascending slots.
 // Negative check (N-oracle): for each of the five wrong maps, a world whose numbers were
 // converted with it has another state hash.
 #[test]
@@ -466,8 +507,8 @@ fn at_05_01_a_unity_world_is_the_mirror_of_an_engine_world() {
             };
             let (unity, bodies) = world_of(&desc_of(abi::UNITY, gravity, rate_hz), &all);
             let (engine_desc, engine_all) = with(&mirror::UNITY);
-            let (engine, _) = world_of(&engine_desc, &engine_all);
-            let mut rust = rust_world(&engine_desc, &engine_all);
+            let (engine, engine_bodies) = world_of(&engine_desc, &engine_all);
+            let (mut rust, rust_bodies) = rust_world(&engine_desc, &engine_all);
 
             for tick in 0..=TICKS {
                 let want = rust.state_hash().expect("state_hash of a healthy world");
@@ -482,6 +523,19 @@ fn at_05_01_a_unity_world_is_the_mirror_of_an_engine_world() {
                     "{at}, tick {tick}: the world that converts from Unity's axes"
                 );
                 mirrored(&abi::states(unity), &bodies, &abi::states(engine));
+                let given = between(&mut rng);
+                give(unity, &bodies, &given, None);
+                give(engine, &engine_bodies, &given, Some(&mirror::UNITY));
+                let turned = |x| v((mirror::UNITY.vector)(x));
+                rust.apply_impulse(
+                    rust_bodies[given.pushed],
+                    turned(given.impulse),
+                    turned(given.point),
+                )
+                .expect("apply_impulse refused a valid push");
+                let mass = BodyMass::Total(given.mass);
+                rust.set_body_mass(rust_bodies[given.weighed], mass)
+                    .expect("set_body_mass refused a valid mass");
                 abi::steps(unity, 1);
                 abi::steps(engine, 1);
                 rust.step().expect("World::step");

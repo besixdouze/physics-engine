@@ -2,8 +2,8 @@
 //! (`docs/ROADMAP.md`, "Every gate"; `docs/spec/ACCEPTANCE.md` AT-03-09).
 //!
 //! The scenes of this phase are worlds that a host drives through the C interface, in
-//! Unity's axes, with masses that the host sets and changes between ticks, bodies that come
-//! and go. On one platform, in one build profile, the test:
+//! Unity's axes, with masses that the host sets and changes between ticks, pushes, bodies that
+//! come and go. On one platform, in one build profile, the test:
 //! 1. runs each scene twice in the same process and compares, after every tick, the state
 //!    hash and the bytes of every pose that the host reads;
 //! 2. writes the hashes as text lines to `target/tmp/p05-hashes-<os>-<arch>-<profile>.txt` and
@@ -95,13 +95,19 @@ fn drawn_shape(rng: &mut Rng) -> ShapeDesc {
     }
 }
 
-/// The bytes of every record, field by field, as one hash.
-fn hash_of_states(world: u64) -> u64 {
+/// The bytes of every record, field by field, as one hash. `made` holds every handle the host
+/// got, in the order it got them.
+fn hash_of_states(world: u64, made: &[u64]) -> u64 {
     let mut bytes = Vec::new();
     for s in states(world) {
-        // The C handle names the world it belongs to, so two runs have other handles: the
-        // slot and the generation are the same (PLAN.md section 5).
-        bytes.extend((s.body & 0xFFFF_FFFF_00FF_FFFF).to_le_bytes());
+        // A handle names the world it belongs to, and no two worlds of a process share one
+        // (PLAN.md section 5), so two runs have other handles. A host knows a body by when it
+        // made it, and that is the same in both.
+        let body = made
+            .iter()
+            .rposition(|&handle| handle == s.body)
+            .unwrap_or_else(|| panic!("{:#018x} names no body the host made", s.body));
+        bytes.extend((body as u64).to_le_bytes());
         for x in (s.position.iter().chain(&s.rotation))
             .chain(&s.linear_velocity)
             .chain(&s.angular_velocity)
@@ -136,14 +142,16 @@ fn run(seed: u64, scene: usize, nudge: bool) -> Run {
         }
         made.push(b);
     }
+    // Every handle ever, the dead ones too; `made` holds the living ones.
+    let mut ever = made.clone();
     let mut out = Run {
         state: vec![hash(w)],
-        poses: vec![hash_of_states(w)],
+        poses: vec![hash_of_states(w, &ever)],
     };
     for _ in 0..TICKS {
-        // What a host does between ticks: a new mass, a body less, a body more.
+        // What a host does between ticks: a new mass, a body less, a body more, a push.
         let k = rng.int(0, made.len() as i64 - 1) as usize;
-        match rng.int(0, 5) {
+        match rng.int(0, 7) {
             0 | 1 => {
                 let mass = f(&mut rng, 0.05, 500.0);
                 // SAFETY: a handle may be any number.
@@ -153,13 +161,21 @@ fn run(seed: u64, scene: usize, nudge: bool) -> Run {
                 // SAFETY: a handle may be any number.
                 assert_eq!(unsafe { phys_body_destroy(w, made[k]) }, OK);
                 made[k] = body(w, &drawn_body(&mut rng));
+                ever.push(made[k]);
                 shape(w, made[k], &drawn_shape(&mut rng));
+            }
+            3 | 4 => {
+                let (impulse, point) = (vector(&mut rng, 50.0), vector(&mut rng, 12.0));
+                // Some of these bodies are dynamic and have neither a shape nor a set mass:
+                // such a body takes no push (D-039).
+                let status = push(w, made[k], impulse, point);
+                assert!(status == OK || status == UNSUPPORTED, "a push: {status}");
             }
             _ => {}
         }
         steps(w, 1);
         out.state.push(hash(w));
-        out.poses.push(hash_of_states(w));
+        out.poses.push(hash_of_states(w, &ever));
     }
     destroy(w);
     out

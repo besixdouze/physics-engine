@@ -168,7 +168,7 @@ fn wrong_models(parts: &[Part], total: f64) -> [(&'static str, Props); 3] {
 // Catches: an engine that stores the mass and keeps the old inertia, so that a heavy box
 // spins like a light one; a centre of mass moved to the body's origin; a set mass that is
 // multiplied by the number of shapes, or lost when a shape is attached or removed; a mass that
-// cannot be given back to the densities.
+// cannot be given back to the densities; a mass that is reported and that a push does not find.
 // Negative checks (N-oracle): three wrong models (`wrong_models`) are refused; the rule of the
 // oracle gives the numbers Unity gave.
 #[test]
@@ -254,6 +254,30 @@ fn at_05_04_a_set_mass_with_shapes() {
                 before,
                 "{at}: a new mass moved the body or changed its velocity"
             );
+            // A push finds the new mass and the new inertia, and not only the report does
+            // (the rule of AT-03-11, with the numbers that were held to the oracle above).
+            let rng = d.rng();
+            let impulse = v3_of(v3_to_f32(scale(rng.unit_vec(), rng.log_range(0.01, 100.0))));
+            let point = v3_of(v3_to_f32(scale(rng.unit_vec(), rng.range(0.0, 5.0))));
+            let stored = push::stored_of(&base::reported(&world, late));
+            let start = Pose {
+                origin: base::v3(before.position),
+                q: base::q4(before.rotation),
+                v: base::v3(before.linear_velocity),
+                w: base::v3(before.angular_velocity),
+            };
+            world
+                .apply_impulse(late, base::vec3(impulse), base::vec3(point))
+                .unwrap_or_else(|why| panic!("{at}: an impulse on a set mass: {why:?}"));
+            let state = world.body_state(late).expect("body_state");
+            let after = (
+                base::v3(state.linear_velocity),
+                base::v3(state.angular_velocity),
+            );
+            let rule = push::impulse_rule(&stored, &start, impulse, point, after, PUSH_ULP);
+            if let Err(why) = rule {
+                panic!("{at}: a push on a set mass of {total} kg: {why}");
+            }
 
             // A shape goes: the mass stays, and the rest shares it.
             if parts.len() > 1 {
@@ -679,6 +703,14 @@ fn at_05_04_the_c_interface_sets_the_same_mass() {
                     .set_body_mass(body, BodyMass::Total(mass))
                     .expect("set_body_mass refused a valid mass");
                 same(&world, "a new mass");
+                let (impulse, point) = ([0.25 * mass, 0.0, -0.5 * mass], [0.5, 1.0, -0.25]);
+                let status = abi::push(c_world, c_body, impulse, point);
+                assert_eq!(status, abi::OK, "{at}: phys_body_apply_impulse");
+                let turned = |x| base::vec3(v3_of(x));
+                world
+                    .apply_impulse(body, turned(impulse), turned(point))
+                    .expect("apply_impulse refused a valid push");
+                same(&world, "a push");
                 abi::steps(c_world, 1);
                 base::plain_step(&mut world);
                 same(&world, "a step");

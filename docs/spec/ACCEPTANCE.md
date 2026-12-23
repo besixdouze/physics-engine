@@ -1134,27 +1134,55 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
   by a C# test with values computed by Unity's own `Quaternion` maths.
 - Step and platforms: Rust part: no stepping, all four. Unity part: 60 Hz, your machine
   (Windows x86_64, Unity 6000.3).
-- Ranges: 1e4 random rotations, vectors and angular velocities.
+- Ranges: 1e4 random rotations, vectors and angular velocities. The whole way through the C
+  interface: for each seed, at 60 and 120 Hz, one world of 300 bodies and 60 ticks; fewer
+  than the 100 cases of section 1, because the case there is a body and a tick. Unity part:
+  64 balls whose centre of mass is away from the body's origin, 60 ticks, spins up to
+  1.04 rad/s. The spins are slow because the expected values are the exact motion: the
+  engine's own turn falls short by `(w h)^2 / 12` of the angle (`MATH.md` 3.3), which at
+  faster spins is more than 1e-5; AT-03-04 is the test of that error. A second Unity scene
+  has no solution in closed form: 24 boxes with three different moments, under gravity and
+  damping, 120 ticks, two pushes off the centre in every tick and a new mass in every third.
+  Half of the pushes and masses go to the library past the C# package.
 - Expected: "convert, then rotate in Unity's convention" equals "rotate, then convert";
-  converting there and back is the identity. In Unity: `Transform.position`, `rotation`
-  and the reported angular velocity equal the computed ones (check script section K).
-- Tolerance: there and back: bit for bit. Commuting rule: 4 ulp. Unity part: 1e-5. Reason:
-  the mapping only changes signs and order; Unity's own maths is `f32`.
+  converting there and back is the identity. A world that is given Unity's numbers has the
+  same state hash, after every tick, as a world that is given the converted numbers, and
+  what it reports is their mirror (both parts). In Unity: `Transform.position`, `rotation`
+  and the reported angular velocity equal the computed ones (check script section K). In the
+  second scene the expected values are the library's own, from a world with the engine's
+  axes that the test makes and steps through the C interface without the package: the same
+  commands and the same number of ticks. After every tick the state hashes are equal, every
+  state the package reports is the mirror of that world's, and the Transforms show it. A
+  world whose tick is more than 1,000 ns away from Unity's fixed step is refused.
+- Tolerance: there and back: bit for bit. Commuting rule: 4 ulp. Unity part: 1e-5; in the
+  second scene the reported states bit for bit. Reason: the mapping only changes signs and
+  order; Unity's own maths is `f32`.
 - Catches: the naive `(x, y, -z, w)` rotation rule (wrong by up to the full vector); angular
-  velocity treated as an ordinary vector.
-- Negative check: N-oracle with the naive rule must be rejected.
+  velocity treated as an ordinary vector; a C# layer that works out the motion itself, by
+  formula or by an integrator of its own.
+- Negative check: N-oracle with the naive rule must be rejected; so must the closed form of
+  a free motion in the second scene.
 
 **AT-05-02. Panic and bad handles** (G5.2)
 - Setup: two worlds in one process, called through the C interface.
-- Step and platforms: your machine in the Unity editor; the same as a C program in CI on
-  the three native platforms.
+- Step and platforms: your machine in the Unity editor; the same in CI on the three native
+  platforms, from a Rust program that declares the C functions and structs for itself. (A
+  C++ program comes with AT-16-01.)
 - Ranges: handles that are null, stale (destroyed), of the wrong kind, from the other
-  world, and 1e4 random 64-bit values.
+  world, and 1e4 random 64-bit values, for each seed, given to every call that takes a
+  handle. Handles of a destroyed world, in the world that took its place: with 63 other
+  worlds alive, so that the place is used again at once, 120 rounds for each seed with
+  bodies and shapes that come and go, then 70,000 worlds in one place, then three worlds one
+  after the other whose one slot is used 70,000 times (more than 16 bits can count, both
+  ways). Calls with two faults, along the documented order of the checks.
 - Expected: `phys_debug_force_panic` returns the `Panic` code; the editor is still running;
   that world reports `WorldPoisoned` afterwards and the other world still works. Every bad
-  handle returns `InvalidHandle`. Never a crash.
+  handle returns `InvalidHandle`. A handle of a destroyed world is refused by every later
+  world of the process, however many there were; no handle is ever given twice. Of two
+  faults the one that is checked first is reported. Never a crash.
 - Tolerance: none. Reason: a crash or a wrong code is a failure outright.
-- Catches: a panic that crosses the C boundary; an index used without a check.
+- Catches: a panic that crosses the C boundary; an index used without a check; a body of a
+  destroyed world that is taken for a body of the next one.
 - Negative check: N-mutation: remove the panic guard from one export in a throwaway copy;
   the test process then aborts, which the harness records as a failure.
 
@@ -1166,8 +1194,60 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
   is unchanged.
 - Tolerance: none.
 - Catches: results that silently differ under a host's float settings.
-- Negative check: with the default settings the probe must not fire in 10,000 steps;
-  N-mutation: remove the probe, and the test fails because the step runs.
+- Negative check: with the default settings the probe must not fire in 10,000 steps, and
+  neither in the Unity editor, on its main thread, on a managed thread and on the thread of
+  a job; N-mutation: remove the probe, and the test fails because the step runs.
+
+**AT-05-04. A mass that the host sets** (known limit K21; found missing)
+- Setup: bodies whose mass is set as Unity's `Rigidbody.mass` is, at creation and later,
+  before and after their shapes are attached; bodies with a set mass and no shape.
+- Step and platforms: 60 Hz; all four. In Unity: the mass of the component is the mass of
+  the body (state hash against a world made by hand).
+- Ranges: masses 0.01 to 10,000 kg, log-uniform; the shapes and compounds of AT-03-02;
+  impulses 1e-3 to 1e3 N s at points up to 5 m from the centre; 100 cases for each seed.
+- Expected: the mass is the one that was set; the centre of mass is that of the shapes; the
+  inertia is that of the shapes times (the set mass / the mass of the shapes), so the
+  densities only say how the shapes share the mass. With no shape the centre is the body's
+  origin and the three moments are 1 kg m^2, as measured in Unity 6000.3.9f1. The mass
+  stays set when shapes come and go and while the body is static or kinematic, until it is
+  given back to the densities. It is in the image, the rollback snapshot and the state hash.
+  A mass that is not positive and finite, or whose inverse is not finite, is
+  `InvalidArgument` and nothing changes. The C interface gives the same state.
+- Tolerance: mass, centre and moments: AT-03-02's. An impulse: AT-03-11's. Refusals and
+  state: none. Reason: the same rules on the same numbers.
+- Catches: a heavy box that keeps a light one's inertia; a mass that is lost when a shape is
+  attached, when a world is loaded or when a snapshot is restored; a body with a mass and no
+  shape that takes no push; a bad mass that is pulled to a smallest value without a word; a
+  C layer that puts the mass in another field.
+- Negative check: N-oracle: the rule gives the numbers measured in Unity for three bodies of
+  box colliders; a model that sets the mass and leaves the inertia, one that gives every
+  shape the same share and one that does not use the densities must each be rejected in at
+  least 9 of 10 cases where they differ from the rule.
+
+**AT-05-05. A system without memory** (finding m10 of the Phase 3 gate review)
+- Setup: an allocator that refuses. Each part runs in a process of its own, because a
+  refusal that nobody handles ends the process.
+- Step and platforms: no stepping; the three native platforms.
+- Ranges: `World::new`, `reserve` of every kind, reading an image, building a hull, adding
+  it to a table, saving a rollback snapshot: the k-th request for memory is refused, alone
+  and with all after it, for every k until the call gets all it asks for; 100 cases for each
+  seed. The same, for every request however small, inside the calls of the C interface that
+  make something: `phys_world_create`, `phys_body_create`, `phys_shape_create`; and in
+  `phys_body_set_mass` and `phys_body_apply_impulse`. Worlds of 2^23 and 2^24 bodies, shapes
+  or pairs with at most 64 MiB in one piece, also through the C interface. `reserve` of
+  assets may ask for nothing, because the asset list takes its room later (`ARCHITECTURE.md`
+  4.1).
+- Expected: `OutOfMemory`, code 15. The process goes on; the world, the table or the
+  snapshot is what it was; `capacity` says what it said; the same call succeeds later.
+  Through the C interface: the out-handle is not written, the state hash is the same, the
+  last error says 15, and after 128 refused worlds all 64 can still be made.
+- Tolerance: none.
+- Catches: today's end of the process; a capacity that is raised before the room is there; a
+  save that leaves half a snapshot; a refusal that is ignored; a small request of the C
+  layer itself (a box, a message) that ends the process; a place in the registry lost by a
+  refused world.
+- Negative check: N-oracle: each call that makes a world does ask for memory, and succeeds
+  when it gets it.
 
 ### Phase 6. Narrow-phase for convex shapes
 

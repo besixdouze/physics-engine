@@ -1,6 +1,6 @@
 //! Gate item E6 in Phase 5: "No heap allocation inside `World::step()` after warm-up"
-//! (`docs/ROADMAP.md`, "Every gate"), for the calls a host makes in every frame: the step and
-//! the copy of the poses through the C interface.
+//! (`docs/ROADMAP.md`, "Every gate"), for the calls a host makes in every frame: the step, the
+//! copy of the poses, a push and a new mass through the C interface.
 //!
 //! A test binary of its own with one test in it: `support/p04_counting.rs` replaces the global
 //! allocator.
@@ -43,6 +43,7 @@ fn e6_the_calls_of_every_frame_allocate_nothing() {
             counts[0] > 0,
             "N-oracle: making a world is not counted as allocating"
         );
+        let mut bodies = Vec::new();
         for k in 0..BODIES {
             let speed = rng.range(0.0, 10.0);
             let given = BodyDesc {
@@ -55,12 +56,14 @@ fn e6_the_calls_of_every_frame_allocate_nothing() {
             };
             let b = body(w, &given);
             shape(w, b, &shape_desc());
+            bodies.push(b);
         }
         steps(w, WARM_UP);
         let mut out = vec![NO_STATE; BODIES as usize];
         let (mut count, mut pairs) = (0u32, 0u64);
         for tick in 0..TICKS {
             let mut report = step_report();
+            let pushed = bodies[tick % bodies.len()];
             let (statuses, counts) = watch(|| {
                 // SAFETY: the pointers are to living values of the declared types, and the
                 // buffer holds `BODIES` records.
@@ -71,12 +74,14 @@ fn e6_the_calls_of_every_frame_allocate_nothing() {
                         // A refusal is an everyday answer too.
                         phys_bodies_copy_states(w, out.as_mut_ptr(), 1, 64, &mut count),
                         phys_world_step(0, &mut report),
+                        push(w, pushed, [0.0, 0.5, 0.0], [0.0; 3]),
+                        phys_body_set_mass(w, pushed, 1.0 + tick as f32),
                     ]
                 }
             });
             assert_eq!(
                 statuses,
-                [OK, OK, BUFFER_TOO_SMALL, INVALID_HANDLE],
+                [OK, OK, BUFFER_TOO_SMALL, INVALID_HANDLE, OK, OK],
                 "seed {seed:#x}, tick {tick}"
             );
             assert_eq!(
