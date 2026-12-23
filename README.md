@@ -4,14 +4,18 @@ A 3D rigid-body physics engine, written from scratch in Rust, for developers of 
 Unity comes first, Unreal later.
 
 > **Status: early. Bodies move, the engine finds which ones are near each other, and nothing
-> collides yet.** There is nothing to install: the Unity package in `integrations/unity` is an
-> outline, and every call in it fails. Nothing under "Planned" works today.
+> collides yet.** A first Unity package moves such bodies in the Unity editor on Windows. It was
+> built in phase 5, no second reviewer has looked at it yet, and it is a check of the way from
+> Rust into Unity, not something to make a game with. Nothing under "Planned" works today.
 
 Every item below names the test that shows it, and says what that test measures.
-- A name that starts with `at_` is a locked acceptance test in `acceptance/tests/`. Run
-  them with `cargo test -p phys_acceptance --locked` (and the same with `--release`).
+- A name that starts with `at_` or `e6_` is a locked acceptance test in `acceptance/tests/`.
+  Run them with `cargo test -p phys_acceptance --locked` (and the same with `--release`).
 - A name with a crate in front of it is a unit test inside that crate. Run those with
   `cargo test -p <crate> --locked`.
+- A name that starts with `AT_` is a locked test that runs inside the Unity editor
+  (`integrations/unity/com.physics-engine.unity/Tests/`). The package's own README says how
+  to run them.
 - Every test draws its inputs from fixed seeds. A limit below holds for those inputs.
 
 **Nothing collides.** Bodies pass through each other and through the ground. There are no
@@ -55,8 +59,8 @@ approved on 2026-12-13):
   `at_03_02_hull_and_compound_against_two_oracles`,
   `at_03_02_compound_without_a_destroyed_part`). A convex hull has at most 64 corners,
   counted on the hull and not on the points given (`at_03_12_bad_numbers_are_refused`).
-  **Limit:** a body's mass comes only from its shapes. A mass set directly on a body is
-  planned (see "Planned").
+  **Limit:** what passed its gate takes a body's mass only from its shapes. A mass set
+  directly on a body is built and not yet reviewed (see "Built in phase 5" below).
 - **Bodies that move** (crate `phys_world`), at a fixed timestep.
   - Free fall follows the formula of the integrator (semi-implicit Euler) at 30, 60, 120
     and 240 ticks per second (`at_03_01_free_fall_matches_the_integrator`). **Limit:**
@@ -158,22 +162,109 @@ thread, release build; 2026-12-15 and 16, commits ad3b1a8 and 8b0428b), all medi
 
 Nothing collides in these scenes, so the numbers say nothing about a scene with contacts.
 
+## Built in phase 5, not yet through its gate
+
+Built on 2026-12-22 and 23. **No second reviewer has looked at this and it is not approved.**
+Every test named here passed on one Windows PC (x86_64), in a debug and in a release build;
+the Unity tests in the Unity editor 6000.3.9f1 on that PC. Still nothing collides.
+
+- **A mass set directly on a body**, with or without shapes, as Unity's `Rigidbody.mass`
+  (`BodyMass::Total`, `World::set_body_mass`). With shapes, the shapes say where the mass
+  is: their centre of mass, and their inertia scaled to the set mass
+  (`at_05_04_a_set_mass_with_shapes`). Without a shape, the centre is the body's origin and
+  the inertia is 1 kg m^2 about each axis, as Unity gives a `Rigidbody` without a collider;
+  a push on such a body acts (`at_05_04_a_set_mass_without_a_shape`). `BodyMass::Total`
+  with a mass that is zero, negative, not a number, or too small to have a finite inverse is
+  refused and changes nothing, and a set mass is kept while the body is static or kinematic
+  (`at_05_04_what_is_refused_and_what_is_kept`). It is part of the state hash, the image and
+  the rollback snapshot (`at_05_04_the_set_mass_is_state`). **The image has format version
+  3 for it; an image of version 2 is no longer loaded.**
+- **No memory is an error, not the end of the program.** Every call that takes memory asks
+  for it first and returns `OutOfMemory` when the system says no: a new world, `reserve`,
+  loading an image, saving a rollback snapshot, registering a convex hull
+  (`at_05_05_a_world_without_memory`, `at_05_05_images_snapshots_and_hulls_without_memory`,
+  `at_05_05_huge_worlds`). **Limit:** the tests refuse memory with an allocator of their own.
+  A system that hands out memory it does not have (Linux does by default) says yes and ends
+  the program later, at the first write; nothing here can change that.
+- **A C interface** (crate `phys_ffi`, 14 functions, version 1.0): make and destroy a world,
+  step it, make and destroy bodies and shapes (sphere, box, capsule), set a mass, push a
+  body with an impulse, read every body's position, rotation and velocities in one call,
+  the state hash, the last error.
+  - **A caller in Unity's axes** (left-handed) gets the mirror picture of the same world,
+    bit for bit: positions, rotations and both velocities
+    (`at_05_01_the_conversion_functions`,
+    `at_05_01_a_unity_world_is_the_mirror_of_an_engine_world`).
+  - **A wrong handle is refused**, not followed: zero, a random number, the wrong kind, a
+    handle of another world, of a destroyed body or of a destroyed world
+    (`at_05_02_bad_handles`, `at_05_02_handles_of_destroyed_worlds`). A wrong argument is an
+    error and changes nothing (`at_05_02_bad_arguments`, `at_05_02_two_faults_in_one_call`).
+  - **A panic inside the library becomes an error code.** The program that called goes on;
+    that one world answers `WorldPoisoned` from then on and other worlds are untouched
+    (`at_05_02_forced_panic`).
+  - A full world, and the 65th world of a process, are errors that say what was full
+    (`at_05_02_room_and_the_last_error`, `at_05_02_every_world_there_is`). A second call
+    into a world while one is running returns `Busy` (`at_05_02_two_calls_at_once`).
+  - **A thread with other float settings is refused** (another rounding mode, flush to
+    zero, denormals are zero) by every call that would change a world, because its results
+    would differ from other computers' (`at_05_03_float_environment`).
+  - The mass set through C is the mass set in Rust; a mass of 0 there means "from the
+    shapes" (`at_05_04_the_c_interface_sets_the_same_mass`). No memory is an error there
+    too (`at_05_05_the_c_interface_without_memory`).
+  - **The calls of every frame allocate nothing:** the step and the reading of all bodies
+    (`e6_the_calls_of_every_frame_allocate_nothing`).
+  - **Limits:** no convex hull (the call answers `Unsupported`), no force or torque (one
+    impulse call), no queries, no snapshots, no call that moves a body to a new place. The
+    handles are good in one process only. There is no C header file yet.
+- **The same hashes for scenes driven through the C interface in Unity's axes**, with masses
+  that change, pushes, and bodies that come and go: twice in one run, and in a debug and a
+  release build (`at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_5`; two files
+  of 169 lines with the same bytes). **Limit: not compared between systems.** CI does not
+  read this file yet.
+- **A Unity package** (`integrations/unity/com.physics-engine.unity`): two components, a world
+  and a body, and a thin C# layer with no physics in it. Its README has what it does, how to
+  try it, and its limits. Nine tests in the Unity editor:
+  - A scene is moved by the native library, and tilted bodies spin as Unity's own maths says
+    (`AT_05_01_ASceneOfTiltedSpinsFollowsUnitysOwnMaths`,
+    `AT_05_01_ThePushedSceneMovesAsTheLibrarySays`,
+    `AT_05_01_ATickThatIsNotUnitysIsRefused`).
+  - A forced panic is one error in the Console and the editor goes on; bad handles are
+    refused; the C# structs have the library's byte layout
+    (`AT_05_02_AForcedPanicIsAnErrorAndTheEditorGoesOn`, `AT_05_02_BadHandlesAreRefused`,
+    `AT_05_02_HandlesOfADestroyedWorldAreRefusedInItsPlace`,
+    `AT_05_02_TheVersionAndTheLayoutOfEveryStruct`).
+  - 10,000 steps give the same state on Unity's main thread, a managed thread and a job
+    worker thread (`AT_05_03_TenThousandStepsOnEachKindOfUnityThread`). The mass of the
+    component is the mass of the body (`AT_05_04_TheMassOfTheComponentIsTheMassOfTheBody`).
+  - **Limits:** the Unity editor 6000.3.9f1 on Windows x64 and nothing else. **No built
+    player was tested**, with Mono or IL2CPP. The native library is not in the repository;
+    a script builds it. Unity's own physics (`Rigidbody`, colliders, `Physics.Raycast`) does
+    not see these bodies.
+- **Not built, and looked into:** whether the engine could sit behind Unity's own `Rigidbody`
+  and colliders, as a physics backend. A throwaway plugin outside this repository was
+  registered in two editors. Unity 6000.3.9f1 lists it and cannot select it. Unity 6000.7.1f1
+  selects it in the editor and in a built Windows player, and then sends commands that this
+  engine cannot answer yet. The report is `docs/phases/phase-05/SPIKE.md`.
+
+**Measured on the same PC** (`docs/benchmarks/BENCHMARKS.md`, section 9; 2026-12-23, commit
+763192b), all medians, with the C functions called from Rust inside one program:
+- A step through the C interface takes as long as the Rust call, from 100 to 1,000 bodies
+  (1.76 ms at 1,000 in this benchmark's scene). One call costs about 16 ns more than the
+  Rust call.
+- Reading all 1,000 bodies in one call takes 0.014 ms.
+- **A call from C# was not measured**, and neither was a frame of a Unity scene.
+
 ## Planned (not built)
 
 - Collision between spheres, boxes, capsules and convex hulls, plus static triangle meshes
   for levels
 - Contacts, friction, stacking, joints, sleeping, fast-moving bodies
-- A mass set directly on a body, with or without shapes (as Unity's `Rigidbody.mass`).
-  Today a body's mass comes only from its shapes and their densities
-- An error instead of the end of the program when the computer has no memory for a world with
-  very large limits. Today such a `World::new` ends the program
 - Identical results from identical inputs across the tested platforms, with the platforms
   listed
 - Session record and replay
 - Grab, carry, rope and ragdoll tools for co-op games
-- A Unity package (Windows first) built on a C interface; Unreal later. The outline of both and
-  their tests are in the repository (`crates/phys_ffi`, `integrations/unity`); the bodies of
-  the functions are not written
+- The rest of the C interface (queries, forces, snapshots, events, convex hulls, a header
+  file), a Unity package that a game can use, built players, other systems than Windows;
+  Unreal later
 - A small web preview
 
 ## What it will not do
@@ -186,6 +277,10 @@ the simulation. Your game decides what to send, show and play.
 There is nothing to install yet. The Rust crates are not published. This section will be
 written with the first Unity version (roadmap phase 11) and tested by following it in a new
 project.
+
+For a look at the phase 5 package in the Unity editor, on Windows: the steps are in
+`integrations/unity/com.physics-engine.unity/README.md`, with two scenes to open. They were
+followed by the build run without a window; nobody new to the project has followed them yet.
 
 ## Rules for this file
 

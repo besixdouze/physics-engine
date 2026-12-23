@@ -43,7 +43,7 @@ Labels as in `MATH.md`: VERIFIED, DERIVED, INFERENCE, UNVERIFIED, [PROPOSED].
 | 9 | `min`, `max`, `clamp` with `+0.0` and `-0.0`: Rust says either may be returned (VERIFIED, [Rust f32]) | The engine's own versions with one rule: `min(a, b)` is `b` if `b < a`, else `a`; `max(a, b)` is `b` if `b > a`, else `a`; `clamp` is built from them. The std methods are in the lint list | AT-03-03 (special points) |
 | 10 | NaN: sign and payload are not fixed in Rust or WebAssembly (VERIFIED, RESEARCH.md section 10) | A NaN is an error, never state. Inputs are validated at the API. Every awake body is checked for finite state at the end of a tick; failure returns `NonFinite` and poisons the world. A NaN is never hashed or written to a snapshot (BC-16) | AT-03-12 |
 | 11 | Denormal handling (flush-to-zero, denormals-are-zero) | The engine never changes the float environment. wasm cannot | row 12 |
-| 12 | The **host's** float environment: a game or editor thread may have set flush-to-zero or a rounding mode before calling in (INFERENCE; whether Unity's threads do is UNVERIFIED) | At each FFI call that steps or mutates, a short arithmetic probe checks that tiny values are not flushed and that rounding is to nearest. If not: `FpEnvironment`, nothing changes. The probe is plain arithmetic on values the compiler cannot fold [PROPOSED] | AT-05-03 |
+| 12 | The **host's** float environment: a game or editor thread may have set flush-to-zero or a rounding mode before calling in (INFERENCE; whether Unity's threads do is UNVERIFIED) | At each FFI call that steps or mutates, a short arithmetic probe checks that tiny values are not flushed and that rounding is to nearest. If not: `FpEnvironment`, nothing changes. The probe is plain arithmetic on values the compiler cannot fold. **Built in the Phase 5 build run** (`crates/phys_ffi/src/float_env.rs`; section 9, point 1) | AT-05-03 |
 | 13 | Padding bytes and uninitialised memory in a hash | The hash and the portable image are written field by field. Core crates forbid `unsafe`, so raw memory cannot be read as bytes | AT-03-08 (coverage test) |
 | 14 | Compiler and dependency versions | `rust-toolchain.toml` and `Cargo.lock` are pinned and locked. A new compiler is a new determinism version unless the hash job shows no change | AT-03-09 on the pinned toolchain; AT-15-01 |
 | 15 | History inside containers (the broad-phase tree; Box3D issue 186, VERIFIED in Phase 0) | The tree's shape is not state. The pair set is a pure function of the enlarged boxes and of the kinematic bodies' poses and velocities, and comes out sorted; queries sort their results (`MATH.md` 5.3, 5.4) | AT-04-02 (rebuild the tree mid-run) |
@@ -275,7 +275,12 @@ Not designed yet. The constraints any design must meet:
 
 1. Row 12. I do not know what float settings Unity's threads use. If the probe fires in
    normal use, the package needs a different answer (for example, stepping on its own
-   thread).
+   thread). **Since the Phase 5 build run (2026-12-23):** the probe is built
+   (`crates/phys_ffi/src/float_env.rs`; Rust test `at_05_03_float_environment`). In the Unity
+   editor 6000.3.9f1 on Windows x64 it did not fire in 10,000 steps on the main thread, on a
+   managed thread or on a job worker thread
+   (`AT_05_03_TenThousandStepsOnEachKindOfUnityThread`). A built player, Burst-compiled code
+   and every other system are still not known.
 2. Row 4. "Stable Rust has no fast-math" is from memory.
 3. Whether a 2 ulp maths module written here is the best use of time against porting one.
 4. FNV-1a's speed on megabyte states.
