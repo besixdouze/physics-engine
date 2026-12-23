@@ -6,9 +6,12 @@
 // for 60 Hz has 16666667. Two peers with those two ticks drift apart, so a game with peers sets
 // tickNanos itself.
 //
-// PLAN RUN OF PHASE 5: STUBS. Every body throws.
+// Nothing of the motion is worked out here: every number a Transform gets was copied out of the
+// library in the same FixedUpdate (docs/phases/phase-05/PLAN.md section 9.1).
 
 using System;
+using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
 
 namespace PhysicsEngine
@@ -30,36 +33,160 @@ namespace PhysicsEngine
         public uint maxShapes = 4096;
         public uint maxPairs = 65536;
 
-        static Exception Stub(string name)
-        {
-            return new NotImplementedException("Phase 5 build run: PhysWorldBehaviour." + name);
-        }
+        /// <summary>How far tickNanos may be from Unity's own step, in nanoseconds: FixedUpdate runs
+        /// at Unity's step, so a world with another tick would run at another speed than the game.</summary>
+        const double AllowedTickDifference = 1000.0;
 
-        /// <summary>The native world, made on first use and freed in OnDestroy.</summary>
+        PhysWorld world;
+        PhysStatus status;
+        bool destroyed;
+        // Looked up by handle only. Its order is used once, in OnDestroy, where it changes nothing.
+        readonly Dictionary<ulong, PhysBodyBehaviour> bodies = new Dictionary<ulong, PhysBodyBehaviour>();
+
+        /// <summary>The native world, made in Awake, or on first use if that comes earlier, and
+        /// freed in OnDestroy. Throws a PhysException each time while the world cannot be made, and
+        /// after OnDestroy.</summary>
         public PhysWorld World
         {
-            get { throw Stub(nameof(World)); }
+            get
+            {
+                if (world == null)
+                {
+                    if (destroyed)
+                    {
+                        // A world made now would have nobody to free it.
+                        throw new PhysException(
+                            PhysStatus.InvalidHandle, "the world component '" + name + "' was destroyed");
+                    }
+                    world = Make();
+                    status = PhysStatus.Ok;
+                }
+                return world;
+            }
         }
 
-        /// <summary>What the last call that failed in FixedUpdate returned, or Ok. After such a
-        /// failure the component logs one error and steps no more.</summary>
+        /// <summary>Ok, or what stopped this component: the status with which the world could not be
+        /// made, or the one a call in FixedUpdate returned. After such a failure the component has
+        /// logged one error and steps no more.</summary>
         public PhysStatus Status
         {
-            get { throw Stub(nameof(Status)); }
+            get { return status; }
+        }
+
+        PhysWorld Make()
+        {
+            double unity = Math.Round((double)Time.fixedDeltaTime * 1e9);
+            ulong tick = tickNanos != 0 ? tickNanos : (ulong)unity;
+            double difference = (double)tick - unity;
+            if (difference < -AllowedTickDifference || difference > AllowedTickDifference)
+            {
+                throw new PhysException(
+                    PhysStatus.InvalidArgument,
+                    "tickNanos is " + tick + " and Time.fixedDeltaTime is " + unity + " ns: more than "
+                    + AllowedTickDifference + " ns apart");
+            }
+            return new PhysWorld(new PhysWorldDesc
+            {
+                tickNanos = tick,
+                substeps = substeps,
+                gravity = gravity,
+                maxBodies = maxBodies,
+                maxShapes = maxShapes,
+                // Version 1.0 of the interface has no call that registers an asset.
+                maxAssets = 0,
+                maxPairs = maxPairs,
+            });
+        }
+
+        void Fail(PhysStatus failed, string what)
+        {
+            status = failed;
+            Debug.LogError("Physics Engine: " + what + ". The world of '" + name + "' steps no more.", this);
+        }
+
+        /// <summary>What the library recorded for the last call that failed, for the console.</summary>
+        string Recorded()
+        {
+            try
+            {
+                PhysErrorDetail detail = world.LastError(out string message);
+                return message.Length == 0
+                    ? " (last error of the world: " + detail.status + ")"
+                    : " (last error of the world: " + detail.status + ", \"" + message + "\")";
+            }
+            catch (PhysException)
+            {
+                return "";
+            }
         }
 
         void Awake()
         {
-            throw Stub(nameof(Awake));
+            if (world != null)
+            {
+                return;
+            }
+            try
+            {
+                world = Make();
+            }
+            catch (PhysException refused)
+            {
+                Fail(refused.Status, "the world was not made: " + refused.Message);
+            }
         }
 
         void FixedUpdate()
         {
-            throw Stub(nameof(FixedUpdate));
+            if (world == null || status != PhysStatus.Ok)
+            {
+                return;
+            }
+            PhysStatus stepped = world.Step(out _);
+            if (stepped != PhysStatus.Ok)
+            {
+                Fail(stepped, "phys_world_step returned " + stepped + Recorded());
+                return;
+            }
+            PhysStatus copied = world.CopyStates(out NativeSlice<PhysBodyState> states);
+            if (copied != PhysStatus.Ok)
+            {
+                Fail(copied, "phys_bodies_copy_states returned " + copied + Recorded());
+                return;
+            }
+            for (int k = 0; k < states.Length; k++)
+            {
+                PhysBodyState state = states[k];
+                if (bodies.TryGetValue(state.body, out PhysBodyBehaviour body))
+                {
+                    body.Show(state);
+                }
+            }
         }
 
         void OnDestroy()
         {
+            foreach (KeyValuePair<ulong, PhysBodyBehaviour> body in bodies)
+            {
+                body.Value.Forget();
+            }
+            bodies.Clear();
+            destroyed = true;
+            if (world != null)
+            {
+                world.Dispose();
+                world = null;
+            }
+        }
+
+        internal void Register(ulong handle, PhysBodyBehaviour body)
+        {
+            bodies[handle] = body;
+        }
+
+        internal void Unregister(ulong handle)
+        {
+            bodies.Remove(handle);
         }
     }
 }
