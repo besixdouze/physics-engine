@@ -1,7 +1,8 @@
 //! `phys_ffi`: the C ABI of the engine (`docs/BRIEF.md` section 12, `docs/spec/FFI.md`).
 //!
-//! **Plan run of Phase 5: signatures only.** Every function is an `unimplemented!()` stub
-//! (`docs/phases/phase-05/PLAN.md`, sections 3 and 4). Nothing here can be used yet.
+//! **Build run of Phase 5, in progress.** The conversion between the host's axes and the
+//! engine's works ([`convert`]). Every exported function is still an `unimplemented!()` stub
+//! (`docs/phases/phase-05/PLAN.md`, sections 3 and 4), so nothing can be called from C yet.
 //!
 //! Not a core crate. A C ABI needs `unsafe` code for raw pointers
 //! (`docs/spec/ARCHITECTURE.md` section 1), so this crate does not forbid it and has no copy
