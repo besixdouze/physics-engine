@@ -14,9 +14,9 @@ what is done and what is next. The report from the template replaces them when t
 
 | Step of PLAN.md section 2 | State | Commit |
 |---|---|---|
-| D-050; the start checks | done | this commit |
-| 1 handles as bits; `body_slots`, `body_at` | **next** | |
-| 2 the set mass | | |
+| D-050; the start checks | done | ffb8ecf |
+| 1 handles as bits; `body_slots`, `body_at` | done: two new unit tests of `phys_world` (102 pass); `to_bits`, `from_bits`, `body_slots`, `body_at` are no longer stubs | this commit |
+| 2 the set mass | **next** | |
 | 3 `OutOfMemory` | | |
 | 4 `phys_ffi`: the conversion | | |
 | 5 `phys_ffi`: the registry, the guard, the 14 functions | | |

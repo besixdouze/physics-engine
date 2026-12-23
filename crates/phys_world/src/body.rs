@@ -32,16 +32,15 @@ impl BodyHandle {
     }
 
     /// The handle as one number, for a host that keeps it in its own data: the C ABI.
-    /// `from_bits` gives it back.
+    /// `from_bits` gives it back. The number is `generation << 32 | index`.
     pub fn to_bits(self) -> u64 {
-        unimplemented!("Phase 5 build run: BodyHandle::to_bits")
+        self.0
     }
 
     /// Any number is taken. One that names no living body is a dead handle: every call with
     /// it returns `InvalidHandle`.
     pub fn from_bits(bits: u64) -> BodyHandle {
-        let _ = bits;
-        unimplemented!("Phase 5 build run: BodyHandle::from_bits")
+        BodyHandle(bits)
     }
 }
 
@@ -71,13 +70,12 @@ impl ShapeHandle {
 
     /// As [`BodyHandle::to_bits`].
     pub fn to_bits(self) -> u64 {
-        unimplemented!("Phase 5 build run: ShapeHandle::to_bits")
+        self.0
     }
 
     /// As [`BodyHandle::from_bits`].
     pub fn from_bits(bits: u64) -> ShapeHandle {
-        let _ = bits;
-        unimplemented!("Phase 5 build run: ShapeHandle::from_bits")
+        ShapeHandle(bits)
     }
 }
 
@@ -286,6 +284,37 @@ mod tests {
         // Handles of one slot order by generation, then by index.
         assert!(BodyHandle::new(5, 1) < BodyHandle::new(5, 2));
         assert!(BodyHandle::new(9, 1) < BodyHandle::new(5, 2));
+    }
+
+    #[test]
+    fn a_handle_goes_to_one_number_and_back() {
+        for (index, generation) in [(0u32, 1u32), (7, 1), (0x00ff_ffff, 2), (u32::MAX, u32::MAX)] {
+            let bits = (u64::from(generation) << 32) | u64::from(index);
+            let body = BodyHandle::new(index, generation);
+            assert_eq!(body.to_bits(), bits);
+            assert_eq!(BodyHandle::from_bits(bits), body);
+            let shape = ShapeHandle::new(index, generation);
+            assert_eq!(shape.to_bits(), bits);
+            assert_eq!(ShapeHandle::from_bits(bits), shape);
+        }
+        // Any number is taken, and comes back as it was given: the checks are the world's.
+        for bits in [
+            0u64,
+            1,
+            u64::MAX,
+            0x8000_0000_0000_0000,
+            0x0123_4567_89ab_cdef,
+        ] {
+            let body = BodyHandle::from_bits(bits);
+            assert_eq!(body.to_bits(), bits);
+            assert_eq!(
+                (body.index(), body.generation()),
+                (bits as u32, (bits >> 32) as u32)
+            );
+            assert_eq!(ShapeHandle::from_bits(bits).to_bits(), bits);
+        }
+        assert_eq!(BodyHandle::from_bits(0), BodyHandle::NONE);
+        assert_eq!(ShapeHandle::from_bits(0), ShapeHandle::NONE);
     }
 
     #[test]

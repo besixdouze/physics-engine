@@ -713,8 +713,12 @@ impl World {
     /// world, with whatever the arrays hold.
     pub fn body_state(&self, body: BodyHandle) -> Result<BodyState, PhysError> {
         let index = self.body_index(body)?;
-        let (hot, cold) = (&self.hot[index], &self.cold[index]);
-        Ok(BodyState {
+        Ok(Self::state_of(&self.hot[index], &self.cold[index]))
+    }
+
+    /// What `body_state` and `body_at` report of one body's two records.
+    fn state_of(hot: &BodyHot, cold: &BodyCold) -> BodyState {
+        BodyState {
             // Where the centre of mass is the origin, the stored position is the answer
             // to the bit, the sign of a zero included.
             position: if is_zero(cold.center_of_mass) {
@@ -726,25 +730,32 @@ impl World {
             linear_velocity: hot.linear_velocity,
             angular_velocity: hot.angular_velocity,
             asleep: hot.asleep(),
-        })
+        }
     }
 
     /// How many body slots have ever been used. Every body that exists is in one of the
     /// slots `0..body_slots()`; some of them may be empty. Also answers in a poisoned world.
-    ///
-    /// Plan run of Phase 5: a stub (`docs/phases/phase-05/PLAN.md` section 3).
     pub fn body_slots(&self) -> u32 {
-        unimplemented!("Phase 5 build run: World::body_slots")
+        // Never more than the capacity, which is a `u32` of at most 2^24.
+        self.hot.len() as u32
     }
 
     /// The body in a slot, or `None` if the slot is empty or there is no such slot. With
     /// `body_slots` this walks all bodies in ascending slot order without a list and without
-    /// allocating. Also answers in a poisoned world.
-    ///
-    /// Plan run of Phase 5: a stub (`docs/phases/phase-05/PLAN.md` section 3).
+    /// allocating. Also answers in a poisoned world. The state is the one `body_state` gives
+    /// for the same body, to the bit.
     pub fn body_at(&self, slot: u32) -> Option<BodyInfo> {
-        let _ = slot;
-        unimplemented!("Phase 5 build run: World::body_at")
+        let index = slot as usize;
+        let (hot, cold) = (self.hot.get(index)?, self.cold.get(index)?);
+        if !cold.in_use {
+            return None;
+        }
+        Some(BodyInfo {
+            body: BodyHandle::new(slot, cold.generation),
+            state: Self::state_of(hot, cold),
+            body_type: hot.body_type(),
+            enabled: hot.enabled(),
+        })
     }
 
     /// Sets origin, rotation and velocities. `wake` decides the sleep flag: `Wake` clears
@@ -1242,6 +1253,86 @@ mod tests {
             assert_eq!(world.set_asleep(dead, true), Err(PhysError::InvalidHandle));
         }
         assert_eq!(world.hot.len(), 4);
+    }
+
+    #[test]
+    fn the_walk_over_the_slots_finds_every_body_and_nothing_else() {
+        let mut world = world();
+        assert_eq!(world.body_slots(), 0);
+        assert_eq!(world.body_at(0), None);
+        // Five bodies that differ in everything the walk reports; the third has a shape
+        // off its origin, so its stored position is not its origin.
+        let types = [
+            BodyType::Dynamic,
+            BodyType::Static,
+            BodyType::Dynamic,
+            BodyType::Kinematic,
+            BodyType::Dynamic,
+        ];
+        let mut bodies = Vec::new();
+        for (k, body_type) in types.into_iter().enumerate() {
+            let desc = BodyDesc {
+                body_type,
+                position: v(k as f32, -2.0 * k as f32, 0.5),
+                linear_velocity: v(0.25, k as f32, -1.0),
+                angular_velocity: v(0.0, 0.5, k as f32),
+                enabled: k != 3,
+                ..BodyDesc::default()
+            };
+            bodies.push(world.create_body(&desc).expect("room"));
+        }
+        let off_centre = ShapeDesc {
+            local_position: v(0.5, 0.25, -0.125),
+            ..sphere(0.5)
+        };
+        world.create_shape(bodies[2], &off_centre).expect("room");
+        world.set_asleep(bodies[4], true).expect("alive");
+        world.destroy_body(bodies[1]).expect("alive");
+
+        let check = |world: &World, alive: &[BodyHandle]| {
+            assert_eq!(world.body_slots(), 5);
+            let mut found = Vec::new();
+            for slot in 0..world.body_slots() {
+                let Some(info) = world.body_at(slot) else {
+                    continue;
+                };
+                // The slot is the handle's, and the state is `body_state`'s to the bit.
+                assert_eq!(info.body.index(), slot);
+                let state = world.body_state(info.body).expect("alive");
+                assert_eq!(info.state, state);
+                assert_eq!(
+                    info.state.position.x.to_bits(),
+                    state.position.x.to_bits(),
+                    "slot {slot}"
+                );
+                let hot = &world.hot[slot as usize];
+                assert_eq!(info.body_type, hot.body_type());
+                assert_eq!(info.enabled, hot.enabled());
+                found.push(info.body);
+            }
+            assert_eq!(found, alive);
+            // Beyond the slots there is nothing, however far.
+            for slot in [5, 6, 8, 1 << 24, u32::MAX] {
+                assert_eq!(world.body_at(slot), None);
+            }
+        };
+        check(&world, &[bodies[0], bodies[2], bodies[3], bodies[4]]);
+        let info = world.body_at(3).expect("a body");
+        assert_eq!((info.body_type, info.enabled), (BodyType::Kinematic, false));
+        assert!(world.body_at(4).expect("a body").state.asleep);
+        // The origin, not the stored centre of mass.
+        let info = world.body_at(2).expect("a body");
+        assert!(near(info.state.position, v(2.0, -4.0, 0.5), 1.0e-6, 4.0));
+        assert_ne!(world.hot[2].position, info.state.position);
+
+        // A slot that is used again shows the new body, with the new generation.
+        let again = world.create_body(&BodyDesc::default()).expect("room");
+        assert_eq!((again.index(), again.generation()), (1, 2));
+        check(&world, &[bodies[0], again, bodies[2], bodies[3], bodies[4]]);
+
+        // It also answers in a poisoned world.
+        world.poisoned = true;
+        check(&world, &[bodies[0], again, bodies[2], bodies[3], bodies[4]]);
     }
 
     #[test]
