@@ -1,9 +1,11 @@
 # The C interface (FFI)
 
-Phase 1, written 2026-12-02. **Status: proposed.** Since the Phase 5 plan run (2026-12-16) the
-14 functions of that phase and their structs exist as stubs; none of them works yet. What that
-phase builds, byte for byte, is `docs/phases/phase-05/PLAN.md` section 4. Notes marked "Phase 5,
-D-048" or "D-049" below are approved and not built yet.
+Phase 1, written 2026-12-02. **Status: proposed, but for ABI 1.0.** The Phase 5 build run
+(2026-12-22 and 23) built the 14 functions of that phase and their structs (`crates/phys_ffi`):
+what they are, byte for byte, is `docs/phases/phase-05/PLAN.md` section 4, and the tests are
+AT-05-01 to AT-05-06. Notes marked "Phase 5", "D-048" or "D-049" below are built, unless the
+note itself names a later phase. Everything else in this document is still a proposal: the
+other functions of section 13, the batch calls of section 6, sections 7 and 11.
 
 `phys_ffi` is a C library (`cdylib`) around `phys_world` and `phys_toolkit`. Unity's C#
 wrapper, a later Unreal plugin and the C++ test program all use the same functions.
@@ -86,6 +88,15 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
   `BadImage` the stage and byte offset; for `Panic` the message.
 - The C# wrapper turns statuses into exceptions only in editor and development builds
   [PROPOSED]. In release builds it returns them, because exceptions allocate.
+  **As built in Phase 5 this is not so, and it waits for the user's answer (D-053, point 1):**
+  the wrapper does the same in every build. A method that has a status to return returns it
+  and never throws (`Step`, `CreateBody`, `CreateShape`, `DestroyBody`, `DestroyShape`,
+  `SetMass`, `ApplyImpulse`). A `PhysException` with the status comes only where there is
+  nothing to return a status in: the constructor of `PhysWorld`, `StateHash`, `ReadStates`,
+  `LastError`, `Dispose`, and the property `PhysWorldBehaviour.World`. The reason: the
+  proposal needs `#if` or `Debug.isDebugBuild` in the package's runtime code, which is code
+  that behaves differently in the editor, where every test runs, than in a player (CLAUDE.md,
+  never 15; `docs/phases/phase-05/PLAN.md` section 9.1 names both words for the gate reviewer).
 
 ## 4. Panics
 
@@ -104,8 +115,8 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
   - Stack overflow. The core uses no recursion; tree walks use fixed-size explicit stacks.
   - Running out of memory. Allocation happens only in create, register and `reserve`
     calls, through fallible reservation that returns `OutOfMemory` (Phase 5, D-048 point 4;
-    the first text said `CapacityExceeded`, which tells a host to ask for more. Today such a
-    call still ends the process). That holds for the smallest request too, also one of
+    the first text said `CapacityExceeded`, which tells a host to ask for more. Built in the
+    Phase 5 build run; test: AT-05-05). That holds for the smallest request too, also one of
     `phys_ffi` itself (D-049 point 2). `step()` never allocates. On a system that hands out
     memory it does not have, the end can still come at the first write. A panic while there is
     no memory ends the process as well, because Rust asks for some to carry it (INFERENCE).
@@ -275,7 +286,11 @@ phys_debug_force_panic, phys_debug_copy_contacts, phys_debug_copy_aabbs, phys_de
 
 Phase 5 has 14 functions (`docs/phases/phase-05/PLAN.md` section 4). Two of them are not in the
 list above: `phys_body_set_mass` (D-048 point 1) and `phys_body_apply_impulse`, one push for one
-body (D-049 a; waits for a yes). The call for every frame stays `phys_bodies_apply_forces`.
+body (D-049 a; yes by D-050). The call for every frame stays `phys_bodies_apply_forces`. The 14,
+all built: `phys_abi_version`, `phys_world_create`, `phys_world_destroy`, `phys_world_step`,
+`phys_world_state_hash`, `phys_world_last_error`, `phys_body_create`, `phys_body_destroy`,
+`phys_body_set_mass`, `phys_body_apply_impulse`, `phys_shape_create`, `phys_shape_destroy`,
+`phys_bodies_copy_states`, `phys_debug_force_panic`.
 
 ## 14. Under Path B (build on Box3D or Rapier)
 

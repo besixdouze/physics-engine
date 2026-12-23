@@ -104,7 +104,9 @@ An arrow points at what a crate may use. Nothing points the other way, and nothi
   reports retired slots.
 - These are the handles of the Rust API, the image and the state hash. The handles of the C
   interface also carry the kind and the world, and are never given twice in one process
-  (`FFI.md` 2; D-049; not built yet).
+  (`FFI.md` 2; D-049; built in the Phase 5 build run, `crates/phys_ffi/src/handle.rs`; tests:
+  `at_05_02_bad_handles`, `at_05_02_handles_of_destroyed_worlds`,
+  `at_05_02_every_world_there_is`).
 
 ## 4. Data layout
 
@@ -354,12 +356,13 @@ world.debug_contacts() / debug_islands() / debug_joint_errors() / counters()    
     with no mass (`Unsupported`). "No mass" is read from what the body stores: inverse
     mass 0 and inverse inertia 0. Unit test:
     `world::tests::a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing`.
-    **Planned for the Phase 5 build run, not built:** a mass that the host sets on a body,
-    with or without shapes, as Unity's `Rigidbody.mass` (`docs/STATUS.md`, known limit K21;
-    the rule: `docs/phases/phase-05/PLAN.md` section 6). When it exists, a body with a set
-    mass takes the three calls. `BodyDesc.mass`, `World::set_body_mass`, and for the C
-    interface `World::body_slots`, `World::body_at` and the handles as bits are in the code
-    as stubs.
+    **Since the Phase 5 build run the host can set a mass on a body,** with or without
+    shapes, as Unity's `Rigidbody.mass`: `BodyDesc.mass` and `World::set_body_mass` (known
+    limit K21, closed; the rule: `MATH.md` 2.4 and `docs/phases/phase-05/PLAN.md` section 6;
+    tests: AT-05-04, the five of `acceptance/tests/p05_mass.rs`). A body with a set mass
+    takes the three calls, also with no shape. Built in the same run for the C interface:
+    `World::body_slots` and `World::body_at` (a walk over the bodies in rising slot order),
+    and the handles as bits (`to_bits`, `from_bits`).
   - **`create_shape` with a hull whose asset is not registered in the world returns
     `AssetMissing`** (it was `InvalidArgument`), the same error the loader and the
     restore give for the same fact. A number of the description that is out of range is
