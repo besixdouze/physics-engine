@@ -22,9 +22,9 @@ It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); you
 | D-051: your answer to the refusal | done: DECISIONS, the new rule in STATUS, the plan's sentence, and the unit test `the_loader_and_the_call_take_the_same_set_masses` (`phys_world`: 109 pass) | ee7f8bb |
 | 3 `OutOfMemory` | done: every call that takes memory asks for it and can be refused; the two tests of the step pass in debug and release; every acceptance test outside Phase 5 passes in debug and release with format version 3; the warning is read (section "Step 3") | 5daff04 |
 | 4 `phys_ffi`: the conversion | done: `convert::{vector, axial, rotation, triangle}` are no longer stubs; `at_05_01_the_conversion_functions` passes in debug and release; five unit tests in `phys_ffi` (section "Step 4") | f71ed1b |
-| 5 `phys_ffi`: the registry, the guard, the 14 functions | done: no export is a stub; all are `extern "C"`; 21 of the 22 Phase 5 tests pass in debug and release (the 22nd is step 6's); 22 new unit tests in `phys_ffi` (27 pass) (section "Step 5") | this commit |
-| 6 the float probe | **next**: `at_05_03_float_environment` fails at its first call under a foreign setting, status 0 where 13 is asked | |
-| 7 E5: the hash file of Phase 5 | | |
+| 5 `phys_ffi`: the registry, the guard, the 14 functions | done: no export is a stub; all are `extern "C"`; 21 of the 22 Phase 5 tests pass in debug and release (the 22nd is step 6's); 22 new unit tests in `phys_ffi` (27 pass) (section "Step 5") | e01027f |
+| 6 the float probe | done: `float_env::is_default`, asked by every call that steps or changes a world and by `phys_world_create`; **all 22 Phase 5 tests pass in debug and release**; 2 new unit tests (29 pass) (section "Step 6") | this commit |
+| 7 E5: the hash file of Phase 5 | **next** | |
 | 8 the Unity package | | |
 | 9 N-mutations | | |
 | 10 the spike | | |
@@ -37,6 +37,33 @@ None open. Two refusals of the guard so far. The first stopped the run and is an
 (section "The refusal after step 2"). The second, in step 3, was a read-only search: dropped and
 recorded under D-051 point 2, and the run went on (in the section of step 3, "The command the
 guard refused in this step").
+
+## Step 6, the float probe: what was built and the evidence (RUN on 2026-12-23)
+
+`crates/phys_ffi/src/float_env.rs`: `is_default()`, six operations on numbers the compiler is
+kept from knowing (`core::hint::black_box`). It reads no register: it measures what arithmetic
+does. One product whose result is too small to be normal (flush to zero), one with an operand too
+small to be normal and a normal result (denormals are zero), and four sums `±1 ± 1e-30` that are
+their first term only when rounding is to nearest. The guard asks for every call of the kind
+`Change`, after the poisoned check and before the call looks at a pointer; `phys_world_create`
+asks after the version. The hash, the copy of the states, the last error and `phys_world_destroy`
+do not ask (PLAN section 15, U6). The library never changes the settings.
+
+| Command | Result |
+|---|---|
+| `cargo test -p phys_ffi --locked --lib` | `29 passed; 0 failed` (2 new) |
+| `cargo test -p phys_acceptance --locked --test p05_float_env -- --nocapture` (debug, and with `--release`) | `1 passed` in both. Its line: `AT-05-03 on windows-x86_64: ["flush to zero", "denormals are zero", "flush to zero and denormals are zero", "round down", "round up", "round towards zero"]` |
+| the seven `p05_*` files with `--no-fail-fast` (debug, and with `--release`) | **22 passed, 0 failed, in both**: alloc 1, convert 2, determinism 1, errors 8, float_env 1, mass 5, memory 4 |
+| `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` | no output; `Finished`, no warning |
+
+**What is not shown here:** arm64. The probe is the same Rust code there, and the test sets the
+settings with other instructions that this PC cannot run (PLAN R2). CI's macOS job is the first
+to run it, if it gets a machine.
+
+**What I am least sure about in this step:** `black_box`. The standard library promises it only
+"as far as it can". If a compiler ever worked the probe out beforehand, it would always say
+"default", and `p05_float_env` would fail in that build: the test is what holds it, in debug and
+in release, on each platform. The N-mutation of step 9 shows that the test does fail then.
 
 ## Step 5, the C interface: what was built and the evidence (RUN on 2026-12-22 and 23)
 

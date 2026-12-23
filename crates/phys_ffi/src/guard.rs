@@ -8,8 +8,8 @@
 //! 1. the world handle: `InvalidHandle`;
 //! 2. the busy flag: `Busy`;
 //! 3. a poisoned world: `WorldPoisoned`;
-//! 4. the float settings of the calling thread, for a call that steps or changes the world
-//!    (step 6 of the build run: not checked yet);
+//! 4. the float settings of the calling thread, for a call that steps or changes the world:
+//!    `FpEnvironment` (`float_env.rs`);
 //! 5. the call itself: its pointers and sizes, its other handle, the engine's own checks.
 //!
 //! **A panic never leaves the library.** A panic that reached an `extern "C"` function would
@@ -21,6 +21,7 @@
 //! Nothing here takes memory.
 
 use crate::convert::Convention;
+use crate::float_env;
 use crate::handle::{self, Kind};
 use crate::registry::{ErrorRecord, Refused, Registry};
 use phys_world::{BodyHandle, CapacityKind, PhysError, ShapeHandle, World};
@@ -49,6 +50,13 @@ pub(crate) enum Use {
 impl Use {
     fn needs_a_healthy_world(self) -> bool {
         matches!(self, Use::Change | Use::Read)
+    }
+
+    /// "At each FFI call that steps or mutates" (`DETERMINISM.md` 2, row 12). The hash and
+    /// the copies change no state and are not asked (PLAN.md section 15, U6): a host with
+    /// other settings is told at its next step.
+    fn needs_the_default_float_settings(self) -> bool {
+        matches!(self, Use::Change)
     }
 
     fn records_a_failure(self) -> bool {
@@ -166,6 +174,12 @@ where
     let entry = held.entry();
     if entry.poisoned && usage.needs_a_healthy_world() {
         return PhysError::WorldPoisoned.code();
+    }
+    if usage.needs_the_default_float_settings() && !float_env::is_default() {
+        // Only a healthy world gets here, so the record is free to take it.
+        let error = PhysError::FpEnvironment;
+        entry.error = ErrorRecord::of(error);
+        return error.code();
     }
     let outcome = {
         let Some(world) = entry.world.as_mut() else {
