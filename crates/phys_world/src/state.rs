@@ -2041,4 +2041,157 @@ mod tests {
             BodyRow::free(cold.generation)
         );
     }
+
+    #[test]
+    fn the_loader_and_the_call_take_the_same_set_masses() {
+        // `docs/DECISIONS.md` D-051, point 1: the loader refuses every set mass that
+        // `set_body_mass` would refuse, and takes every one it would take. So every image
+        // the engine writes can be loaded again, and no image holds a mass no call gives.
+        //
+        // The rule, written here on the bits and not with the engine's own function: a
+        // positive finite `f32` above 2^-128 kg. The inverse of 2^-128 is 2^128, the first
+        // number beyond `f32`; the inverse of the next `f32` above it rounds to a finite
+        // one. As bits: above 0x0020_0000 (2^-128, a subnormal) and below 0x7F80_0000
+        // (plus infinity). Every negative number, both zeros, the infinities and every NaN
+        // are outside.
+        let rule = |bits: u32| bits > 0x0020_0000 && bits < 0x7F80_0000;
+
+        // The edge values, then a grid over every exponent and both signs, then 20,000
+        // patterns from a fixed sequence (Knuth's 32-bit linear congruential constants).
+        let mut patterns = vec![
+            0u32,        // +0: "from the shapes" in an image; no mass for the call
+            0x8000_0000, // -0
+            1,           // the smallest subnormal
+            0x001F_FFFF, // just below 2^-128
+            0x0020_0000, // 2^-128: the inverse is 2^128
+            0x0020_0001, // the smallest mass with a finite inverse
+            0x007F_FFFF, // the largest subnormal
+            0x0080_0000, // f32::MIN_POSITIVE
+            0x3F80_0000, // 1 kg
+            0x7F7F_FFFE, // just below f32::MAX
+            0x7F7F_FFFF, // f32::MAX
+            0x7F80_0000, // +infinity
+            0x7F80_0001, // a signalling NaN
+            0x7FC0_0000, // the quiet NaN
+            0x7FFF_FFFF, // the NaN with every bit
+            0xFF80_0000, // -infinity
+            0xFFC0_0000, // a negative NaN
+            0x8000_0001, // the smallest negative subnormal
+            0x8020_0001, // minus the smallest taken mass
+            0xBF80_0000, // -1 kg
+            0xFF7F_FFFF, // -f32::MAX
+            1.0e-39f32.to_bits(),
+            (-1.0e-39f32).to_bits(),
+        ];
+        let edges = patterns.len();
+        for exponent in 0..=255u32 {
+            for mantissa in [
+                0u32,
+                1,
+                0x001F_FFFF,
+                0x0020_0000,
+                0x0020_0001,
+                0x0040_0000,
+                0x007F_FFFF,
+            ] {
+                for sign in [0u32, 1] {
+                    patterns.push((sign << 31) | (exponent << 23) | mantissa);
+                }
+            }
+        }
+        let grid = patterns.len();
+        let mut next = 0x2545_F491u32;
+        for _ in 0..20_000 {
+            next = next.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            patterns.push(next);
+        }
+
+        // Three bodies. Without a shape (slot 0) and on a static body (slot 2) the mass is
+        // the only thing the call can refuse. With a shape (slot 1) a mass can also be
+        // refused because the body's inverse moments would not be finite: the call may be
+        // stricter there, never looser.
+        let mut world = World::new(&WorldConfig {
+            capacities: LIMITS,
+            ..WorldConfig::default()
+        })
+        .expect("a world");
+        let bare = world.create_body(&BodyDesc::default()).expect("room");
+        let shaped = world.create_body(&BodyDesc::default()).expect("room");
+        let fixed = world
+            .create_body(&BodyDesc {
+                body_type: BodyType::Static,
+                ..BodyDesc::default()
+            })
+            .expect("room");
+        for body in [shaped, fixed] {
+            world
+                .create_shape(body, &ShapeDesc::default())
+                .expect("room");
+        }
+        let bodies = [bare, shaped, fixed];
+        let assets = AssetTable::new(LIMITS.assets).expect("a table");
+        let load = |bytes: &[u8]| World::read_image(bytes, &assets, &LIMITS);
+        let base = image(&world);
+        let fields = [0usize, 1, 2].map(|slot| field_at(&base, PART_BODIES, slot, "set_mass"));
+
+        let (mut taken, mut refused) = (0u32, 0u32);
+        for (index, bits) in patterns.iter().copied().enumerate() {
+            let kilograms = f32::from_bits(bits);
+            let want = rule(bits);
+            // The engine's own rule is the one written above.
+            assert_eq!(is_settable_mass(kilograms), want, "{bits:#010x}");
+            // The edges and the grid go to all three bodies, the rest to one in turn.
+            let slots = if index < grid {
+                0..3
+            } else {
+                index % 3..index % 3 + 1
+            };
+            for slot in slots {
+                let what = format!("{bits:#010x} ({kilograms:e} kg), body {slot}");
+
+                // The call.
+                let before = world.state_hash().expect("usable");
+                let answer = world.set_body_mass(bodies[slot], BodyMass::Total(kilograms));
+                match answer {
+                    Ok(()) => assert!(want, "{what}: the call took it"),
+                    Err(PhysError::InvalidArgument) => {
+                        // Only the body with a shape may refuse a mass of the rule.
+                        assert!(!want || slot == 1, "{what}: the call refused it");
+                        assert_eq!(world.state_hash(), Ok(before), "{what}");
+                    }
+                    Err(other) => panic!("{what}: {other:?}"),
+                }
+                // Whatever the call said, the engine's image loads and is the same bytes.
+                let written = image(&world);
+                let again = load(&written).unwrap_or_else(|why| panic!("{what}: {why:?}"));
+                assert_eq!(image(&again), written, "{what}");
+                if answer.is_ok() {
+                    assert_eq!(written[fields[slot]..fields[slot] + 4], bits.to_le_bytes());
+                }
+
+                // The loader, given the same number in the same body's field.
+                let mut changed = base.clone();
+                put(&mut changed, fields[slot], &bits.to_le_bytes());
+                match load(&changed) {
+                    Ok(loaded) => {
+                        // The zero with no bit set is the image's "from the shapes".
+                        assert!(want || bits == 0, "{what}: the loader took it");
+                        assert_eq!(image(&loaded), changed, "{what}");
+                        taken += 1;
+                    }
+                    Err(PhysError::BadImage { offset }) => {
+                        assert!(!want && bits != 0, "{what}: the loader refused it");
+                        assert_eq!(offset as usize, fields[slot], "{what}");
+                        refused += 1;
+                    }
+                    Err(other) => panic!("{what}: {other:?}"),
+                }
+            }
+        }
+        // Both answers were given many times, and the edges were all there.
+        assert!(
+            edges == 23 && taken > 5_000 && refused > 5_000,
+            "{taken}, {refused}"
+        );
+    }
 }

@@ -1,15 +1,15 @@
 # Status
 
-- Current phase: 5 (early Unity checks). **The build run (started 2026-12-22, on your order of
-  that day, D-050) stands at BLOCKED after step 2 of the 12 steps of PLAN.md section 2, and waits
-  for your word.** The guard refused one command of mine: a `touch` that named a locked test file.
-  It was my mistake; the command did not run and no locked file changed.
-  `docs/phases/phase-05/NOTES.md`, section BLOCKED, has the command, the guard's answer and the
-  options; it also says which steps are done and which is next. This entry is rewritten when the
-  run ends. Phase 4 is approved and tagged `phase-04-approved`.
-  - **Done so far:** D-050; step 1 (handles as bits, the walk over the body slots); step 2 (the
-    mass the host sets: `World::set_body_mass`, `BodyMass::Total`, the image field `set_mass`).
-    Steps 3 to 12 are not started.
+- Current phase: 5 (early Unity checks). **The build run is in progress (started 2026-12-22, on
+  your order of that day, D-050). `docs/phases/phase-05/NOTES.md` says which steps of PLAN.md
+  section 2 are done and which is next; this entry is rewritten when the run ends.** Phase 4 is
+  approved and tagged `phase-04-approved`.
+  - **The run stood at BLOCKED once, after step 2**, because the guard refused a `touch` of mine
+    that named a locked test file. The command did not run and no locked file changed. Your
+    answer of 2026-12-22 is D-051: the loader keeps its strict check of the set mass, a new rule
+    for refusals that would change no file's content ("Rules for every run" below), and the
+    order to go on at step 3. Since then every step is pushed as a backup, with `[skip ci]` in
+    its commit message; the last commit of the run has none, so CI runs on the final result.
   - **What you did before the run:** yes to D-049, a to e (D-050); the four patches
     (`P05-tests.patch`, `P05-accept.patch`, `P05-locked.patch`, `P05-gate-config.patch`) and the
     lock (commit a58ef31, "P05 tests locked"; lock code 3059ba8ac36b, your word, and the gate
@@ -882,6 +882,13 @@
     it the correct way once, record it in NOTES.md, and continue without asking me."
   - "Any other refusal, or any refusal involving a locked file being written, still stops
     the run."
+  - **A command that is not read-only, on a locked file** (your rule of 2026-12-22, given
+    when the Phase 5 build run stood at BLOCKED after its step 2 because of a `touch`;
+    D-051, point 2): "never run touch or any other non-read-only command on a locked file.
+    If the guard refuses a command that would not have changed any file's content (such as
+    touch), do not retry it or look for a way around it. Drop it, record it in NOTES.md
+    and go on. A refused command that would have changed, moved or deleted a locked file
+    still stops the run."
   - **The formatter** (your answer of 2026-12-10, D-035, point 4; it replaces my reading
     that `cargo fmt` is `--check` only): "cargo fmt MAY write, but only on non-locked
     packages: run it with -p for each core crate and tool package, never on
@@ -911,7 +918,10 @@
     orders of 2026-12-08 for the run itself). A block that your order asks for, as a test,
     is the exception: it is shown and the run goes on. **Since 2026-12-09 the three kinds
     of slip named in "Rules for every run" above are a second exception:** redone the
-    correct way once, recorded in NOTES.md, and the run goes on.
+    correct way once, recorded in NOTES.md, and the run goes on. **Since 2026-12-22 a
+    third (D-051, point 2):** a refused command that would not have changed any file's
+    content is dropped, not redone and not worked around, recorded in NOTES.md, and the
+    run goes on.
   - The guard refuses any shell command that contains the name of your trusted gate
     folder, or the words of the gate's owner-only commands after the gate script's name,
     even inside quoted text. Such a sentence is written with the edit tool, and a commit

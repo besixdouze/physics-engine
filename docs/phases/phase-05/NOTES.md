@@ -7,9 +7,10 @@
   **3059ba8ac36b** (your word; the gate check printed the same at the start).
 - The notes of the plan fix run are `git show a58ef31:docs/phases/phase-05/NOTES.md`.
 
-**THIS RUN STANDS AT BLOCKED, after step 2 of 12. The guard refused one command of mine; the
-section BLOCKED below has it. No locked file changed. I wait for your word. These notes are the
-crash log of the run; the report from the template replaces them when the run ends.**
+**THIS RUN IS IN PROGRESS. These notes are the crash log of the run: after every step they say
+what is done and what is next. The report from the template replaces them when the run ends.**
+It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); your answer is D-051.
+**Since D-051 every step is pushed as a backup, its commit message with `[skip ci]`.**
 
 ## Where the run stands
 
@@ -17,8 +18,9 @@ crash log of the run; the report from the template replaces them when the run en
 |---|---|---|
 | D-050; the start checks | done | ffb8ecf |
 | 1 handles as bits; `body_slots`, `body_at` | done: two new unit tests of `phys_world` (102 pass); `to_bits`, `from_bits`, `body_slots`, `body_at` are no longer stubs | c00e418 |
-| 2 the set mass | done: the rule, the image field, format version 3, the hash, the rollback snapshot; evidence below | this commit |
-| 3 `OutOfMemory` | **next, when you say so** | |
+| 2 the set mass | done: the rule, the image field, format version 3, the hash, the rollback snapshot; evidence below | b37ddc1 |
+| D-051: your answer to the refusal | done: DECISIONS, the new rule in STATUS, the plan's sentence, and the unit test `the_loader_and_the_call_take_the_same_set_masses` (`phys_world`: 109 pass) | this commit |
+| 3 `OutOfMemory` | **next** | |
 | 4 `phys_ffi`: the conversion | | |
 | 5 `phys_ffi`: the registry, the guard, the 14 functions | | |
 | 6 the float probe | | |
@@ -30,6 +32,17 @@ crash log of the run; the report from the template replaces them when the run en
 | 12 documents | | |
 
 ## BLOCKED
+
+None open. One refusal so far, answered by D-051 (next section).
+
+## The refusal after step 2 (answered: D-051, 2026-12-22)
+
+**Your answer:** the loader stays as built (D-051, point 1); a new rule for every run (point 2,
+in STATUS.md): a refused command that would not have changed any file's content is dropped,
+recorded here and the run goes on, and I run `touch` or any other command that is not read-only
+on no locked file; go on at step 3; read the warning when step 3 rebuilds; before the commit of
+step 3 all acceptance tests in debug and release and the workspace tests; push after every step
+with `[skip ci]`, the last commit of the run without it.
 
 **The guard refused one command, and it was right to.** After step 2 was built and tested I ran
 this, to make cargo print a compiler warning again that I wanted to read (the open point at the
