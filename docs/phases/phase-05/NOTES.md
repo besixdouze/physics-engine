@@ -23,9 +23,9 @@ It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); you
 | 3 `OutOfMemory` | done: every call that takes memory asks for it and can be refused; the two tests of the step pass in debug and release; every acceptance test outside Phase 5 passes in debug and release with format version 3; the warning is read (section "Step 3") | 5daff04 |
 | 4 `phys_ffi`: the conversion | done: `convert::{vector, axial, rotation, triangle}` are no longer stubs; `at_05_01_the_conversion_functions` passes in debug and release; five unit tests in `phys_ffi` (section "Step 4") | f71ed1b |
 | 5 `phys_ffi`: the registry, the guard, the 14 functions | done: no export is a stub; all are `extern "C"`; 21 of the 22 Phase 5 tests pass in debug and release (the 22nd is step 6's); 22 new unit tests in `phys_ffi` (27 pass) (section "Step 5") | e01027f |
-| 6 the float probe | done: `float_env::is_default`, asked by every call that steps or changes a world and by `phys_world_create`; **all 22 Phase 5 tests pass in debug and release**; 2 new unit tests (29 pass) (section "Step 6") | this commit |
-| 7 E5: the hash file of Phase 5 | **next** | |
-| 8 the Unity package | | |
+| 6 the float probe | done: `float_env::is_default`, asked by every call that steps or changes a world and by `phys_world_create`; **all 22 Phase 5 tests pass in debug and release**; 2 new unit tests (29 pass) (section "Step 6") | 3867466 |
+| 7 E5: the hash file of Phase 5 | done: the E5 test passes in debug and release and its two files are the same bytes; `P05-ci-hashes.patch` still applies, and its Python step passes on the real library (section "Step 7"). **The patch is yours to apply** | this commit |
+| 8 the Unity package | **next** | |
 | 9 N-mutations | | |
 | 10 the spike | | |
 | 11 two scenes; benchmarks | | |
@@ -37,6 +37,23 @@ None open. Two refusals of the guard so far. The first stopped the run and is an
 (section "The refusal after step 2"). The second, in step 3, was a read-only search: dropped and
 recorded under D-051 point 2, and the run went on (in the section of step 3, "The command the
 guard refused in this step").
+
+## Step 7, the hash file of Phase 5 (E5), and `P05-ci-hashes.patch` (RUN on 2026-12-23)
+
+No code in this step: the test of E5 needs only the C interface of steps 5 and 6.
+
+| Command | Result |
+|---|---|
+| `cargo test -p phys_acceptance --locked --test p05_determinism` (debug, and with `--release`) | `1 passed` in both (in the table of step 6) |
+| `cmp` of `target/tmp/p05-hashes-windows-x86_64-debug.txt` and `...-release.txt` | the same bytes, 169 lines, 12,476 bytes each. The same for `p03-hashes` (661 lines) and `p04-hashes` (391 lines) |
+| in a fresh `git clone` of 3867466 outside the project: `git apply --check docs/phases/phase-05/P05-ci-hashes.patch` | exit 0; `--stat`: `.github/workflows/ci.yml`, 36 insertions, 2 deletions |
+| `cargo build -p phys_ffi --release --locked`, then the patch's step "Load the native library and call it" (its Python, with the path as an argument) on `target/release/phys_ffi.dll` | `phys_ffi.dll: 14 names asked, missing functions [], version 0x10000, destroy(0) = 1`, exit 0. The DLL is 276,992 bytes |
+
+**What this does not show:** a difference between platforms. Until the patch is applied, CI's job
+`hashes` does not read the `p05-hashes` files (the locked workflow names the families `p03` and
+`p04`), so E5 for Phase 5 is held on this PC between debug and release only. The patch was not
+applied in the project: the workflow is a locked file. NOT RUN: the workflow with the patch, on
+GitHub.
 
 ## Step 6, the float probe: what was built and the evidence (RUN on 2026-12-23)
 
