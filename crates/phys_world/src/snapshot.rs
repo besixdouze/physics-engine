@@ -10,7 +10,8 @@
 //! does not exist for any of them.
 
 use crate::error::{CapacityKind, PhysError};
-use phys_collision::{BoxTrees, HullAsset};
+use crate::room::{make_room, room_for_one};
+use phys_collision::{BoxTrees, HullAsset, HullError};
 use phys_math::fnv::Fnv1a;
 use phys_math::{Aabb, Quat, Vec3};
 
@@ -133,8 +134,10 @@ impl Sink for Fnv1a {
     }
 }
 
-/// The rollback snapshot's own buffer. It is cleared and filled again at every save, so it
-/// allocates only while it grows to the size of the state.
+/// A list that grows as it is written, for the unit tests only. The engine never writes
+/// the state into one: a list that grows ends the process when there is no memory. A
+/// rollback save takes its room first and writes into it through [`SliceSink`].
+#[cfg(test)]
 impl Sink for Vec<u8> {
     fn put(&mut self, bytes: &[u8]) {
         self.extend_from_slice(bytes);
@@ -841,8 +844,9 @@ pub(crate) fn walk(
 ///
 /// The list grows as assets are registered, up to its capacity. A hull asset has a fixed
 /// size of about 1.3 kB, so the room is not taken in advance; registering is never part
-/// of a step.
-#[derive(Clone, Debug)]
+/// of a step. The room for an asset is asked for before the asset is put in, in both
+/// lists, so a system without memory gives `OutOfMemory` and the list is what it was.
+#[derive(Debug)]
 pub(crate) struct AssetList {
     capacity: u32,
     rows: Vec<AssetRow>,
@@ -888,20 +892,38 @@ impl AssetList {
         self.hulls.get(slot as usize)
     }
 
+    /// Room for `count` assets in all, in both lists. The loader takes it once, before it
+    /// adopts the assets of an image.
+    pub(crate) fn make_room(&mut self, count: usize) -> Result<(), PhysError> {
+        make_room(&mut self.rows, count)?;
+        make_room(&mut self.hulls, count)
+    }
+
     /// `World::register_hull` without the poison check: builds the hull, then looks for
     /// the ID, then for room. Nothing changes on an error.
     ///
     /// An ID that is registered already is not registered twice: with the same points it
     /// returns the hash again and changes nothing; with other points it is
     /// `AssetMismatch` ("same ID, different content hash", `ARCHITECTURE.md` 7).
+    ///
+    /// Without memory, for the builder's working lists or for the asset's place in this
+    /// list: `OutOfMemory`.
     pub(crate) fn register_hull(
         &mut self,
         id: AssetId,
         points: &[Vec3],
     ) -> Result<AssetHash, PhysError> {
-        // Every reason the builder has to refuse a point set is a bad argument
-        // (`World::register_hull` lists them).
-        let hull = HullAsset::build(points).map_err(|_| PhysError::InvalidArgument)?;
+        let hull = HullAsset::build(points).map_err(|why| match why {
+            HullError::NoMemory => PhysError::OutOfMemory,
+            // Every reason the builder has to refuse a point set is a bad argument
+            // (`World::register_hull` lists them). They are named, so that a new kind of
+            // refusal does not become one unseen.
+            HullError::NonFinite
+            | HullError::TooFewPoints
+            | HullError::TooManyPoints
+            | HullError::NoVolume
+            | HullError::TooManyCorners => PhysError::InvalidArgument,
+        })?;
         let hash = hull.content_hash();
         if let Some(slot) = self.find(id) {
             return match self.rows.get(slot as usize) {
@@ -915,6 +937,10 @@ impl AssetList {
                 needed: self.capacity.saturating_add(1),
             });
         }
+        // Room in both lists before either gets its entry: a row without its hull would be
+        // a world that cannot be used.
+        room_for_one(&mut self.rows)?;
+        room_for_one(&mut self.hulls)?;
         self.rows.push(AssetRow {
             id,
             content_hash: hash,
@@ -933,7 +959,13 @@ impl AssetList {
         if hull.content_hash() != row.content_hash {
             return Err(PhysError::AssetMismatch);
         }
+        // As in `register_hull`. The loader took the room for all its assets before, so
+        // this asks for nothing there.
+        room_for_one(&mut self.rows)?;
+        room_for_one(&mut self.hulls)?;
         self.rows.push(*row);
+        // A hull has a fixed size and nothing on the heap: the copy takes no memory but
+        // its place in the list.
         self.hulls.push(hull.clone());
         Ok(())
     }
@@ -984,7 +1016,9 @@ impl AssetTable {
 /// by field, the same bytes the state hash is taken over (`docs/DECISIONS.md` D-038), and
 /// beside it a copy of the broad-phase trees. The trees are not state and change no result
 /// (`MATH.md` 5.3); the copy saves a restore the work of building them.
-/// The buffers are filled again at every save and allocate only while they grow.
+/// The buffers are filled again at every save and allocate only while they grow. A save
+/// asks for the room before it writes: if the system refuses, the save is `OutOfMemory`
+/// and the snapshot holds what it held, which can still be restored.
 #[derive(Debug)]
 pub struct RollbackSnapshot {
     /// The layout signature of the build that saved, or 0 if nothing was saved yet.
@@ -994,12 +1028,12 @@ pub struct RollbackSnapshot {
 }
 
 impl RollbackSnapshot {
-    /// An empty snapshot. Its buffers grow on the first save.
+    /// An empty snapshot. It takes no memory; its buffers grow on the first save.
     pub fn new() -> RollbackSnapshot {
         RollbackSnapshot {
             signature: 0,
             state: Vec::new(),
-            trees: BoxTrees::new(0),
+            trees: BoxTrees::new(),
         }
     }
 

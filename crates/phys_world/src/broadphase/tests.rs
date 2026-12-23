@@ -997,7 +997,7 @@ fn reserve_gives_every_array_its_room_and_changes_no_state() {
         }
         if kind == CapacityKind::Shapes {
             // Two nodes for a leaf less one, and one link: `tree.rs`.
-            let trees_of_a_new_world = BoxTrees::new(900).room_bytes();
+            let trees_of_a_new_world = BoxTrees::with_room(900).expect("memory").room_bytes();
             assert!(world.broad.trees.room_bytes() >= trees_of_a_new_world);
         } else {
             assert_eq!(world.broad.trees.room_bytes(), trees);

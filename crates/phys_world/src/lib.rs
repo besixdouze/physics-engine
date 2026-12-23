@@ -13,6 +13,11 @@
 //! touch, and nothing acts on it. There is no narrow-phase and no solver. Those are
 //! Phases 5 to 8.
 //!
+//! **What Phase 5 adds** (`docs/phases/phase-05/PLAN.md`): handles as bits and the walk
+//! over the body slots, for the C interface; the mass a host sets (`World::set_body_mass`);
+//! and `OutOfMemory`: every call that takes memory asks for it and can be refused, and then
+//! nothing has changed (`room.rs`).
+//!
 //! Core crate: it forbids `unsafe` code, and the `clippy.toml` next to its `Cargo.toml` is an
 //! unchanged copy of `tools/gate/core-clippy.toml`. The gate checks both.
 
@@ -24,6 +29,7 @@ mod config;
 mod error;
 mod host;
 mod query;
+mod room;
 mod snapshot;
 mod state;
 mod world;

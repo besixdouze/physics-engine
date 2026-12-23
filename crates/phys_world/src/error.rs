@@ -46,8 +46,10 @@ pub enum PhysError {
     /// a capsule or a hull. `ARCHITECTURE.md` section 7 has the whole list.
     Unsupported,
     /// 15: the system has no memory for the capacities or the copy that was asked for.
-    /// Nothing changed. **Plan run of Phase 5: the code exists and no call returns it yet**
-    /// (`docs/phases/phase-05/PLAN.md` section 7).
+    /// Nothing changed. The calls that can give it are the ones that take memory:
+    /// `World::new`, `World::reserve`, `World::read_image`, `register_hull` of a world and
+    /// of an asset table, and `World::save_rollback` (`docs/phases/phase-05/PLAN.md`
+    /// section 7; `room.rs`). `World::step` takes no memory and never gives it.
     OutOfMemory,
 }
 
