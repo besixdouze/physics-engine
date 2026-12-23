@@ -1,9 +1,15 @@
 # Status
 
-- Current phase: 5 (early Unity checks). **The build run is in progress (started 2026-12-22, on
-  your order of that day, D-050). `docs/phases/phase-05/NOTES.md` says which steps of PLAN.md
-  section 2 are done and which is next; this entry is rewritten when the run ends.** Phase 4 is
-  approved and tagged `phase-04-approved`.
+- Current phase: 5 (early Unity checks). **The build run (started 2026-12-22, on your order of
+  that day, D-050) stands at BLOCKED after step 2 of the 12 steps of PLAN.md section 2, and waits
+  for your word.** The guard refused one command of mine: a `touch` that named a locked test file.
+  It was my mistake; the command did not run and no locked file changed.
+  `docs/phases/phase-05/NOTES.md`, section BLOCKED, has the command, the guard's answer and the
+  options; it also says which steps are done and which is next. This entry is rewritten when the
+  run ends. Phase 4 is approved and tagged `phase-04-approved`.
+  - **Done so far:** D-050; step 1 (handles as bits, the walk over the body slots); step 2 (the
+    mass the host sets: `World::set_body_mass`, `BodyMass::Total`, the image field `set_mass`).
+    Steps 3 to 12 are not started.
   - **What you did before the run:** yes to D-049, a to e (D-050); the four patches
     (`P05-tests.patch`, `P05-accept.patch`, `P05-locked.patch`, `P05-gate-config.patch`) and the
     lock (commit a58ef31, "P05 tests locked"; lock code 3059ba8ac36b, your word, and the gate
@@ -26,8 +32,10 @@
 
   What exists: everything of Phases 3 and 4 (the world, the step, the image, the state hash,
   rollback, `FixedStep`, candidate pairs, capacities, the world bound, queries, the viewer).
-  Image format, determinism and engine version are 2. **Nothing collides.** Of Phase 5 there are
-  signatures, stubs and tests; nothing can be called from C or from Unity yet.
+  Image format, determinism and engine version are 3 since step 2 of the Phase 5 build run (a
+  body record holds the mass the host set; `docs/spec/SNAPSHOT.md`). **Nothing collides.** Of
+  Phase 5 the Rust calls of steps 1 and 2 work; the C interface and the Unity package are still
+  signatures, stubs and tests, so nothing can be called from C or from Unity yet.
 - Last finished run: Phase 5 **plan fix run** (2026-12-16, stopped by a usage limit; resumed and
   finished on 2026-12-22), on the test review (`docs/phases/phase-05/P05-test-REVIEW.md`) and
   your order, **D-049**. Its report is `docs/phases/phase-05/NOTES.md`.

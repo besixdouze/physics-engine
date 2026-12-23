@@ -136,19 +136,70 @@ where
         .ok_or(PhysError::InvalidArgument)
 }
 
+/// "From the shapes" in `BodyCold::set_mass` and in the image field of that name.
+const MASS_FROM_SHAPES: f32 = 0.0;
+
+/// Each principal moment of a body that has a set mass and no shape, in kg m^2: what Unity
+/// 6000.3.9f1 gives a `Rigidbody` with no collider, whatever its mass (measured in the plan
+/// run; `docs/phases/phase-05/PLAN.md` section 6, rule 2; `docs/DECISIONS.md` D-048).
+const SHAPELESS_MOMENT: f32 = 1.0;
+
+/// The inverse as the body stores it: divided in `f64`, rounded to `f32` once.
+fn inverse(x: f32) -> f32 {
+    (1.0 / f64::from(x)) as f32
+}
+
+/// Whether the host may set this many kilograms: positive, finite, and with an inverse that
+/// is a finite `f32` (PLAN section 6, rule 4). So 1e-39 kg is refused: its inverse is beyond
+/// `f32`. Nothing is clamped to a smallest mass, as Unity does it (`CLAUDE.md`, never 2).
+pub(crate) fn is_settable_mass(kilograms: f32) -> bool {
+    kilograms.is_finite() && kilograms > 0.0 && inverse(kilograms).is_finite()
+}
+
 /// The mass properties of a dynamic body with these shapes, as the body stores them: the
 /// inverse of the mass and of each principal moment, each divided in `f64` and rounded to
 /// `f32` once. `InvalidArgument` if the shapes have no usable mass or inertia (`MATH.md`
 /// 4.6), or if an inverse is not a positive finite `f32`.
-fn derive<'a, I>(parts: I, hulls: &[HullAsset]) -> Result<Derived, PhysError>
+///
+/// `set_mass` is the body's `BodyCold::set_mass`. If it is not [`MASS_FROM_SHAPES`] the
+/// body has that mass (PLAN section 6, rule 1): the shapes are one solid as before, every
+/// density is then multiplied by the one factor that gives the solid this mass. The centre
+/// of mass does not depend on that factor, so it is the same bits as from the shapes; the
+/// inertia tensor is the shapes' times the factor. With no shape the centre is the origin
+/// and each moment is [`SHAPELESS_MOMENT`] (rule 2).
+fn derive<'a, I>(parts: I, hulls: &[HullAsset], set_mass: f32) -> Result<Derived, PhysError>
 where
     I: Iterator<Item = &'a ShapeRecord> + Clone,
 {
-    let Some(solid) = total_solid(parts, hulls)? else {
-        return Ok(Derived::NONE);
+    let from_shapes = set_mass == MASS_FROM_SHAPES;
+    // Every caller, and the loader of an image, takes a set mass only if
+    // `is_settable_mass`. The check is here again so that this function is right alone.
+    if !from_shapes && !is_settable_mass(set_mass) {
+        return Err(PhysError::InvalidArgument);
+    }
+    let solid = match total_solid(parts, hulls)? {
+        Some(solid) if from_shapes => solid,
+        Some(solid) => {
+            if !(solid.mass.is_finite() && solid.mass > 0.0) {
+                return Err(PhysError::InvalidArgument);
+            }
+            Solid {
+                // Exactly the kilograms asked for, and not `mass * (set / mass)`.
+                mass: f64::from(set_mass),
+                ..solid.scaled(f64::from(set_mass) / solid.mass)
+            }
+        }
+        None if from_shapes => return Ok(Derived::NONE),
+        None => {
+            let moment = inverse(SHAPELESS_MOMENT);
+            return Ok(Derived {
+                inverse_mass: inverse(set_mass),
+                inverse_inertia: Vec3::new(moment, moment, moment),
+                ..Derived::NONE
+            });
+        }
     };
     let properties = solid.principal().map_err(|_| PhysError::InvalidArgument)?;
-    let inverse = |x: f32| (1.0 / f64::from(x)) as f32;
     let moments = properties.principal_moments;
     let derived = Derived {
         inverse_mass: inverse(properties.mass),
@@ -214,12 +265,12 @@ fn is_zero(v: Vec3) -> bool {
 }
 
 /// True for a body that no force, torque or impulse can move: its inverse mass and its
-/// three inverse moments are all zero (`Derived::NONE`). Every dynamic body with no shape
-/// is one, and a dynamic body with a shape never is when the engine made it (`derive`
-/// takes only positive inverses). The rule looks at the stored numbers and not at the
-/// shape list, so it stays right for an image whose mass was not judged against its
-/// shapes (`NETCODE.md` 6) and for a mass that is set without a shape, when that exists
-/// (`docs/DECISIONS.md` D-039).
+/// three inverse moments are all zero (`Derived::NONE`). Every dynamic body with neither a
+/// shape nor a set mass is one, and a dynamic body with a shape or a set mass never is when
+/// the engine made it (`derive` takes only positive inverses). The rule looks at the stored
+/// numbers and not at the shape list, so it stays right for an image whose mass was not
+/// judged against its shapes (`NETCODE.md` 6) and for a mass that is set without a shape
+/// (`docs/DECISIONS.md` D-039 and D-048).
 fn has_no_mass(hot: &BodyHot) -> bool {
     hot.inverse_mass == 0.0 && is_zero(hot.inverse_inertia)
 }
@@ -480,22 +531,24 @@ impl World {
         self.assets.register_hull(id, points)
     }
 
-    /// Makes a body with no shapes. A dynamic body has no mass until it has a shape:
-    /// until then gravity moves it, and a force, a torque or an impulse on it is refused
-    /// with `Unsupported` (`apply_force`; `docs/DECISIONS.md` D-039). A mass that is set
-    /// by the host, without a shape, is planned and not built (`docs/STATUS.md`, K21).
+    /// Makes a body with no shapes. With `BodyMass::FromShapes`, the default, a dynamic
+    /// body has no mass until it has a shape: until then gravity moves it, and a force, a
+    /// torque or an impulse on it is refused with `Unsupported` (`apply_force`;
+    /// `docs/DECISIONS.md` D-039). With `BodyMass::Total` a dynamic body has that mass at
+    /// once, its centre of mass at its origin and three moments of 1 kg m^2, and a push on
+    /// it acts (`set_body_mass` has the whole rule).
     ///
     /// `InvalidArgument` and nothing changes if a number is not finite, if the position has
     /// a coordinate beyond the working range of 4,000 m, if the rotation's length is not
-    /// within 1e-3 of 1, or if a damping is negative. A static body does not move, so the
-    /// velocities of `desc` are not stored for one.
-    ///
-    /// Plan run of Phase 5: `desc.mass` other than `FromShapes` is a stub.
+    /// within 1e-3 of 1, if a damping is negative, or if a set mass is not one that
+    /// `set_body_mass` takes. A static body does not move, so the velocities of `desc` are
+    /// not stored for one.
     pub fn create_body(&mut self, desc: &BodyDesc) -> Result<BodyHandle, PhysError> {
         self.usable()?;
-        if desc.mass != BodyMass::FromShapes {
-            unimplemented!("Phase 5 build run: create_body with a set mass");
-        }
+        let set_mass = match desc.mass {
+            BodyMass::FromShapes => Some(MASS_FROM_SHAPES),
+            BodyMass::Total(kilograms) => is_settable_mass(kilograms).then_some(kilograms),
+        };
         let numbers_ok = is_in_range(desc.position)
             && is_unit_within_tolerance(desc.rotation)
             && desc.linear_velocity.is_finite()
@@ -503,9 +556,16 @@ impl World {
             && desc.gravity_scale.is_finite()
             && is_damping(desc.linear_damping)
             && is_damping(desc.angular_damping);
-        if !numbers_ok {
+        let (Some(set_mass), true) = (set_mass, numbers_ok) else {
             return Err(PhysError::InvalidArgument);
-        }
+        };
+        // Only a dynamic body has mass properties; a static or a kinematic one keeps the
+        // choice for the day it is made dynamic (`set_body_type`). No shape yet.
+        let derived = if desc.body_type == BodyType::Dynamic {
+            derive(core::iter::empty(), self.assets.hulls(), set_mass)?
+        } else {
+            Derived::NONE
+        };
         let index = self.take_body_slot()?;
         let generation = self.cold[index].generation;
         let moves = desc.body_type != BodyType::Static;
@@ -523,8 +583,8 @@ impl World {
             } else {
                 Vec3::ZERO
             },
-            inverse_mass: Derived::NONE.inverse_mass,
-            inverse_inertia: Derived::NONE.inverse_inertia,
+            inverse_mass: derived.inverse_mass,
+            inverse_inertia: derived.inverse_inertia,
             flags: 0,
         };
         hot.set_body_type(desc.body_type);
@@ -533,11 +593,12 @@ impl World {
         self.cold[index] = BodyCold {
             force: Vec3::ZERO,
             torque: Vec3::ZERO,
-            principal_rotation: Derived::NONE.principal_rotation,
-            center_of_mass: Derived::NONE.center_of_mass,
+            principal_rotation: derived.principal_rotation,
+            center_of_mass: derived.center_of_mass,
             gravity_scale: desc.gravity_scale,
             linear_damping: desc.linear_damping,
             angular_damping: desc.angular_damping,
+            set_mass,
             first_shape: NO_SHAPE,
             user_tag: desc.user_tag,
             generation,
@@ -643,7 +704,8 @@ impl World {
         if hot.body_type() == BodyType::Dynamic {
             // In list order, as every later recomputation goes through them.
             let others = self.shapes_of(cold.first_shape).map(|(_, other)| other);
-            let derived = derive(core::iter::once(&record).chain(others), self.assets.hulls())?;
+            let parts = core::iter::once(&record).chain(others);
+            let derived = derive(parts, self.assets.hulls(), cold.set_mass)?;
             settle(&mut hot, &mut cold, &derived)?;
         }
 
@@ -694,7 +756,7 @@ impl World {
                 .shapes_of(cold.first_shape)
                 .filter(|(other, _)| *other != own)
                 .map(|(_, other)| other);
-            let derived = derive(left, self.assets.hulls())?;
+            let derived = derive(left, self.assets.hulls(), cold.set_mass)?;
             settle(&mut hot, &mut cold, &derived)?;
         }
 
@@ -878,22 +940,53 @@ impl World {
     /// kinematic body keeps it and has no mass until it is made dynamic. It is state: in the
     /// image, the rollback snapshot and the hash. The call does not wake the body.
     ///
-    /// `InvalidArgument` and nothing changes if the mass is not positive and finite, or if
-    /// the body is dynamic and would have an inverse mass or an inverse moment that is not a
-    /// positive, finite `f32`.
+    /// `InvalidArgument` and nothing changes if the mass is not positive and finite, if its
+    /// inverse is not a finite `f32` (1e-39 kg), or if the body is dynamic and would have an
+    /// inverse moment that is not a positive, finite `f32`. A dead handle is reported before
+    /// a bad mass.
     ///
-    /// Plan run of Phase 5: a stub (`docs/phases/phase-05/PLAN.md` section 6).
+    /// The rule (`docs/phases/phase-05/PLAN.md` section 6; `docs/DECISIONS.md` D-048):
+    /// - `Total(m)`: the mass is `m`; the centre of mass is that of the shapes; the inertia
+    ///   is that of the shapes times `m / (their mass)`. With no shape the centre is the
+    ///   body's origin and each moment is 1 kg m^2.
+    /// - `FromShapes`: each shape its volume times its density, as before the call.
+    ///
+    /// Neither choice moves the centre of mass, so the origin, the rotation and both
+    /// velocities keep their bits, and no box of the broad-phase changes.
     pub fn set_body_mass(&mut self, body: BodyHandle, mass: BodyMass) -> Result<(), PhysError> {
-        let _ = (body, mass);
-        unimplemented!("Phase 5 build run: World::set_body_mass")
+        self.usable()?;
+        let index = self.body_index(body)?;
+        let set_mass = match mass {
+            BodyMass::FromShapes => MASS_FROM_SHAPES,
+            BodyMass::Total(kilograms) if is_settable_mass(kilograms) => kilograms,
+            BodyMass::Total(_) => return Err(PhysError::InvalidArgument),
+        };
+        let (mut hot, mut cold) = (self.hot[index], self.cold[index]);
+        let center_before = cold.center_of_mass;
+        cold.set_mass = set_mass;
+        if hot.body_type() == BodyType::Dynamic {
+            let parts = self.shapes_of(cold.first_shape).map(|(_, record)| record);
+            let derived = derive(parts, self.assets.hulls(), set_mass)?;
+            settle(&mut hot, &mut cold, &derived)?;
+        }
+        self.hot[index] = hot;
+        self.cold[index] = cold;
+        // The centre is the shapes' under both choices (`derive`), so this does not happen
+        // for a body the engine made. A loaded image's centre was not judged against its
+        // shapes (`NETCODE.md` 6); for such a body the shapes are refitted, as after every
+        // other command that moves the centre.
+        if cold.center_of_mass != center_before {
+            self.fit_shapes(index);
+        }
+        Ok(())
     }
 
     /// The copies a force, a torque or an impulse works on, or `None` if the body takes
     /// none: it is static, kinematic or disabled. The arguments are checked first, on
     /// every kind of body.
     ///
-    /// A dynamic, enabled body with no mass (`has_no_mass`: what a dynamic body with no
-    /// shape is) is `Unsupported`, and nothing is stored: the push could not act, and
+    /// A dynamic, enabled body with no mass (`has_no_mass`: what a dynamic body with
+    /// neither a shape nor a set mass is) is `Unsupported`, and nothing is stored: the push could not act, and
     /// the call must not report success for it (the gate review's finding M3; the user's
     /// decision of 2026-12-13, `docs/DECISIONS.md` D-039). The order is: a poisoned
     /// world, the handle, the numbers, a body that takes no pushes, a body with no mass.
@@ -961,9 +1054,9 @@ impl World {
     ///
     /// `Unsupported` and nothing changes, the sleep flag included, if the body is
     /// dynamic and enabled and has no mass: a dynamic body has none until it has a shape
-    /// (`create_body`). The engine has no way yet to give a body a mass without a shape,
-    /// so the push cannot act, and the call says so (D-039). The same holds for
-    /// `apply_impulse` and `apply_torque`.
+    /// or a set mass (`create_body`, `set_body_mass`). The push cannot act on such a
+    /// body, and the call says so (D-039). The same holds for `apply_impulse` and
+    /// `apply_torque`.
     pub fn apply_force(
         &mut self,
         body: BodyHandle,
@@ -1031,7 +1124,7 @@ impl World {
         }
         let derived = if body_type == BodyType::Dynamic {
             let parts = self.shapes_of(cold.first_shape).map(|(_, record)| record);
-            derive(parts, self.assets.hulls())?
+            derive(parts, self.assets.hulls(), cold.set_mass)?
         } else {
             Derived::NONE
         };
@@ -2626,6 +2719,380 @@ mod tests {
             world.set_body_type(BodyHandle::NONE, BodyType::Static),
             Err(PhysError::InvalidHandle)
         );
+    }
+
+    /// A box with these full sizes, its centre at `at` in the body.
+    fn block(size: Vec3, at: Vec3, density: f32) -> ShapeDesc {
+        ShapeDesc {
+            kind: ShapeKind::Box {
+                half_extents: size.scale(0.5),
+            },
+            local_position: at,
+            density,
+            ..ShapeDesc::default()
+        }
+    }
+
+    /// `|a - b| <= tolerance * |b|` for each of the three numbers.
+    fn each_within(a: Vec3, b: Vec3, tolerance: f32) -> bool {
+        [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+            .iter()
+            .all(|(a, b)| (a - b).abs() <= tolerance * b.abs())
+    }
+
+    /// The masses the tests of the set mass go through: the range of AT-05-04, and the
+    /// 523.6 kg of the engine's default shape.
+    const SET_MASSES: [f32; 6] = [0.01, 1.0, 4.0, 8.0, 523.6, 10_000.0];
+
+    #[test]
+    fn a_set_mass_weighs_a_box_by_the_closed_form_and_moves_nothing() {
+        // PLAN section 6, rules 1 and 5, against the closed form of a box (`MATH.md` 4.1):
+        // about its centre `I_x = m (b^2 + c^2) / 12`, whatever the density, and the centre
+        // is where the box is. The first size with 4 kg is the body Unity 6000.3.9f1 was
+        // measured with in the plan run: inertia (4.3333, 3.3333, 1.6667).
+        let at = v(0.5, -0.25, 2.0);
+        for size in [v(1.0, 2.0, 3.0), v(0.25, 0.5, 4.0), v(3.0, 2.0, 0.125)] {
+            for kilograms in SET_MASSES {
+                for density in [1.0f32, 1000.0, 7850.0] {
+                    for at_creation in [false, true] {
+                        let what = format!("{size:?}, {kilograms} kg, density {density}");
+                        let mut world = world();
+                        let body = world
+                            .create_body(&BodyDesc {
+                                mass: if at_creation {
+                                    BodyMass::Total(kilograms)
+                                } else {
+                                    BodyMass::FromShapes
+                                },
+                                position: v(1.0, 2.0, 3.0),
+                                linear_velocity: v(0.5, -1.0, 2.0),
+                                angular_velocity: v(0.25, 3.0, -1.5),
+                                ..BodyDesc::default()
+                            })
+                            .expect("valid");
+                        world
+                            .create_shape(body, &block(size, at, density))
+                            .expect("valid");
+                        world.set_asleep(body, true).expect("alive");
+                        let before = (world.body_state(body), world.hot[0], world.shapes[0]);
+
+                        world
+                            .set_body_mass(body, BodyMass::Total(kilograms))
+                            .expect("a mass");
+                        // Nothing moved and nothing woke: the origin, the stored centre,
+                        // the rotation, both velocities, the flags and the stored box.
+                        let hot = world.hot[0];
+                        assert_eq!(world.body_state(body), before.0, "{what}");
+                        assert_eq!(
+                            (hot.position, hot.orientation, hot.flags),
+                            (before.1.position, before.1.orientation, before.1.flags),
+                            "{what}"
+                        );
+                        assert_eq!(
+                            (hot.linear_velocity, hot.angular_velocity),
+                            (before.1.linear_velocity, before.1.angular_velocity),
+                            "{what}"
+                        );
+                        assert!(hot.asleep(), "{what}");
+                        assert_eq!(world.shapes[0], before.2, "{what}");
+
+                        assert_eq!(world.cold[0].set_mass, kilograms);
+                        let got = world.body_mass_properties(body).expect("alive");
+                        assert!((got.mass - kilograms).abs() <= 1.0e-6 * kilograms, "{what}");
+                        assert_eq!(got.center, at, "{what}");
+                        let twelfth = kilograms / 12.0;
+                        let mut want = [
+                            twelfth * (size.y * size.y + size.z * size.z),
+                            twelfth * (size.x * size.x + size.z * size.z),
+                            twelfth * (size.x * size.x + size.y * size.y),
+                        ];
+                        want.sort_by(f32::total_cmp);
+                        assert!(
+                            each_within(
+                                got.principal_moments,
+                                v(want[0], want[1], want[2]),
+                                1.0e-5
+                            ),
+                            "{what}: {:?}, expected {want:?}",
+                            got.principal_moments
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_densities_only_share_a_set_mass_out() {
+        // Rule 1 for a compound: two cubes of volumes 1 and 8 at x = -1 and x = 1. With one
+        // density for both the centre is at (8 - 1) / 9 = 0.7778, where Unity 6000.3.9f1 has
+        // it (PLAN section 6). With densities `d1` and `d2` it is at
+        // (8 d2 - d1) / (8 d2 + d1), whatever the set mass. The moments are the shapes' own
+        // times (the set mass / their mass).
+        for (d1, d2) in [
+            (1000.0f32, 1000.0f32),
+            (1.0, 1.0),
+            (250.0, 4000.0),
+            (7850.0, 30.0),
+        ] {
+            for kilograms in SET_MASSES {
+                let what = format!("densities {d1} and {d2}, {kilograms} kg");
+                let mut world = world();
+                let body = world.create_body(&BodyDesc::default()).expect("valid");
+                let small = block(v(1.0, 1.0, 1.0), v(-1.0, 0.0, 0.0), d1);
+                let large = block(v(2.0, 2.0, 2.0), v(1.0, 0.0, 0.0), d2);
+                world.create_shape(body, &small).expect("valid");
+                world.create_shape(body, &large).expect("valid");
+                let own = world.body_mass_properties(body).expect("alive");
+
+                world
+                    .set_body_mass(body, BodyMass::Total(kilograms))
+                    .expect("a mass");
+                let set = world.body_mass_properties(body).expect("alive");
+                assert!((set.mass - kilograms).abs() <= 1.0e-6 * kilograms, "{what}");
+                // The same bits as from the shapes, and the place the formula gives.
+                assert_eq!(set.center, own.center, "{what}");
+                let x = (8.0 * d2 - d1) / (8.0 * d2 + d1);
+                assert!((set.center.x - x).abs() <= 1.0e-6, "{what}");
+                assert_eq!((set.center.y, set.center.z), (0.0, 0.0), "{what}");
+                let factor = kilograms / own.mass;
+                assert!(
+                    each_within(
+                        set.principal_moments,
+                        own.principal_moments.scale(factor),
+                        1.0e-5
+                    ),
+                    "{what}: {:?} is not {:?} times {factor}",
+                    set.principal_moments,
+                    own.principal_moments
+                );
+                // Back to the shapes: their own numbers again, to the bit.
+                world
+                    .set_body_mass(body, BodyMass::FromShapes)
+                    .expect("alive");
+                assert_eq!(world.body_mass_properties(body), Ok(own), "{what}");
+                assert_eq!(world.cold[0].set_mass, 0.0);
+            }
+        }
+    }
+
+    #[test]
+    fn a_set_mass_without_a_shape_is_at_the_origin_with_moments_of_one() {
+        // Rules 2 and 6: the centre is the body's origin, each moment is 1 kg m^2, and a
+        // push acts: `dv = P / m`, and `dw = r x P` because the moments are 1.
+        let p = v(1.0, 2.0, 3.0);
+        for kilograms in SET_MASSES {
+            for at_creation in [false, true] {
+                let mut world = world();
+                let body = world
+                    .create_body(&BodyDesc {
+                        mass: if at_creation {
+                            BodyMass::Total(kilograms)
+                        } else {
+                            BodyMass::FromShapes
+                        },
+                        position: p,
+                        ..BodyDesc::default()
+                    })
+                    .expect("valid");
+                if !at_creation {
+                    // With neither a shape nor a set mass the push is refused (D-039).
+                    assert_eq!(
+                        world.apply_impulse(body, v(1.0, 0.0, 0.0), p),
+                        Err(PhysError::Unsupported)
+                    );
+                    world
+                        .set_body_mass(body, BodyMass::Total(kilograms))
+                        .expect("a mass");
+                }
+                let (hot, cold) = (world.hot[0], world.cold[0]);
+                assert_eq!(hot.inverse_mass, (1.0 / f64::from(kilograms)) as f32);
+                assert_eq!(hot.inverse_inertia, v(1.0, 1.0, 1.0));
+                assert_eq!(
+                    (cold.center_of_mass, cold.principal_rotation),
+                    (Vec3::ZERO, Quat::IDENTITY)
+                );
+                assert_eq!((hot.position, cold.set_mass), (p, kilograms));
+
+                // At the centre: the velocity changes by P / m and nothing turns.
+                let impulse = v(8.0, -2.0, 0.5);
+                world.apply_impulse(body, impulse, p).expect("a mass");
+                let state = world.body_state(body).expect("alive");
+                assert_eq!(state.linear_velocity, impulse.scale(hot.inverse_mass));
+                assert_eq!(state.angular_velocity, Vec3::ZERO);
+                // Off the centre: r x P = (0, 0.5, 0) x (2, 0, 0) = (0, 0, -1).
+                world
+                    .apply_impulse(body, v(2.0, 0.0, 0.0), p + v(0.0, 0.5, 0.0))
+                    .expect("a mass");
+                let spin = world.body_state(body).expect("alive").angular_velocity;
+                assert!(near(spin, v(0.0, 0.0, -1.0), 1.0e-6, 1.0), "{spin:?}");
+
+                // Back to the shapes, of which there are none: no mass, and no push.
+                world
+                    .set_body_mass(body, BodyMass::FromShapes)
+                    .expect("alive");
+                assert!(has_no_mass(&world.hot[0]));
+                assert_eq!(
+                    world.apply_torque(body, v(1.0, 0.0, 0.0)),
+                    Err(PhysError::Unsupported)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_mass_no_body_can_have_is_refused_and_changes_nothing() {
+        // Rule 4: positive, finite, and with a finite inverse. 1e-39 kg is positive and
+        // finite; its inverse is beyond `f32`. Nothing is clamped to a smallest mass.
+        let bad = [
+            0.0f32,
+            -0.0,
+            -1.0,
+            -f32::MIN_POSITIVE,
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            1.0e-39,
+        ];
+        let refused = Some(PhysError::InvalidArgument);
+        for body_type in [BodyType::Dynamic, BodyType::Kinematic, BodyType::Static] {
+            for with_shape in [false, true] {
+                let mut world = world();
+                let desc = BodyDesc {
+                    body_type,
+                    ..BodyDesc::default()
+                };
+                let body = world.create_body(&desc).expect("valid");
+                if with_shape {
+                    world.create_shape(body, &sphere(1.0)).expect("valid");
+                }
+                world
+                    .set_body_mass(body, BodyMass::Total(3.0))
+                    .expect("a mass");
+                let before = world.state_hash().expect("hash");
+                for kilograms in bad {
+                    let mass = BodyMass::Total(kilograms);
+                    let what = format!("{body_type:?}, shape {with_shape}, {kilograms} kg");
+                    assert_eq!(world.set_body_mass(body, mass).err(), refused, "{what}");
+                    assert_eq!(
+                        world.create_body(&BodyDesc { mass, ..desc }).err(),
+                        refused,
+                        "{what}"
+                    );
+                }
+                assert_eq!(world.state_hash(), Ok(before));
+                assert_eq!(world.body_slots(), 1);
+                // A handle that is dead is reported before a mass that is bad.
+                for gone in [
+                    BodyHandle::NONE,
+                    BodyHandle::new(0, 2),
+                    BodyHandle::new(1, 1),
+                ] {
+                    assert_eq!(
+                        world.set_body_mass(gone, BodyMass::Total(f32::NAN)),
+                        Err(PhysError::InvalidHandle)
+                    );
+                    assert_eq!(
+                        world.set_body_mass(gone, BodyMass::FromShapes),
+                        Err(PhysError::InvalidHandle)
+                    );
+                }
+                assert_eq!(world.state_hash(), Ok(before));
+            }
+        }
+
+        // The ends of what is taken. The inverse of 2^-128 kg is 2^128, the first number
+        // beyond `f32`; the next mass above it has a finite inverse and is taken.
+        let (too_small, smallest) = (f32::from_bits(1 << 21), f32::from_bits((1 << 21) + 1));
+        assert!(!is_settable_mass(too_small) && is_settable_mass(smallest));
+        let mut world = world();
+        let body = world.create_body(&BodyDesc::default()).expect("valid");
+        assert_eq!(
+            world.set_body_mass(body, BodyMass::Total(too_small)),
+            Err(PhysError::InvalidArgument)
+        );
+        for kilograms in [smallest, f32::MIN_POSITIVE, f32::MAX] {
+            world
+                .set_body_mass(body, BodyMass::Total(kilograms))
+                .expect("a mass with a finite inverse");
+            let inverse_mass = world.hot[0].inverse_mass;
+            assert!(
+                inverse_mass > 0.0 && inverse_mass.is_finite(),
+                "{kilograms}"
+            );
+        }
+        // A poisoned world takes no mass.
+        world.poisoned = true;
+        assert_eq!(
+            world.set_body_mass(body, BodyMass::Total(1.0)),
+            Err(PhysError::WorldPoisoned)
+        );
+    }
+
+    #[test]
+    fn a_set_mass_stays_through_shapes_and_types_and_ends_with_its_body() {
+        // Rule 3: the choice stays when shapes come and go and while the body is static or
+        // kinematic. A body that is not dynamic has no mass, and keeps the choice.
+        for kilograms in SET_MASSES {
+            let mut world = world();
+            let body = world
+                .create_body(&BodyDesc {
+                    body_type: BodyType::Static,
+                    ..BodyDesc::default()
+                })
+                .expect("valid");
+            let first = world
+                .create_shape(body, &block(v(1.0, 2.0, 3.0), v(0.5, 0.0, 0.0), 1000.0))
+                .expect("valid");
+            let unset = world.state_hash().expect("hash");
+            world
+                .set_body_mass(body, BodyMass::Total(kilograms))
+                .expect("a mass");
+            // Only the choice changed, and the hash says so.
+            assert_ne!(world.state_hash(), Ok(unset));
+            assert_eq!(world.cold[0].set_mass, kilograms);
+            assert!(has_no_mass(&world.hot[0]));
+
+            let weighs = |world: &World| {
+                let mass = world.body_mass_properties(body).expect("alive").mass;
+                (mass - kilograms).abs() <= 1.0e-6 * kilograms
+            };
+            for body_type in [BodyType::Kinematic, BodyType::Dynamic] {
+                world.set_body_type(body, body_type).expect("usable");
+                assert_eq!(
+                    has_no_mass(&world.hot[0]),
+                    body_type != BodyType::Dynamic,
+                    "{body_type:?}"
+                );
+            }
+            assert!(weighs(&world));
+            // Another shape, of another density, and the first one gone: the set mass.
+            let second = world
+                .create_shape(
+                    body,
+                    &ShapeDesc {
+                        density: 7850.0,
+                        ..sphere(0.75)
+                    },
+                )
+                .expect("valid");
+            assert!(weighs(&world));
+            world.destroy_shape(first).expect("alive");
+            assert!(weighs(&world));
+            // The last shape gone: the rule for no shape.
+            world.destroy_shape(second).expect("alive");
+            assert!(weighs(&world));
+            assert_eq!(world.hot[0].inverse_inertia, v(1.0, 1.0, 1.0));
+            assert_eq!(world.cold[0].center_of_mass, Vec3::ZERO);
+            assert_eq!(world.cold[0].set_mass, kilograms);
+
+            // The slot of a destroyed body does not hand the choice on.
+            world.destroy_body(body).expect("alive");
+            let next = world.create_body(&BodyDesc::default()).expect("valid");
+            assert_eq!(next.index(), body.index());
+            assert_eq!(world.cold[0].set_mass, 0.0);
+            assert!(has_no_mass(&world.hot[0]));
+        }
     }
 
     #[test]

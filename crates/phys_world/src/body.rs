@@ -95,8 +95,10 @@ pub enum WakeMode {
     Auto,
 }
 
-/// Where a body's mass comes from (`docs/phases/phase-05/PLAN.md` section 6; known limit K21
-/// of `docs/STATUS.md`). **Plan run of Phase 5: only `FromShapes` works.**
+/// Where a body's mass comes from (`docs/phases/phase-05/PLAN.md` section 6;
+/// `docs/DECISIONS.md` D-048). The choice is state: it is in the image, the rollback
+/// snapshot and the hash, and it stays when shapes come and go and while the body is static
+/// or kinematic (`World::set_body_mass`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BodyMass {
     /// The sum over the shapes, each its volume times its density. A body with no shape has
@@ -106,13 +108,15 @@ pub enum BodyMass {
     /// `Rigidbody.mass` is. The densities give the shares, so the centre of mass is that of
     /// the shapes and the inertia is theirs times (this mass / their mass). With no shape the
     /// centre is the body's origin and each moment is 1 kg m^2, as Unity 6000.3 does it.
+    /// A mass that is zero, negative, not finite, or so small that its inverse is not a
+    /// finite `f32` is refused with `InvalidArgument`; Unity's silent 1e-7 is not copied.
     Total(f32),
 }
 
 /// The arguments of `create_body`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BodyDesc {
-    /// Anything but `FromShapes` is a stub in the plan run of Phase 5.
+    /// `FromShapes` by default.
     pub mass: BodyMass,
     pub body_type: BodyType,
     /// World position of the body's **origin** (`docs/DECISIONS.md` D-033).

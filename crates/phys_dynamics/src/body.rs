@@ -172,6 +172,12 @@ pub struct BodyCold {
     pub linear_damping: f32,
     /// Per second.
     pub angular_damping: f32,
+    /// The mass the host set, in kilograms, or 0 for "from the shapes"
+    /// (`docs/spec/SNAPSHOT.md` 4, `set_mass`). It is the host's choice and not the mass the
+    /// body moves with: that is `BodyHot::inverse_mass`, which a static or a kinematic body
+    /// has as 0 whatever is set here. Nothing in this crate reads it; it stands here because
+    /// it is per-body state that is touched rarely. The record keeps its 88 bytes.
+    pub set_mass: f32,
     /// The head of the body's list of shapes, or [`NO_SHAPE`].
     pub first_shape: u32,
     pub user_tag: u64,
@@ -195,6 +201,7 @@ impl BodyCold {
         gravity_scale: 0.0,
         linear_damping: 0.0,
         angular_damping: 0.0,
+        set_mass: 0.0,
         first_shape: 0,
         user_tag: 0,
         generation: 0,

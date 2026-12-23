@@ -14,19 +14,22 @@ No document defined that schema or the byte layout. This one does. It changes no
 enlarged box of every shape** (`MATH.md` 5.2; the user's decision of 2026-12-14,
 `docs/DECISIONS.md` D-042, point 1) and is what this document describes. The two differ in
 the version word (section 2) and in the shape record (section 4, section 6 of the image),
-and in nothing else. **The engine writes version 2 since the Phase 4 build run**
-(2026-12-15). Its loader takes version 2 only and answers `VersionMismatch` to version 1
-(`NETCODE.md` 5): no image of version 1 exists outside this repository's tests. The
-determinism version and the engine version went from 1 to 2 in the same run: the state hash
-of the same commands changed, and with it the layout signature of a rollback snapshot
-(`NETCODE.md` 2).
+and in nothing else. The engine wrote version 2 from the Phase 4 build run (2026-12-15) to
+the Phase 5 build run, and its loader took version 2 only (`NETCODE.md` 5). The
+determinism version and the engine version went from 1 to 2 in the Phase 4 build run: the
+state hash of the same commands changed, and with it the layout signature of a rollback
+snapshot (`NETCODE.md` 2).
 
-**Version 3 (Phase 5; approved, D-048 point 1; not built)**
-(`docs/phases/phase-05/PLAN.md` section 6): the body record of section 4 gets one field at its
-end, `set_mass`, F32, at offset 156, and is 160 bytes long. It is the mass that the host set, in
-kg, or 0 if the mass comes from the shapes. The loader refuses a negative or non-finite value.
-Nothing else changes. Determinism and engine version become 3. The build run brings this document
-up to date when the engine writes it.
+**Version 3 (Phase 5; D-048, point 1) adds the mass the host set**
+(`docs/phases/phase-05/PLAN.md` section 6): the body record of section 4 has one more field at
+its end, `set_mass`, F32, at offset 156, and is 160 bytes long. It is the mass that the host set,
+in kg, or 0 if the mass comes from the shapes. Versions 2 and 3 differ in the version word
+(section 2) and in the body record, and in nothing else. **The engine writes version 3 since the
+Phase 5 build run** (2026-12-22). Its loader takes version 3 only and answers `VersionMismatch`
+to versions 1 and 2: no image of either exists outside this repository's tests. The determinism
+version and the engine version went from 2 to 3 in the same run, for the reason they went from 1
+to 2: the state hash of the same commands changed (every body record is four bytes longer), and
+with it the layout signature of a rollback snapshot.
 
 ## 1. Rules of the byte stream
 
@@ -45,10 +48,10 @@ up to date when the engine writes it.
 | Offset | Size | Field |
 |---|---|---|
 | 0 | 8 | magic: the bytes `50 48 59 53 49 4D 47 00` ("PHYSIMG" and a zero) |
-| 8 | 4 | image format version, `u32`. This document: 2 |
-| 12 | 4 | determinism version, `u32` (`DETERMINISM.md` 1). 2 since Phase 4 |
-| 16 | 4 | engine version, `u32`. 2 since Phase 4; the loader does not judge it |
-| 20 | 4 | flags, `u32`. 0 in versions 1 and 2 |
+| 8 | 4 | image format version, `u32`. This document: 3 |
+| 12 | 4 | determinism version, `u32` (`DETERMINISM.md` 1). 2 since Phase 4, 3 since Phase 5 |
+| 16 | 4 | engine version, `u32`. 2 since Phase 4, 3 since Phase 5; the loader does not judge it |
+| 20 | 4 | flags, `u32`. 0 in versions 1 to 3 |
 | 24 | 8 | total length of the image in bytes, `u64` |
 | 32 | 4 | number of sections, `u32`. Always 11 |
 | 36 | 4 | reserved, `u32`, 0 |
@@ -84,10 +87,10 @@ section its number and name and a list of **parts**; for each part a name, wheth
 snapshot kinds and the state hash from this one list. That is the design reason a field
 cannot be saved and not hashed. The test does not trust that reason: section 5.
 
-## 4. The fields of format version 2 (Phases 3 and 4)
+## 4. The fields of format version 3 (Phases 3 to 5)
 
 Everything here is also in version 1, except the two fields marked "version 2" in the
-shape record.
+shape record and the field marked "version 3" in the body record.
 
 Offsets are in bytes from the start of the record.
 
@@ -111,8 +114,9 @@ The constants of `MATH.md` 1, "sleeping on or off" and the solver settings of `N
 | 8 | `content_hash` | U64 | `NETCODE.md` 4 |
 | 16 | `kind` | U32 | 0 = convex hull |
 
-**Section 4, `bodies`.** One counted part `bodies`, 156 bytes per body slot. The count is
-the number of slots ever used.
+**Section 4, `bodies`.** One counted part `bodies`, 160 bytes per body slot (156 in
+versions 1 and 2, which end after `angular_damping`). The count is the number of slots ever
+used.
 
 | Offset | Field | Kind | Meaning |
 |---|---|---|---|
@@ -127,13 +131,30 @@ the number of slots ever used.
 | 64 | `angular_velocity` | Vec3 | world axes |
 | 76 | `force` | Vec3 | force sum for the next tick. 0 on a static or kinematic body |
 | 88 | `torque` | Vec3 | torque sum for the next tick. 0 on a static or kinematic body |
-| 100 | `inverse_mass` | F32 | 0 for a static or kinematic body, and for a dynamic body with no shape |
+| 100 | `inverse_mass` | F32 | 0 for a static or kinematic body, and for a dynamic body with neither a shape nor a set mass |
 | 104 | `inverse_inertia` | Vec3 | inverse principal moments (`MATH.md` 2.4) |
 | 116 | `principal_rotation` | Quat | `q_p`, principal axes to body axes |
 | 132 | `center_of_mass` | Vec3 | offset of the centre of mass from the body's origin, body axes |
 | 144 | `gravity_scale` | F32 | |
 | 148 | `linear_damping` | F32 | per second |
 | 152 | `angular_damping` | F32 | per second |
+| 156 | `set_mass` | F32 | version 3: the mass **the host set**, in kg, or 0 for "from the shapes" |
+
+**The set mass** (version 3; D-048; `World::set_body_mass`):
+- It is the host's choice, and it is not the mass the body moves with: that is
+  `inverse_mass`. A static or a kinematic body has `inverse_mass` 0 and keeps its `set_mass`
+  for the day it is made dynamic. That is why it is state: without it, a world loaded from an
+  image, restored from a snapshot, or compared by hash would weigh the next shape by its
+  density, and the world that was saved would not.
+- So two worlds with the same `inverse_mass`, one from the shapes and one set, have different
+  images and different hashes. They are different states: they part at the next shape.
+- The loader refuses it (`BadImage` at the field) unless it is the zero with no bit set, or a
+  mass `set_body_mass` takes: positive, finite, with an inverse that is a finite `f32`. So a
+  negative number, a negative zero, a NaN, an infinity and 1e-39 are refused. In a slot not in
+  use it is zero like every other field (section 1).
+- **The loader does not check that `inverse_mass` is the inverse of `set_mass`**, as it does
+  not check the mass against the shapes (`NETCODE.md` 6, "What validation does not judge"). It
+  keeps the bits. Every image the engine writes has the two in step for a dynamic body.
 
 The sleep timer and the bullet flag of `NETCODE.md` 3, row 4, come with Phases 9 and 10.
 
@@ -183,7 +204,7 @@ The rolling and spinning terms, combine modes, material ID, filter and trigger f
 **Section 7, `shape_free`.** One counted part `shape_free`, 4 bytes: `slot` (U32).
 
 **Section 8, `joints`.** Two counted parts, `joints` (no fields yet) and `joint_free`
-(`slot`, U32). Both counts are 0 in versions 1 and 2.
+(`slot`, U32). Both counts are 0 in versions 1 to 3.
 
 **Section 9, `manifolds`.** One counted part `manifolds`, no fields yet, count 0.
 
@@ -242,10 +263,18 @@ The rolling and spinning terms, combine modes, material ID, filter and trigger f
 7. **Version 2** (`acceptance/tests/p04_image.rs`,
    `at_03_08_the_image_holds_the_enlarged_boxes`; D-042). The helpers of checks 2, 3 and
    6 know both versions, so they do not say which one the engine must write. This test
-   does: version 2, with the box of every shape in use at offset 80, equal to what
+   does: version 2 or a later one, with the box of every shape in use at offset 80, equal to what
    `debug_aabbs` lists. It edits stored boxes too: a larger box stays in use after a load,
    a box that does not hold its shape is kept and not used, and a number that is not
    finite, a minimum above a maximum and a box in a free slot are refused.
+
+8. **Version 3** (`acceptance/tests/p05_mass.rs`, `at_05_04_the_set_mass_is_state`; D-048).
+   The helpers of checks 2, 3 and 6 know the three versions. This test says which one the
+   engine writes: version 3, with the kilograms the host set at offset 156 of the body's
+   record. A world loaded from that image and one restored from a snapshot have the saved
+   hash and the saved bytes, and weigh the next shape by the set mass. The same kilograms
+   from the shapes and set by the host give two hashes. A set mass of -1, NaN and both
+   infinities is refused at the field's offset.
 
 **The limit, stated:** a value that lives in the world and is in neither the schema, the
 image nor the hash is found only by check 5, and only if the test's inputs make it matter
@@ -261,6 +290,9 @@ phase's own restore test (E4) extends check 5 with that phase's scenes.
   pose. The public API gives the body's origin (D-033; `ARCHITECTURE.md` 6).
 - Sections 8 to 10 exist and are empty until their phases.
 - The stored box is not judged against its shape (section 4, "The stored box").
+- `set_mass` per body (version 3). `NETCODE.md` 3, row 4, does not list it. It is state for
+  the reason `density` is: the body's mass is recomputed when a shape comes or goes, and the
+  result depends on it (section 4, "The set mass").
 
 ## 7. What I am least sure about
 
