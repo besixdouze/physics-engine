@@ -28,7 +28,7 @@ It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); you
 | 8 the Unity package | done: `Native` (14 `DllImport`), `PhysWorld`, the two components; **9 of 9 Unity tests pass, and the gate check is GREEN** with 77 of 77 locked Rust tests in debug and in release (section "Step 8") | 08405e6 (the C#), this commit (the evidence) |
 | 9 N-mutations | done, in a clone outside the project: with the probe changed in four ways the float test fails each time; with the guard taken out three locked Rust tests fail, the Unity editor ends with 0xC0000409, there is no results file, and the clone's gate check is RED (section "Step 9") | this commit |
 | 10 the spike | done, all seven steps in both editors as far as each applies: **6000.3.9f1 no-go** (registers, cannot be selected, editor and player); **6000.7.1f1: selected in the editor and in the built Windows player, and no go yet** (the size figure holds for the 21 commands seen and not for the list that must follow). Report: `SPIKE.md`; proposal: D-052, which waits for you | this commit |
-| 11 two scenes; benchmarks | | |
+| 11 two scenes; benchmarks | the two scenes are done: made by a script, played in the editor without a window, and the steps for a newcomer are in the package's README (section "Step 11"). **Next: the benchmark of the C interface** | this commit (the scenes) |
 | 12 documents | | |
 
 ## BLOCKED
@@ -86,6 +86,66 @@ the spike's folder, written with a PowerShell variable, as a protected name. It 
 changed no file. Dropped under D-051 point 2 and not retried. The hashes were already in the
 output of earlier commands; the file version of the 6000.7.1f1 players is **NOT RUN** in
 `SPIKE.md`, which names the build by the player's own log line instead.
+
+## Step 11, the two scenes U1 and U2 (RUN on 2026-12-23)
+
+**Where:** `integrations/unity/TestProject/Assets/Scenes/U1_TiltedSpins.unity` and
+`U2_ForcedPanic.unity`, made by `Assets/Editor/MakeScenes.cs`; their four small scripts and
+`Turn.cs` are in `Assets/Scripts`. **The steps for someone new** (which Unity, which folder,
+which scene, what to press, what is correct, what is wrong) are in
+`integrations/unity/com.physics-engine.unity/README.md`, "The two scenes of the test project".
+
+**Made** with editor 6000.3.9f1:
+`Unity.exe -batchmode -projectPath …/integrations/unity/TestProject -executeMethod MakeScenes.All -quit`
+(exit code 0; "MakeScenes: wrote Assets/Scenes/U1_TiltedSpins.unity and
+Assets/Scenes/U2_ForcedPanic.unity").
+
+**Played, without a window:**
+`Unity.exe -batchmode -nographics -projectPath … -executeMethod SceneCheck.Run -logFile …\scenes\check2.log`
+(exit code 0; the log is in `D:\dev\phase-05-evidence\build\scenes\`). Its lines:
+
+```
+U1 after 250 ticks of 0.01999999 s: pair 1 differs by 0.005 degrees; pair 2 differs by 0.005 degrees; pair 3 differs by 0.005 degrees; pair 4 differs by 0.005 degrees; largest so far 0.005 degrees (allowed 2); the world's status is Ok
+U1 after 1500 ticks of 0.01999999 s: pair 1 differs by 0.029 degrees; pair 2 differs by 0.029 degrees; pair 3 differs by 0.028 degrees; pair 4 differs by 0.033 degrees; largest so far 0.033 degrees (allowed 2); the world's status is Ok
+SceneCheck: Assets/Scenes/U1_TiltedSpins.unity is done; errors and exceptions in the Console while it played: 1
+SceneCheck: errors before the first press: 1; pressing at tick 100
+U2: press 1: phys_debug_force_panic on world A returned Panic (12)
+Physics Engine: phys_world_step returned WorldPoisoned (last error of the world: Panic, "phys_debug_force_panic: the panic that the host asked for"). The world of 'World A' steps no more.
+U2: 50 ticks after the press: the bodies of world A turned by at most 0.000 degrees, the bodies of world B by at least 114.591 degrees; status of world A: WorldPoisoned, of world B: Ok
+SceneCheck: errors after the first press and 100 ticks: 2; pressing again at tick 200
+U2: press 2: phys_debug_force_panic on world A returned WorldPoisoned (4)
+SceneCheck: errors added by the second press and 100 more ticks: 0; at tick 300 the status of world A is WorldPoisoned and of world B Ok
+SceneCheck: both scenes were run
+```
+
+- 114.591 degrees is 2 radians: 50 ticks of 0.02 s at 2 rad/s. The 0.000 of world A is exact:
+  the four numbers of each rotation are the same as at the press.
+- **The one error in each scene before anything happens is the editor's own**:
+  "ArgumentOutOfRangeException … UnityEditor.Search.SearchDatabase.GetDefaultSearchDatabase …
+  SearchInit.IndexationOnStartup", after "Start Indexing on Editor startup". So U1 has no error
+  of the scene, and U2 has exactly one, the red line above.
+
+**Three things found on the way:**
+
+1. **Unity made the folder `Assets/SceneS`** (with that capital S) when the script asked for
+   `Assets/Scenes`: it took the case of the letters from the folder beside it, which I had
+   named `Assets/SceneScripts`. On Windows both names open the same folder; in git and on
+   another system they do not. I let Unity move my scripts to `Assets/Scripts` and delete the
+   wrong folder (a one-off editor script, `Tidy.cs`, which deleted itself and is not in git;
+   its log is `scenes\tidy.log`), and made the scenes again: the folder is `Scenes` now.
+2. **Unity's `Quaternion.Angle` answers 0 for every angle below about 0.16 degrees.** The first
+   play said "0.000 degrees" for every pair, which claimed more than was measured. The readouts
+   now use `Turn.Degrees` (the arc tangent of the two parts of the rotation between the two, in
+   doubles), and the numbers above are from the second play.
+3. **The two bodies of a pair drift apart by about 0.02 degrees in 1,000 ticks.** I did not
+   look for which of the two programs it comes from. At that rate the readout of U1 passes its
+   2 degrees after about half an hour (INFERENCE from the rate; NOT RUN that long). The README
+   says so, so that nobody takes it for the fault the scene is for.
+
+**NOT RUN: nobody has seen the picture.** The scenes were played without a window, and the
+button of U2 was pressed by a call of its method, not by a mouse. What the text on the screen
+looks like, whether the cubes are in view, and whether the button can be clicked are for you to
+see first.
 
 ## Step 10, the spike (RUN on 2026-12-23)
 
