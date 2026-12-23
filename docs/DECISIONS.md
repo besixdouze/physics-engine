@@ -4669,6 +4669,55 @@ is about the lab, not the engine.**
   `set_body_mass` refuses today (then the loader takes it too, in the same run).
 - Approved by user: **yes (2026-12-22), by the order itself.**
 
+### D-052: The spike on Unity's physics backend API (G5.3): no-go on 6000.3.9f1; on 6000.7.1f1 the backend is selected, and it is no go yet (2026-12-23)
+- Phase: 5 (build run, step 10). **Proposed by the run; it waits for the user.** The report with
+  every command and log line is `docs/phases/phase-05/SPIKE.md`.
+- Decision (proposed), for each version by itself, by the rule of `PLAN.md` section 10 (go needs
+  all three: selected in the editor and in the built Windows player; `A <= E / 4`; nothing on the
+  list that this engine does not plan):
+  1. **6000.3.9f1 (changeset 7a9955a4f2fa): no-go.** A plugin's backend registers and is in
+     Unity's list, and it cannot be selected: "BackendSystem::Select was unable to find SDK
+     integration … Falling back to Null backend implementation", with the plugin loaded at its
+     first call, with "load on startup" in `Assets/Plugins`, and with it in a package. The editor
+     chooses before it preloads plugins. The built Windows player (Mono; shipping and development)
+     never selects at all and runs with the "None" backend.
+  2. **6000.7.1f1 (changeset d6f3d73be958): selected, and no go yet.** With "load on startup" the
+     editor and the built Windows player (shipping and development) run with the spike's backend:
+     "Selected backend (deferred post-plugins). Name: P05Spike". Two conditions: not without "load
+     on startup", and in the editor not at the first start after a fresh import (the "None"
+     backend then, from the second start on ours). The size figure is **not shown to hold**: for
+     the 21 commands that were seen, `A` = 1,536 against `E / 4` = 1,710.75; but a backend that
+     answers nothing is never asked to step a world or to read a pose, so the list is too short,
+     and with the five commands that must follow by the header's names (INFERENCE) `A` = 1,868.
+     Nothing that was asked is outside the brief; seven of the 21 ask for things that are planned
+     and not built.
+  3. **The limit of D-049 d was not changed**, and the way the lines are counted is now written
+     down (`SPIKE.md` section 7). The plan's 6,652 came from a count without a written rule; the
+     written rule gives 6,641 at the plan's commit and 6,843 now.
+  4. **Nothing in this phase waits for the backend API.** The package of this phase
+     (`com.physics-engine.unity`, components beside Unity's own physics) stays the way into Unity
+     (`FFI.md` 10).
+  5. **Proposed, and a question of scope for you:** look again in Phase 11 (Unity alpha 0.1), on
+     the Unity version you use then, with a plugin that answers the creation of a world, a body
+     and a shape, so that the whole list of commands for a small scene is seen. Not done in this
+     run: it is past the seven steps of the plan.
+- Options considered: to call 6000.7.1f1 a go on the 21 commands (that would read the result to
+  fit: the list is known to be too short); to make the plugin answer more now and get the whole
+  list (past the seven steps, against the order); to call 6000.7.1f1 a no-go for size (not shown
+  either: 26 is a reading of names, not a log).
+- Why: the plan's own sentence, "A step that could not be done is NOT RUN, and then there is no
+  go", and step 7 could be done only as far as a plugin that answers nothing lets Unity go. What
+  a silent backend does is itself a finding: Unity runs on, says "Could not create Rigidbody
+  actor", and gives the script a ray hit with a distance that nobody wrote.
+- Evidence: `docs/phases/phase-05/SPIKE.md` (versions, changesets, the hashes of the headers that
+  were read and of the plugin, every run with its log lines, the table of commands, the size
+  figure, what was NOT RUN). The logs are outside the repository, in
+  `D:\dev\phase-05-evidence\build\spike\logs\`. No header of Unity's is in the repository.
+- What would make us change it: the user. A newer 6000.3 build in which a preloaded plugin is
+  found; a Unity build whose headers differ (all 27 files differ between the two that were read);
+  a log from a plugin that answers creations, which gives the real list.
+- Approved by user: **no. It waits.**
+
 ---
 
 ## Questions to post to developers of co-op games
