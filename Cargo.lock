@@ -1738,6 +1738,7 @@ name = "phys_bench"
 version = "0.0.0"
 dependencies = [
  "phys_dynamics",
+ "phys_ffi",
  "phys_math",
  "phys_world",
 ]

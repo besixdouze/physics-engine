@@ -13,8 +13,9 @@
 //! cargo run --release -p phys_bench -- <mode> [--out <file>] [--note <text>]...
 //! ```
 //!
-//! Modes: `det`, `products`, `integrate`, `step`, `hash`, `snapshots`, and from Phase 4
-//! `pairs`, `refit`, `queries`.
+//! Modes: `det`, `products`, `integrate`, `step`, `hash`, `snapshots`, from Phase 4
+//! `pairs`, `refit`, `queries`, and from Phase 5 `ffi`: a step and a reading of every body
+//! through the C interface against the Rust calls.
 //!
 //! Output: text lines on standard output, and the same lines in `<file>` with `--out`. A
 //! line that starts with `#` is a note. The others are CSV with the columns of [`COLUMNS`].
@@ -25,11 +26,19 @@
 //! no clock.
 
 use phys_dynamics::{BodyCold, BodyHot, BodyType, integrate};
+use phys_ffi::convert::{self, Convention};
+use phys_ffi::types::{
+    PHYS_ABI_VERSION, PhysBodyDesc, PhysBodyState, PhysShapeDesc, PhysStepReport, PhysWorldDesc,
+};
+use phys_ffi::{
+    phys_bodies_copy_states, phys_body_apply_impulse, phys_body_create, phys_shape_create,
+    phys_world_create, phys_world_destroy, phys_world_state_hash, phys_world_step,
+};
 use phys_math::det;
 use phys_world::{
-    AssetId, AssetTable, BodyDesc, BodyHandle, Capacities, Mat3, PhysError, Quat, QueryFilter, Ray,
-    RayHit, RollbackSnapshot, ShapeDesc, ShapeHandle, ShapeKind, Vec3, WakeMode, World,
-    WorldConfig,
+    AssetId, AssetTable, BodyDesc, BodyHandle, BodyInfo, Capacities, Mat3, PhysError, Quat,
+    QueryFilter, Ray, RayHit, RollbackSnapshot, ShapeDesc, ShapeHandle, ShapeKind, Vec3, WakeMode,
+    World, WorldConfig,
 };
 use std::hint::black_box;
 use std::time::Instant;
@@ -77,7 +86,7 @@ works on several calls at once and the compiler may use vector instructions, so 
 a longer computation can cost more than per_item_ns";
 
 const USAGE: &str = "usage: phys_bench \
-<det|products|integrate|step|hash|snapshots|pairs|refit|queries> \
+<det|products|integrate|step|hash|snapshots|pairs|refit|queries|ffi> \
 [--out <file>] [--note <text>]...";
 
 // ---- Seeded inputs --------------------------------------------------------------------------
@@ -1462,6 +1471,595 @@ fn bench_queries(report: &mut Report) {
     }
 }
 
+// ---- ffi ------------------------------------------------------------------------------------
+
+/// Calls of `phys_bodies_copy_states` in one sample: one copy of 100 bodies is short against
+/// the clock's steps of 100 ns.
+const COPIES: usize = 16;
+/// Steps of a world with no body in one sample: the cost of one call is below the clock's
+/// steps.
+const EMPTY_STEPS: usize = 256;
+/// The second shape of every fifth body: a small sphere off the origin.
+const SECOND_RADIUS: f32 = 0.2;
+const SECOND_AT: [f32; 3] = [0.5, 0.3, 0.0];
+
+/// One body of the `ffi` scene, in the engine's axes. The same numbers go to the Rust calls
+/// and to the C calls. ABI 1.0 has no hull, so this scene has none.
+struct Part {
+    position: Vec3,
+    rotation: Quat,
+    linear_velocity: Vec3,
+    angular_velocity: Vec3,
+    damped: bool,
+    /// `PhysShapeDesc::kind` and `size`: 0 a sphere `(radius, 0, 0)`, 1 a box (its half
+    /// extents), 2 a capsule `(half_height, radius, 0)`.
+    kind: u32,
+    size: [f32; 3],
+    second: bool,
+}
+
+/// `bodies` dynamic bodies with seeded places, rotations and velocities: a sphere, a box and
+/// a capsule in turn; every fifth body has a second shape, every fourth has damping.
+fn ffi_parts(bodies: u32) -> Vec<Part> {
+    let mut rng = Rng(SEED);
+    (0..bodies)
+        .map(|index| {
+            let position = rng.vec3(50.0);
+            let rotation = rng.rotation();
+            let linear_velocity = rng.vec3(5.0);
+            let angular_velocity = rng.vec3(4.0);
+            let kind = index % 3;
+            let size = match kind {
+                0 => [rng.range(0.2, 0.6), 0.0, 0.0],
+                1 => [
+                    rng.range(0.1, 0.5),
+                    rng.range(0.1, 0.5),
+                    rng.range(0.1, 0.5),
+                ],
+                _ => [rng.range(0.2, 0.6), rng.range(0.1, 0.3), 0.0],
+            };
+            Part {
+                position,
+                rotation,
+                linear_velocity,
+                angular_velocity,
+                damped: index % 4 == 0,
+                kind,
+                size,
+                second: index % 5 == 0,
+            }
+        })
+        .collect()
+}
+
+/// The engine's default settings (60 Hz, 4 substeps, gravity on) with room for `bodies`
+/// bodies of two shapes each and for no asset.
+fn ffi_config(bodies: u32) -> WorldConfig {
+    WorldConfig {
+        capacities: Capacities {
+            bodies,
+            shapes: bodies * 2,
+            assets: 0,
+            ..Capacities::default()
+        },
+        ..WorldConfig::default()
+    }
+}
+
+fn ffi_damping(part: &Part) -> (f32, f32) {
+    if part.damped { (0.1, 0.2) } else { (0.0, 0.0) }
+}
+
+fn three(v: Vec3) -> [f32; 3] {
+    [v.x, v.y, v.z]
+}
+
+fn vec3_of(v: [f32; 3]) -> Vec3 {
+    Vec3::new(v[0], v[1], v[2])
+}
+
+/// The scene through the Rust calls: the world, and its bodies in the order of `parts`.
+fn ffi_rust_world(parts: &[Part]) -> (World, Vec<BodyHandle>) {
+    let bodies = u32::try_from(parts.len()).expect("a count of bodies");
+    let mut world = World::new(&ffi_config(bodies)).expect("a world");
+    let mut handles = Vec::with_capacity(parts.len());
+    for (index, part) in parts.iter().enumerate() {
+        let (linear_damping, angular_damping) = ffi_damping(part);
+        let body = world
+            .create_body(&BodyDesc {
+                position: part.position,
+                rotation: part.rotation,
+                linear_velocity: part.linear_velocity,
+                angular_velocity: part.angular_velocity,
+                linear_damping,
+                angular_damping,
+                user_tag: index as u64,
+                ..BodyDesc::default()
+            })
+            .expect("room for the body");
+        let kind = match part.kind {
+            0 => ShapeKind::Sphere {
+                radius: part.size[0],
+            },
+            1 => ShapeKind::Box {
+                half_extents: vec3_of(part.size),
+            },
+            _ => ShapeKind::Capsule {
+                half_height: part.size[0],
+                radius: part.size[1],
+            },
+        };
+        world
+            .create_shape(
+                body,
+                &ShapeDesc {
+                    kind,
+                    ..ShapeDesc::default()
+                },
+            )
+            .expect("room for the shape");
+        if part.second {
+            world
+                .create_shape(
+                    body,
+                    &ShapeDesc {
+                        kind: ShapeKind::Sphere {
+                            radius: SECOND_RADIUS,
+                        },
+                        local_position: vec3_of(SECOND_AT),
+                        ..ShapeDesc::default()
+                    },
+                )
+                .expect("room for the second shape");
+        }
+        handles.push(body);
+    }
+    (world, handles)
+}
+
+/// What a game does between two ticks, to the body with this index and this origin: an
+/// impulse and the point it acts at, both in the engine's axes. It is the force of `push`
+/// over one tick of 1/60 s, because ABI 1.0 has an impulse and no force.
+fn ffi_impulse(index: usize, origin: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+    let impulse = [0.0, (40.0 + index as f32 * 0.01) / 60.0, 0.0];
+    let point = [origin[0] + 0.1, origin[1], origin[2] + 0.05];
+    (impulse, point)
+}
+
+/// The pushes of one tick through the Rust calls, to every tenth body. Never timed.
+fn ffi_push(world: &mut World, bodies: &[BodyHandle]) {
+    for (index, &body) in bodies.iter().enumerate().step_by(10) {
+        let origin = world.body_state(body).expect("the body is alive").position;
+        let (impulse, point) = ffi_impulse(index, three(origin));
+        world
+            .apply_impulse(body, vec3_of(impulse), vec3_of(point))
+            .expect("a finite impulse");
+    }
+}
+
+/// A status of the C interface that is not 0 (`Ok`) outside a timing ends the run: the
+/// numbers after it would be those of refused calls.
+fn accepted(status: u32, call: &str) {
+    assert_eq!(status, 0, "{call} returned the status {status}");
+}
+
+fn step_report() -> PhysStepReport {
+    PhysStepReport {
+        struct_size: size_of::<PhysStepReport>() as u32,
+        awake_bodies: 0,
+        retired_slots: 0,
+        pairs: 0,
+        out_of_range_bodies: 0,
+        reserved: 0,
+        tick: 0,
+    }
+}
+
+/// The scene behind the C interface: the world's handle, the bodies' handles in the order of
+/// the parts, and room for one record for each body. Everything goes through the 14 exported
+/// functions, called as a C caller calls them. They are linked into this program from the
+/// crate's `rlib`: the same code as the DLL's.
+struct CWorld {
+    world: u64,
+    convention: Convention,
+    bodies: Vec<u64>,
+    states: Vec<PhysBodyState>,
+}
+
+impl Drop for CWorld {
+    fn drop(&mut self) {
+        // The library has 64 places for worlds; one that is not destroyed keeps its place.
+        phys_world_destroy(self.world);
+    }
+}
+
+impl CWorld {
+    /// The scene of `parts`, told in the axes of `convention`.
+    fn new(parts: &[Part], convention: Convention) -> CWorld {
+        let bodies = u32::try_from(parts.len()).expect("a count of bodies");
+        let config = ffi_config(bodies);
+        let desc = PhysWorldDesc {
+            struct_size: size_of::<PhysWorldDesc>() as u32,
+            convention: match convention {
+                Convention::Engine => 0,
+                Convention::Unity => 1,
+            },
+            tick_nanos: config.tick_nanos,
+            substeps: config.substeps,
+            gravity: convert::vector(convention, three(config.gravity)),
+            max_bodies: config.capacities.bodies,
+            max_shapes: config.capacities.shapes,
+            max_assets: config.capacities.assets,
+            max_pairs: config.capacities.pairs,
+        };
+        let mut world = 0u64;
+        // SAFETY: both pointers are to live values of the types the function names.
+        let status = unsafe { phys_world_create(PHYS_ABI_VERSION, &desc, &mut world) };
+        accepted(status, "phys_world_create");
+        let mut scene = CWorld {
+            world,
+            convention,
+            bodies: Vec::with_capacity(parts.len()),
+            states: vec![
+                PhysBodyState {
+                    body: 0,
+                    position: [0.0; 3],
+                    rotation: [0.0; 4],
+                    linear_velocity: [0.0; 3],
+                    angular_velocity: [0.0; 3],
+                    flags: 0,
+                };
+                parts.len()
+            ],
+        };
+        let plain = ShapeDesc::default();
+        let shape = |kind: u32, size: [f32; 3], at: [f32; 3]| PhysShapeDesc {
+            struct_size: size_of::<PhysShapeDesc>() as u32,
+            kind,
+            size,
+            local_position: convert::vector(convention, at),
+            local_rotation: convert::rotation(convention, [0.0, 0.0, 0.0, 1.0]),
+            density: plain.density,
+            static_friction: plain.material.static_friction,
+            kinetic_friction: plain.material.kinetic_friction,
+            restitution: plain.material.restitution,
+        };
+        for (index, part) in parts.iter().enumerate() {
+            let (linear_damping, angular_damping) = ffi_damping(part);
+            let q = part.rotation;
+            let desc = PhysBodyDesc {
+                struct_size: size_of::<PhysBodyDesc>() as u32,
+                body_type: 2,
+                user_tag: index as u64,
+                position: convert::vector(convention, three(part.position)),
+                rotation: convert::rotation(convention, [q.x, q.y, q.z, q.w]),
+                linear_velocity: convert::vector(convention, three(part.linear_velocity)),
+                angular_velocity: convert::axial(convention, three(part.angular_velocity)),
+                gravity_scale: 1.0,
+                linear_damping,
+                angular_damping,
+                // 0: the mass comes from the shapes, as `BodyMass::FromShapes` in Rust.
+                mass: 0.0,
+                enabled: 1,
+            };
+            let mut body = 0u64;
+            // SAFETY: both pointers are to live values of the types the function names.
+            let status = unsafe { phys_body_create(scene.world, &desc, &mut body) };
+            accepted(status, "phys_body_create");
+            let mut made = 0u64;
+            let first = shape(part.kind, part.size, [0.0; 3]);
+            // SAFETY: as above.
+            let status = unsafe { phys_shape_create(scene.world, body, &first, &mut made) };
+            accepted(status, "phys_shape_create");
+            if part.second {
+                let second = shape(0, [SECOND_RADIUS, 0.0, 0.0], SECOND_AT);
+                // SAFETY: as above.
+                let status = unsafe { phys_shape_create(scene.world, body, &second, &mut made) };
+                accepted(status, "phys_shape_create");
+            }
+            scene.bodies.push(body);
+        }
+        scene
+    }
+
+    /// One `phys_bodies_copy_states` into `states`; the count it gave.
+    fn copy(&mut self) -> u32 {
+        let mut count = 0u32;
+        // SAFETY: `states` has `len` records of 64 bytes each, the stride is the size of a
+        // record, and `count` is a live `u32`.
+        let status = unsafe {
+            phys_bodies_copy_states(
+                self.world,
+                self.states.as_mut_ptr(),
+                self.states.len() as u32,
+                size_of::<PhysBodyState>() as u32,
+                &mut count,
+            )
+        };
+        accepted(status, "phys_bodies_copy_states");
+        count
+    }
+
+    /// The pushes of `ffi_push` through the C calls: the places come from one copy of the
+    /// states, as a host has them. Never timed.
+    fn push(&mut self) {
+        let count = self.copy();
+        assert_eq!(count as usize, self.bodies.len());
+        for index in (0..self.bodies.len()).step_by(10) {
+            let state = self.states[index];
+            assert_eq!(
+                state.body, self.bodies[index],
+                "the records come in the order the bodies were made"
+            );
+            let origin = convert::vector(self.convention, state.position);
+            let (impulse, point) = ffi_impulse(index, origin);
+            let impulse = convert::vector(self.convention, impulse);
+            let point = convert::vector(self.convention, point);
+            // SAFETY: each pointer is to three live `f32`.
+            let status = unsafe {
+                phys_body_apply_impulse(
+                    self.world,
+                    self.bodies[index],
+                    impulse.as_ptr(),
+                    point.as_ptr(),
+                )
+            };
+            accepted(status, "phys_body_apply_impulse");
+        }
+    }
+
+    /// One `phys_world_step`: its status and what it reported.
+    fn step(&self) -> (u32, PhysStepReport) {
+        let mut report = step_report();
+        // SAFETY: the pointer is to a live report with its size set.
+        let status = unsafe { phys_world_step(self.world, &mut report) };
+        (status, report)
+    }
+
+    fn hash(&self) -> u64 {
+        let mut hash = 0u64;
+        // SAFETY: the pointer is to a live `u64`.
+        let status = unsafe { phys_world_state_hash(self.world, &mut hash) };
+        accepted(status, "phys_world_state_hash");
+        hash
+    }
+}
+
+/// `WARM_UP + SAMPLES` pushed ticks of the scene through the Rust calls, the last `SAMPLES`
+/// timed; and the state hash at the end.
+fn ffi_run_rust(parts: &[Part]) -> (RunData, u64) {
+    let (mut world, handles) = ffi_rust_world(parts);
+    let mut samples = Vec::with_capacity(SAMPLES);
+    let (mut low, mut high, mut refused) = (u32::MAX, 0u32, 0u32);
+    for tick in 0..WARM_UP + SAMPLES {
+        ffi_push(&mut world, &handles);
+        let start = Instant::now();
+        let result = world.step();
+        let nanos = nanos_since(start);
+        if tick < WARM_UP {
+            continue;
+        }
+        samples.push(nanos);
+        match result {
+            Ok(counters) => {
+                low = low.min(counters.awake_bodies);
+                high = high.max(counters.awake_bodies);
+            }
+            Err(_) => refused += 1,
+        }
+    }
+    let data = RunData {
+        samples,
+        awake: Some((low.min(high), high)),
+        refused: Some(refused),
+    };
+    (data, world.state_hash().expect("a state hash"))
+}
+
+/// The same through the C interface.
+fn ffi_run_c(parts: &[Part]) -> (RunData, u64) {
+    let mut scene = CWorld::new(parts, Convention::Engine);
+    let mut samples = Vec::with_capacity(SAMPLES);
+    let (mut low, mut high, mut refused) = (u32::MAX, 0u32, 0u32);
+    for tick in 0..WARM_UP + SAMPLES {
+        scene.push();
+        let start = Instant::now();
+        let (status, counters) = scene.step();
+        let nanos = nanos_since(start);
+        if tick < WARM_UP {
+            continue;
+        }
+        samples.push(nanos);
+        if status == 0 {
+            low = low.min(counters.awake_bodies);
+            high = high.max(counters.awake_bodies);
+        } else {
+            refused += 1;
+        }
+    }
+    let data = RunData {
+        samples,
+        awake: Some((low.min(high), high)),
+        refused: Some(refused),
+    };
+    (data, scene.hash())
+}
+
+fn bench_ffi(report: &mut Report) {
+    report.line(
+        "# ffi: the 14 functions of the C interface (ABI 1.0) are linked into this program from \
+         the crate phys_ffi and called as a C caller calls them. It is the same code as in \
+         phys_ffi.dll, but the calls do not go through a DLL and do not come from C#: what \
+         Unity adds to a call is NOT in these numbers",
+    );
+    report.line(
+        "# ffi: the scene is `size` dynamic bodies in free flight, made twice from the same \
+         seeded numbers, once with the Rust calls and once with the C calls: a sphere, a box and \
+         a capsule in turn (ABI 1.0 has no hull), every fifth with a second shape, every fourth \
+         with damping; 60 Hz, 4 substeps, gravity on, the engine's axes",
+    );
+    report.line(
+        "# ffi-step: one sample is one step. Before every tick, outside the timing, every tenth \
+         body gets an impulse off its centre; through the C interface the places for it come \
+         from one phys_bodies_copy_states. per_item_ns is the median over (bodies x substeps). \
+         refused counts the timed steps that did not return Ok",
+    );
+    let mut compared = 0u32;
+    let mut different = 0u32;
+    for bodies in BODY_COUNTS {
+        let parts = ffi_parts(bodies);
+        let substeps = ffi_config(bodies).substeps;
+        let mut rust = Vec::with_capacity(RUNS);
+        let mut through_c = Vec::with_capacity(RUNS);
+        for _ in 0..RUNS {
+            let (rust_data, rust_hash) = ffi_run_rust(&parts);
+            let (c_data, c_hash) = ffi_run_c(&parts);
+            rust.push(rust_data);
+            through_c.push(c_data);
+            compared += 1;
+            if rust_hash != c_hash {
+                different += 1;
+                report.line(format!(
+                    "# ffi-step: DIFFERENT STATE at {bodies} bodies: the Rust world's hash is \
+                     {rust_hash:#018x}, the C world's {c_hash:#018x}"
+                ));
+            }
+        }
+        for (name, data) in [
+            ("World::step (the Rust call)", rust),
+            ("phys_world_step (the C interface)", through_c),
+        ] {
+            let case = Case {
+                bench: "ffi-step",
+                name,
+                size: u64::from(bodies),
+                items: u64::from(bodies) * u64::from(substeps),
+                bytes: None,
+            };
+            emit(report, &case, data);
+        }
+    }
+    report.line(format!(
+        "# ffi-step: after the {} pushed ticks of a run the state hash of the Rust world and of \
+         the world behind the C interface were compared {compared} times and differed \
+         {different} times",
+        WARM_UP + SAMPLES
+    ));
+
+    report.line(format!(
+        "# ffi-call: one sample is {EMPTY_STEPS} steps of a world with no body, for the cost of \
+         a call alone: what the C interface does around the engine's step (find the world by \
+         its handle and take it, look at the thread's float settings, catch a panic, fill the \
+         report). per_item_ns is the median over the steps"
+    ));
+    let mut empty = World::new(&ffi_config(0)).expect("a world with no body");
+    let data = runs(|| {
+        let mut sum = 0u32;
+        for _ in 0..EMPTY_STEPS {
+            sum = sum.wrapping_add(empty.step().expect("a tick").awake_bodies);
+        }
+        sum
+    });
+    let mut case = Case {
+        bench: "ffi-call",
+        name: "World::step of a world with no body (the Rust call)",
+        size: EMPTY_STEPS as u64,
+        items: EMPTY_STEPS as u64,
+        bytes: None,
+    };
+    emit(report, &case, data);
+    let empty = CWorld::new(&[], Convention::Engine);
+    let data = runs(|| {
+        let mut sum = 0u32;
+        for _ in 0..EMPTY_STEPS {
+            let (status, counters) = empty.step();
+            sum = sum.wrapping_add(status).wrapping_add(counters.awake_bodies);
+        }
+        sum
+    });
+    case.name = "phys_world_step of a world with no body (the C interface)";
+    emit(report, &case, data);
+    let (status, _) = empty.step();
+    report.line(format!(
+        "# ffi-call: the status of one more step of that world: {status} (0 is Ok)"
+    ));
+
+    report.line(format!(
+        "# ffi-copy: one sample is {COPIES} readings of every body of the scene after \
+         {SETTLE_TICKS} pushed ticks. Through the C interface a reading is one \
+         phys_bodies_copy_states into a buffer of `size` records of 64 bytes; `bytes` is what \
+         one call writes. In Rust it is World::body_at for every slot, kept in a Vec. \
+         per_item_ns is the median over (readings x bodies)"
+    ));
+    let (mut hashes, mut unequal) = (0u32, 0u32);
+    for bodies in BODY_COUNTS {
+        let parts = ffi_parts(bodies);
+        let (mut world, handles) = ffi_rust_world(&parts);
+        for _ in 0..SETTLE_TICKS {
+            ffi_push(&mut world, &handles);
+            world.step().expect("a tick");
+        }
+        let slots = world.body_slots();
+        let mut kept: Vec<BodyInfo> = Vec::with_capacity(parts.len());
+        let data = runs(|| {
+            let mut read = 0usize;
+            for _ in 0..COPIES {
+                kept.clear();
+                for slot in 0..slots {
+                    if let Some(info) = world.body_at(slot) {
+                        kept.push(info);
+                    }
+                }
+                read += black_box(&kept).len();
+            }
+            read
+        });
+        let mut case = Case {
+            bench: "ffi-copy",
+            name: "World::body_at for every slot (the Rust calls)",
+            size: u64::from(bodies),
+            items: COPIES as u64 * u64::from(bodies),
+            bytes: None,
+        };
+        emit(report, &case, data);
+        let rust_hash = world.state_hash().expect("a state hash");
+        for (convention, name) in [
+            (
+                Convention::Engine,
+                "phys_bodies_copy_states (the engine's axes)",
+            ),
+            (Convention::Unity, "phys_bodies_copy_states (Unity's axes)"),
+        ] {
+            let mut scene = CWorld::new(&parts, convention);
+            for _ in 0..SETTLE_TICKS {
+                scene.push();
+                let (status, _) = scene.step();
+                accepted(status, "phys_world_step");
+            }
+            let data = runs(|| {
+                let mut read = 0u32;
+                for _ in 0..COPIES {
+                    read = read.wrapping_add(scene.copy());
+                    black_box(&scene.states);
+                }
+                read
+            });
+            case.name = name;
+            case.bytes = Some(u64::from(bodies) * size_of::<PhysBodyState>() as u64);
+            emit(report, &case, data);
+            hashes += 1;
+            if scene.hash() != rust_hash {
+                unequal += 1;
+            }
+        }
+    }
+    report.line(format!(
+        "# ffi-copy: the state hash of each world behind the C interface (the engine's axes and \
+         Unity's axes) was compared with the Rust world's after the {SETTLE_TICKS} ticks: \
+         {hashes} comparisons, {unequal} different"
+    ));
+}
+
 // ---- The command line -----------------------------------------------------------------------
 
 fn usage() -> ! {
@@ -1545,6 +2143,7 @@ fn main() {
         "pairs" => bench_pairs,
         "refit" => bench_refit,
         "queries" => bench_queries,
+        "ffi" => bench_ffi,
         _ => usage(),
     };
     let mut report = Report { lines: Vec::new() };
@@ -1569,6 +2168,59 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `ffi` mode compares a step of two worlds. This holds that they are the same world:
+    /// made with the Rust calls, made with the C calls in the engine's axes, and made with the
+    /// C calls in Unity's axes, pushed alike, they have the same state hash before and after.
+    #[test]
+    fn the_ffi_scene_is_the_same_world_through_the_rust_calls_and_the_c_calls() {
+        const BODIES: u32 = 37;
+        const TICKS: usize = 20;
+        let parts = ffi_parts(BODIES);
+        let (mut world, handles) = ffi_rust_world(&parts);
+        let mut engine = CWorld::new(&parts, Convention::Engine);
+        let mut unity = CWorld::new(&parts, Convention::Unity);
+        let start = world.state_hash().expect("a state hash");
+        assert_eq!(engine.hash(), start);
+        assert_eq!(unity.hash(), start);
+        for _ in 0..TICKS {
+            ffi_push(&mut world, &handles);
+            world.step().expect("a tick");
+            for scene in [&mut engine, &mut unity] {
+                scene.push();
+                assert_eq!(scene.step().0, 0);
+            }
+        }
+        let after = world.state_hash().expect("a state hash");
+        assert_ne!(after, start);
+        assert_eq!(engine.hash(), after);
+        assert_eq!(unity.hash(), after);
+
+        // The pushes arrive: a world that is only stepped is another world.
+        let (mut unpushed, _) = ffi_rust_world(&parts);
+        for _ in 0..TICKS {
+            unpushed.step().expect("a tick");
+        }
+        assert_ne!(unpushed.state_hash().expect("a state hash"), after);
+
+        // What the two C worlds give out is the same scene in two sets of axes: Unity's z
+        // has the other sign.
+        assert_eq!(engine.copy(), BODIES);
+        assert_eq!(unity.copy(), BODIES);
+        for (index, (ours, theirs)) in engine.states.iter().zip(&unity.states).enumerate() {
+            let origin = world
+                .body_state(handles[index])
+                .expect("the body is alive")
+                .position;
+            assert_eq!(
+                ours.position.map(f32::to_bits),
+                three(origin).map(f32::to_bits)
+            );
+            assert_eq!(ours.position[0].to_bits(), theirs.position[0].to_bits());
+            assert_eq!(ours.position[1].to_bits(), theirs.position[1].to_bits());
+            assert_eq!(ours.position[2].to_bits(), (-theirs.position[2]).to_bits());
+        }
+    }
 
     #[test]
     fn a_percentile_is_the_nearest_rank() {

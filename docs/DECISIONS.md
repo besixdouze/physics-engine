@@ -4718,6 +4718,97 @@ is about the lab, not the engine.**
   a log from a plugin that answers creations, which gives the real list.
 - Approved by user: **no. It waits.**
 
+### D-053: Phase 5 build run: what the run chose, and where it departs from the plan (2026-12-23)
+- Phase: 5 (build run). **Proposed by the run; it waits for the user.** Point 1 departs from a
+  text that was approved (PLAN.md 9.1) and from a proposal of `FFI.md` 3; points 2 to 28 fill
+  gaps. The choice that the loader of an image is as strict as the mass call is not here: the
+  user answered it in D-051.
+- **1. The Unity package does the same in every build; it has no code that differs between the
+  editor and a player.** PLAN.md 9.1 says: "A status that is not `Ok` is an exception in the
+  editor and in development builds, and is returned in others." Built: a method with a status to
+  return returns it and never throws (`Step`, `CreateBody`, `CreateShape`, `DestroyBody`,
+  `DestroyShape`, `SetMass`, `ApplyImpulse`). A `PhysException` comes only where there is nothing
+  to return a status in: the constructor of `PhysWorld`, `StateHash`, `ReadStates`, `LastError`,
+  `Dispose`, and the property `PhysWorldBehaviour.World`. Why: the plan's sentence needs `#if` or
+  `Debug.isDebugBuild` in the runtime code, which is code that behaves differently where the
+  tests run (the editor) than where a game runs (CLAUDE.md, never 15), and PLAN.md 9.1 itself
+  names both words as things the gate reviewer looks for.
+- **The Unity package** (step 8):
+  - **2.** A body is made in `OnEnable` and destroyed in `OnDisable`: ABI 1.0 has no call that
+    switches a body off. A body that is enabled again is a new body at the Transform's pose.
+  - **3.** A body is all or nothing: if the library refuses one of its shapes, the body is
+    destroyed again and the Console names the shape.
+  - **4.** `State` before the body's first tick asks the library once (one copy of all states).
+  - **5.** `PhysWorld` has no finalizer: it would call the library from the garbage collector's
+    thread at any moment. A world that is not disposed keeps its place (64 in a process).
+  - **6.** `PhysWorld.Dispose` throws on `Busy` and keeps the handle, so it can be called again.
+  - **7.** The world component runs before other scripts (`DefaultExecutionOrder(-100)`), so
+    their `FixedUpdate` sees the poses of this tick.
+  - **8.** A poisoned world is logged once, by the step that failed; the bodies' `OnDisable`
+    does not log `WorldPoisoned` again.
+  - **9.** `maxAssets` is 0: ABI 1.0 has no call that registers an asset.
+  - **10.** After `OnDestroy` the property `World` throws (`InvalidHandle`): a world made then
+    would have nobody to free it.
+- **The C interface** (step 5):
+  - **11.** `phys_world_create` takes its place before the engine looks at the numbers (version,
+    pointers and `struct_size`, convention, a free place, then `World::new`). So a description
+    with a bad number, given while 64 worlds live, is `CapacityExceeded`.
+  - **12.** Four kinds of use in the guard, not three: `Change` and `Read` are refused in a
+    poisoned world; `Copy` (the states) answers and records a failure; `Report` (the last error)
+    answers and never changes the record, also when the question itself is refused.
+  - **13.** Either zero (`0.0` or `-0.0`) is "from the shapes" in `mass` and "not used" in a
+    shape's `size`.
+  - **14.** With `capacity` 0, `phys_bodies_copy_states` does not look at `out` at all.
+  - **15.** A shape's checks, after the body's handle: kind above 3 `InvalidArgument`; hull
+    `Unsupported`; a size that is not used and not 0 `InvalidArgument`; then the engine's.
+  - **16.** A create call refuses a handle that would not fit before it changes anything, by a
+    rule that can refuse one call earlier than strictly needed (after two thousand million uses
+    of one slot); the record says `CapacityExceeded` with a count of 0.
+  - **17.** A poisoned world keeps its record also against a second panic in a copy call.
+  - **18.** `phys_debug_force_panic` counts as a call that changes the world: in a poisoned
+    world it answers `WorldPoisoned`.
+- **`OutOfMemory`** (step 3):
+  - **19.** `restore_rollback` asks for its room too, though by the trees' own reasoning it
+    never needs any.
+  - **20.** A save whose length is not the length it reserved marks the snapshot as empty and
+    returns `Unsupported`. A unit test holds the two lengths together.
+  - **21.** `impl Sink for Vec<u8>` is for unit tests only (`#[cfg(test)]`): the engine no
+    longer writes its state into a list that can grow.
+  - **22.** `AssetList` is no longer `Clone`.
+  - **23.** `node_room` saturates: a count of shapes that no world can have is `NoMemory`.
+- **The set mass** (step 2):
+  - **24.** The loader does not check that the stored inverse mass belongs to the set mass, as
+    it does not check a mass against the shapes (`NETCODE.md` 6).
+  - **25.** With shapes, the inertia tensor is scaled before its principal frame is found, so
+    the stored principal rotation of a body with a set mass can differ from the shapes' own in
+    its last bits. The centre of mass has the same bits either way.
+  - **26.** My unit tests of the image follow the document (`SNAPSHOT.md` 4: the new field, 160
+    bytes, the versions 3, 3, 3), not the engine's output.
+- **Step 11:**
+  - **27.** The benchmark runner depends on `phys_ffi` (an engine crate, so still "engine crates
+    only" of D-033, point 15) and has the mode `ffi`. Its scene has no hull (ABI 1.0 has none)
+    and is pushed by impulses (ABI 1.0 has no force call), so its rows are not to be compared
+    with the rows of the mode `step`. The C functions are linked from the crate's `rlib`: the
+    cost of a DLL call and of Unity's P/Invoke is not in the numbers.
+  - **28.** The scenes U1 and U2 are made by an editor script of the test project
+    (`Assets/Editor/MakeScenes.cs`) and are in git with it; a second one (`SceneCheck.cs`) plays
+    them without a window. Their readouts measure a turn with their own function
+    (`Assets/Scripts/Turn.cs`), because Unity's `Quaternion.Angle` answers 0 below about 0.16
+    degrees. None of this is in the package, and none of it moves a body.
+- Options considered: for point 1, the plan's sentence as it stands (a release player then runs
+  code that no test has run); or exceptions everywhere (an exception allocates, in a call of
+  every frame). For 5, a finalizer (a call into the library from a thread and at a moment nobody
+  chose). For 11, the engine's checks first (a world of 2^24 bodies made and thrown away to say
+  that there is no place). For 27, to call the functions in `phys_ffi.dll` itself (the DLL
+  would have to be built before the tool and found when it runs; not tried).
+- Why: the reason stated with each.
+- Evidence: `docs/phases/phase-05/NOTES.md`, the section of each step; the unit tests of
+  `crates/phys_ffi` for 11 to 18; the nine Unity tests, which pass with point 1 as built.
+- What would make us change it: the user. For point 1: your "no", which brings back the plan's
+  sentence and with it a difference between editor and player that needs its own test in a
+  built player.
+- Approved by user: **no. It waits. Point 1 needs your yes or no.**
+
 ---
 
 ## Questions to post to developers of co-op games
