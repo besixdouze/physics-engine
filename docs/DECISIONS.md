@@ -4602,7 +4602,42 @@ is about the lab, not the engine.**
   passes everything; the reviewer's wrong ones and the new ones fail.
 - What would make us change it: the user. For b: a host that keeps one process for years and
   makes worlds without end.
-- Approved by user: **yes (2026-12-16), points 1 to 6, by the order itself. a to e: no, asked.**
+- Approved by user: **yes (2026-12-16), points 1 to 6, by the order itself. a to e: yes
+  (2026-12-22, D-050).**
+
+### D-050: D-049 a to e are approved; the spike's second editor; Unity 7; CI billing (2026-12-22)
+- Phase: 5 (build run). The user's order of 2026-12-22 for the build run; the words in quotation
+  marks are the user's.
+- Decision:
+  1. **D-049, a to e: "yes to all five."** So: the 14th function `phys_body_apply_impulse` (a);
+     the world's identity in the generation of a C handle (b); the gate reads Unity's tests
+     through `run_tests.py` and `gate.py` does not change (c); "a fraction of the engine's size"
+     is at most a quarter of the source lines of the four core crates, fixed before the spike (d);
+     the hash test's scenes keep their 300 ticks with eight choices between two ticks (e).
+  2. **The editors of G5.3: "6000.3.9f1 and the installed Unity 6.7 (6000.7.x) in place of
+     6000.6.3f1. Read its exact version, changeset and header hashes."** This replaces D-049,
+     point 6, where it names 6000.6.3f1. On 2026-12-22 the Hub's folder has 6000.3.9f1 and
+     6000.7.1f1, each with `PlaybackEngines/windowsstandalonesupport`.
+  3. **The test project stays where it is: "Do not open or upgrade TestProject with it; the
+     project and its tests stay on 6000.3.9f1."** The spike works in a folder outside the project
+     with projects of its own.
+  4. **A missing player support does not stop the spike: "If its Windows player support is
+     missing, do every other spike step, mark the player step NOT RUN and tell me what to
+     install."** By PLAN.md section 10 a step that is NOT RUN means there is no go.
+  5. **"Unity 7 is not part of this phase."** A reminder to test it after its full release is in
+     `docs/STATUS.md`, "Reminders by phase".
+  6. **CI billing: "The repository is public now, so CI minutes on standard runners are no longer
+     the limit."** `docs/STATUS.md` no longer says that CI may not run because of the billing
+     message of run 49911806297.
+- Options considered: none by the run; these are the user's decisions.
+- Why: the user's order. For 2: 6000.6.3f1 was never installed; 6000.7.1f1 is the newer line and
+  is the one on this PC.
+- Evidence: the user's order of 2026-12-22; the list of `C:\Program Files\Unity\Hub\Editor`
+  (RUN on 2026-12-22: `6000.3.9f1`, `6000.7.1f1`).
+- What would make us change it: the user. For 2: a Unity 6.7 build whose headers differ from the
+  ones the spike read; `docs/phases/phase-05/SPIKE.md` names the exact build and the hashes so
+  that this can be seen.
+- Approved by user: **yes (2026-12-22), by the order itself.**
 
 ---
 

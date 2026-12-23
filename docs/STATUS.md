@@ -1,33 +1,25 @@
 # Status
 
-- Current phase: 5 (early Unity checks). **Planned; the test review (FAIL, four major findings) is
-  answered in the plan fix run of 2026-12-16, finished on 2026-12-22. Its patches are not applied,
-  so the locked Phase 5 tests are still the ones from before the review.** Phase 4 is approved and
-  tagged `phase-04-approved`. D-048 is answered (D-049).
-  **Next, yours:**
-  1. say yes or no to five readings of the plan fix run: **D-049, a to e** (`docs/DECISIONS.md`): a
-     14th C function for one push; how a handle names its world; how the gate counts Unity's
-     tests; a quarter of the engine's lines as the limit for "go" in the spike; and, new on
-     2026-12-22, that the hash test's scenes change masses and replace bodies less often since
-     they also push (a quarter and an eighth of the ticks, where it was a third and a sixth);
-  2. look at the test changes, or have them reviewed again;
-  3. apply the patches of `docs/phases/phase-05/` **in this order, then lock once** (applied in
-     this order in a fresh clone of 9a0091f on 2026-12-22, without a message from git):
-
-     | # | Patch | What | When |
-     |---|---|---|---|
-     | 1 | `P05-tests.patch` | the Rust tests for the review's findings | now |
-     | 2 | `P05-accept.patch` | the acceptance text (BC-56 to BC-59) | now |
-     | 3 | `P05-locked.patch` | three locked test files learn image format version 3 | now; it also passes on today's engine |
-     | 4 | `P05-gate-config.patch` | the gate runs and protects the Unity tests, and looks for C# stubs and left-out tests | now |
-     | 5 | `P05-ci-hashes.patch` | CI compares the Phase 5 hashes and loads the library | **later**, in the build run, when its test first passes |
-
-     (`P05-ci.patch` is applied since 3d4a0d7.)
-  4. install Unity 6000.6.3f1, with "Windows Build Support" (not there yet on 2026-12-22);
-  5. **GitHub billing:** GitHub refused to start two jobs of run 49911806297, "because recent account
-     payments have failed or your spending limit needs to be increased". Until you settle it, CI
-     may not run;
-  6. then the build run.
+- Current phase: 5 (early Unity checks). **The build run is in progress (started 2026-12-22, on
+  your order of that day, D-050). `docs/phases/phase-05/NOTES.md` says which steps of PLAN.md
+  section 2 are done and which is next; this entry is rewritten when the run ends.** Phase 4 is
+  approved and tagged `phase-04-approved`.
+  - **What you did before the run:** yes to D-049, a to e (D-050); the four patches
+    (`P05-tests.patch`, `P05-accept.patch`, `P05-locked.patch`, `P05-gate-config.patch`) and the
+    lock (commit a58ef31, "P05 tests locked"; lock code 3059ba8ac36b, your word, and the gate
+    check prints the same). **`P05-ci-hashes.patch` is still yours to apply**, when the build run
+    says that the Phase 5 hash test passes.
+  - **The spike's second editor is Unity 6000.7.1f1** (D-050), in place of 6000.6.3f1, which was
+    never installed. It has `PlaybackEngines/windowsstandalonesupport`. The test project is not
+    opened with it.
+  - **CI and billing (D-050):** the repository is public now (your word of 2026-12-22), so the
+    minutes of GitHub's standard runners are no longer a limit, and the billing message of run
+    49911806297
+    ("recent account payments have failed or your spending limit needs to be increased") no
+    longer stands in the way. Run 51224490998 on a58ef31 started all its jobs: Windows and Linux
+    ran and fail on the 22 Phase 5 stub tests and on nothing else; **macOS got no machine**
+    ("NOT RUN in try 1 of 6: macos-aarch64"), which is GitHub's supply of machines and not
+    billing.
 
   **Before the Phase 6 plan run:** a profile of the broad-phase step, and that plan proposes
   a CI change ("Reminders by phase" below).
@@ -1274,10 +1266,18 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     "Never" 6 and 15).
 - In Phase 7: the plan run names, in its PLAN.md, the gap of row K16 for AT-07-05's
   largest mesh (D-025).
-- **Before the Phase 5 build run: Unity 6000.6.3f1**, which you are installing for the spike
-  (D-049, point 6; it answers BC-21). On 2026-12-22 the Hub's folder still had 6000.2.7f2 and
-  6000.3.9f1 only. It needs "Windows Build Support", because the spike builds a player in both
-  versions. The project and its tests stay on 6000.3.9f1.
+- **The spike's second editor is the installed Unity 6.7, 6000.7.1f1** (your order of 2026-12-22,
+  D-050; it replaces the 6000.6.3f1 of D-049, point 6, which was never installed). The spike reads
+  its exact version, changeset and header hashes. **The test project is never opened or upgraded
+  with it: the project and its tests stay on 6000.3.9f1.**
+- **After the full release of Unity 7: test it** (your order of 2026-12-22, D-050: "Unity 7 is not
+  part of this phase"). Nothing of this project has met Unity 7, and until it is tested no
+  document says anything about it. What such a test would hold is not in your order; my
+  suggestion, for you to change: the package's nine Unity tests in it (in a copy of the test
+  project outside the project, because `run_tests.py` starts the editor that the locked
+  `ProjectVersion.txt` names), the spike of G5.3 again on its headers
+  (`docs/phases/phase-05/SPIKE.md` has the steps), and a line in the package's README for what
+  was and was not tested there.
 - **In the Phase 5 build run:** PLAN.md section 2 has the steps. Three things it must not forget:
   the exports become `extern "C"` (they are `"C-unwind"` for the stubs); no `Vec::with_capacity`,
   `vec![]`, `Box::new` or `collect` in a call that a host can reach; `P05-ci-hashes.patch` is
