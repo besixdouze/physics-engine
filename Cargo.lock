@@ -1759,6 +1759,9 @@ dependencies = [
 [[package]]
 name = "phys_ffi"
 version = "0.0.0"
+dependencies = [
+ "phys_world",
+]
 
 [[package]]
 name = "phys_math"
