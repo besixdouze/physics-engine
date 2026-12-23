@@ -28,8 +28,14 @@
 //! Cost: each point is tested against every face of the surface so far. That is fine for
 //! the vertices of a game's collision mesh and slow for a hundred thousand points; the
 //! builder runs when an asset is registered, never in the step.
+//!
+//! Memory: the asset has a fixed size and is not on the heap. The builder's working lists
+//! are: two numbers for each point, and the faces of the surface so far. All of it is asked
+//! for through [`crate::room`], so a system without memory gets [`HullError::NoMemory`] and
+//! not the end of the process.
 
 use crate::exact::{collinear, orient3d};
+use crate::room::{NoMemory, filled, push};
 use phys_math::Vec3;
 use phys_math::fnv::Fnv1a;
 use phys_math::mass::{self, MassError, Solid};
@@ -59,6 +65,16 @@ pub enum HullError {
     NoVolume,
     /// The hull has more than [`MAX_HULL_CORNERS`] corners.
     TooManyCorners,
+    /// The system had no memory for the builder's working lists (Phase 5,
+    /// `docs/phases/phase-05/PLAN.md` section 7). Nothing was built; the same points give
+    /// the asset when there is memory.
+    NoMemory,
+}
+
+impl From<NoMemory> for HullError {
+    fn from(_: NoMemory) -> HullError {
+        HullError::NoMemory
+    }
 }
 
 /// A convex hull, immutable once built.
@@ -73,8 +89,9 @@ pub struct HullAsset {
 }
 
 impl HullAsset {
-    /// Builds the hull of `points` by the rules at the top of this file. Allocates working
-    /// memory in proportion to the number of points; the asset itself has a fixed size.
+    /// Builds the hull of `points` by the rules at the top of this file. Takes working
+    /// memory in proportion to the number of points and gives it back before it returns;
+    /// the asset itself has a fixed size. Without memory: [`HullError::NoMemory`].
     pub fn build(points: &[Vec3]) -> Result<HullAsset, HullError> {
         if points.iter().any(|p| !p.is_finite()) {
             return Err(HullError::NonFinite);
@@ -85,11 +102,11 @@ impl HullAsset {
         if u32::try_from(points.len()).is_err() {
             return Err(HullError::TooManyPoints);
         }
-        let first = Surface::build(points).ok_or(HullError::NoVolume)?;
+        let first = Surface::build(points)?;
 
         let mut corners = [Vec3::ZERO; MAX_HULL_CORNERS];
         let mut corner_count = 0usize;
-        for (index, creases) in first.creases(points).iter().enumerate() {
+        for (index, creases) in first.creases(points)?.iter().enumerate() {
             if *creases >= 3 {
                 let Some(slot) = corners.get_mut(corner_count) else {
                     return Err(HullError::TooManyCorners);
@@ -101,7 +118,7 @@ impl HullAsset {
 
         // Rule 3: the surface over the corners alone.
         let corner_points = &corners[..corner_count];
-        let surface = Surface::build(corner_points).ok_or(HullError::NoVolume)?;
+        let surface = Surface::build(corner_points)?;
         let mut triangles = [[0u8; 3]; MAX_HULL_TRIANGLES];
         let mut wide_triangles = [[0u32; 3]; MAX_HULL_TRIANGLES];
         let mut triangle_count = 0usize;
@@ -199,7 +216,8 @@ struct Surface {
 }
 
 impl Surface {
-    /// The hull of `points`, or `None` if they have no four points that span a volume.
+    /// The hull of `points`. [`HullError::NoVolume`] if they have no four points that span
+    /// a volume; [`HullError::NoMemory`] if a working list got no room.
     ///
     /// What makes it work with exact side tests (rule 1):
     /// - The faces seen from a point strictly outside are never none, and they form one
@@ -208,15 +226,23 @@ impl Surface {
     /// - A new triangle joins a rim edge to the point. It is never flat: a rim edge
     ///   belongs to a face that is seen, so the point is not in that face's plane, and so
     ///   not on the edge's line.
-    fn build(points: &[Vec3]) -> Option<Surface> {
+    fn build(points: &[Vec3]) -> Result<Surface, HullError> {
         // The first tetrahedron: the first point, the first one at another place, the
         // first one off their line, the first one off their plane.
-        let p0 = *points.first()?;
-        let i1 = points.iter().position(|p| !same_place(*p, p0))?;
-        let i2 = points.iter().position(|p| !collinear(p0, points[i1], *p))?;
+        let flat = HullError::NoVolume;
+        let p0 = *points.first().ok_or(flat)?;
+        let i1 = points
+            .iter()
+            .position(|p| !same_place(*p, p0))
+            .ok_or(flat)?;
+        let i2 = points
+            .iter()
+            .position(|p| !collinear(p0, points[i1], *p))
+            .ok_or(flat)?;
         let i3 = points
             .iter()
-            .position(|p| orient3d(p0, points[i1], points[i2], *p) != 0)?;
+            .position(|p| orient3d(p0, points[i1], points[i2], *p) != 0)
+            .ok_or(flat)?;
         let (i1, i2) = if orient3d(p0, points[i1], points[i2], points[i3]) > 0 {
             (i1, i2)
         } else {
@@ -226,32 +252,36 @@ impl Surface {
         // face is (0, 2, 1) seen from outside, and the other three follow.
         let (a, b, c, d) = (0u32, i1 as u32, i2 as u32, i3 as u32);
         let mut surface = Surface {
-            faces: vec![
-                Face {
-                    v: [a, c, b],
-                    adj: [3, 2, 1],
-                },
-                Face {
-                    v: [a, b, d],
-                    adj: [0, 2, 3],
-                },
-                Face {
-                    v: [b, c, d],
-                    adj: [0, 3, 1],
-                },
-                Face {
-                    v: [c, a, d],
-                    adj: [0, 1, 2],
-                },
-            ],
-            alive: vec![true; 4],
+            faces: Vec::new(),
+            alive: Vec::new(),
             free: Vec::new(),
         };
+        // They get the slots 0 to 3, in this order: the links say so.
+        for face in [
+            Face {
+                v: [a, c, b],
+                adj: [3, 2, 1],
+            },
+            Face {
+                v: [a, b, d],
+                adj: [0, 2, 3],
+            },
+            Face {
+                v: [b, c, d],
+                adj: [0, 3, 1],
+            },
+            Face {
+                v: [c, a, d],
+                adj: [0, 1, 2],
+            },
+        ] {
+            surface.add(face)?;
+        }
 
         let mut seen: Vec<bool> = Vec::new();
         let mut rim: Vec<(u32, u32, u32)> = Vec::new();
         // For a point that starts a rim edge: the new face on that edge.
-        let mut face_from = vec![NO_FACE; points.len()];
+        let mut face_from = filled(NO_FACE, points.len())?;
         for (index, &p) in points.iter().enumerate() {
             seen.clear();
             let mut any = false;
@@ -259,7 +289,7 @@ impl Surface {
                 let [x, y, z] = face.v.map(|k| points[k as usize]);
                 let sees = alive && orient3d(x, y, z, p) > 0;
                 any |= sees;
-                seen.push(sees);
+                push(&mut seen, sees)?;
             }
             if !any {
                 // Inside the surface or on it: not a new point of the hull.
@@ -270,14 +300,14 @@ impl Surface {
             for (face, _) in surface.faces.iter().zip(&seen).filter(|(_, sees)| **sees) {
                 for (edge, &outer) in face.adj.iter().enumerate() {
                     if !seen[outer as usize] {
-                        rim.push((face.v[edge], face.v[(edge + 1) % 3], outer));
+                        push(&mut rim, (face.v[edge], face.v[(edge + 1) % 3], outer))?;
                     }
                 }
             }
             for (slot, sees) in seen.iter().enumerate() {
                 if *sees {
                     surface.alive[slot] = false;
-                    surface.free.push(slot as u32);
+                    push(&mut surface.free, slot as u32)?;
                 }
             }
             // One new face on each rim edge, linked to the face beyond the edge.
@@ -285,7 +315,7 @@ impl Surface {
                 let slot = surface.add(Face {
                     v: [from, to, index as u32],
                     adj: [outer, NO_FACE, NO_FACE],
-                });
+                })?;
                 let beyond = &mut surface.faces[outer as usize];
                 for edge in 0..3 {
                     if beyond.v[edge] == to && beyond.v[(edge + 1) % 3] == from {
@@ -302,18 +332,21 @@ impl Surface {
                 surface.faces[next as usize].adj[2] = this;
             }
         }
-        Some(surface)
+        Ok(surface)
     }
 
-    fn add(&mut self, face: Face) -> u32 {
+    /// Puts a face into a slot of a dead face, or into a new one, and gives the slot.
+    fn add(&mut self, face: Face) -> Result<u32, NoMemory> {
         if let Some(slot) = self.free.pop() {
             self.faces[slot as usize] = face;
             self.alive[slot as usize] = true;
-            slot
+            Ok(slot)
         } else {
-            self.faces.push(face);
-            self.alive.push(true);
-            (self.faces.len() - 1) as u32
+            // If the second list gets no room the two differ in length. The caller gives
+            // the whole surface up then.
+            push(&mut self.faces, face)?;
+            push(&mut self.alive, true)?;
+            Ok((self.faces.len() - 1) as u32)
         }
     }
 
@@ -329,8 +362,8 @@ impl Surface {
     /// For each point: the number of surface edges at it whose two faces lie in different
     /// planes. Rule 2: three or more make it a corner. A point inside a flat side has
     /// none; a point on a straight edge has the two along that edge.
-    fn creases(&self, points: &[Vec3]) -> Vec<u32> {
-        let mut creases = vec![0u32; points.len()];
+    fn creases(&self, points: &[Vec3]) -> Result<Vec<u32>, NoMemory> {
+        let mut creases = filled(0u32, points.len())?;
         for (slot, face) in self.faces.iter().enumerate() {
             if !self.alive[slot] {
                 continue;
@@ -354,7 +387,7 @@ impl Surface {
                 }
             }
         }
-        creases
+        Ok(creases)
     }
 }
 
@@ -880,7 +913,8 @@ mod tests {
         ];
         let surface = Surface::build(&points).expect("four points that are not in one plane");
         assert_eq!(surface.live_faces().count(), 4);
-        assert!(surface.creases(&points).iter().all(|&n| n == 3));
+        let creases = surface.creases(&points).expect("memory");
+        assert!(creases.iter().all(|&n| n == 3));
         // Large and well shaped: built, with the volume of the tetrahedron.
         let points = [
             v(0.0, 0.0, 0.0),
@@ -901,8 +935,10 @@ mod tests {
         let mut rng = Rng(28);
         for _ in 0..200 {
             let points: Vec<Vec3> = (0..4).map(|_| rng.point(1.0)).collect();
-            let Some(surface) = Surface::build(&points) else {
-                continue;
+            let surface = match Surface::build(&points) {
+                Ok(surface) => surface,
+                Err(HullError::NoVolume) => continue,
+                Err(other) => panic!("{other:?}"),
             };
             assert_eq!(surface.faces.len(), 4);
             for (slot, face) in surface.faces.iter().enumerate() {
@@ -954,10 +990,13 @@ mod tests {
             assert_eq!(surface.live_faces().count(), live);
             // Random points: every point of the surface is a corner, with at least three
             // creases; every other point has none.
-            let creases = surface.creases(&points);
+            let creases = surface.creases(&points).expect("memory");
             let corners = creases.iter().filter(|&&c| c >= 3).count();
             assert_eq!(live, 2 * corners - 4);
             assert!(creases.iter().all(|&c| c == 0 || c >= 3));
+            // The slots the builder took: never more than two for each point after the
+            // first four, because a point that kills `k` faces makes at most `k + 2`.
+            assert!(surface.faces.len() <= 2 * points.len() - 4);
         }
     }
 }

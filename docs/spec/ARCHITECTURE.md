@@ -416,7 +416,7 @@ One enum, with fixed numbers that the C ABI reuses (`FFI.md` 3).
 | 12 | `Panic` | a Rust panic was caught at the boundary (FFI) |
 | 13 | `FpEnvironment` | the calling thread's float settings would change results (FFI) |
 | 14 | `Unsupported` | valid request this build cannot do |
-| 15 | `OutOfMemory` | the system gave no memory; nothing changed. **Approved (D-048 point 4), and no call returns it yet** (`docs/phases/phase-05/PLAN.md` section 7) |
+| 15 | `OutOfMemory` | the system gave no memory; nothing changed. Since Phase 5 (D-048 point 4; `docs/phases/phase-05/PLAN.md` section 7) every Rust call that takes memory can return it: `World::new`, `World::reserve`, `World::read_image`, `register_hull` of a world and of an asset table, `World::save_rollback`. `World::step` takes none. Test: AT-05-05 |
 
 Where the code returns `Unsupported` (`docs/DECISIONS.md` D-038 i and D-039; the Phase 4
 calls: D-046, finding m6 of the gate review):

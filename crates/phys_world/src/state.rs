@@ -15,6 +15,7 @@
 use crate::body::{Material, is_unit_within_tolerance};
 use crate::config::{Capacities, WorldConfig};
 use crate::error::{CapacityKind, PhysError};
+use crate::room::{filled, make_room, room_for_one, with_room};
 use crate::snapshot::{
     ASSET_KIND_HULL, AssetRow, AssetTable, BodyRow, Counts, FieldSchema, HEADER_LEN, PART_ASSETS,
     PART_BODIES, PART_BODY_FREE, PART_COUNT, PART_SHAPE_FREE, PART_SHAPES, PART_WORLD, Part,
@@ -357,32 +358,58 @@ fn is_canonical(record: &[u8], rewrite: impl FnOnce(&mut SliceSink<'_>)) -> bool
     sink.written() == record.len() && again.get(..record.len()) == Some(record)
 }
 
+/// Why stages 3 and 4 end without a world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Refused {
+    /// Something in the image is wrong, at this offset in the state bytes.
+    At(usize),
+    /// A helper list of the loader got no memory. Nothing is wrong with the image.
+    NoMemory,
+}
+
+impl From<PhysError> for Refused {
+    /// The one error the helper lists can give (`room.rs`).
+    fn from(_: PhysError) -> Refused {
+        Refused::NoMemory
+    }
+}
+
+/// Adds an entry to a helper list that was given its room before. If the room were not
+/// there it would be asked for, and a refusal would be `NoMemory`: never the end of the
+/// process.
+fn note<T>(list: &mut Vec<T>, value: T) -> Result<(), Refused> {
+    room_for_one(list)?;
+    list.push(value);
+    Ok(())
+}
+
 /// Stage 4, a free list: it holds exactly the free slots, each once. `free[slot]` says
-/// whether a slot is free: not in use and not retired. `Err` is the offset of the entry
+/// whether a slot is free: not in use and not retired. `At` is the offset of the entry
 /// that is wrong, or of the list's count if a free slot is missing.
-fn check_free_list(list: &Part<'_>, free: &[bool]) -> Result<(), usize> {
-    let mut seen = vec![false; free.len()];
+fn check_free_list(list: &Part<'_>, free: &[bool]) -> Result<(), Refused> {
+    let mut seen = filled(false, free.len())?;
     for (entry, record) in records(list, SlotRow::LEN).enumerate() {
         let slot = SlotRow::read(record).slot as usize;
         match (free.get(slot), seen.get_mut(slot)) {
             (Some(true), Some(seen)) if !*seen => *seen = true,
-            _ => return Err(list.offset + entry * SlotRow::LEN as usize),
+            _ => return Err(Refused::At(list.offset + entry * SlotRow::LEN as usize)),
         }
     }
     if seen == free {
         Ok(())
     } else {
-        Err(list.offset.saturating_sub(4))
+        Err(Refused::At(list.offset.saturating_sub(4)))
     }
 }
 
 /// Stages 3 and 4 of `NETCODE.md` 6 over the parts [`walk`] found: every record, then the
-/// structure. Reads only; `Err` is the offset, in the state bytes, of what is wrong.
+/// structure. Reads only; [`Refused::At`] is the offset, in the state bytes, of what is
+/// wrong.
 ///
-/// Every loop runs over a count that [`walk`] checked against the bytes, and the two
-/// helper lists have one entry per slot, so the work and the memory are linear in the
-/// input.
-fn validate(parts: &[Part<'_>; PART_COUNT], counts: &Counts) -> Result<(), usize> {
+/// Every loop runs over a count that [`walk`] checked against the bytes, and the helper
+/// lists have one entry per slot, so the work and the memory are linear in the input. The
+/// lists ask for their memory (`room.rs`): without it the answer is [`Refused::NoMemory`].
+fn validate(parts: &[Part<'_>; PART_COUNT], counts: &Counts) -> Result<(), Refused> {
     let world = &parts[PART_WORLD];
     let row = WorldRow::read(world.records);
     for (wrong, name) in [
@@ -391,7 +418,9 @@ fn validate(parts: &[Part<'_>; PART_COUNT], counts: &Counts) -> Result<(), usize
         (!row.gravity.is_finite(), "gravity"),
     ] {
         if wrong {
-            return Err(world.offset + offset_of(WorldRow::FIELDS, name));
+            return Err(Refused::At(
+                world.offset + offset_of(WorldRow::FIELDS, name),
+            ));
         }
     }
 
@@ -400,59 +429,68 @@ fn validate(parts: &[Part<'_>; PART_COUNT], counts: &Counts) -> Result<(), usize
         let at = assets.offset + slot * AssetRow::LEN as usize;
         let row = AssetRow::read(record);
         if row.kind != ASSET_KIND_HULL {
-            return Err(at + offset_of(AssetRow::FIELDS, "kind"));
+            return Err(Refused::At(at + offset_of(AssetRow::FIELDS, "kind")));
         }
         // An ID names one asset.
         let twice = records(assets, AssetRow::LEN)
             .take(slot)
             .any(|earlier| AssetRow::read(earlier).id == row.id);
         if twice {
-            return Err(at);
+            return Err(Refused::At(at));
         }
     }
 
     // Bodies: each record, and for the structure which slots are free and where each
     // body's shape list begins.
     let bodies = &parts[PART_BODIES];
-    let mut body_free = Vec::with_capacity(counts.bodies as usize);
-    let mut heads = Vec::with_capacity(counts.bodies as usize);
+    let mut body_free: Vec<bool> = with_room(counts.bodies as usize)?;
+    let mut heads: Vec<Option<u32>> = with_room(counts.bodies as usize)?;
     for (slot, record) in records(bodies, BodyRow::LEN).enumerate() {
         let at = bodies.offset + slot * BodyRow::LEN as usize;
         let row = BodyRow::read(record);
         if let Err(name) = check_body(&row, counts.shapes) {
-            return Err(at + offset_of(BodyRow::FIELDS, name));
+            return Err(Refused::At(at + offset_of(BodyRow::FIELDS, name)));
         }
         let (hot, cold) = body_from_row(&row);
         if !is_canonical(record, |sink| body_row(&hot, &cold).write(sink)) {
-            return Err(at);
+            return Err(Refused::At(at));
         }
-        body_free.push(row.in_use == 0 && row.generation != u32::MAX);
-        heads.push((row.in_use != 0).then_some(row.first_shape));
+        note(
+            &mut body_free,
+            row.in_use == 0 && row.generation != u32::MAX,
+        )?;
+        note(&mut heads, (row.in_use != 0).then_some(row.first_shape))?;
     }
     check_free_list(&parts[PART_BODY_FREE], &body_free)?;
 
     // Shapes: each record, and its links.
     let shapes = &parts[PART_SHAPES];
-    let mut shape_free = Vec::with_capacity(counts.shapes as usize);
-    let mut links = Vec::with_capacity(counts.shapes as usize);
+    let mut shape_free: Vec<bool> = with_room(counts.shapes as usize)?;
+    let mut links: Vec<Option<(u32, u32)>> = with_room(counts.shapes as usize)?;
     for (slot, record) in records(shapes, ShapeRow::LEN).enumerate() {
         let at = shapes.offset + slot * ShapeRow::LEN as usize;
         let row = ShapeRow::read(record);
         if let Err(name) = check_shape(&row, counts) {
-            return Err(at + offset_of(ShapeRow::FIELDS, name));
+            return Err(Refused::At(at + offset_of(ShapeRow::FIELDS, name)));
         }
         if !is_canonical(record, |sink| shape_row(&shape_from_row(&row)).write(sink)) {
-            return Err(at);
+            return Err(Refused::At(at));
         }
-        shape_free.push(row.in_use == 0 && row.generation != u32::MAX);
-        links.push((row.in_use != 0).then_some((row.body, row.next_shape)));
+        note(
+            &mut shape_free,
+            row.in_use == 0 && row.generation != u32::MAX,
+        )?;
+        note(
+            &mut links,
+            (row.in_use != 0).then_some((row.body, row.next_shape)),
+        )?;
     }
     check_free_list(&parts[PART_SHAPE_FREE], &shape_free)?;
 
     // Each body's list: every shape on it is in use, names that body and is on no list
     // twice. A shape is marked when it is reached, so a list that runs in a circle stops
     // at the first shape it meets again.
-    let mut reached = vec![false; links.len()];
+    let mut reached = filled(false, links.len())?;
     let first_shape = offset_of(BodyRow::FIELDS, "first_shape");
     let next_shape = offset_of(ShapeRow::FIELDS, "next_shape");
     for (body, head) in heads.iter().enumerate() {
@@ -471,7 +509,7 @@ fn validate(parts: &[Part<'_>; PART_COUNT], counts: &Counts) -> Result<(), usize
                     link_at = shapes.offset + slot * ShapeRow::LEN as usize + next_shape;
                     next = *following;
                 }
-                _ => return Err(link_at),
+                _ => return Err(Refused::At(link_at)),
             }
         }
     }
@@ -481,9 +519,9 @@ fn validate(parts: &[Part<'_>; PART_COUNT], counts: &Counts) -> Result<(), usize
         .zip(&reached)
         .position(|(link, seen)| link.is_some() && !*seen);
     if let Some(slot) = lost {
-        return Err(shapes.offset
-            + slot * ShapeRow::LEN as usize
-            + offset_of(ShapeRow::FIELDS, "body"));
+        return Err(Refused::At(
+            shapes.offset + slot * ShapeRow::LEN as usize + offset_of(ShapeRow::FIELDS, "body"),
+        ));
     }
     Ok(())
 }
@@ -603,14 +641,31 @@ impl World {
     /// it so that a restore need not build them (`docs/spec/NETCODE.md` 2). The buffers
     /// grow to the size of the state on the first save and are used again by every later
     /// one. A poisoned world gives `WorldPoisoned` and leaves the snapshot as it was.
+    ///
+    /// A snapshot that has to grow asks for the memory before anything is written. If the
+    /// system refuses: `OutOfMemory`, and the snapshot holds the state it held, which can
+    /// still be restored (`docs/phases/phase-05/PLAN.md` section 7).
     pub fn save_rollback(&self, into: &mut RollbackSnapshot) -> Result<(), PhysError> {
         self.usable()?;
-        into.state.clear();
-        // All the room at once; nothing if the buffer is large enough already.
-        if let Ok(needed) = usize::try_from(self.counts().state_len()) {
-            into.state.reserve(needed);
+        // All the room first, for the state and for the trees. Taking room changes nothing
+        // the snapshot holds.
+        let needed =
+            usize::try_from(self.counts().state_len()).map_err(|_| PhysError::OutOfMemory)?;
+        make_room(&mut into.state, needed)?;
+        self.room_to_save_trees(&mut into.trees)?;
+        // From here on nothing takes memory. The buffer gets the length of the state,
+        // within its room, and the state is written into exactly that.
+        into.state.resize(needed, 0);
+        let mut sink = SliceSink::new(&mut into.state);
+        self.write_state(&mut sink);
+        if sink.written() != needed {
+            // `state_len` is the length `write_state` writes (the unit test
+            // `the_hash_is_the_hash_of_sections_2_to_10_of_the_image` holds them together).
+            // If they ever differed, the buffer would hold part of a state: the snapshot is
+            // marked as holding nothing, and the save says that it failed.
+            into.signature = 0;
+            return Err(PhysError::Unsupported);
         }
-        self.write_state(&mut into.state);
         self.save_trees(&mut into.trees);
         into.signature = layout_signature();
         Ok(())
@@ -673,6 +728,8 @@ impl World {
                 _ => return Err(PhysError::AssetMissing),
             }
         }
+        // The last thing that could refuse, before anything changes (`broadphase.rs`).
+        self.room_to_restore_trees(&from.trees)?;
         // Every check has passed. The assets of the save are this world's first assets;
         // the ones registered after it go, so that section 3 is the saved one again.
         self.assets.truncate(counts.assets);
@@ -766,11 +823,16 @@ impl World {
                 });
             }
         }
-        validate(&parts, &counts).map_err(|offset| PhysError::BadImage {
-            offset: (header + offset) as u64,
+        validate(&parts, &counts).map_err(|refused| match refused {
+            Refused::At(offset) => PhysError::BadImage {
+                offset: (header + offset) as u64,
+            },
+            Refused::NoMemory => PhysError::OutOfMemory,
         })?;
 
-        // Every stage has passed. The new world, in storage of its own.
+        // Every stage has passed. The new world, in storage of its own. If the system has
+        // no memory for it: `OutOfMemory`, and what was taken is given back with the world
+        // that never was.
         let row = WorldRow::read(parts[PART_WORLD].records);
         let mut world = World::new(&WorldConfig {
             tick_nanos: row.tick_nanos,
@@ -778,6 +840,7 @@ impl World {
             gravity: row.gravity,
             capacities: *limits,
         })?;
+        world.assets.make_room(counts.assets as usize)?;
         for record in records(&parts[PART_ASSETS], AssetRow::LEN) {
             world.assets.adopt(&AssetRow::read(record), assets.list())?;
         }
@@ -1123,6 +1186,108 @@ mod tests {
         }
     }
 
+    /// One snapshot, saved into by worlds of many sizes in turn, larger and smaller than
+    /// the one before. A save takes its room first and then writes the state into exactly
+    /// that length (Phase 5), so the snapshot holds the state of the last save and no tail
+    /// of an earlier one; its room never gets smaller; and another world restores from it.
+    #[test]
+    fn one_snapshot_takes_larger_and_smaller_states_in_turn() {
+        let mut snapshot = RollbackSnapshot::new();
+        let mut most = 0usize;
+        for (round, bodies) in [3u32, 0, 8, 1, 8, 2, 0, 5].into_iter().enumerate() {
+            let mut world = World::new(&WorldConfig {
+                capacities: LIMITS,
+                ..WorldConfig::default()
+            })
+            .expect("a world");
+            for k in 0..bodies {
+                let body = world
+                    .create_body(&BodyDesc {
+                        position: v(3.0 * k as f32, round as f32, 0.0),
+                        linear_velocity: v(0.0, 1.0 + k as f32, 0.0),
+                        ..BodyDesc::default()
+                    })
+                    .expect("room");
+                world
+                    .create_shape(body, &ShapeDesc::default())
+                    .expect("room");
+            }
+            world.step().expect("a tick");
+            world.save_rollback(&mut snapshot).expect("usable");
+            let bytes = image(&world);
+            let (state, _) = read_frame(&bytes).expect("a frame");
+            assert_eq!(snapshot.state, state, "round {round}");
+            assert_eq!(
+                snapshot.size_bytes(),
+                state.len() + snapshot.trees.used_bytes()
+            );
+            if snapshot.state.capacity() > most {
+                most = snapshot.state.capacity();
+            }
+            assert_eq!(snapshot.state.capacity(), most, "round {round}");
+
+            // A world that held something else takes the state back, and goes on as the
+            // saved world does.
+            let (mut other, _) = sample();
+            other.restore_rollback(&snapshot).expect("it fits");
+            assert_eq!(image(&other), bytes, "round {round}");
+            world.step().expect("a tick");
+            other.step().expect("a tick");
+            assert_eq!(other.state_hash(), world.state_hash(), "round {round}");
+        }
+    }
+
+    /// A save that cannot be made leaves the snapshot as it was. A poisoned world is one
+    /// such save; the other, a system without memory, is AT-05-05's, which has an
+    /// allocator that refuses. What the snapshot held is restored afterwards, bit for bit.
+    #[test]
+    fn a_save_that_is_refused_leaves_the_snapshot_as_it_was() {
+        let (mut world, _) = sample();
+        let mut snapshot = RollbackSnapshot::new();
+        world.save_rollback(&mut snapshot).expect("usable");
+        let saved = image(&world);
+        let (held, room) = (snapshot.state.clone(), snapshot.state.capacity());
+        let trees = format!("{:?}", snapshot.trees);
+
+        // A larger world, poisoned: its save would need more room than the snapshot has.
+        let mut large = World::new(&WorldConfig {
+            capacities: Capacities {
+                bodies: 64,
+                shapes: 64,
+                ..LIMITS
+            },
+            ..WorldConfig::default()
+        })
+        .expect("a world");
+        for k in 0..64 {
+            let body = large
+                .create_body(&BodyDesc {
+                    position: v(3.0 * k as f32, 0.0, 0.0),
+                    ..BodyDesc::default()
+                })
+                .expect("room");
+            large
+                .create_shape(body, &ShapeDesc::default())
+                .expect("room");
+        }
+        large.step().expect("a tick");
+        assert!(large.counts().state_len() > room as u64);
+        large.poisoned = true;
+        assert_eq!(
+            large.save_rollback(&mut snapshot),
+            Err(PhysError::WorldPoisoned)
+        );
+        assert_eq!(snapshot.state, held);
+        assert_eq!(snapshot.state.capacity(), room);
+        assert_eq!(format!("{:?}", snapshot.trees), trees);
+        assert_eq!(snapshot.signature, layout_signature());
+        for _ in 0..3 {
+            world.step().expect("a tick");
+        }
+        world.restore_rollback(&snapshot).expect("its own snapshot");
+        assert_eq!(image(&world), saved);
+    }
+
     #[test]
     fn a_restore_removes_the_assets_registered_after_the_save() {
         // The gate review's finding M2 and the user's decision of 2026-12-13
@@ -1227,7 +1392,7 @@ mod tests {
         let other = RollbackSnapshot {
             signature: snapshot.signature ^ 1,
             state: snapshot.state.clone(),
-            trees: phys_collision::BoxTrees::new(0),
+            trees: phys_collision::BoxTrees::new(),
         };
         assert_eq!(
             target.restore_rollback(&other),

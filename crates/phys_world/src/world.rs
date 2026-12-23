@@ -11,6 +11,7 @@ use crate::body::{
 use crate::broadphase::BroadPhase;
 use crate::config::WorldConfig;
 use crate::error::{CapacityKind, PhysError};
+use crate::room::with_room;
 use crate::snapshot::{AssetHash, AssetId, AssetList};
 use phys_collision::{Geometry, HullAsset, ShapeRecord};
 use phys_dynamics::{
@@ -281,25 +282,30 @@ impl World {
     /// 2^24 shapes) is `InvalidArgument` (`ARCHITECTURE.md` section 8). A capacity of
     /// zero is valid: the first create call of that kind then returns `CapacityExceeded`
     /// and changes nothing (`docs/DECISIONS.md` D-034).
+    ///
+    /// All the room for the capacities is taken here, one array at a time. If the system
+    /// refuses one of them: `OutOfMemory`, the arrays that were taken are given back, and
+    /// no world exists (`docs/phases/phase-05/PLAN.md` section 7).
     pub fn new(config: &WorldConfig) -> Result<World, PhysError> {
         if !config.is_valid() {
             return Err(PhysError::InvalidArgument);
         }
         let bodies = config.capacities.bodies as usize;
         let shapes = config.capacities.shapes as usize;
+        // A `?` that leaves here drops the arrays before it.
         Ok(World {
             config: *config,
             substep: config.substep_seconds(),
             tick: 0,
             poisoned: false,
-            hot: Vec::with_capacity(bodies),
-            cold: Vec::with_capacity(bodies),
-            body_free: Vec::with_capacity(bodies),
-            shapes: Vec::with_capacity(shapes),
-            shape_free: Vec::with_capacity(shapes),
+            hot: with_room(bodies)?,
+            cold: with_room(bodies)?,
+            body_free: with_room(bodies)?,
+            shapes: with_room(shapes)?,
+            shape_free: with_room(shapes)?,
             assets: AssetList::new(config.capacities.assets),
             retired_slots: 0,
-            broad: BroadPhase::new(&config.capacities),
+            broad: BroadPhase::new(&config.capacities)?,
         })
     }
 

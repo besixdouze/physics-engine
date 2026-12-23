@@ -28,11 +28,18 @@
 //! **The shape of the trees is not state** (`MATH.md` 5.3). It depends on the history of the
 //! boxes, so nothing may depend on the order in which a walk finds the shapes: callers sort.
 //!
-//! Nothing here allocates except [`BoxTrees::new`] and [`BoxTrees::reserve`], as long as no
-//! more shapes are in the trees than there is room for. Trees of `n` shape slots never have
-//! more than `2 n - 1` nodes, used and free together, so trees that are copied
-//! ([`BoxTrees::copy_from`]) fit wherever there is room for their slots.
+//! Nothing here allocates except [`BoxTrees::with_room`], [`BoxTrees::reserve`] and
+//! [`BoxTrees::reserve_for_copy`], as long as no more shapes are in the trees than there is
+//! room for. Trees of `n` shape slots never have more than `2 n - 1` nodes, used and free
+//! together, so trees that are copied ([`BoxTrees::copy_from`]) fit wherever there is room
+//! for their slots.
+//!
+//! **Those three ask for their memory and can be told no** ([`NoMemory`]; Phase 5,
+//! `docs/phases/phase-05/PLAN.md` section 7). They reserve with `try_reserve_exact`, so a
+//! system without memory gives an answer and does not end the process. The trees are what
+//! they were after a refusal.
 
+use crate::room::{NoMemory, make_room};
 use phys_math::Aabb;
 
 /// "No node" in a link, and "no leaf" for a shape that is in no tree.
@@ -88,26 +95,47 @@ pub struct BoxTrees {
 /// The nodes that `shapes` leaves need: a tree of `n` leaves has `n - 1` branches, and two
 /// trees together have one branch less than one tree.
 fn node_room(shapes: usize) -> usize {
-    (2 * shapes).saturating_sub(1)
+    shapes.saturating_mul(2).saturating_sub(1)
+}
+
+impl Default for BoxTrees {
+    fn default() -> BoxTrees {
+        BoxTrees::new()
+    }
 }
 
 impl BoxTrees {
-    /// Two empty trees with room for shape slots 0 to `shapes - 1`.
-    pub fn new(shapes: usize) -> BoxTrees {
+    /// Two empty trees with no room. Takes no memory.
+    pub const fn new() -> BoxTrees {
         BoxTrees {
-            nodes: Vec::with_capacity(node_room(shapes)),
+            nodes: Vec::new(),
             free: NONE,
             roots: [NONE; 2],
-            leaf_of: Vec::with_capacity(shapes),
+            leaf_of: Vec::new(),
         }
     }
 
-    /// Raises the room to `shapes` slots. Never lowers it.
-    pub fn reserve(&mut self, shapes: usize) {
-        let more = node_room(shapes).saturating_sub(self.nodes.len());
-        self.nodes.reserve_exact(more);
-        let more = shapes.saturating_sub(self.leaf_of.len());
-        self.leaf_of.reserve_exact(more);
+    /// Two empty trees with room for shape slots 0 to `shapes - 1`.
+    pub fn with_room(shapes: usize) -> Result<BoxTrees, NoMemory> {
+        let mut trees = BoxTrees::new();
+        trees.reserve(shapes)?;
+        Ok(trees)
+    }
+
+    /// Raises the room to `shapes` slots. Never lowers it. On [`NoMemory`] the trees hold
+    /// what they held; one of their two lists may have more room than before, which
+    /// nothing can see.
+    pub fn reserve(&mut self, shapes: usize) -> Result<(), NoMemory> {
+        make_room(&mut self.nodes, node_room(shapes))?;
+        make_room(&mut self.leaf_of, shapes)
+    }
+
+    /// Takes the room [`BoxTrees::copy_from`] needs for `other`, and changes nothing else:
+    /// after it the copy takes no memory. A rollback snapshot asks before it overwrites
+    /// what it holds.
+    pub fn reserve_for_copy(&mut self, other: &BoxTrees) -> Result<(), NoMemory> {
+        make_room(&mut self.nodes, other.nodes.len())?;
+        make_room(&mut self.leaf_of, other.leaf_of.len())
     }
 
     /// The bytes of heap memory the trees hold, used or not.
@@ -415,6 +443,11 @@ mod tests {
 
     const GROUPS: [Group; 2] = [Group::Static, Group::Moving];
 
+    /// Trees with room for `shapes` slots. The tests have the memory.
+    fn roomy(shapes: usize) -> BoxTrees {
+        BoxTrees::with_room(shapes).expect("memory")
+    }
+
     /// SplitMix64 (Steele, Lea and Flood, 2014).
     struct Rng(u64);
 
@@ -572,7 +605,7 @@ mod tests {
         for seed in 1..=3u64 {
             let mut rng = Rng(seed);
             let room = 200usize;
-            let mut trees = BoxTrees::new(room);
+            let mut trees = roomy(room);
             let mut list: Vec<Option<(Group, Aabb)>> = vec![None; room];
             let mut most = 0;
             for step in 0..6000 {
@@ -637,8 +670,8 @@ mod tests {
         for seed in 11..=13u64 {
             let mut rng = Rng(seed);
             let room = 60usize;
-            let mut trees = BoxTrees::new(room);
-            let mut copy = BoxTrees::new(room);
+            let mut trees = roomy(room);
+            let mut copy = roomy(room);
             let bytes = copy.room_bytes();
             for step in 0..400 {
                 let shape = rng.below(room as u64) as u32;
@@ -651,6 +684,10 @@ mod tests {
                     _ => trees.set_box(shape, aabb),
                 };
                 if step % 7 == 0 {
+                    // The room is there, so asking for it takes nothing and changes nothing.
+                    let before = format!("{copy:?}");
+                    assert_eq!(copy.reserve_for_copy(&trees), Ok(()));
+                    assert_eq!(format!("{copy:?}"), before);
                     copy.copy_from(&trees);
                     same(&copy, &trees);
                     assert_eq!(copy.used_bytes(), trees.used_bytes());
@@ -669,8 +706,51 @@ mod tests {
                 check(&copy);
             }
             assert_eq!(copy.room_bytes(), bytes, "no copy took memory");
-            copy.copy_from(&BoxTrees::new(0));
+            copy.copy_from(&BoxTrees::new());
             assert_eq!((check(&copy), copy.used_bytes()), ([0, 0], 0));
+        }
+    }
+
+    /// Trees without room hold no memory. Room that was asked for is there before the copy
+    /// or the shapes come, so neither takes any. Room that no machine has is refused, and
+    /// the trees are what they were.
+    #[test]
+    fn room_is_asked_for_and_can_be_refused() {
+        assert_eq!(BoxTrees::new().room_bytes(), 0);
+        assert_eq!(roomy(0).room_bytes(), 0);
+        let mut rng = Rng(21);
+        for count in [1usize, 2, 17, 300] {
+            let mut trees = roomy(count);
+            let bytes = trees.room_bytes();
+            assert!(bytes >= (2 * count - 1) * size_of::<Node>() + count * size_of::<u32>());
+            for round in 0..3 {
+                for k in 0..count as u32 {
+                    trees.insert(GROUPS[(k as usize + round) % 2], k, rng.aabb(20.0));
+                }
+                for k in (0..count as u32).step_by(2) {
+                    trees.remove(k);
+                }
+            }
+            assert_eq!(trees.room_bytes(), bytes, "no change took memory");
+
+            // A copy into trees without room: the room first, then the copy takes none.
+            let mut copy = BoxTrees::new();
+            assert_eq!(copy.reserve_for_copy(&trees), Ok(()));
+            let room = copy.room_bytes();
+            assert!(room >= trees.used_bytes());
+            assert_eq!(copy.used_bytes(), 0);
+            copy.copy_from(&trees);
+            assert_eq!(copy.room_bytes(), room);
+            assert_eq!(format!("{copy:?}"), format!("{trees:?}"));
+
+            // More nodes than an address space holds.
+            let before = format!("{trees:?}");
+            for shapes in [usize::MAX, usize::MAX / 2, usize::MAX / size_of::<Node>()] {
+                assert_eq!(trees.reserve(shapes), Err(NoMemory));
+                assert_eq!(BoxTrees::with_room(shapes).err(), Some(NoMemory));
+            }
+            assert_eq!(format!("{trees:?}"), before);
+            assert_eq!(trees.room_bytes(), bytes);
         }
     }
 
@@ -690,7 +770,7 @@ mod tests {
             |_, _| 0.0,
         ];
         for place in places {
-            let mut trees = BoxTrees::new(count as usize);
+            let mut trees = roomy(count as usize);
             for k in 0..count {
                 trees.insert(Group::Moving, k, at(place(k, count)));
             }
@@ -718,7 +798,7 @@ mod tests {
     fn a_search_enters_few_nodes() {
         let mut rng = Rng(5);
         let count = 4096u32;
-        let mut trees = BoxTrees::new(count as usize);
+        let mut trees = roomy(count as usize);
         let small = |rng: &mut Rng| {
             let min = rng.vec(100.0);
             Aabb {
@@ -747,7 +827,7 @@ mod tests {
 
     #[test]
     fn a_walk_without_room_says_so() {
-        let mut trees = BoxTrees::new(64);
+        let mut trees = roomy(64);
         let mut rng = Rng(6);
         for k in 0..64 {
             let b = rng.aabb(10.0);
@@ -777,7 +857,7 @@ mod tests {
     #[test]
     fn a_shape_changes_trees_and_an_absent_one_changes_nothing() {
         let mut rng = Rng(7);
-        let mut trees = BoxTrees::new(8);
+        let mut trees = roomy(8);
         let (a, b) = (rng.aabb(5.0), rng.aabb(5.0));
         trees.insert(Group::Static, 3, a);
         trees.insert(Group::Moving, 3, b);
@@ -789,9 +869,9 @@ mod tests {
         assert_eq!(check(&trees), [0, 1]);
         assert_eq!(trees.box_of(700), None);
         // Room is raised and never lowered; what is there stays.
-        trees.reserve(100);
+        assert_eq!(trees.reserve(100), Ok(()));
         assert!(trees.nodes.capacity() >= 199 && trees.leaf_of.capacity() >= 100);
-        trees.reserve(1);
+        assert_eq!(trees.reserve(1), Ok(()));
         assert!(trees.nodes.capacity() >= 199);
         assert_eq!(trees.box_of(3), Some(b));
         assert_eq!((node_room(0), node_room(1), node_room(10)), (0, 1, 19));

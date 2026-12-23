@@ -12,6 +12,10 @@
 //! ([`Beam`], [`Geometry::ray_hit`], [`Geometry::meets_ball`], [`Geometry::meets_box`]).
 //! **Nothing here collides yet**: contacts are Phases 6 and 7.
 //!
+//! Since Phase 5 (`docs/phases/phase-05/PLAN.md` section 7): what takes memory here asks for
+//! it and can be refused ([`NoMemory`], [`HullError::NoMemory`]): the room of the trees and
+//! the working lists of the hull builder. A system without memory gets an answer.
+//!
 //! Core crate: it forbids `unsafe` code, and the `clippy.toml` next to its `Cargo.toml` is an
 //! unchanged copy of `tools/gate/core-clippy.toml`. The gate checks both.
 
@@ -21,6 +25,7 @@ mod bounds;
 pub mod exact;
 mod hull;
 mod query;
+mod room;
 mod shape;
 mod tree;
 
@@ -29,5 +34,6 @@ pub use hull::{
     HULL_BUILDER_VERSION, HullAsset, HullError, MAX_HULL_CORNERS, MAX_HULL_TRIANGLES, content_hash,
 };
 pub use query::{Beam, Crossing, NoAsset};
+pub use room::NoMemory;
 pub use shape::{Geometry, NO_ASSET_SLOT, ShapeRecord};
 pub use tree::{BoxTrees, Group, TooDeep, Visit};

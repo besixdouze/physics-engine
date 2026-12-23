@@ -34,8 +34,10 @@
   rollback, `FixedStep`, candidate pairs, capacities, the world bound, queries, the viewer).
   Image format, determinism and engine version are 3 since step 2 of the Phase 5 build run (a
   body record holds the mass the host set; `docs/spec/SNAPSHOT.md`). **Nothing collides.** Of
-  Phase 5 the Rust calls of steps 1 and 2 work; the C interface and the Unity package are still
-  signatures, stubs and tests, so nothing can be called from C or from Unity yet.
+  Phase 5 the Rust calls of steps 1 to 3 work (handles as bits, the walk over the bodies, the set
+  mass, and `OutOfMemory` from every call that takes memory); the C interface and the Unity
+  package are still signatures, stubs and tests, so nothing can be called from C or from Unity
+  yet.
 - Last finished run: Phase 5 **plan fix run** (2026-12-16, stopped by a usage limit; resumed and
   finished on 2026-12-22), on the test review (`docs/phases/phase-05/P05-test-REVIEW.md`) and
   your order, **D-049**. Its report is `docs/phases/phase-05/NOTES.md`.

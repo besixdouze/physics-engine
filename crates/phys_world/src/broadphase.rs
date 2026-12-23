@@ -16,8 +16,11 @@
 use crate::body::ShapeHandle;
 use crate::config::{Capacities, MAX_SLOTS};
 use crate::error::{CapacityKind, PhysError};
+use crate::room::{make_room, with_room};
 use crate::world::World;
-use phys_collision::{AABB_MARGIN, BoxTrees, Frame, Group, HullAsset, Motion, ShapeRecord, Visit};
+use phys_collision::{
+    AABB_MARGIN, BoxTrees, Frame, Group, HullAsset, Motion, NoMemory, ShapeRecord, Visit,
+};
 use phys_dynamics::{BodyCold, BodyHot, BodyType};
 use phys_math::{Aabb, Quat, Vec3, WideAabb};
 
@@ -40,7 +43,8 @@ pub struct ShapeAabb {
 }
 
 /// What the world keeps for the broad-phase beside its state. All room is taken in
-/// [`BroadPhase::new`] and by `World::reserve`, never in a step.
+/// [`BroadPhase::new`] and by `World::reserve`, never in a step. Both ask for it and can be
+/// refused (`room.rs`).
 #[derive(Debug)]
 pub(crate) struct BroadPhase {
     trees: BoxTrees,
@@ -62,21 +66,23 @@ pub(crate) struct BroadPhase {
 }
 
 impl BroadPhase {
-    pub(crate) fn new(capacities: &Capacities) -> BroadPhase {
+    /// The room for these capacities, one list at a time. `OutOfMemory` if the system
+    /// refuses one; the lists that were taken are given back.
+    pub(crate) fn new(capacities: &Capacities) -> Result<BroadPhase, PhysError> {
         let (bodies, shapes, pairs) = (
             capacities.bodies as usize,
             capacities.shapes as usize,
             capacities.pairs as usize,
         );
-        BroadPhase {
-            trees: BoxTrees::new(shapes),
-            pairs: Vec::with_capacity(pairs),
-            found: Vec::with_capacity(pairs),
-            motions: Vec::with_capacity(shapes),
-            starts: Vec::with_capacity(bodies),
-            generations: Vec::with_capacity(shapes),
+        Ok(BroadPhase {
+            trees: BoxTrees::with_room(shapes).map_err(no_memory)?,
+            pairs: with_room(pairs)?,
+            found: with_room(pairs)?,
+            motions: with_room(shapes)?,
+            starts: with_room(bodies)?,
+            generations: with_room(shapes)?,
             slots_changed: false,
-        }
+        })
     }
 
     /// The bytes of heap memory all this holds.
@@ -90,9 +96,9 @@ impl BroadPhase {
     }
 }
 
-/// Gives a list room for `count` entries, whatever it holds now.
-fn make_room<T>(list: &mut Vec<T>, count: usize) {
-    list.reserve_exact(count.saturating_sub(list.len()));
+/// The trees' refusal, as the world says it.
+fn no_memory(_: NoMemory) -> PhysError {
+    PhysError::OutOfMemory
 }
 
 /// Which tree the shapes of such a body are in (`MATH.md` 5.1).
@@ -453,9 +459,24 @@ impl World {
         }
     }
 
-    /// Copies the trees for a rollback snapshot, "to save a rebuild" (`NETCODE.md` 2).
+    /// The room [`World::save_trees`] needs in a snapshot's trees. It changes nothing they
+    /// hold: a save asks first, and writes only when all its room is there.
+    pub(crate) fn room_to_save_trees(&self, into: &mut BoxTrees) -> Result<(), PhysError> {
+        into.reserve_for_copy(&self.broad.trees).map_err(no_memory)
+    }
+
+    /// Copies the trees for a rollback snapshot, "to save a rebuild" (`NETCODE.md` 2). The
+    /// caller has taken the room ([`World::room_to_save_trees`]), so this takes no memory.
     pub(crate) fn save_trees(&self, into: &mut BoxTrees) {
         into.copy_from(&self.broad.trees);
+    }
+
+    /// The room [`World::restore_trees`] needs. Saved trees of no more shape slots than
+    /// this world has room for fit (`phys_collision`, `tree.rs`), and the restore checks
+    /// the slots first, so this asks for nothing. It stands here so that a restore cannot
+    /// end the process even if that reasoning were wrong: it would be `OutOfMemory`.
+    pub(crate) fn room_to_restore_trees(&mut self, from: &BoxTrees) -> Result<(), PhysError> {
+        self.broad.trees.reserve_for_copy(from).map_err(no_memory)
     }
 
     /// After a rollback restore put the state back: the trees that were saved with it. Their
@@ -490,6 +511,12 @@ impl World {
     ///
     /// All the memory is taken here, so that no step takes any. Room for assets is only a
     /// limit: their memory is taken as they are registered.
+    ///
+    /// If the system refuses the memory: `OutOfMemory`. The capacity is raised only after
+    /// every array has its room, so it never says there is room that there is not. The
+    /// state, the hash and every result are what they were, and the same call can be made
+    /// again later (`docs/phases/phase-05/PLAN.md` section 7). An array that got its room
+    /// before another was refused keeps it; nothing can see that.
     pub fn reserve(&mut self, kind: CapacityKind, count: u32) -> Result<(), PhysError> {
         self.usable()?;
         if kind != CapacityKind::Assets && count > MAX_SLOTS {
@@ -502,18 +529,18 @@ impl World {
         let broad = &mut self.broad;
         match kind {
             CapacityKind::Bodies => {
-                make_room(&mut self.hot, room);
-                make_room(&mut self.cold, room);
-                make_room(&mut self.body_free, room);
-                make_room(&mut broad.starts, room);
+                make_room(&mut self.hot, room)?;
+                make_room(&mut self.cold, room)?;
+                make_room(&mut self.body_free, room)?;
+                make_room(&mut broad.starts, room)?;
                 self.config.capacities.bodies = count;
             }
             CapacityKind::Shapes => {
-                make_room(&mut self.shapes, room);
-                make_room(&mut self.shape_free, room);
-                make_room(&mut broad.motions, room);
-                make_room(&mut broad.generations, room);
-                broad.trees.reserve(room);
+                make_room(&mut self.shapes, room)?;
+                make_room(&mut self.shape_free, room)?;
+                make_room(&mut broad.motions, room)?;
+                make_room(&mut broad.generations, room)?;
+                broad.trees.reserve(room).map_err(no_memory)?;
                 self.config.capacities.shapes = count;
             }
             CapacityKind::Assets => {
@@ -521,8 +548,8 @@ impl World {
                 self.config.capacities.assets = count;
             }
             CapacityKind::Pairs => {
-                make_room(&mut broad.pairs, room);
-                make_room(&mut broad.found, room);
+                make_room(&mut broad.pairs, room)?;
+                make_room(&mut broad.found, room)?;
                 self.config.capacities.pairs = count;
             }
         }
