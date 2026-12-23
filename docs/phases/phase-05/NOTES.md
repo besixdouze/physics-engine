@@ -25,31 +25,99 @@ It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); you
 | 5 `phys_ffi`: the registry, the guard, the 14 functions | done: no export is a stub; all are `extern "C"`; 21 of the 22 Phase 5 tests pass in debug and release (the 22nd is step 6's); 22 new unit tests in `phys_ffi` (27 pass) (section "Step 5") | e01027f |
 | 6 the float probe | done: `float_env::is_default`, asked by every call that steps or changes a world and by `phys_world_create`; **all 22 Phase 5 tests pass in debug and release**; 2 new unit tests (29 pass) (section "Step 6") | 3867466 |
 | 7 E5: the hash file of Phase 5 | done: the E5 test passes in debug and release and its two files are the same bytes; `P05-ci-hashes.patch` still applies, and its Python step passes on the real library (section "Step 7"). **The patch is yours to apply** | 0e301dd |
-| 8 the Unity package | **in progress**: the five Runtime files are written and compile (section "Step 8"). **The Unity tests are NOT RUN yet.** Next: the gate check, which starts them | this commit (unfinished) |
-| 9 N-mutations | | |
+| 8 the Unity package | done: `Native` (14 `DllImport`), `PhysWorld`, the two components; **9 of 9 Unity tests pass, and the gate check is GREEN** with 77 of 77 locked Rust tests in debug and in release (section "Step 8") | 08405e6 (the C#), this commit (the evidence) |
+| 9 N-mutations | next: two clones outside the project, the guard taken out and the probe taken out | |
 | 10 the spike | | |
 | 11 two scenes; benchmarks | | |
 | 12 documents | | |
 
 ## BLOCKED
 
-None open. Three refusals of the guard so far. The first stopped the run and is answered by D-051
+None open. Five refusals of the guard so far. The first stopped the run and is answered by D-051
 (section "The refusal after step 2"). The second, in step 3, was a read-only search: dropped and
 recorded under D-051 point 2, and the run went on (in the section of step 3, "The command the
 guard refused in this step"). The third, in step 8, was the direct start of the locked Unity test
 script: dropped and recorded under D-051 point 2 (section "Step 8", "The command the guard
-refused in this step").
+refused in this step"). The fourth, while the spike's two projects were laid out in the evidence
+folder outside the repository: a shell `printf >` into `proj-…/Packages/manifest.json`, the spike
+project's own file, which has the name of a locked one. Nothing ran and nothing in the repository
+was named or changed. It is a slip of the first kind of "Rules for every run" (a shell write of a
+file that is not locked): redone the correct way once, with the Write tool, and the run went on.
+The same holds for the spike's `ProjectVersion.txt`, which I then wrote with the Write tool too.
+The fifth, after the gate check of step 8: one read-only line of `ls`, `awk`, `git diff --stat`
+and `git log -1` with the format text `%H%n%ci`. The guard answered "the command names %H%n%ci, a
+protected file, and 'awk' is not one of the commands the guard knows to be read-only". It named
+no locked file and would have changed no file. Dropped under D-051 point 2 and not retried: what
+it was to show (that no Runtime file changed after 08405e6) is in the `git status` output I
+already had, and the start time of the gate check, which I wanted from it, is left out of these
+notes.
 
-## Step 8, the Unity package (IN PROGRESS on 2026-12-23)
+## Step 8, the Unity package: what was built and the evidence (RUN on 2026-12-23)
 
 **Written** in `integrations/unity/com.physics-engine.unity/Runtime/`: `Native.cs` (14 `DllImport`
 declarations and nothing else), `PhysWorld.cs`, `PhysWorldBehaviour.cs`, `PhysBodyBehaviour.cs`.
 `PhysTypes.cs` is as the plan run left it. `package.json`: the description no longer says "stub".
+No physics, no mathematics and no conversion is in the C#: every number a Transform gets was
+copied out of the library in the same `FixedUpdate`.
 
-| Command | Result |
+The one command, alone on its line, done at 16:44 (the time of its result files):
+
+    python tools/gate/gate.py check --phase 5 --type build
+
+| What the gate check ran | Result (its own logs, `docs/phases/phase-05/logs/P05-check-*.log`) |
 |---|---|
-| the editor's own compiler on the five Runtime files, output outside the project: `dotnet.exe csc.dll -nostdlib -unsafe -target:library -langversion:9.0 -warn:4 -r:netstandard.dll -r:UnityEngine.CoreModule.dll` + the five files (all of Unity 6000.3.9f1's `Editor/Data`) | exit 0, no warning. It shows that the files compile, and nothing more |
-| the nine Unity tests | **NOT RUN** yet |
+| verdict | `VERDICT: GREEN`, `[warn] 44 code markers to read (see the marker list)`, `Lock code: 3059ba8ac36b` |
+| `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` | clean |
+| `cargo test --workspace --locked --no-fail-fast` (the one unsplit run) | 405 passed, 0 failed, 0 ignored, 0 filtered out: the 77 locked tests and 328 unit tests |
+| `cargo test -p phys_acceptance --locked --no-fail-fast` | **77 passed**, 0 failed, 0 ignored |
+| the same with `--release` | **77 passed**, 0 failed, 0 ignored |
+| `python integrations/unity/run_tests.py` (started by the gate) | `UNITY TESTS: PASSED`. EditMode: `5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`. PlayMode: `4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`. Unity's exit code 0 both times; editor 6000.3.9f1 |
+| the editor's own compiler on the five Runtime files, before that (`dotnet.exe csc.dll -nostdlib -unsafe -langversion:9.0 -warn:4`, output outside the project) | exit 0, no warning |
+
+The nine, from `target/unity/EditMode.xml` and `PlayMode.xml` (`result="Passed"` for each):
+`AT_05_03_TenThousandStepsOnEachKindOfUnityThread`, `AT_05_02_TheVersionAndTheLayoutOfEveryStruct`,
+`AT_05_02_AForcedPanicIsAnErrorAndTheEditorGoesOn`, `AT_05_02_BadHandlesAreRefused`,
+`AT_05_02_HandlesOfADestroyedWorldAreRefusedInItsPlace`, `AT_05_01_ATickThatIsNotUnitysIsRefused`,
+`AT_05_01_ThePushedSceneMovesAsTheLibrarySays`, `AT_05_01_ASceneOfTiltedSpinsFollowsUnitysOwnMaths`,
+`AT_05_04_TheMassOfTheComponentIsTheMassOfTheBody`. They passed at the first try; no C# was
+changed after commit 08405e6.
+
+**A warning in a locked file, reported and not touched:** Unity's compiler says, of the locked
+`Tests/Editor/PanicAndHandleTests.cs(278,31)`, "warning CS0675: Bitwise-or operator used on a
+sign-extended operand; consider casting to a smaller unsigned type first". It is in the line that
+makes random handles for `AT_05_02_BadHandlesAreRefused`. It does not stop the test: a
+sign-extended number is one more random handle, and the library refuses those too.
+
+**Choices of this step that the plan did not fix, and one that departs from it** (to
+`docs/DECISIONS.md` in step 12):
+1. **Departs from PLAN.md 9.1 and the proposal of `FFI.md` 3: the package does the same in every
+   build.** The plan says "A status that is not `Ok` is an exception in the editor and in
+   development builds, and is returned in others". Built: a method with a status to return returns
+   it and never throws; a `PhysException` comes only where there is nothing to return a status in
+   (the constructor of `PhysWorld`, `StateHash`, `ReadStates`, `LastError`, `Dispose`, and the
+   property `PhysWorldBehaviour.World`). Why: the plan's sentence needs `#if` or
+   `Debug.isDebugBuild` in the runtime code. That is code that behaves differently in the editor,
+   where every test runs, than in a player (CLAUDE.md, never 15), and PLAN.md 9.1 itself names
+   both words as things the gate reviewer looks for. **It waits for your yes or no.**
+2. A body is made in `OnEnable` and destroyed in `OnDisable`: ABI 1.0 has no call that switches
+   a body off. A body that is enabled again is a new body at the Transform's pose of that moment.
+3. A body is all or nothing: if the library refuses one of its shapes, the body is destroyed
+   again and the Console names the shape.
+4. `State` before the body's first tick asks the library once (one copy of all states).
+5. `PhysWorld` has no finalizer. A world that is not disposed keeps its place (64 in a process).
+   A finalizer would call the library from the garbage collector's thread at any moment.
+6. `PhysWorld.Dispose` throws on `Busy` and keeps the handle, so it can be called again.
+7. The world component runs before other scripts (`DefaultExecutionOrder(-100)`), so their
+   `FixedUpdate` sees the poses of this tick.
+8. A poisoned world at `OnDisable` of a body: `phys_body_destroy` answers `WorldPoisoned`, and
+   that is not logged again. The step that failed has logged the one error.
+9. `maxAssets` is 0: ABI 1.0 has no call that registers an asset.
+10. After `OnDestroy` the property `World` throws (`InvalidHandle`): a world made then would have
+    nobody to free it.
+
+**What this does not show:** a built player (Mono or IL2CPP); any system but Windows x64; any
+editor but 6000.3.9f1; scripts compiled again while the game plays (the worlds made before would
+keep their places until the editor closes: INFERENCE, not run).
 
 ### The command the guard refused in this step
 
