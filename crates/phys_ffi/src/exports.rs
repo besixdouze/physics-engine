@@ -13,7 +13,8 @@
 //! each has its own `catch_unwind`. `phys_abi_version` returns a constant.
 //!
 //! **The order of the checks** is the same for every call (PLAN.md section 4.2): the world
-//! handle, the busy flag, a poisoned world, then the pointers and the `struct_size`, then the
+//! handle, the busy flag, a poisoned world, the float settings of the calling thread (for a
+//! call that steps or changes a world), then the pointers and the `struct_size`, then the
 //! handle of the body or the shape, then the engine's own checks in its own order. So two
 //! faults in one call always give the same status.
 //!
@@ -31,6 +32,7 @@
 //! does not know are `InvalidArgument`. A handle may be any number at all.
 
 use crate::convert::{self, Convention};
+use crate::float_env;
 use crate::guard::{self, OK, Scope, Use, with_world};
 use crate::registry::{Refused, WORLDS};
 use crate::types::{
@@ -169,8 +171,9 @@ pub extern "C" fn phys_abi_version() -> u32 {
 /// or a newer minor, is `VersionMismatch`. A host without room for the capacities gets
 /// `OutOfMemory`. At most 64 worlds live at once: one more is `CapacityExceeded`.
 ///
-/// The checks, in this order: the version; the pointers and the `struct_size`; the
-/// convention (`Unsupported` for a number that is neither 0 nor 1); a free place; then the
+/// The checks, in this order: the version; the float settings of the calling thread
+/// (`FpEnvironment`); the pointers and the `struct_size`; the convention (`Unsupported` for
+/// a number that is neither 0 nor 1); a free place; then the
 /// engine's own (`InvalidArgument` for a tick or a substep count of 0, a gravity that is not
 /// finite or a capacity above 2^24; `OutOfMemory`).
 ///
@@ -200,6 +203,10 @@ pub unsafe extern "C" fn phys_world_create(
 unsafe fn create_world(abi_version: u32, desc: *const PhysWorldDesc, out_world: *mut u64) -> u32 {
     if !takes_version(abi_version) {
         return PhysError::VersionMismatch.code();
+    }
+    // Making a world changes one, and its gravity is turned here (`DETERMINISM.md` 2, row 12).
+    if !float_env::is_default() {
+        return PhysError::FpEnvironment.code();
     }
     if !is_usable(out_world) {
         return PhysError::InvalidArgument.code();

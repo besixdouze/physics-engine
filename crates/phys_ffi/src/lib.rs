@@ -9,6 +9,7 @@
 //! - [`convert`]: the host's axes to the engine's and back. Only here; C# has none.
 //! - `guard`: a panic is caught, poisons its world and becomes a status. None leaves the
 //!   library.
+//! - `float_env`: a thread whose float settings would change results is told so.
 //! - `registry`: the 64 places where worlds live, with one call at a time for each.
 //! - `handle`: a handle says its kind and its world, and is never given twice.
 //!
@@ -29,6 +30,7 @@ compile_error!(
 
 pub mod convert;
 mod exports;
+mod float_env;
 mod guard;
 mod handle;
 mod registry;
