@@ -32,7 +32,8 @@ use p04::geom::Box3;
 use p04::scene::{self, Book, EngineSubject, Scene};
 use phys_world::{AssetTable, Capacities, FieldKind, PhysError, World, image_schema};
 
-/// `SNAPSHOT.md` 4, section 6 of format version 2.
+/// `SNAPSHOT.md` 4, section 6 since format version 2. Version 3 changes section 4 only
+/// (`docs/phases/phase-05/PLAN.md` section 6).
 const RECORD: usize = 104;
 const BOX_AT: usize = 80;
 const BOX_LEN: usize = 24;
@@ -70,9 +71,9 @@ impl ImageBox {
 /// records of 104 bytes.
 fn read_boxes(bytes: &[u8]) -> Result<Vec<ImageBox>, String> {
     let version = image::read_u32(bytes, 8);
-    if version != 2 {
+    if !(2..=3).contains(&version) {
         return Err(format!(
-            "the image has format version {version}, expected 2: the enlarged boxes are state \
+            "the image has format version {version}, expected 2 or 3: the enlarged boxes are state \
              and are not in it"
         ));
     }

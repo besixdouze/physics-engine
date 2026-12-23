@@ -144,6 +144,12 @@ unsafe extern "C-unwind" {
     pub fn phys_body_create(world: u64, desc: *const BodyDesc, out_body: *mut u64) -> u32;
     pub fn phys_body_destroy(world: u64, body: u64) -> u32;
     pub fn phys_body_set_mass(world: u64, body: u64, mass: f32) -> u32;
+    pub fn phys_body_apply_impulse(
+        world: u64,
+        body: u64,
+        impulse: *const f32,
+        point: *const f32,
+    ) -> u32;
     pub fn phys_shape_create(
         world: u64,
         body: u64,
@@ -281,6 +287,12 @@ pub fn shape(world: u64, body: u64, desc: &ShapeDesc) -> u64 {
     assert_eq!(status, OK, "phys_shape_create of {desc:?}");
     assert_ne!(shape, 0, "phys_shape_create succeeded with the handle 0");
     shape
+}
+
+/// An impulse in kg m/s at a point of the world, both in the world's own convention.
+pub fn push(world: u64, body: u64, impulse: [f32; 3], point: [f32; 3]) -> u32 {
+    // SAFETY: both pointers are to three living numbers.
+    unsafe { phys_body_apply_impulse(world, body, impulse.as_ptr(), point.as_ptr()) }
 }
 
 /// One step and its status.

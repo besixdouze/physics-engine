@@ -5,15 +5,16 @@
 //! This is a helper, not an oracle: it computes no physical value. The hash it gives is
 //! the FNV-1a of `p03_num.rs` over bytes the engine wrote.
 //!
-//! It reads image format versions 1 and 2 (the user's decision of 2026-12-14,
-//! `docs/DECISIONS.md` D-042, point 1). The frame is the same in both. Version 2 adds the
-//! enlarged box to a shape's record; the two tables are in `p03_layout.rs`.
+//! It reads image format versions 1, 2 and 3 (the user's decision of 2026-12-14,
+//! `docs/DECISIONS.md` D-042, point 1; Phase 5, `docs/phases/phase-05/PLAN.md` section 6).
+//! The frame is the same in all. Version 2 adds the enlarged box to a shape's record,
+//! version 3 the mass the host set to a body's; the tables are in `p03_layout.rs`.
 
 use super::num::fnv1a;
 use phys_world::{FieldKind, SectionSchema};
 
 /// The image format versions of `SNAPSHOT.md`. An image of any other version is refused.
-pub const FORMAT_VERSIONS: [u32; 2] = [1, 2];
+pub const FORMAT_VERSIONS: [u32; 3] = [1, 2, 3];
 
 /// A description of sections 2 to 10, for `walk`.
 pub trait Tables {
