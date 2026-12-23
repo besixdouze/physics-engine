@@ -24,8 +24,8 @@ It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); you
 | 4 `phys_ffi`: the conversion | done: `convert::{vector, axial, rotation, triangle}` are no longer stubs; `at_05_01_the_conversion_functions` passes in debug and release; five unit tests in `phys_ffi` (section "Step 4") | f71ed1b |
 | 5 `phys_ffi`: the registry, the guard, the 14 functions | done: no export is a stub; all are `extern "C"`; 21 of the 22 Phase 5 tests pass in debug and release (the 22nd is step 6's); 22 new unit tests in `phys_ffi` (27 pass) (section "Step 5") | e01027f |
 | 6 the float probe | done: `float_env::is_default`, asked by every call that steps or changes a world and by `phys_world_create`; **all 22 Phase 5 tests pass in debug and release**; 2 new unit tests (29 pass) (section "Step 6") | 3867466 |
-| 7 E5: the hash file of Phase 5 | done: the E5 test passes in debug and release and its two files are the same bytes; `P05-ci-hashes.patch` still applies, and its Python step passes on the real library (section "Step 7"). **The patch is yours to apply** | this commit |
-| 8 the Unity package | **next** | |
+| 7 E5: the hash file of Phase 5 | done: the E5 test passes in debug and release and its two files are the same bytes; `P05-ci-hashes.patch` still applies, and its Python step passes on the real library (section "Step 7"). **The patch is yours to apply** | 0e301dd |
+| 8 the Unity package | **in progress**: the five Runtime files are written and compile (section "Step 8"). **The Unity tests are NOT RUN yet.** Next: the gate check, which starts them | this commit (unfinished) |
 | 9 N-mutations | | |
 | 10 the spike | | |
 | 11 two scenes; benchmarks | | |
@@ -33,10 +33,37 @@ It stood at BLOCKED once, after step 2 (section "The refusal after step 2"); you
 
 ## BLOCKED
 
-None open. Two refusals of the guard so far. The first stopped the run and is answered by D-051
+None open. Three refusals of the guard so far. The first stopped the run and is answered by D-051
 (section "The refusal after step 2"). The second, in step 3, was a read-only search: dropped and
 recorded under D-051 point 2, and the run went on (in the section of step 3, "The command the
-guard refused in this step").
+guard refused in this step"). The third, in step 8, was the direct start of the locked Unity test
+script: dropped and recorded under D-051 point 2 (section "Step 8", "The command the guard
+refused in this step").
+
+## Step 8, the Unity package (IN PROGRESS on 2026-12-23)
+
+**Written** in `integrations/unity/com.physics-engine.unity/Runtime/`: `Native.cs` (14 `DllImport`
+declarations and nothing else), `PhysWorld.cs`, `PhysWorldBehaviour.cs`, `PhysBodyBehaviour.cs`.
+`PhysTypes.cs` is as the plan run left it. `package.json`: the description no longer says "stub".
+
+| Command | Result |
+|---|---|
+| the editor's own compiler on the five Runtime files, output outside the project: `dotnet.exe csc.dll -nostdlib -unsafe -target:library -langversion:9.0 -warn:4 -r:netstandard.dll -r:UnityEngine.CoreModule.dll` + the five files (all of Unity 6000.3.9f1's `Editor/Data`) | exit 0, no warning. It shows that the files compile, and nothing more |
+| the nine Unity tests | **NOT RUN** yet |
+
+### The command the guard refused in this step
+
+I typed `python integrations/unity/run_tests.py 2>&1 | tail -40` with a `cd` to the project in
+front, as PLAN.md section 2 writes it for step 8. The guard refused: "the command names
+integrations/unity/run_tests.py, a protected file, and 'python' is not one of the commands the guard
+knows to be read-only". The script is locked since the plan's patches; the plan run could still
+start it by hand. Nothing ran, and no file changed. **My slip:** the rule of D-051 point 2 says
+never to run a command that is not read-only on a locked file, and I did not think of the script as
+one. Under that rule I dropped the command, did not retry it and looked for no other way to start
+the script or the editor's test run. The Unity tests are started by the gate check, which is the
+command I may run and which runs them since `P05-gate-config.patch` (PLAN.md section 9.4).
+**What this costs:** every try of the Unity tests is a whole gate check. **A question for you** is
+at the end of the run's report: whether the guard should know the script as one I may start.
 
 ## Step 7, the hash file of Phase 5 (E5), and `P05-ci-hashes.patch` (RUN on 2026-12-23)
 
