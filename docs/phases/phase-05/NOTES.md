@@ -4,7 +4,8 @@
 - Model and effort (as far as you know them): Claude Fable 5.2 (`claude-fable-5-2`). Effort
   setting: not known to me. No sub-agents.
 - Date: 2026-12-22 and 23. HEAD at the start: a58ef31 ("P05 tests locked"). Lock code in force:
-  **3059ba8ac36b** (your word; the gate check printed the same at the start and in step 8).
+  **3059ba8ac36b** (your word; the gate check printed the same at the start, in step 8 and at
+  the end).
 - The run went over several sessions: the PC shut down once (21:34 on 2026-12-22), and the
   conversation ran out of room several times and was carried on from a summary of itself.
 - The notes of the plan fix run are `git show a58ef31:docs/phases/phase-05/NOTES.md`.
@@ -56,21 +57,47 @@ the end of the run (below).
 ### The checks at the end of the run
 
 All RUN on 2026-12-23 on this PC, on the code as the run leaves it (no source file changed
-after commit 763192b; the commits after it change documents and one raw benchmark file).
+after commit 763192b; the commits after it change documents and add raw benchmark files).
 
 | Command | Result |
 |---|---|
 | `cargo fmt --all --check` | no output, exit code 0 |
 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | `Finished`, no warning |
 | `cargo test --workspace --locked --no-fail-fast` (one unsplit run; its output is `D:\dev\phase-05-evidence\build\final-workspace-tests.log`) | exit code 0. 40 result lines, every one `ok`: **406 passed, 0 failed, 0 ignored, 0 filtered out.** The 77 locked tests of `phys_acceptance`, and 329 unit tests: `phys_math` 63, `phys_collision` 51, `phys_dynamics` 26, `phys_world` 112, `phys_ffi` 29, `phys_bench` 12, `sandbox_desktop` 36 |
-| the gate check, alone on its own line (below) | **NOT RUN yet when this commit was made.** It is the last check of the run; its result replaces this line |
+| the gate check, alone on its own line (below), on commit c8711d8 with a clean working tree; done at 18:17 | exit code 0. **`VERDICT: GREEN`**, `[warn] 44 code markers to read (see the marker list)`, **`Lock code: 3059ba8ac36b`**. No line "Locked files were modified" |
 | in a fresh `git clone` of 90cb0e8 outside the project: `git apply --check docs/phases/phase-05/P05-ci-hashes.patch` | exit code 0; `--stat`: `.github/workflows/ci.yml`, 36 insertions, 2 deletions. **The patch still applies and is yours** |
 
     python tools/gate/gate.py check --phase 5 --type build
 
-Its last result so far is the one of step 8 (commit dc3c111): `VERDICT: GREEN`, lock code
-3059ba8ac36b, 77 of 77 locked Rust tests in debug and in release, 9 of 9 Unity tests. Since
-then the scenes of the test project and the benchmark's mode `ffi` were added.
+What it ran, from its own logs (`docs/phases/phase-05/logs/P05-check-*.log`):
+
+| Command of the gate | Result |
+|---|---|
+| `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings` | clean |
+| `cargo test --workspace --locked --no-fail-fast` | 40 result lines, every one `ok`: 406 passed, 0 failed, 0 ignored, 0 filtered out |
+| `cargo test -p phys_acceptance --locked --no-fail-fast` | **77 passed**, 0 failed, 0 ignored, 0 filtered out |
+| the same with `--release` | **77 passed**, 0 failed, 0 ignored, 0 filtered out |
+| `python integrations/unity/run_tests.py` | `UNITY TESTS: PASSED`. EditMode: `5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`. PlayMode: `4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`. Unity's exit code 0 both times; editor 6000.3.9f1. **9 of 9**, with the two scenes and their scripts in the test project |
+
+**The warning, explained.** The gate has three kinds of marker that it wants read and does
+not forbid (`tools/gate/gate.json`): code that behaves differently under test (`cfg!(test)`,
+`option_env!`, `env::var`), a lint allowed locally (`#[allow(`), and `unsafe`, each in
+`crates/`. A search with the Grep tool for the gate's three patterns finds none of the first
+two and **44 of the third, all in `phys_ffi`**: 41 in `exports.rs` and 3 in `registry.rs`.
+- `exports.rs`: the 8 exported functions that take a pointer are `unsafe extern "C" fn`; 4
+  helper functions (`check_sized`, `read_sized`, `read_three`, `create_world`) are `unsafe
+  fn`; 20 blocks read or write through a pointer the caller gave (each after a check that it
+  is not null and is aligned to 4 bytes, and a struct after its `struct_size`), or pass such
+  a pointer on to a helper; 9 are calls of those functions in the unit tests of the file.
+- `registry.rs`: `unsafe impl Sync for Place` (the 64 places are a `static`; the busy flag
+  makes sure one thread at a time has a place), the one block that takes the world out of its
+  cell while the flag is held, and a comment line that names the first.
+- A C interface cannot be written without these: C gives pointers. **The five core crates
+  still have `#![forbid(unsafe_code)]`**, and the gate's `core-metadata` command and core
+  rules passed. The same 44 were there at the GREEN check of step 8.
+
+The lock code is the one you named. The gate check of step 8 (commit dc3c111) had the same
+verdict, warning and code.
 
 ### The steps of PLAN.md section 2 and their commits
 
@@ -92,7 +119,7 @@ Every commit but the last of the run has `[skip ci]` in its message and was push
 | 9 N-mutations | done, in a clone outside the project: with the probe changed in four ways the float test fails each time; with the guard taken out three locked Rust tests fail, the Unity editor ends with 0xC0000409, there is no results file, and the clone's gate check is RED (section "Step 9") | e3b4f98 |
 | 10 the spike | done, all seven steps in both editors as far as each applies: **6000.3.9f1 no-go** (registers, cannot be selected, editor and player); **6000.7.1f1: selected in the editor and in the built Windows player, and no go yet** (the size figure holds for the 21 commands seen and not for the list that must follow). Report: `SPIKE.md`; proposal: D-052, which waits for you | 2113a77 |
 | 11 two scenes; benchmarks | done. The two scenes: made by a script, played in the editor without a window, the steps for a newcomer in the package's README (section "Step 11"). The benchmark: `phys_bench ffi`, measured on 763192b; a step through the C interface takes as long as the Rust call, a call costs about 16 ns more, a reading of a body 14 ns (`BENCHMARKS.md` section 9) | 10505d0 (the scenes), 763192b (the benchmark's code, D-053), 90cb0e8 (the results) |
-| 12 documents | done: the package's README, `README.md` (section "Built in phase 5, not yet through its gate"), `ARCHITECTURE.md`, `SNAPSHOT.md`, `MATH.md` and `FFI.md` as built, D-052 and D-053, STATUS, these notes | 763192b (the specs, D-053), the last commits of the run |
+| 12 documents | done: the package's README, `README.md` (section "Built in phase 5, not yet through its gate"), `ARCHITECTURE.md`, `SNAPSHOT.md`, `MATH.md`, `FFI.md` and `DETERMINISM.md` as built, D-052 and D-053, STATUS, these notes; the step, the snapshots and the hash measured again for E7 | 763192b (the specs, D-053), 2b2b7dd (the documents), c8711d8 (E7), and the last commit of the run (the gate check's result), which is the one without `[skip ci]` |
 
 ## Review findings handled (fix runs only)
 
