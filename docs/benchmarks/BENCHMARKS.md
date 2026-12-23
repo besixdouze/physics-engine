@@ -464,7 +464,9 @@ bodies the two medians differ by less than the runs of one of them differ among 
 What the interface adds to one call is about 16 ns, measured on a world with no body. Reading
 every body with `phys_bodies_copy_states` takes about 14 ns a body, as much as reading them
 with the Rust calls, in the engine's axes and in Unity's. **None of this is Unity:** the C
-functions were called from Rust inside one program.
+functions were called from Rust inside one program. The step, the snapshots and the hash of
+the earlier phases were measured again (9.4): the step takes 0.4% more than in Phase 4, a
+save of a rollback snapshot of 1,000 bodies 62.4 microseconds where it took 68.2.
 
 - Machine, build, clock and counting: as in section 7 (the raw file holds them again; Windows
   names itself "Windows 11 Home Single Language 10.0.26300" there). Image format version 3,
@@ -552,7 +554,70 @@ reading in microseconds, the last is nanoseconds for one body.
 - The one C call is a little faster than the loop of Rust calls. Why was not looked for; the
   two do not write the same record.
 
-### 9.4 Not run
+### 9.4 The Phase 3 scene again: the step, the snapshots and the hash
+
+Phase 5 changed three things under these numbers: a body's record has four bytes more (the
+mass the host set); `save_rollback` asks for all its room first and then writes into exactly
+that room; every call that takes memory asks for it in a way that can be refused. So the
+three modes of section 8.4 and 8.5 were run again, with the scene of section 7.
+
+- Commit: 2b2b7dd, clean working tree when the runs began (2026-12-23; no source file differs
+  from 763192b). Command, once for each mode (`step`, `snapshots`, `hash`), with the machine
+  facts as `--note` texts:
+  `cargo run --release --locked -q -p phys_bench -- <mode> --out docs/benchmarks/raw/p05-2026-12-23-<mode>.csv`
+- Raw output: `raw/p05-2026-12-23-{step,snapshots,hash}.csv`. Times in microseconds.
+
+| `World::step`, bodies | Median | Spread | p99 | Worst | Phase 4 median |
+|---|---|---|---|---|---|
+| 100 | 96.1 | 95.8 to 96.4 | 154.3 | 288.4 | 105.1 |
+| 200 | 230.3 | 228.8 to 231.7 | 326.8 | 439.2 | 229.4 |
+| 500 | 826.2 | 825.5 to 826.6 | 1,007.3 | 1,194.8 | 822.5 |
+| 1,000 | 1,923.0 | 1,919.2 to 1,923.5 | 2,298.4 | 2,729.0 | 1,914.7 |
+
+All bodies were awake in every tick, no step was refused, and no tick was over 16.7 ms. From
+200 bodies on the step takes 0.4% more than in Phase 4. Whether that is the code or the day
+was not looked into: the five runs of one command differ by 0.1% to 1.3% among themselves.
+The 100 bodies of Phase 4 had a spread of 99.2 to 121.0, so that row says nothing.
+
+| Call | Bodies | Bytes | Median | Spread | p99 | Worst | Phase 4 median |
+|---|---|---|---|---|---|---|---|
+| `save_rollback` | 100 | 38,608 | 6.1 | 6.0 to 6.1 | 6.2 | 93.1 | 5.8 |
+| | 200 | 77,168 | 12.3 | 12.3 to 12.3 | 17.2 | 135.7 | 11.7 |
+| | 500 | 192,848 | 31.1 | 31.1 to 31.1 | 39.5 | 98.1 | 33.2 |
+| | 1,000 | 385,648 | 62.4 | 62.4 to 62.7 | 79.5 | 179.2 | 68.2 |
+| `restore_rollback` | 100 | 38,608 | 5.4 | 5.4 to 5.4 | 5.6 | 66.6 | 5.5 |
+| | 200 | 77,168 | 10.8 | 10.7 to 10.8 | 15.1 | 78.9 | 10.9 |
+| | 500 | 192,848 | 26.9 | 26.8 to 26.9 | 40.0 | 168.8 | 27.3 |
+| | 1,000 | 385,648 | 54.7 | 54.7 to 54.9 | 78.4 | 144.8 | 54.8 |
+| `write_image` | 100 | 28,888 | 6.1 | 6.1 to 6.1 | 6.2 | 42.3 | 6.0 |
+| | 200 | 57,368 | 12.1 | 12.1 to 19.9 | 21.5 | 188.7 | 12.0 |
+| | 500 | 142,808 | 30.1 | 30.1 to 30.1 | 45.5 | 147.8 | 30.1 |
+| | 1,000 | 285,208 | 60.6 | 60.6 to 60.7 | 84.1 | 206.8 | 60.0 |
+| `read_image` | 100 | 28,888 | 51.4 | 44.8 to 56.5 | 68.9 | 238.3 | 49.9 |
+| | 200 | 57,368 | 99.9 | 92.9 to 100.0 | 171.4 | 378.5 | 98.3 |
+| | 500 | 142,808 | 328.1 | 325.6 to 330.0 | 463.5 | 795.1 | 322.6 |
+| | 1,000 | 285,208 | 802.0 | 800.5 to 806.8 | 1,042.0 | 1,325.8 | 860.0 |
+
+| `state_hash`, bodies | Bytes hashed | Median | Spread | p99 | Worst | Phase 4 median |
+|---|---|---|---|---|---|---|
+| 100 | 28,568 | 24.9 | 24.9 to 24.9 | 30.4 | 96.2 | 24.6 |
+| 200 | 57,048 | 49.7 | 49.7 to 49.7 | 62.2 | 317.7 | 49.1 |
+| 500 | 142,488 | 124.2 | 124.2 to 124.2 | 155.9 | 292.9 | 122.5 |
+| 1,000 | 284,888 | 248.4 | 248.4 to 248.5 | 310.6 | 412.5 | 245.0 |
+
+- **Four bytes more for a body** in every count of bytes: 4,000 at 1,000 bodies, which is
+  1.0% of a rollback snapshot and 1.4% of an image and of the hashed bytes.
+- **The rollback calls.** A save of 1,000 bodies takes 62.4 microseconds where it took 68.2,
+  and of 500 bodies 31.1 where it took 33.2. Why it is faster was not measured; what changed
+  is that the state is written into room of exactly its length and no longer into a list
+  that checks its room at every write. At 100 and 200 bodies a save takes 5% more than in
+  Phase 4 (0.3 and 0.6 microseconds); not looked into. A restore takes what it took.
+- **The image.** Writing takes up to 0.6 microseconds more (1% at 1,000 bodies). Reading
+  takes from 3% more (100 bodies, where the five runs spread from 44.8 to 56.5) to 7% less
+  (1,000 bodies); not looked into.
+- **The hash:** 1.2% to 1.4% more time for 1.4% more bytes, the same 0.87 ns for one byte.
+
+### 9.5 Not run
 
 - **A call from C#**, in the Unity editor or in a player: what Unity's own call into a native
   library costs is in none of these numbers, and neither is the writing of the Transforms. The
@@ -560,4 +625,6 @@ reading in microseconds, the last is nanoseconds for one body.
 - The same functions through `phys_ffi.dll`.
 - The other functions of the interface one by one (`phys_body_create`, `phys_shape_create`,
   `phys_body_apply_impulse`, `phys_body_set_mass`, `phys_world_state_hash`, the destroy calls).
+- The modes `refit`, `queries` and `pairs` of section 8: what they run was not changed in
+  Phase 5 but for where the trees ask for their memory, which is outside the timed calls.
 - More than 1,000 bodies; a profile; any machine but this one.

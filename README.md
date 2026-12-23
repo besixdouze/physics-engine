@@ -252,6 +252,9 @@ the Unity tests in the Unity editor 6000.3.9f1 on that PC. Still nothing collide
   Rust call.
 - Reading all 1,000 bodies in one call takes 0.014 ms.
 - **A call from C# was not measured**, and neither was a frame of a Unity scene.
+- The numbers of the list above, measured again with this phase's code (section 9.4, commit
+  2b2b7dd), at 1,000 bodies: the step 1.9 ms, the state hash 0.25 ms, restoring a rollback
+  snapshot 0.055 ms, saving one 0.062 ms. A snapshot is 385,648 bytes now, 4 more for a body.
 
 ## Planned (not built)
 

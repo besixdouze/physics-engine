@@ -47,7 +47,7 @@ the end of the run (below).
 | E4 save, restore and replay cover every new piece of state | the one new piece of state is `set_mass` of a body (image format version 3): `p05_mass::at_05_04_the_set_mass_is_state`; the four `at_03_08_*` of `p03_state` and `p04_image` pass with version 3. The registry of `phys_ffi` (the 64 places, the handles' start numbers) is not simulation state: no handle is in an image or a hash | **MET** |
 | E5 state hashes match on every CI platform; missing platforms are listed | `p05_determinism::at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_5` passes; its debug and release files are the same bytes on this PC (169 lines). **CI does not read this file yet:** the locked workflow names the families `p03` and `p04` | **NOT MET for the scenes of Phase 5 until you apply `P05-ci-hashes.patch`.** For the scenes of Phases 3 and 4: CI, in the closing message. Missing platforms: wasm32 (built, never run); every system for the `p05` file |
 | E6 no heap allocation in `World::step()` | `p05_alloc::e6_the_calls_of_every_frame_allocate_nothing` (the step and the copy of the states through the C interface); `at_03_10_no_heap_allocation_in_step` and its Phase 4 twin still pass | **MET** |
-| E7 hot-path changes have benchmarks with machine, command and raw output | `docs/benchmarks/BENCHMARKS.md` section 9; `docs/benchmarks/raw/p05-2026-12-23-ffi.csv`; "Benchmarks" below | **MET** for the C interface. The step itself was not changed in this phase and was not measured again in its Phase 3 scene |
+| E7 hot-path changes have benchmarks with machine, command and raw output | `docs/benchmarks/BENCHMARKS.md` section 9: the C interface against the Rust calls (9.1 to 9.3, `raw/p05-2026-12-23-ffi.csv`), and the step, the snapshots and the hash of the earlier phases again (9.4, three raw files), because step 3 changed how a snapshot takes its memory and step 2 made a body's record 4 bytes longer; "Benchmarks" below | **MET.** Not measured again: the modes `refit`, `queries` and `pairs` |
 | E8 known limits are written down; README matches what exists | "Known limits" below; `README.md`, section "Built in phase 5, not yet through its gate" (a test or benchmark for each item); the package's README | MET, for you and the reviewer to judge |
 | E9 a gate review by another model says PASS | after this run | **NOT RUN** |
 | E10 you opened the listed scenes | "Scenes to open" below. The run played both without a window (section "Step 11") | **NOT RUN by a person** |
@@ -285,8 +285,27 @@ output of earlier commands; the file version of the 6000.7.1f1 players is **NOT 
   all 28 comparisons. No step was refused; all bodies were awake in every tick.
 - The unit test `the_ffi_scene_is_the_same_world_through_the_rust_calls_and_the_c_calls`
   (`tools/bench`) holds that the two ways build the same world.
-- **NOT RUN:** a call from C#; the functions through `phys_ffi.dll`; a frame of a Unity scene;
-  the Phase 3 scene of sections 7 and 8.4 again (the step was not changed in this phase).
+- **NOT RUN:** a call from C#; the functions through `phys_ffi.dll`; a frame of a Unity scene.
+
+**The step, the snapshots and the hash of the earlier phases, measured again** (section 9.4;
+commit 2b2b7dd, clean working tree; raw output
+`docs/benchmarks/raw/p05-2026-12-23-{step,snapshots,hash}.csv`; the same command with the
+modes `step`, `snapshots`, `hash`). Why: step 2 made a body's record in the image 4 bytes
+longer, and step 3 changed how `save_rollback` takes its memory. Medians at 1,000 bodies, in
+microseconds:
+
+| Call | Phase 5 | Phase 4 |
+|---|---|---|
+| `World::step` (the Phase 3 scene) | 1,923.0 | 1,914.7 |
+| `save_rollback` (385,648 bytes; 381,648 in Phase 4) | 62.4 | 68.2 |
+| `restore_rollback` | 54.7 | 54.8 |
+| `write_image` (285,208 bytes; 281,208) | 60.6 | 60.0 |
+| `read_image` | 802.0 | 860.0 |
+| `state_hash` (284,888 bytes; 280,888) | 248.4 | 245.0 |
+
+The step takes 0.4% more from 200 bodies on; whether that is the code or the day was not
+looked into. A save of 100 or 200 bodies takes 5% more than in Phase 4 (0.3 and 0.6
+microseconds); not looked into. **NOT RUN again:** the modes `refit`, `queries` and `pairs`.
 
 ## Scenes to open
 
