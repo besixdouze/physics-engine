@@ -33,7 +33,9 @@ the root of the repository) builds the library, copies it into the package and r
   (there are 64 places for worlds in a process).
 - Burst-compiled callers.
 - More bodies than the tests use (24), and how long a frame takes. The only timing is of the
-  library alone (`docs/benchmarks/BENCHMARKS.md`).
+  library alone, called from Rust (`docs/benchmarks/BENCHMARKS.md`, section 9): there a step of
+  1,000 bodies through the C functions takes as long as without them, and reading all of them
+  takes 0.014 ms. What a call from C# adds was not measured.
 
 ## Install (for a look, on Windows)
 
@@ -183,9 +185,13 @@ button with a mouse when this was written.
    a red line in the Console that names "Physics Engine".
 6. **Not wrong:** the difference grows slowly, by about 0.02 degrees in 1,000 ticks (20
    seconds). At that rate it passes the 2 degrees that the text allows after about half an hour
-   (worked out from the rate, not waited for), and the text then says WRONG. That is the slow
-   drift between two programs' arithmetic. The fault this scene is for, a wrong axis or a
-   mirrored turn, shows in the first second and is tens of degrees.
+   (worked out from the rate, not waited for), and the text then says WRONG. It is the size of
+   the known error of this engine's rotation step: a cube turns too little by about
+   `(w h)^2 / 12` of its angle, with `w` the spin in radians per second and `h` a quarter of a
+   tick (`docs/spec/MATH.md`, "Accuracy of the angle"). For the 2 rad/s of rows 1 to 3 that is
+   0.029 degrees after 1,500 ticks, and for row 4 it is 0.033: the numbers the text shows. The
+   fault this scene is for, a wrong axis or a mirrored turn, shows in the first second and is
+   tens of degrees.
 7. Press Play again to stop.
 
 ### U2, a forced panic
