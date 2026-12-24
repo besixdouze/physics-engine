@@ -1,0 +1,217 @@
+P05-fix.patch: the changes to locked files of the Phase 5 fix run (2026-12-23).
+Claude Code did not apply it in the project. It was applied and tested in a clone (NOTES.md).
+
+WHAT IT CHANGES
+  tools/gate/gate.json
+      a) workspace-tests gets "--exclude phys_acceptance". The locked tests run in debug in the
+         next command, acceptance-debug. The lists of test names, before and after:
+             before: workspace-tests 416 and acceptance-debug 85, together 416 different tests
+             after:  workspace-tests 331 and acceptance-debug 85, together 416 different tests
+             lost: none
+      b) unity-tests runs "python -P" (finding m4): a file beside run_tests.py can no longer take
+         the place of a module of Python.
+  tools/guard/protect_files.py
+      c) allows exactly "python -P integrations/unity/run_tests.py", in Bash and in PowerShell,
+         when the command runs in the project folder. Every other text goes through the rules as
+         before. (From another folder the same text names another file.)
+  tools/gate/selftest.py
+      29 new checks: the command is allowed in both shells; 27 variants are blocked. 142 in all.
+  acceptance/tests/p05_determinism.rs, acceptance/tests/p04_determinism.rs
+      comments only (finding m1): both said that CI does not compare their file. It does. The
+      review names the first; the second has the same false sentence.
+
+tools/gate/gate.py is not changed: your copy outside the project stays as it is.
+
+HOW TO APPLY (in your own terminal, in the project folder, with a clean "git status")
+  1. git apply --check docs/phases/phase-05/P05-fix.patch
+  2. git apply docs/phases/phase-05/P05-fix.patch
+  3. python tools/gate/selftest.py          it must end with: 142/142 checks passed
+  4. Read the seven new files below, then run "lock" with your copy of the gate outside the
+     project. It must print exactly these lines, and no line REMOVED or TEST REMOVED:
+
+       newly locked : acceptance/tests/p05_give_back.rs
+       newly locked : acceptance/tests/p05_reports.rs
+       newly locked : acceptance/tests/p05_threads.rs
+       newly locked : integrations/unity/com.physics-engine.unity/Tests/Editor/ScriptReloadTests.cs
+       newly locked : integrations/unity/com.physics-engine.unity/Tests/Editor/ScriptReloadTests.cs.meta
+       newly locked : integrations/unity/com.physics-engine.unity/Tests/Runtime/NeverActiveTests.cs
+       newly locked : integrations/unity/com.physics-engine.unity/Tests/Runtime/NeverActiveTests.cs.meta
+       CHANGED      : acceptance/tests/p04_determinism.rs
+       CHANGED      : acceptance/tests/p05_determinism.rs
+       CHANGED      : tools/gate/gate.json
+       CHANGED      : tools/gate/selftest.py
+       CHANGED      : tools/guard/protect_files.py
+
+     (The gate sorts all of them by name, so the two kinds stand mixed.) Then "Locked 95 files
+     and 85 acceptance tests." and your new lock code. Before: 88 files, 77 tests, 0ffc58d78b6f.
+  5. git add -A, commit, push.
+
+diff --git a/acceptance/tests/p04_determinism.rs b/acceptance/tests/p04_determinism.rs
+index eca5482..3ba2c2e 100644
+--- a/acceptance/tests/p04_determinism.rs
++++ b/acceptance/tests/p04_determinism.rs
+@@ -14,11 +14,8 @@
+ //! 3. writes the hashes as text lines to `target/tmp/p04-hashes-<os>-<arch>-<profile>.txt`
+ //!    and, uncaptured, to standard output, so that the job's log shows them.
+ //!
+-//! What it cannot do alone: compare platforms. And **CI does not compare this file yet**:
+-//! the job `hashes` of the locked workflow takes the files named `p03-hashes-*` only.
+-//! The change the workflow needs is written in `docs/phases/phase-04/NOTES.md` for the
+-//! user to apply. Until then gate item E5 holds for the scenes of Phase 3 only, and for
+-//! Phase 4's on one computer (two runs, and debug against release by hand).
++//! What it cannot do alone: compare platforms. The CI job `hashes` does that: it reads the
++//! files of Windows, Linux and macOS, debug and release.
+ //!
+ //! The same limit as AT-03-09's: the generator of the scenes draws some numbers with
+ //! `Rng::log_range`, which uses the platform's `f64` `ln` and `exp`. If two platforms
+@@ -352,7 +349,7 @@ fn check_the_lines_tell_runs_apart(seed: u64) {
+ // Catches: unseeded randomness, HashMap or address order, a pair order or a box that
+ // depends on the tree's layout or on what an earlier run left in the process (the two
+ // runs differ); a query result that depends on the order the tree is walked in; with the
+-// CI job, once it reads this file: fused multiply-add or a library function in the refit
++// CI job, which reads this file: fused multiply-add or a library function in the refit
+ // of a box or in a ray test, and differences between platforms and between debug and
+ // release. The check against the brute-force finder catches a pair list that repeats and
+ // is wrong.
+diff --git a/acceptance/tests/p05_determinism.rs b/acceptance/tests/p05_determinism.rs
+index de2376c..5690b7c 100644
+--- a/acceptance/tests/p05_determinism.rs
++++ b/acceptance/tests/p05_determinism.rs
+@@ -9,9 +9,8 @@
+ //! 2. writes the hashes as text lines to `target/tmp/p05-hashes-<os>-<arch>-<profile>.txt` and
+ //!    to standard output, in the form of the files of Phases 3 and 4.
+ //!
+-//! What it cannot do alone: compare platforms. **CI does not compare this file yet**: the job
+-//! `hashes` takes the families that the locked workflow names. The change it needs is
+-//! `docs/phases/phase-05/P05-ci-hashes.patch`, for the user to apply.
++//! What it cannot do alone: compare platforms. The CI job `hashes` does that: it reads the files
++//! of Windows, Linux and macOS, debug and release, since `P05-ci-hashes.patch` (commit a43fa6b).
+ //!
+ //! Every number of a scene is drawn with `+`, `*`, `/` and `sqrt` only, which IEEE 754 rounds
+ //! the same way everywhere, so a difference between two platforms is never the test's own.
+@@ -201,7 +200,7 @@ fn lines_of(name: &str, seed: u64, scene: usize, hashes: &[u64]) -> String {
+
+ // Catches: a conversion or a mass that is worked out differently from one run to the next; a
+ // C layer that keeps something from an earlier world (the second run takes another place in
+-// its registry); with the CI job, once it reads this file: a multiplication and an addition
++// its registry); with the CI job, which reads this file: a multiplication and an addition
+ // fused into one, or a library function, in the conversion, in the set mass or in the copy of
+ // the poses, and differences between platforms and between debug and release.
+ // Negative check (N-oracle): a body that starts one `f32` further along changes the hashes of
+diff --git a/tools/gate/gate.json b/tools/gate/gate.json
+index 062ad4b..2b2ec35 100644
+--- a/tools/gate/gate.json
++++ b/tools/gate/gate.json
+@@ -29,13 +29,13 @@
+     {"name": "clippy", "from_phase": 2,
+      "run": ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"]},
+     {"name": "workspace-tests", "from_phase": 2, "parse_tests": true,
+-     "run": ["cargo", "test", "--workspace", "--locked", "--no-fail-fast"]},
++     "run": ["cargo", "test", "--workspace", "--exclude", "phys_acceptance", "--locked", "--no-fail-fast"]},
+     {"name": "acceptance-debug", "from_phase": 3, "parse_tests": true, "acceptance": true,
+      "run": ["cargo", "test", "-p", "phys_acceptance", "--locked", "--no-fail-fast"]},
+     {"name": "acceptance-release", "from_phase": 3, "parse_tests": true, "acceptance": true,
+      "run": ["cargo", "test", "-p", "phys_acceptance", "--release", "--locked", "--no-fail-fast"]},
+     {"name": "unity-tests", "from_phase": 5, "parse_tests": true,
+-     "run": ["python", "integrations/unity/run_tests.py"]}
++     "run": ["python", "-P", "integrations/unity/run_tests.py"]}
+   ],
+
+   "phases_requiring_tests": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+diff --git a/tools/gate/selftest.py b/tools/gate/selftest.py
+index 2c2f2de..958f6c0 100644
+--- a/tools/gate/selftest.py
++++ b/tools/gate/selftest.py
+@@ -88,6 +88,7 @@ def main():
+         write(root, "docs/phases/phase-03/NOTES.md", "notes ``` with a fence\n")
+         write(root, "acceptance/tests/p03_demo.rs",
+               "#[test]\nfn falls() {}\n// #[test]\n// fn commented_out() {}\n#[test]\nfn spins() {}\n")
++        write(root, "integrations/unity/run_tests.py", "print('never run by this self-test')\n")
+         good = [("falls", "ok"), ("spins", "ok")]
+         set_fake_run(root, good)
+         core = "crates/phys_math"
+@@ -362,6 +363,44 @@ def main():
+                 "Set-Content -Path docs\\phases\\phase-03\\note.txt -Value x"):
+             expect(f"guard still allows in PowerShell: {command}",
+                    guard(root, powershell(command)) == 0)
++        # The one command that may start the locked Unity test script, and what is close to it.
++        unity = "python -P integrations/unity/run_tests.py"
++        expect(f"guard allows exactly: {unity}", guard(root, bash(unity)) == 0)
++        expect(f"guard allows exactly, in PowerShell: {unity}", guard(root, powershell(unity)) == 0)
++        for command in (
++                "python integrations/unity/run_tests.py",
++                "python -p integrations/unity/run_tests.py",
++                "python -P -i integrations/unity/run_tests.py",
++                "python3 -P integrations/unity/run_tests.py",
++                "python -P ./integrations/unity/run_tests.py",
++                'python -P "integrations/unity/run_tests.py"',
++                unity + " --platform EditMode",
++                unity + ' --unity "C:/other/Unity.exe"',
++                unity + " | tail -5",
++                unity + " 2>&1",
++                unity + " > log.txt",
++                unity + " &",
++                unity + "; echo done",
++                unity + " && echo done",
++                unity + "\necho done",
++                unity + " ",
++                " " + unity,
++                "PYTHONPATH=docs " + unity,
++                "cd . && " + unity,
++                "echo x; " + unity,
++                "cd integrations/unity && python -P run_tests.py"):
++            expect(f"guard blocks a variant of it: {command!r}", guard(root, bash(command)) == 2)
++        for command in (
++                "python -P integrations\\unity\\run_tests.py",
++                "& " + unity,
++                "$env:PYTHONPATH = 'docs'; " + unity,
++                unity + " | Out-Null"):
++            expect(f"guard blocks a variant of it in PowerShell: {command!r}",
++                   guard(root, powershell(command)) == 2)
++        homeless = {"tool_name": "Bash", "tool_input": {"command": unity}}
++        expect("guard blocks it when the working folder is not known", guard(root, homeless) == 2)
++        above = dict(bash("python -P project/integrations/unity/run_tests.py"), cwd=str(temp))
++        expect("guard blocks it from the folder above", guard(root, above) == 2)
+         elsewhere = (temp / "elsewhere").as_posix()
+         expect("guard allows a write to the same name outside the project",
+                guard(root, bash(f"cp README.md {elsewhere}/docs/BRIEF.md")) == 0)
+diff --git a/tools/guard/protect_files.py b/tools/guard/protect_files.py
+index 4e53d1e..178425b 100644
+--- a/tools/guard/protect_files.py
++++ b/tools/guard/protect_files.py
+@@ -20,6 +20,10 @@ from pathlib import Path
+ FALLBACK_BLOCKED = [".claude/**", "tools/gate/**", "tools/guard/**"]
+ OWNER_ONLY = re.compile(r"gate\.py[\"']?(?=\s)[^\n;&|]*\s(lock|unlock|report)\b")
+ TRUSTED_FOLDER = "gate-trusted"
++# The one command that may start a locked script outside tools/gate (Phase 5, D-054). The gate
++# runs the same one. -P: Python does not look for modules beside the script, where a file that is
++# not locked could stand.
++UNITY_TESTS = "python -P integrations/unity/run_tests.py"
+
+
+ def glob_to_regex(pattern):
+@@ -722,6 +726,15 @@ def shell_write(tool, command, cwd, root, locked, always):
+     return None
+
+
++def is_unity_tests(command, cwd):
++    """True for UNITY_TESTS to the letter, run in the project folder. The text is compared and
++    not read: an argument, a variable, a pipe, a redirect, a second command or one blank more is
++    another command, and the rules above decide on that one."""
++    project = os.environ.get("CLAUDE_PROJECT_DIR")
++    return command == UNITY_TESTS and bool(project) and bool(cwd) \
++        and Path(cwd).resolve() == Path(project).resolve()
++
++
+ def main():
+     try:
+         data = json.load(sys.stdin)
+@@ -738,6 +751,8 @@ def main():
+         if TRUSTED_FOLDER in command:
+             return block("BLOCKED by guard: the user's trusted gate folder is off limits.")
+         try:
++            if is_unity_tests(command, data.get("cwd")):
++                return 0
+             why = shell_write(tool, command, data.get("cwd"), *protection(data))
+         except Exception as error:  # fail closed, like every other part of the guard
+             return block(f"guard: this shell command could not be read ({type(error).__name__}), "
