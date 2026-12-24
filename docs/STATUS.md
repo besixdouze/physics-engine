@@ -8,8 +8,11 @@
     every 10 ticks) and D-057, five points, first the 90% cover of AT-06-02, which no engine with four
     points can always reach.
   - **13 new tests** in 6 files. 11 fail at stubs, 2 try the oracles and pass, so **CI is red until the
-    build run**, on those 11 and nothing else. A right engine passes all 13; of 42 wrong ones 40 fail,
-    and the two others are explained (PLAN.md section 15).
+    build run**. On 113f05e (run 51657693137) those 11 failed on each system and no other test did. Each
+    job then stopped, so CI did not run the release tests, the wasm32 build, the gate's self-test and
+    the native library, and the job `hashes` is red for the missing release files. The debug files are
+    identical on the three systems. A right engine passes all 13; of 42 wrong ones 40 fail, and the two
+    others are explained (PLAN.md section 15).
   - **The gate check** (`--phase 6 --type plan`, on ea8b156): `VERDICT: PLAN: REVIEW THE TESTS`, no RED,
     lock code 2c8d89a605b3. 331 workspace tests and all 85 earlier acceptance tests pass.
   - **Four patches for you, all only after the test review:** `P06-threads.patch` (finding m-f, K22),

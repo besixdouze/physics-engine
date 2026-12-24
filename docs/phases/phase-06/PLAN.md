@@ -314,7 +314,10 @@ after the test review.
 - RUN: the two Python programs of the workflow on 11 made-up cases, for each of the two patches. NOT RUN: the
   workflow, which only GitHub can.
 - The cost: macOS needs two machines, so "no machine" may come more often.
-- **Until the build run CI is red,** on the 11 new tests that stop at a stub and on nothing else.
+- **Until the build run CI is red,** on the 11 new tests that stop at a stub. In today's workflow that ends
+  each job after the debug tests: the release tests, the wasm32 build, the gate's self-test and the native
+  library are skipped, and the job `hashes` is red because the release files are missing (seen in run
+  51657693137). With `P06-ci.patch` the release job runs whatever the debug job does.
 
 ## 9. Finding m-f: the thread test (`P06-threads.patch`)
 

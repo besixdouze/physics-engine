@@ -27,7 +27,7 @@ This is a plan run, so no item of Phase 6 is met yet. PLAN.md section 10 names w
 | E2 earlier tests, debug and release | "The checks" below | see there |
 | E3 criteria mapped | PLAN.md section 10 | mapped |
 | E4 new state | none planned (PLAN.md 4.10) | nothing to save |
-| E5 hashes on every platform | the files of Phases 3 to 5 in this run's CI; `P06-ci-hashes.patch` later | CI in the closing message |
+| E5 hashes on every platform | the files of Phases 3 to 5, "CI" below; `P06-ci-hashes.patch` later | debug: equal on all three; release: NOT RUN in CI |
 | E6 no allocation | `p06_alloc`, at a stub | NOT MET |
 | E7 benchmarks | the broad-phase profile, BENCHMARKS.md section 10 | done; B8 comes in the build run |
 | E8 limits written, README true | PLAN.md section 5; STATUS.md K22 | done for a plan |
@@ -74,6 +74,15 @@ All RUN on this PC on 2026-12-24, on commit ea8b156. After it only documents cha
 | `cargo test -p phys_acceptance --locked --no-fail-fast` | 87: all 85 earlier ones, 2 new | 11, the same | 0 |
 
 Every one of the 11 stops with "not implemented".
+
+**CI, run 51657693137 on commit 113f05e: red, as a plan run with stubs has to be.**
+- Windows, Linux and macOS all ran. On each exactly the 11 stub tests failed, in debug, and nothing else did.
+- **Because of that each job stopped after the debug tests. NOT RUN in CI on this commit:** the release
+  tests, the wasm32 build, the gate's self-test, the native library. I had first written that CI would be red
+  on the 11 tests "and nothing else"; that was wrong, and it is corrected.
+- The job `hashes` is red because the release files are missing. The debug files of Phases 3, 4 and 5 (661,
+  391 and 169 lines) are identical on the three systems.
+- `P06-ci.patch` changes this too: the release tests then run in a job of their own.
 
 - **The four patches, RUN in a fresh clone:** they apply one after the other (threads, accept, ci,
   ci-hashes), and the result is the same, file by file, as the clone in which they were tested.
