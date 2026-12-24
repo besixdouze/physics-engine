@@ -1,5 +1,5 @@
 {
-  "created": "2026-12-23T21:07:57-04:00",
+  "created": "2026-12-24T09:45:51-04:00",
   "files": {
     ".claude/settings.json": "dc7a776806a110e556d8cd6bfc4684a82b49878fb30db7de543101519dd25006",
     ".gitattributes": "23302dd90b8bb74b44d365fafef8df20f809b61cb347023951ecf60a88a29651",
@@ -18,7 +18,7 @@
     "acceptance/tests/p04_alloc.rs": "88dd2b67fe24f480a373b61d1c37e4eca45c9d0a86bd551e4535996dedaa1e6b",
     "acceptance/tests/p04_bound.rs": "373103eb43e349e83552e3b406d9d57f7b5673445c46f626396924f2c64bce20",
     "acceptance/tests/p04_capacity.rs": "131a4f2bf5bfa4a388b021fcec975eb7a09c4c9a425e98e581f3fd0758132305",
-    "acceptance/tests/p04_determinism.rs": "653108a2fb1e7074805d55aa24055f85791a167db6c1c18ab2c4b0ec7849ca96",
+    "acceptance/tests/p04_determinism.rs": "7ea589717f63f801936eb5699d9b4a777c93438a3575c9de1c167fae3cdcf18b",
     "acceptance/tests/p04_image.rs": "b7533fdc7df5da2afc0d0f16acdc2fb12ae544e87fa8da2de4ee287f781636d3",
     "acceptance/tests/p04_owed.rs": "ecdb405fd07f62f4e16a362ee3db4805a3f0afc0f00c119fbfec03ec730e0a23",
     "acceptance/tests/p04_pairs.rs": "1643aedba8c8eacebf56f19ba31c38bf7d7f093c98c0df0b2121cbc5616ec996",
@@ -26,11 +26,14 @@
     "acceptance/tests/p04_reserve.rs": "5c47559987801b631b121f2e8276d901344b48cbd14482652ef25e2a93ca4ade",
     "acceptance/tests/p05_alloc.rs": "d909228baed75c3008f4798d504f867710b76b9093677fcfeb6ff9bebffef33b",
     "acceptance/tests/p05_convert.rs": "0306f8a073015f92eaeaf7f4980b4042cd66de4f49dad7768b321c956570fca0",
-    "acceptance/tests/p05_determinism.rs": "6b47197439ddc99a417f5f564bf5048201ac00c82e866692df14e8d7d926cbde",
+    "acceptance/tests/p05_determinism.rs": "1512805bb0e3169754a89200e19083c072925b7e7d60f4d8806bc943b281418d",
     "acceptance/tests/p05_errors.rs": "b38e3d0b37f2d130909708c26b2d2ed89758a6a89cb81dc7b695401433a2b1f2",
     "acceptance/tests/p05_float_env.rs": "47bb55b3d3c58ad1e0cd51874297d5866b08a41e1f0ac5f1d68d35e1b1bcd9c4",
+    "acceptance/tests/p05_give_back.rs": "e3e2080597f30e023eb27d2946c9b9fd2d37b8d1f101ed08b3e5cc1cd4ed0321",
     "acceptance/tests/p05_mass.rs": "56841cafc4a4699485d9712adbbe88598b5e05a5b1f825944bb5f92a77c55c87",
     "acceptance/tests/p05_memory.rs": "fbcc1b3bb178df310c12ee4ff0d5ee0d9b629ca021e310810d68fabcfa59590b",
+    "acceptance/tests/p05_reports.rs": "acd1d065dee78c7b0d4f9a0dad16747f836b9d18fb9d4446f6cd7331cc401c0d",
+    "acceptance/tests/p05_threads.rs": "f12f4b2e83c85225997c04b530bf47cb1672094ae2eb4b23e1f09f41ceb28503",
     "acceptance/tests/support/p03.rs": "0d869b990d97828ebb608d193f5f5f062a282ba99dbc8d94c62bb9d199098016",
     "acceptance/tests/support/p03_det_inputs.rs": "47e783c3cdf9620c806a6b072694ea35fda1842c9499c4f7a1b3c9a03bcd996a",
     "acceptance/tests/support/p03_host.rs": "0052e2344048eee8302dab1d1a5123079c828ec0d7636ab9d4dc31c487cac0f4",
@@ -75,7 +78,11 @@
     "integrations/unity/com.physics-engine.unity/Tests/Editor/PanicAndHandleTests.cs.meta": "1c481d8436f122c90046efd63e6e835846388b2f2e325d299a328463b3b1a300",
     "integrations/unity/com.physics-engine.unity/Tests/Editor/PhysicsEngine.EditorTests.asmdef": "f4fbe63c44b4cd721a6c31fa15231a5c289d856506429f46a9b3ce06303845c0",
     "integrations/unity/com.physics-engine.unity/Tests/Editor/PhysicsEngine.EditorTests.asmdef.meta": "81f814615b15eeef2dba902b822fc8750d54a82027f85ca3dd3421eb9602fc1f",
+    "integrations/unity/com.physics-engine.unity/Tests/Editor/ScriptReloadTests.cs": "628f9f437346e65394a93b6a9ddf0d2152ee616516fd4aa480bd2d95a6b921bd",
+    "integrations/unity/com.physics-engine.unity/Tests/Editor/ScriptReloadTests.cs.meta": "6180cdfcecb7761c156bb320364536ae2549bf10da54135ec8d92008c198a393",
     "integrations/unity/com.physics-engine.unity/Tests/Runtime.meta": "c63a7c5177eef0c4ca9fc5032225227c6a005a02bd175d4087fa3e93a83fa8a7",
+    "integrations/unity/com.physics-engine.unity/Tests/Runtime/NeverActiveTests.cs": "d67a40877bb37971bff3a00ffecd046d10ecb587ae1ba6dd0ca0af50580b9115",
+    "integrations/unity/com.physics-engine.unity/Tests/Runtime/NeverActiveTests.cs.meta": "f6df512c79518c2a0612eeb1456a7b07a7de66e5d957665eb1d7620aa8f6eb20",
     "integrations/unity/com.physics-engine.unity/Tests/Runtime/PhysicsEngine.PlayTests.asmdef": "9d7d7c8c45c5de693e0509237146ec0b85c44c0a5dce9a833fbe9190b20b3bb4",
     "integrations/unity/com.physics-engine.unity/Tests/Runtime/PhysicsEngine.PlayTests.asmdef.meta": "46228e084c58cd3c1de6011485edb48a7267d4fec06299adc1d42db366f7b117",
     "integrations/unity/com.physics-engine.unity/Tests/Runtime/PushedSceneTests.cs": "167f490ed8fcbc25ec332d143a4134c7382c9c12fbab06e29cdbd937a751449c",
@@ -85,10 +92,10 @@
     "integrations/unity/run_tests.py": "c7d526e0b1dc8cc0b0cf2eb647571a4f3df8f57d148939a883f22542d14cce27",
     "rust-toolchain.toml": "68b2688179fc870f62ff0f846837330c26a90683f1b10d33aa54a001862e7a63",
     "tools/gate/core-clippy.toml": "ba0cba3fe29045924916867ee1a6dd2054ae5fea7fac1699521e75a346eac8b1",
-    "tools/gate/gate.json": "269169398564a238dcf1937112660fc9de5826bfc42b4c8ddf7bffa8446362ce",
+    "tools/gate/gate.json": "3fd1c221239e349827f95319c2c08e71a30bb9554e1659c7a77e066f48740c41",
     "tools/gate/gate.py": "004376156113be323ea6a28bb077b585ec65fade91f1004ed082361879b795ef",
-    "tools/gate/selftest.py": "e2cd0120b0192afd8e03498e4e6e9a1550e6e9f2f46ef37b8f2f06a5ef385b26",
-    "tools/guard/protect_files.py": "605795be79e061d66451d91e7629289fc4e5674586b34c4485ae14c622e78f71"
+    "tools/gate/selftest.py": "8adf9965843ed14d373b8efee91d0b1b5eb3dfdb65a757835f64c6c10cb7fd0a",
+    "tools/guard/protect_files.py": "a07e0b711a3a7296dc0e2b08a7efae84060c88f7567c2bb2b69cf8643f6790b4"
   },
   "tests": [
     "p03_alloc::at_03_10_no_heap_allocation_in_step",
@@ -159,6 +166,8 @@
     "p05_errors::at_05_02_two_calls_at_once",
     "p05_errors::at_05_02_two_faults_in_one_call",
     "p05_float_env::at_05_03_float_environment",
+    "p05_give_back::at_05_05_a_destroyed_world_gives_its_memory_back",
+    "p05_give_back::at_05_05_calls_that_take_no_memory",
     "p05_mass::at_05_04_a_set_mass_with_shapes",
     "p05_mass::at_05_04_a_set_mass_without_a_shape",
     "p05_mass::at_05_04_the_c_interface_sets_the_same_mass",
@@ -167,6 +176,12 @@
     "p05_memory::at_05_05_a_world_without_memory",
     "p05_memory::at_05_05_huge_worlds",
     "p05_memory::at_05_05_images_snapshots_and_hulls_without_memory",
-    "p05_memory::at_05_05_the_c_interface_without_memory"
+    "p05_memory::at_05_05_the_c_interface_without_memory",
+    "p05_reports::at_05_02_the_flags_of_a_copied_state",
+    "p05_reports::at_05_02_the_report_counts_the_bodies_out_of_range",
+    "p05_reports::at_05_02_the_report_counts_the_retired_slots",
+    "p05_reports::at_05_04_the_loader_and_the_call_take_the_same_masses",
+    "p05_reports::at_05_04_the_smallest_mass_through_the_c_interface",
+    "p05_threads::at_05_02_busy_only_from_the_same_world"
   ]
 }

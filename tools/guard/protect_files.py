@@ -20,6 +20,10 @@ from pathlib import Path
 FALLBACK_BLOCKED = [".claude/**", "tools/gate/**", "tools/guard/**"]
 OWNER_ONLY = re.compile(r"gate\.py[\"']?(?=\s)[^\n;&|]*\s(lock|unlock|report)\b")
 TRUSTED_FOLDER = "gate-trusted"
+# The one command that may start a locked script outside tools/gate (Phase 5, D-054). The gate
+# runs the same one. -P: Python does not look for modules beside the script, where a file that is
+# not locked could stand.
+UNITY_TESTS = "python -P integrations/unity/run_tests.py"
 
 
 def glob_to_regex(pattern):
@@ -722,6 +726,15 @@ def shell_write(tool, command, cwd, root, locked, always):
     return None
 
 
+def is_unity_tests(command, cwd):
+    """True for UNITY_TESTS to the letter, run in the project folder. The text is compared and
+    not read: an argument, a variable, a pipe, a redirect, a second command or one blank more is
+    another command, and the rules above decide on that one."""
+    project = os.environ.get("CLAUDE_PROJECT_DIR")
+    return command == UNITY_TESTS and bool(project) and bool(cwd) \
+        and Path(cwd).resolve() == Path(project).resolve()
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -738,6 +751,8 @@ def main():
         if TRUSTED_FOLDER in command:
             return block("BLOCKED by guard: the user's trusted gate folder is off limits.")
         try:
+            if is_unity_tests(command, data.get("cwd")):
+                return 0
             why = shell_write(tool, command, data.get("cwd"), *protection(data))
         except Exception as error:  # fail closed, like every other part of the guard
             return block(f"guard: this shell command could not be read ({type(error).__name__}), "

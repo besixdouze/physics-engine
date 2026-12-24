@@ -14,11 +14,8 @@
 //! 3. writes the hashes as text lines to `target/tmp/p04-hashes-<os>-<arch>-<profile>.txt`
 //!    and, uncaptured, to standard output, so that the job's log shows them.
 //!
-//! What it cannot do alone: compare platforms. And **CI does not compare this file yet**:
-//! the job `hashes` of the locked workflow takes the files named `p03-hashes-*` only.
-//! The change the workflow needs is written in `docs/phases/phase-04/NOTES.md` for the
-//! user to apply. Until then gate item E5 holds for the scenes of Phase 3 only, and for
-//! Phase 4's on one computer (two runs, and debug against release by hand).
+//! What it cannot do alone: compare platforms. The CI job `hashes` does that: it reads the
+//! files of Windows, Linux and macOS, debug and release.
 //!
 //! The same limit as AT-03-09's: the generator of the scenes draws some numbers with
 //! `Rng::log_range`, which uses the platform's `f64` `ln` and `exp`. If two platforms
@@ -352,7 +349,7 @@ fn check_the_lines_tell_runs_apart(seed: u64) {
 // Catches: unseeded randomness, HashMap or address order, a pair order or a box that
 // depends on the tree's layout or on what an earlier run left in the process (the two
 // runs differ); a query result that depends on the order the tree is walked in; with the
-// CI job, once it reads this file: fused multiply-add or a library function in the refit
+// CI job, which reads this file: fused multiply-add or a library function in the refit
 // of a box or in a ray test, and differences between platforms and between debug and
 // release. The check against the brute-force finder catches a pair list that repeats and
 // is wrong.

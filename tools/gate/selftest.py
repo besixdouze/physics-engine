@@ -88,6 +88,7 @@ def main():
         write(root, "docs/phases/phase-03/NOTES.md", "notes ``` with a fence\n")
         write(root, "acceptance/tests/p03_demo.rs",
               "#[test]\nfn falls() {}\n// #[test]\n// fn commented_out() {}\n#[test]\nfn spins() {}\n")
+        write(root, "integrations/unity/run_tests.py", "print('never run by this self-test')\n")
         good = [("falls", "ok"), ("spins", "ok")]
         set_fake_run(root, good)
         core = "crates/phys_math"
@@ -362,6 +363,44 @@ def main():
                 "Set-Content -Path docs\\phases\\phase-03\\note.txt -Value x"):
             expect(f"guard still allows in PowerShell: {command}",
                    guard(root, powershell(command)) == 0)
+        # The one command that may start the locked Unity test script, and what is close to it.
+        unity = "python -P integrations/unity/run_tests.py"
+        expect(f"guard allows exactly: {unity}", guard(root, bash(unity)) == 0)
+        expect(f"guard allows exactly, in PowerShell: {unity}", guard(root, powershell(unity)) == 0)
+        for command in (
+                "python integrations/unity/run_tests.py",
+                "python -p integrations/unity/run_tests.py",
+                "python -P -i integrations/unity/run_tests.py",
+                "python3 -P integrations/unity/run_tests.py",
+                "python -P ./integrations/unity/run_tests.py",
+                'python -P "integrations/unity/run_tests.py"',
+                unity + " --platform EditMode",
+                unity + ' --unity "C:/other/Unity.exe"',
+                unity + " | tail -5",
+                unity + " 2>&1",
+                unity + " > log.txt",
+                unity + " &",
+                unity + "; echo done",
+                unity + " && echo done",
+                unity + "\necho done",
+                unity + " ",
+                " " + unity,
+                "PYTHONPATH=docs " + unity,
+                "cd . && " + unity,
+                "echo x; " + unity,
+                "cd integrations/unity && python -P run_tests.py"):
+            expect(f"guard blocks a variant of it: {command!r}", guard(root, bash(command)) == 2)
+        for command in (
+                "python -P integrations\\unity\\run_tests.py",
+                "& " + unity,
+                "$env:PYTHONPATH = 'docs'; " + unity,
+                unity + " | Out-Null"):
+            expect(f"guard blocks a variant of it in PowerShell: {command!r}",
+                   guard(root, powershell(command)) == 2)
+        homeless = {"tool_name": "Bash", "tool_input": {"command": unity}}
+        expect("guard blocks it when the working folder is not known", guard(root, homeless) == 2)
+        above = dict(bash("python -P project/integrations/unity/run_tests.py"), cwd=str(temp))
+        expect("guard blocks it from the folder above", guard(root, above) == 2)
         elsewhere = (temp / "elsewhere").as_posix()
         expect("guard allows a write to the same name outside the project",
                guard(root, bash(f"cp README.md {elsewhere}/docs/BRIEF.md")) == 0)
