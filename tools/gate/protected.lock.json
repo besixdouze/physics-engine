@@ -1,9 +1,9 @@
 {
-  "created": "2026-12-22T21:56:06-04:00",
+  "created": "2026-12-23T21:07:57-04:00",
   "files": {
     ".claude/settings.json": "dc7a776806a110e556d8cd6bfc4684a82b49878fb30db7de543101519dd25006",
     ".gitattributes": "23302dd90b8bb74b44d365fafef8df20f809b61cb347023951ecf60a88a29651",
-    ".github/workflows/ci.yml": "9aaee6f356be9d69ddeae00222624c17b2a480c2135ae8c2c81d6e821a0ecd7a",
+    ".github/workflows/ci.yml": "7ae74954579cd0052b31f16e482f0492314f750395c789d152c75f351742bb6a",
     ".github/workflows/rerun.yml": "d56d9f58c038f56cf4748948ddb086ef69dc8893a07b3158205b36f158fec017",
     "CLAUDE.md": "2b6315805b257942ebbbc7604c2b71c929d74b3b6eac6592f95391ff528339a1",
     "acceptance/Cargo.toml": "252d0c3c5ecfa0aa97aa1656b580023f1e06ddf56b6633bf372341ba30363a22",
