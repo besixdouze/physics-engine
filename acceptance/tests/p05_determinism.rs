@@ -9,9 +9,8 @@
 //! 2. writes the hashes as text lines to `target/tmp/p05-hashes-<os>-<arch>-<profile>.txt` and
 //!    to standard output, in the form of the files of Phases 3 and 4.
 //!
-//! What it cannot do alone: compare platforms. **CI does not compare this file yet**: the job
-//! `hashes` takes the families that the locked workflow names. The change it needs is
-//! `docs/phases/phase-05/P05-ci-hashes.patch`, for the user to apply.
+//! What it cannot do alone: compare platforms. The CI job `hashes` does that: it reads the files
+//! of Windows, Linux and macOS, debug and release, since `P05-ci-hashes.patch` (commit a43fa6b).
 //!
 //! Every number of a scene is drawn with `+`, `*`, `/` and `sqrt` only, which IEEE 754 rounds
 //! the same way everywhere, so a difference between two platforms is never the test's own.
@@ -201,7 +200,7 @@ fn lines_of(name: &str, seed: u64, scene: usize, hashes: &[u64]) -> String {
 
 // Catches: a conversion or a mass that is worked out differently from one run to the next; a
 // C layer that keeps something from an earlier world (the second run takes another place in
-// its registry); with the CI job, once it reads this file: a multiplication and an addition
+// its registry); with the CI job, which reads this file: a multiplication and an addition
 // fused into one, or a library function, in the conversion, in the set mass or in the copy of
 // the poses, and differences between platforms and between debug and release.
 // Negative check (N-oracle): a body that starts one `f32` further along changes the hashes of

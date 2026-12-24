@@ -29,13 +29,13 @@
     {"name": "clippy", "from_phase": 2,
      "run": ["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"]},
     {"name": "workspace-tests", "from_phase": 2, "parse_tests": true,
-     "run": ["cargo", "test", "--workspace", "--locked", "--no-fail-fast"]},
+     "run": ["cargo", "test", "--workspace", "--exclude", "phys_acceptance", "--locked", "--no-fail-fast"]},
     {"name": "acceptance-debug", "from_phase": 3, "parse_tests": true, "acceptance": true,
      "run": ["cargo", "test", "-p", "phys_acceptance", "--locked", "--no-fail-fast"]},
     {"name": "acceptance-release", "from_phase": 3, "parse_tests": true, "acceptance": true,
      "run": ["cargo", "test", "-p", "phys_acceptance", "--release", "--locked", "--no-fail-fast"]},
     {"name": "unity-tests", "from_phase": 5, "parse_tests": true,
-     "run": ["python", "integrations/unity/run_tests.py"]}
+     "run": ["python", "-P", "integrations/unity/run_tests.py"]}
   ],
 
   "phases_requiring_tests": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
