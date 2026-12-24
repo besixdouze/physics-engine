@@ -1,0 +1,449 @@
+{
+  "verdict": "GREEN",
+  "red": [],
+  "approval": [],
+  "warn": [
+    "46 code markers to read (see the marker list)",
+    "'workspace-tests': passing tests dropped from 340 to 331 since the last report."
+  ],
+  "lock_code": "2c8d89a605b3",
+  "saved_code": "2c8d89a605b3",
+  "script_matches": true,
+  "locked_test_count": 85,
+  "new_tests": [],
+  "modified": [],
+  "deleted": [],
+  "added": [],
+  "forbidden": [],
+  "core": [],
+  "markers": [
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:62",
+      "text": "unsafe fn check_sized<T>(pointer: *const T) -> Result<(), PhysError> {"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:68",
+      "text": "let size = unsafe { pointer.cast::<u32>().read() };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:80",
+      "text": "unsafe fn read_sized<T: Copy>(pointer: *const T) -> Result<T, PhysError> {"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:82",
+      "text": "unsafe { check_sized(pointer)? };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:84",
+      "text": "Ok(unsafe { pointer.read_unaligned() })"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:91",
+      "text": "unsafe fn read_three(pointer: *const f32) -> Result<[f32; 3], PhysError> {"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:96",
+      "text": "Ok(unsafe { pointer.cast::<[f32; 3]>().read() })"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:183",
+      "text": "pub unsafe extern \"C\" fn phys_world_create("
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:190",
+      "text": "unsafe { create_world(abi_version, desc, out_world) }"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:203",
+      "text": "unsafe fn create_world(abi_version: u32, desc: *const PhysWorldDesc, out_world: *mut u64) -> u32 {"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:215",
+      "text": "let desc = match unsafe { read_sized(desc) } {"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:248",
+      "text": "unsafe { out_world.write_unaligned(handle) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:282",
+      "text": "pub unsafe extern \"C\" fn phys_world_step(world: u64, report: *mut PhysStepReport) -> u32 {"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:285",
+      "text": "unsafe { check_sized(report.cast_const())? };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:297",
+      "text": "unsafe { report.write_unaligned(out) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:308",
+      "text": "pub unsafe extern \"C\" fn phys_world_state_hash(world: u64, out_hash: *mut u64) -> u32 {"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:315",
+      "text": "unsafe { out_hash.write_unaligned(hash) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:326",
+      "text": "pub unsafe extern \"C\" fn phys_world_last_error(world: u64, detail: *mut PhysErrorDetail) -> u32 {"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:329",
+      "text": "unsafe { check_sized(detail.cast_const())? };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:331",
+      "text": "unsafe { detail.write_unaligned(scope.error.detail()) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:343",
+      "text": "pub unsafe extern \"C\" fn phys_body_create("
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:353",
+      "text": "let desc = unsafe { read_sized(desc)? };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:383",
+      "text": "unsafe { out_body.write_unaligned(handle) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:415",
+      "text": "pub unsafe extern \"C\" fn phys_body_apply_impulse("
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:423",
+      "text": "let (impulse, point) = unsafe { (read_three(impulse)?, read_three(point)?) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:445",
+      "text": "pub unsafe extern \"C\" fn phys_shape_create("
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:456",
+      "text": "let desc = unsafe { read_sized(desc)? };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:498",
+      "text": "unsafe { out_shape.write_unaligned(handle) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:523",
+      "text": "pub unsafe extern \"C\" fn phys_bodies_copy_states("
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:541",
+      "text": "unsafe { out_count.write(count) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:560",
+      "text": "unsafe {"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:569",
+      "text": "unsafe { out_count.write(copied) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:640",
+      "text": "unsafe { phys_world_create(PHYS_ABI_VERSION, &world_desc(convention), &mut world) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:648",
+      "text": "assert_eq!(unsafe { phys_body_create(world, desc, &mut body) }, OK);"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:655",
+      "text": "assert_eq!(unsafe { phys_world_state_hash(world, &mut hash) }, OK);"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:694",
+      "text": "unsafe { phys_shape_create(world, body, &a_box, &mut shape) },"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:715",
+      "text": "let status = unsafe { phys_shape_create(world, body, &desc, &mut out) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:744",
+      "text": "let status = unsafe { phys_bodies_copy_states(world, out, 0, 64, &mut count) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:753",
+      "text": "unsafe { phys_bodies_copy_states(world, core::ptr::null_mut(), 0, 64, &mut count) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:766",
+      "text": "unsafe { phys_bodies_copy_states(world, records.as_mut_ptr(), 3, 64, &mut count) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:798",
+      "text": "unsafe { phys_bodies_copy_states(world, records.as_mut_ptr(), 3, 64, &mut count) };"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:842",
+      "text": "assert_eq!(unsafe { phys_world_step(world, &mut report) }, OK);"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/exports.rs:866",
+      "text": "assert_eq!(unsafe { phys_world_state_hash(world, &mut hash) }, 1);"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/registry.rs:164",
+      "text": "unsafe impl Sync for Place {}"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/registry.rs:285",
+      "text": "// entry exists (see `unsafe impl Sync for Place`), and the `&mut self` keeps this"
+    },
+    {
+      "rule": "unsafe code",
+      "level": "WARN",
+      "plan_ok": false,
+      "where": "crates/phys_ffi/src/registry.rs:287",
+      "text": "unsafe { &mut *self.place.entry.get() }"
+    }
+  ],
+  "notes_hash": "260026d3a8b8fe67ebf6b28192b6115d64517356a8aa5185beaefc8b8ef61549",
+  "commands": [
+    {
+      "name": "format",
+      "argv": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit": 0,
+      "seconds": 2.4,
+      "totals": null
+    },
+    {
+      "name": "clippy",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit": 0,
+      "seconds": 3.1,
+      "totals": null
+    },
+    {
+      "name": "workspace-tests",
+      "argv": [
+        "cargo",
+        "test",
+        "--workspace",
+        "--exclude",
+        "phys_acceptance",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 0,
+      "seconds": 10.0,
+      "totals": {
+        "passed": 331,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0
+      }
+    },
+    {
+      "name": "acceptance-debug",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "phys_acceptance",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 0,
+      "seconds": 616.5,
+      "totals": {
+        "passed": 85,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0
+      }
+    },
+    {
+      "name": "acceptance-release",
+      "argv": [
+        "cargo",
+        "test",
+        "-p",
+        "phys_acceptance",
+        "--release",
+        "--locked",
+        "--no-fail-fast"
+      ],
+      "exit": 0,
+      "seconds": 109.6,
+      "totals": {
+        "passed": 85,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0
+      }
+    },
+    {
+      "name": "unity-tests",
+      "argv": [
+        "python",
+        "-P",
+        "integrations/unity/run_tests.py"
+      ],
+      "exit": 0,
+      "seconds": 105.1,
+      "totals": {
+        "passed": 12,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 0
+      }
+    }
+  ]
+}
