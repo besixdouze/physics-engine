@@ -1,0 +1,1130 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 577018b..954aabf 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -20,6 +20,7 @@ members = [
+     "crates/phys_toolkit",
+     "crates/phys_ffi",
+     "crates/phys_wasm",
++    "crates/prof",
+     "acceptance",
+     "apps/sandbox_desktop",
+     "tools/bench",
+diff --git a/crates/phys_collision/src/tree.rs b/crates/phys_collision/src/tree.rs
+index 575872e..b534c4e 100644
+--- a/crates/phys_collision/src/tree.rs
++++ b/crates/phys_collision/src/tree.rs
+@@ -167,6 +167,189 @@ impl BoxTrees {
+         self.roots = [NONE; 2];
+     }
+ 
++    // ---- Clone only: probes ----
++
++    /// The same trees with their nodes at other places of the array: `order[k]` is the old
++    /// index of the node that comes to place `k`. Every link is changed with it, so a walk
++    /// visits the same boxes in the same order.
++    pub fn probe_renumbered(&self, order: &[u32]) -> BoxTrees {
++        let mut place = vec![NONE; self.nodes.len()];
++        for (k, old) in order.iter().enumerate() {
++            place[*old as usize] = k as u32;
++        }
++        let to = |i: u32| if i == NONE { NONE } else { place[i as usize] };
++        let mut out = BoxTrees::new();
++        for old in order {
++            let mut n = self.nodes[*old as usize];
++            n.parent = to(n.parent);
++            if n.height > 0 {
++                n.children = [to(n.children[0]), to(n.children[1])];
++            }
++            out.nodes.push(n);
++        }
++        out.leaf_of = self.leaf_of.iter().map(|l| to(*l)).collect();
++        out.roots = [to(self.roots[0]), to(self.roots[1])];
++        out
++    }
++
++    /// The nodes in the order a walk that enters everything meets them.
++    pub fn probe_walk_order(&self) -> Vec<u32> {
++        let mut order = Vec::new();
++        for root in self.roots {
++            let mut waiting = vec![root];
++            while let Some(at) = waiting.pop() {
++                if at == NONE {
++                    continue;
++                }
++                order.push(at);
++                let n = &self.nodes[at as usize];
++                if n.height > 0 {
++                    waiting.push(n.children[1]);
++                    waiting.push(n.children[0]);
++                }
++            }
++        }
++        order
++    }
++
++    /// Height of the tree of moving shapes, and the sum of the areas of its branches over
++    /// the area of its root: the expected number of branches a small box enters.
++    pub fn probe_quality(&self) -> (u32, f64) {
++        let root = self.roots[Group::Moving as usize];
++        let mut sum = 0.0;
++        for at in self.probe_walk_order() {
++            let n = &self.nodes[at as usize];
++            if n.height > 0 {
++                sum += n.aabb.half_area();
++            }
++        }
++        let r = &self.nodes[root as usize];
++        (r.height, sum / r.aabb.half_area())
++    }
++
++    /// Candidate repair: both trees built from the top. A set of leaves is cut in two halves by
++    /// the order of the centres of their boxes on the axis where the centres spread most; ties
++    /// go by the shape's index. Halves differ by one leaf at most, so the heights of two
++    /// children differ by one at most, as everything else in this file needs. `order` is
++    /// scratch with room for every leaf; nothing else takes memory.
++    pub fn probe_build_by_halving(&mut self, order: &mut Vec<(u32, Aabb)>) {
++        for group in [Group::Static, Group::Moving] {
++            order.clear();
++            let root = self.roots[group as usize];
++            if root == NONE {
++                continue;
++            }
++            // The leaves of this tree; its branches go to the free list.
++            let mut waiting = [NONE; WALK_ROOM];
++            waiting[0] = root;
++            let mut count = 1;
++            while count > 0 {
++                count -= 1;
++                let at = waiting[count];
++                let node = self.nodes[at as usize];
++                if node.height == 0 {
++                    order.push((at, node.aabb));
++                } else {
++                    waiting[count] = node.children[0];
++                    waiting[count + 1] = node.children[1];
++                    count += 2;
++                    self.give(at);
++                }
++            }
++            let top = self.halve(order);
++            self.nodes[top as usize].parent = NONE;
++            self.roots[group as usize] = top;
++        }
++    }
++
++    fn halve(&mut self, leaves: &mut [(u32, Aabb)]) -> u32 {
++        if let [(leaf, _)] = leaves {
++            return *leaf;
++        }
++        let middle = |b: &Aabb| {
++            [
++                f64::from(b.min.x) + f64::from(b.max.x),
++                f64::from(b.min.y) + f64::from(b.max.y),
++                f64::from(b.min.z) + f64::from(b.max.z),
++            ]
++        };
++        let first = middle(&leaves[0].1);
++        let (mut low, mut high) = (first, first);
++        for (_, b) in leaves.iter() {
++            let m = middle(b);
++            for k in 0..3 {
++                low[k] = if m[k] < low[k] { m[k] } else { low[k] };
++                high[k] = if m[k] > high[k] { m[k] } else { high[k] };
++            }
++        }
++        let mut axis = 0;
++        for k in 1..3 {
++            if high[k] - low[k] > high[axis] - low[axis] {
++                axis = k;
++            }
++        }
++        let half = leaves.len() / 2;
++        let nodes = &self.nodes;
++        leaves.select_nth_unstable_by(half, |a, b| {
++            let shape = |leaf: u32| nodes[leaf as usize].children[0];
++            middle(&a.1)[axis]
++                .total_cmp(&middle(&b.1)[axis])
++                .then_with(|| shape(a.0).cmp(&shape(b.0)))
++        });
++        let (left, right) = leaves.split_at_mut(half);
++        let (a, b) = (self.halve(left), self.halve(right));
++        let branch = self.take(Node {
++            aabb: self.nodes[a as usize].aabb,
++            parent: NONE,
++            children: [a, b],
++            height: 1,
++        });
++        self.nodes[a as usize].parent = branch;
++        self.nodes[b as usize].parent = branch;
++        self.refresh(branch);
++        branch
++    }
++
++    /// Everything the engine's own unit test asks of a tree. Panics if it does not hold.
++    pub fn probe_check(&self) {
++        for root in self.roots {
++            if root == NONE {
++                continue;
++            }
++            assert_eq!(self.nodes[root as usize].parent, NONE);
++            for at in self.probe_walk_order() {
++                let n = &self.nodes[at as usize];
++                if n.height == 0 {
++                    assert_eq!(self.leaf_of[n.children[0] as usize], at);
++                    continue;
++                }
++                let [a, b] = n.children;
++                let (x, y) = (&self.nodes[a as usize], &self.nodes[b as usize]);
++                assert_eq!((x.parent, y.parent), (at, at));
++                assert_eq!(n.aabb, x.aabb.join(&y.aabb));
++                assert!(x.height.abs_diff(y.height) <= 1, "heights");
++                assert_eq!(n.height, 1 + x.height.max(y.height));
++            }
++        }
++    }
++
++    /// The node of a shape's leaf.
++    pub fn probe_leaf(&self, shape: u32) -> u32 {
++        self.leaf_of[shape as usize]
++    }
++
++    pub fn probe_node_bytes() -> usize {
++        size_of::<Node>()
++    }
++
++    /// Takes a leaf out and puts it in again with the same box.
++    pub fn probe_reinsert(&mut self, shape: u32) {
++        if let Some(leaf) = self.leaf(shape) {
++            let group = self.part(leaf);
++            self.join(group, leaf);
++        }
++    }
++
+     /// The box of a shape, or `None` if the shape is in no tree.
+     #[inline]
+     pub fn box_of(&self, shape: u32) -> Option<Aabb> {
+diff --git a/crates/phys_world/Cargo.toml b/crates/phys_world/Cargo.toml
+index 7a65974..b22ff28 100644
+--- a/crates/phys_world/Cargo.toml
++++ b/crates/phys_world/Cargo.toml
+@@ -12,6 +12,7 @@ publish.workspace = true
+ # phys_collision: the shape records and the hull assets (Phase 3).
+ # phys_dynamics: the body records and the integrator (Phase 3).
+ [dependencies]
++prof = { path = "../prof" }
+ phys_collision = { path = "../phys_collision" }
+ phys_dynamics = { path = "../phys_dynamics" }
+ phys_math = { path = "../phys_math" }
+diff --git a/crates/phys_world/src/broadphase.rs b/crates/phys_world/src/broadphase.rs
+index 380cb37..981c959 100644
+--- a/crates/phys_world/src/broadphase.rs
++++ b/crates/phys_world/src/broadphase.rs
+@@ -239,6 +239,7 @@ impl World {
+     /// reads state and writes scratch only. If there are more pairs than room, it goes on
+     /// counting, and the step is refused with the exact number needed (section 8).
+     pub(crate) fn find_pairs(&mut self) -> Result<(), PhysError> {
++        let t0 = prof::now();
+         let seconds = f64::from(self.substep) * f64::from(self.config.substeps);
+         let hulls = self.assets.hulls();
+         let (shapes, hot, cold) = (&self.shapes[..], &self.hot[..], &self.cold[..]);
+@@ -270,6 +271,8 @@ impl World {
+ 
+         broad.found.clear();
+         let mut count = 0u64;
++        let t1 = prof::now();
++        prof::add(prof::MOTIONS, t1 - t0);
+         for (slot, record) in shapes.iter().enumerate() {
+             if !record.in_use || !asks(&hot[record.body as usize]) {
+                 continue;
+@@ -307,8 +310,10 @@ impl World {
+                 needed: u32::try_from(count).unwrap_or(u32::MAX),
+             });
+         }
+-        // Every key is there once, so an unstable sort has one result. It sorts in place.
++        let t2 = prof::now();
++        prof::add(prof::SEARCHES, t2 - t1);
+         broad.found.sort_unstable();
++        prof::add(prof::SORT, prof::now() - t2);
+         Ok(())
+     }
+ 
+@@ -355,6 +360,7 @@ impl World {
+             if !hot.is_simulated() {
+                 continue;
+             }
++            let t0 = prof::now();
+             let cold = &self.cold[body];
+             let now = (hot.position, hot.orientation);
+             let needed = if hot.body_type() == BodyType::Dynamic {
+@@ -370,13 +376,46 @@ impl World {
+             } else {
+                 reach(record, cold, now, hulls)
+             };
++            let before = record.aabb;
+             record.aabb = refitted(record.aabb, &needed);
++            if before != record.aabb {
++                prof::put_done();
++            }
++            let t1 = prof::now();
++            prof::add(prof::BOXES, t1 - t0);
+             // Also when the stored box stays: the tree may hold another one, if the
+             // stored box of a loaded image did not hold the shape before and does now.
+             self.broad.trees.set_box(slot as u32, record.aabb);
++            prof::add(prof::TREE_PUT, prof::now() - t1);
+         }
+     }
+ 
++    // ---- Clone only: probes ----
++
++    /// Stage 1 alone, as often as wanted: it reads state and writes scratch.
++    pub fn probe_find_pairs(&mut self) -> usize {
++        self.find_pairs().expect("room");
++        self.broad.found.len()
++    }
++
++    pub fn probe_trees(&mut self) -> &mut BoxTrees {
++        &mut self.broad.trees
++    }
++
++    pub fn probe_found(&self) -> &[u64] {
++        &self.broad.found
++    }
++
++    /// The pairs of the last completed step.
++    pub fn probe_last_pairs(&self) -> &[u64] {
++        &self.broad.pairs
++    }
++
++    /// The boxes the searches ask with, by shape slot.
++    pub fn probe_boxes(&self) -> Vec<Aabb> {
++        (0..self.shapes.len() as u32).filter_map(|s| self.broad.trees.box_of(s)).collect()
++    }
++
+     /// The end of a step that succeeded: the pairs of stage 1 become the list of the last
+     /// completed step. Gives back how many there are.
+     pub(crate) fn commit_pairs(&mut self) -> u32 {
+diff --git a/crates/phys_world/src/world.rs b/crates/phys_world/src/world.rs
+index 8273c83..8605afb 100644
+--- a/crates/phys_world/src/world.rs
++++ b/crates/phys_world/src/world.rs
+@@ -440,7 +440,10 @@ impl World {
+             return Err(PhysError::Unsupported);
+         }
+         self.find_pairs()?;
++        let t0 = prof::now();
+         self.note_starts();
++        let t1 = prof::now();
++        prof::add(prof::STARTS, t1 - t0);
+         let (gravity, h) = (self.config.gravity, self.substep);
+         for _ in 0..self.config.substeps {
+             // A slot that is not in use reads as a disabled static body, which
+@@ -449,6 +452,8 @@ impl World {
+                 integrate(hot, cold, gravity, h);
+             }
+         }
++        let t2 = prof::now();
++        prof::add(prof::INTEGRATE, t2 - t1);
+         let mut awake_bodies = 0u32;
+         let mut finite = true;
+         for (hot, cold) in self.hot.iter().zip(self.cold.iter_mut()) {
+@@ -467,15 +472,19 @@ impl World {
+             self.poisoned = true;
+             return Err(PhysError::NonFinite);
+         }
++        prof::add(prof::CHECKS, prof::now() - t2);
+         self.refit();
++        let t3 = prof::now();
+         let pairs = self.commit_pairs();
+         self.tick += 1;
+-        Ok(StepReport {
++        let report = StepReport {
+             awake_bodies,
+             retired_slots: self.retired_slots,
+             pairs,
+             out_of_range_bodies: self.out_of_range_bodies(),
+-        })
++        };
++        prof::add(prof::COMMIT, prof::now() - t3);
++        Ok(report)
+     }
+ 
+     /// How many bodies in use, enabled or not, have a stored position with a coordinate
+diff --git a/crates/prof/Cargo.toml b/crates/prof/Cargo.toml
+new file mode 100644
+index 0000000..c3ea349
+--- /dev/null
++++ b/crates/prof/Cargo.toml
+@@ -0,0 +1,5 @@
++[package]
++name = "prof"
++version = "0.0.0"
++edition = "2024"
++publish = false
+diff --git a/crates/prof/src/lib.rs b/crates/prof/src/lib.rs
+new file mode 100644
+index 0000000..93ae904
+--- /dev/null
++++ b/crates/prof/src/lib.rs
+@@ -0,0 +1,47 @@
++//! Clone only, never in the project: the processor's time stamp counter and sums by part of
++//! the step. One thread.
++use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
++
++pub const PARTS: usize = 9;
++pub const NAMES: [&str; PARTS] = [
++    "motions", "searches", "sort", "starts", "integrate", "checks", "boxes", "tree_put", "commit",
++];
++pub const MOTIONS: usize = 0;
++pub const SEARCHES: usize = 1;
++pub const SORT: usize = 2;
++pub const STARTS: usize = 3;
++pub const INTEGRATE: usize = 4;
++pub const CHECKS: usize = 5;
++pub const BOXES: usize = 6;
++pub const TREE_PUT: usize = 7;
++pub const COMMIT: usize = 8;
++
++static SUMS: [AtomicU64; PARTS] = [const { AtomicU64::new(0) }; PARTS];
++/// How many boxes changed and were put back into a tree.
++pub static PUTS: AtomicU64 = AtomicU64::new(0);
++
++#[inline(always)]
++pub fn now() -> u64 {
++    // SAFETY: every x86_64 processor has the counter.
++    #[allow(unused_unsafe)]
++    unsafe {
++        core::arch::x86_64::_rdtsc()
++    }
++}
++
++#[inline(always)]
++pub fn add(part: usize, cycles: u64) {
++    SUMS[part].store(SUMS[part].load(Relaxed) + cycles, Relaxed);
++}
++
++pub fn take() -> [u64; PARTS] {
++    std::array::from_fn(|k| SUMS[k].swap(0, Relaxed))
++}
++
++pub fn take_puts() -> u64 {
++    PUTS.swap(0, Relaxed)
++}
++
++pub fn put_done() {
++    PUTS.store(PUTS.load(Relaxed) + 1, Relaxed);
++}
+diff --git a/tools/bench/Cargo.toml b/tools/bench/Cargo.toml
+index e476038..b70a6fe 100644
+--- a/tools/bench/Cargo.toml
++++ b/tools/bench/Cargo.toml
+@@ -11,6 +11,8 @@ publish.workspace = true
+ # types, which are timed one by one. phys_dynamics: the integrator, which is timed alone.
+ # phys_ffi (Phase 5): the C interface, whose functions the mode `ffi` calls as a C caller does.
+ [dependencies]
++prof = { path = "../../crates/prof" }
++phys_collision = { path = "../../crates/phys_collision" }
+ phys_dynamics = { path = "../../crates/phys_dynamics" }
+ phys_ffi = { path = "../../crates/phys_ffi" }
+ phys_math = { path = "../../crates/phys_math" }
+diff --git a/tools/bench/src/bin/plain.rs b/tools/bench/src/bin/plain.rs
+new file mode 100644
+index 0000000..fd0d33d
+--- /dev/null
++++ b/tools/bench/src/bin/plain.rs
+@@ -0,0 +1,30 @@
++//! The same scenes on the engine as it is: the whole step's time and the state hash at the end.
++include!("scenes.inc");
++
++fn main() {
++    println!("scene,bodies,runs,ticks,step_median_us,hash_at_the_end");
++    for (build, runs, warm, ticks) in SPLIT {
++        let mut medians = Vec::new();
++        let mut hash = 0;
++        let mut head = (String::new(), 0);
++        for _ in 0..runs {
++            let mut scene = build();
++            head = (scene.name.replace(',', ";"), scene.bodies.len());
++            let mut t = Vec::new();
++            for tick in 0..warm + ticks {
++                scene.host();
++                let start = std::time::Instant::now();
++                scene.world.step().expect("a tick");
++                let ns = start.elapsed().as_nanos() as u64;
++                if tick >= warm {
++                    t.push(ns);
++                }
++            }
++            t.sort_unstable();
++            medians.push(t[t.len() / 2]);
++            hash = scene.world.state_hash().expect("a hash");
++        }
++        medians.sort_unstable();
++        println!("{},{},{runs},{ticks},{:.1},{hash:016x}", head.0, head.1, medians[medians.len() / 2] as f64 / 1e3);
++    }
++}
+diff --git a/tools/bench/src/bin/profile.rs b/tools/bench/src/bin/profile.rs
+new file mode 100644
+index 0000000..22fc2bf
+--- /dev/null
++++ b/tools/bench/src/bin/profile.rs
+@@ -0,0 +1,409 @@
++//! The profile of the broad-phase step (docs/STATUS.md, "Before the Phase 6 plan run").
++//! Clone only: it needs the probes of `instrument.py`.
++//! Usage: profile <split|age|cache|fix> [scene filter]
++use phys_collision::{BoxTrees, Group, Visit};
++use std::hint::black_box;
++use std::time::Instant;
++
++include!("scenes.inc");
++
++/// Nanoseconds for one count of the time stamp counter.
++fn calibrate() -> f64 {
++    let (t, c) = (Instant::now(), prof::now());
++    while t.elapsed().as_millis() < 200 {}
++    let cycles = prof::now() - c;
++    t.elapsed().as_nanos() as f64 / cycles as f64
++}
++
++fn median(v: &mut [f64]) -> f64 {
++    v.sort_unstable_by(f64::total_cmp);
++    v[v.len() / 2]
++}
++
++/// Asks like the engine's stage 1 and only counts.
++struct Counter {
++    wanted: Aabb,
++    looked: u64,
++    entered: u64,
++    leaves: u64,
++}
++
++impl Visit for Counter {
++    #[inline]
++    fn enters(&mut self, aabb: &Aabb) -> bool {
++        self.looked += 1;
++        let yes = self.wanted.overlaps(aabb);
++        self.entered += u64::from(yes);
++        yes
++    }
++    #[inline]
++    fn shape(&mut self, _: u32, _: &Aabb) {
++        self.leaves += 1;
++    }
++}
++
++/// Every shape's box asked of both trees: (nodes looked at, nodes entered, leaves found).
++fn count(trees: &BoxTrees, boxes: &[Aabb]) -> (u64, u64, u64) {
++    let mut c = Counter { wanted: Aabb::ZERO, looked: 0, entered: 0, leaves: 0 };
++    for b in boxes {
++        c.wanted = *b;
++        for g in [Group::Static, Group::Moving] {
++            trees.walk(g, &mut c).expect("not too deep");
++        }
++    }
++    (c.looked, c.entered, c.leaves)
++}
++
++/// Only counts leaves: the search without the engine's look at shape and body records.
++struct Bare {
++    wanted: Aabb,
++    leaves: u64,
++}
++
++impl Visit for Bare {
++    #[inline]
++    fn enters(&mut self, aabb: &Aabb) -> bool {
++        self.wanted.overlaps(aabb)
++    }
++    #[inline]
++    fn shape(&mut self, _: u32, _: &Aabb) {
++        self.leaves += 1;
++    }
++}
++
++/// Median time in ns of the searches of stage 1, from `reps` calls after two that warm up.
++fn searches(world: &mut World, reps: usize, ns: f64, evict: Option<&mut Vec<u64>>) -> f64 {
++    let mut t = Vec::new();
++    let mut evict = evict;
++    for k in 0..reps + 2 {
++        if let Some(buffer) = evict.as_deref_mut() {
++            // 64 MB written and read: more than the 32 MB of the last cache.
++            for x in buffer.iter_mut() {
++                *x = x.wrapping_add(1);
++            }
++            black_box(buffer.iter().fold(0u64, |a, x| a ^ x));
++        }
++        prof::take();
++        black_box(world.probe_find_pairs());
++        let c = prof::take()[prof::SEARCHES];
++        if k >= 2 {
++            t.push(c as f64 * ns);
++        }
++    }
++    median(&mut t)
++}
++
++fn split(ns: f64, filter: &str) {
++    println!("scene,bodies,part,median_us,p99_us,share_of_step_percent,runs,ticks,pairs,boxes_put_back_per_tick,hash_at_the_end");
++    for (build, runs, warm, ticks) in SPLIT {
++        let probe = build();
++        let key = format!("{} {}", probe.name, probe.bodies.len());
++        if !key.contains(filter) {
++            continue;
++        }
++        drop(probe);
++        let mut parts: Vec<Vec<f64>> = vec![Vec::new(); prof::PARTS];
++        let mut whole = Vec::new();
++        let (mut pairs, mut puts, mut hash, mut head) = (0u64, 0u64, 0u64, (String::new(), 0));
++        for _ in 0..runs {
++            let mut scene = build();
++            head = (scene.name.replace(',', ";"), scene.bodies.len());
++            for tick in 0..warm + ticks {
++                scene.host();
++                prof::take();
++                prof::take_puts();
++                let start = prof::now();
++                let report = scene.world.step().expect("a tick");
++                let all = prof::now() - start;
++                if tick < warm {
++                    continue;
++                }
++                whole.push(all as f64 * ns / 1e3);
++                for (k, c) in prof::take().into_iter().enumerate() {
++                    parts[k].push(c as f64 * ns / 1e3);
++                }
++                pairs += u64::from(report.pairs);
++                puts += prof::take_puts();
++            }
++            hash = scene.world.state_hash().expect("a hash");
++        }
++        let n = whole.len();
++        let p99 = |v: &[f64]| v[(v.len() * 99).div_ceil(100) - 1];
++        let total = median(&mut whole);
++        let tail = format!("{runs},{ticks},{},{},{hash:016x}", pairs / n as u64, puts / n as u64);
++        println!("{},{},whole step,{total:.2},{:.2},100.0,{tail}", head.0, head.1, p99(&whole));
++        for (k, part) in parts.iter_mut().enumerate() {
++            let m = median(part);
++            println!("{},{},{},{m:.2},{:.2},{:.1},{tail}", head.0, head.1, prof::NAMES[k], p99(part), 100.0 * m / total);
++        }
++    }
++}
++
++fn age(ns: f64, filter: &str) {
++    let scenes: [(Build, usize); 5] = [
++        (|| spread(1000, true), 10_000),
++        (|| crowd(1000, false), 3000),
++        (|| crowd(1000, true), 10_000),
++        (|| packed(1000), 3000),
++        (|| crowd(10_000, true), 300),
++    ];
++    println!("scene,shapes,ticks_since_build,tree,height,area_sum_over_root,nodes_looked_at_per_search,nodes_entered_per_search,leaves_per_search,searches_us,ns_per_node");
++    for (build, last) in scenes {
++        let mut scene = build();
++        let key = format!("{} {}", scene.name, scene.bodies.len());
++        if !key.contains(filter) {
++            continue;
++        }
++        let reps = if scene.bodies.len() > 5000 { 7 } else { 41 };
++        scene.world.rebuild_broadphase().expect("a rebuild");
++        let marks = [0usize, 10, 30, 60, 100, 300, 1000, 3000, 10_000];
++        for tick in 0..=last {
++            if marks.contains(&tick) {
++                let mut aged = BoxTrees::new();
++                aged.copy_from(scene.world.probe_trees());
++                let boxes = scene.world.probe_boxes();
++                let mut rows = Vec::new();
++                for tree in ["aged", "new"] {
++                    if tree == "new" {
++                        scene.world.rebuild_broadphase().expect("a rebuild");
++                    }
++                    let (looked, entered, leaves) = count(scene.world.probe_trees(), &boxes);
++                    let (height, area) = scene.world.probe_trees().probe_quality();
++                    let t = searches(&mut scene.world, reps, ns, None);
++                    let n = boxes.len() as f64;
++                    rows.push(leaves);
++                    println!(
++                        "{},{},{tick},{tree},{height},{area:.2},{:.1},{:.1},{:.1},{:.1},{:.2}",
++                        scene.name.replace(',', ";"), boxes.len(), looked as f64 / n, entered as f64 / n,
++                        leaves as f64 / n, t / 1e3, t / looked as f64
++                    );
++                }
++                assert_eq!(rows[0], rows[1], "both trees find the same leaves");
++                scene.world.probe_trees().copy_from(&aged);
++            }
++            if tick < last {
++                scene.tick();
++            }
++        }
++    }
++}
++
++fn cache(ns: f64, filter: &str) {
++    let scenes: [(Build, usize); 4] = [
++        (|| spread(1000, true), 300),
++        (|| packed(1000), 300),
++        (|| crowd(1000, true), 300),
++        (|| crowd(10_000, true), 100),
++    ];
++    println!("# bytes: tree node {}", BoxTrees::probe_node_bytes());
++    println!("scene,shapes,tree_kB,what,searches_us,ns_per_node,times_as_long_as_the_engine_s_layout");
++    for (build, ticks) in scenes {
++        let mut scene = build();
++        let key = format!("{} {}", scene.name, scene.bodies.len());
++        if !key.contains(filter) {
++            continue;
++        }
++        let reps = if scene.bodies.len() > 5000 { 9 } else { 81 };
++        for _ in 0..ticks {
++            scene.tick();
++        }
++        let boxes = scene.world.probe_boxes();
++        let mut own = BoxTrees::new();
++        own.copy_from(scene.world.probe_trees());
++        let looked = count(&own, &boxes);
++        scene.world.probe_find_pairs();
++        let pairs = scene.world.probe_found().to_vec();
++        let kb = own.used_bytes() as f64 / 1024.0;
++        let mut base = 0.0;
++        let name = scene.name.replace(',', ";");
++        let mut row = |what: &str, t: f64| {
++            if base == 0.0 {
++                base = t;
++            }
++            println!("{name},{},{kb:.0},{what},{:.1},{:.2},{:.2}", boxes.len(), t / 1e3, t / looked.0 as f64, t / base);
++        };
++        row("engine's layout; warm", searches(&mut scene.world, reps, ns, None));
++        let walk = own.probe_walk_order();
++        let mut rng = Rng(7);
++        let mut shuffled = walk.clone();
++        for i in (1..shuffled.len()).rev() {
++            shuffled.swap(i, (rng.next() % (i as u64 + 1)) as usize);
++        }
++        for (what, order) in [("nodes in the order of a walk; warm", &walk), ("nodes at random places; warm", &shuffled)] {
++            let other = own.probe_renumbered(order);
++            assert_eq!(count(&other, &boxes), looked, "the same visits");
++            scene.world.probe_trees().copy_from(&other);
++            row(what, searches(&mut scene.world, reps, ns, None));
++            assert_eq!(scene.world.probe_found(), pairs, "the same pairs");
++        }
++        scene.world.probe_trees().copy_from(&own);
++        let mut buffer = vec![1u64; 8 << 20];
++        row("engine's layout; caches emptied before", searches(&mut scene.world, 15, ns, Some(&mut buffer)));
++        // The search alone, without the look at the records of shape and body, asked in the
++        // order of the slots and in the order of the leaves (neighbours one after another).
++        let mut by_leaf: Vec<(usize, u32)> = Vec::new();
++        for (k, node) in walk.iter().enumerate() {
++            by_leaf.push((k, *node));
++        }
++        let place: std::collections::BTreeMap<u32, usize> = by_leaf.iter().map(|(k, n)| (*n, *k)).collect();
++        let mut near: Vec<u32> = (0..boxes.len() as u32).collect();
++        near.sort_by_key(|s| place[&own.probe_leaf(*s)]);
++        let slots: Vec<u32> = (0..boxes.len() as u32).collect();
++        for (what, order) in [("search only; asked by slot", &slots), ("search only; asked by neighbour", &near)] {
++            let asked: Vec<Aabb> = order.iter().map(|s| boxes[*s as usize]).collect();
++            let mut t = Vec::new();
++            for _ in 0..reps {
++                let start = prof::now();
++                let mut v = Bare { wanted: Aabb::ZERO, leaves: 0 };
++                for b in &asked {
++                    v.wanted = *b;
++                    for g in [Group::Static, Group::Moving] {
++                        own.walk(g, &mut v).expect("not too deep");
++                    }
++                }
++                black_box(v.leaves);
++                t.push((prof::now() - start) as f64 * ns);
++            }
++            row(what, median(&mut t));
++        }
++    }
++}
++
++/// Counts only, so nothing here depends on the clock or on what else the computer does. For one
++/// seed (`PROF_SEED`): nodes looked at per search in the tree as it has become, in one built new
++/// by the engine's rebuild, and in one built by halving.
++fn drift(filter: &str) {
++    let scenes: [(Build, usize); 4] = [
++        (|| spread(1000, true), 10_000),
++        (|| crowd(1000, true), 10_000),
++        (|| packed(1000), 3000),
++        (|| crowd(10_000, true), 600),
++    ];
++    let seed = std::env::var("PROF_SEED").unwrap_or_else(|_| "0".into());
++    for (build, last) in scenes {
++        let mut scene = build();
++        let key = format!("{} {}", scene.name, scene.bodies.len());
++        if key != filter {
++            continue;
++        }
++        let mut order = Vec::with_capacity(scene.bodies.len() * 2);
++        scene.world.rebuild_broadphase().expect("a rebuild");
++        let marks = [0usize, 10, 30, 60, 100, 200, 300, 400, 600, 1000, 2000, 3000, 5000, 7000, 10_000];
++        for tick in 0..=last {
++            if marks.contains(&tick) {
++                let mut aged = BoxTrees::new();
++                aged.copy_from(scene.world.probe_trees());
++                let boxes = scene.world.probe_boxes();
++                let n = boxes.len() as f64;
++                let a = count(scene.world.probe_trees(), &boxes);
++                scene.world.rebuild_broadphase().expect("a rebuild");
++                let b = count(scene.world.probe_trees(), &boxes);
++                scene.world.probe_trees().copy_from(&aged);
++                scene.world.probe_trees().probe_build_by_halving(&mut order);
++                scene.world.probe_trees().probe_check();
++                let c = count(scene.world.probe_trees(), &boxes);
++                assert!(a.2 == b.2 && b.2 == c.2, "the same leaves");
++                scene.world.probe_trees().copy_from(&aged);
++                println!("{},{},{seed},{tick},{:.1},{:.1},{:.1},{:.1}", scene.name.replace(',', ";"), boxes.len(),
++                    a.0 as f64 / n, b.0 as f64 / n, c.0 as f64 / n, a.2 as f64 / n);
++            }
++            if tick < last {
++                scene.tick();
++            }
++        }
++    }
++}
++
++/// What a repair would cost and give. Policies: none; the engine's rebuild every K ticks; M
++/// leaves put in again each tick, in slot order round and round. Both are functions of the tick
++/// number alone.
++fn fix(ns: f64, filter: &str) {
++    let scenes: [(Build, usize); 4] = [
++        (|| spread(1000, true), 1200),
++        (|| crowd(1000, true), 1200),
++        (|| packed(1000), 1200),
++        (|| crowd(10_000, true), 80),
++    ];
++    println!("scene,shapes,policy,nodes_looked_at_per_search,step_median_us,step_with_repair_median_us,repair_mean_us_per_tick,repair_worst_us,p99_step_with_repair_us,pairs_checksum");
++    for (build, ticks) in scenes {
++        let n = build().bodies.len() as u32;
++        let key = format!("{} {}", build().name, n);
++        if !key.contains(filter) {
++            continue;
++        }
++        let policies: [(&str, u32, u32); 9] = [
++            ("none", 0, 0),
++            ("rebuild every 60", 60, 0),
++            ("rebuild every 300", 300, 0),
++            ("halving every 60", 60, 1 << 30),
++            ("halving every 10", 10, 1 << 30),
++            ("halving every tick", 1, 1 << 30),
++            ("1/256 of the leaves a tick", 0, n.div_ceil(256)),
++            ("1/64 of the leaves a tick", 0, n.div_ceil(64)),
++            ("1/16 of the leaves a tick", 0, n.div_ceil(16)),
++        ];
++        for (policy, every, some) in policies {
++            let mut scene = build();
++            let shapes = scene.world.probe_boxes().len() as u32;
++            let mut order = Vec::with_capacity(shapes as usize);
++            let (mut next, mut sum, mut looked, mut measured) = (0u32, 0u64, 0u64, 0u64);
++            let (mut step, mut with, mut repairs) = (Vec::new(), Vec::new(), Vec::new());
++            for tick in 1..=ticks {
++                scene.host();
++                let start = prof::now();
++                if every > 0 && tick as u32 % every == 0 {
++                    if some == 0 {
++                        scene.world.rebuild_broadphase().expect("a rebuild");
++                    } else {
++                        scene.world.probe_trees().probe_build_by_halving(&mut order);
++                    }
++                }
++                for _ in 0..if every > 0 { 0 } else { some } {
++                    scene.world.probe_trees().probe_reinsert(next);
++                    next = (next + 1) % shapes;
++                }
++                let middle = prof::now();
++                scene.world.step().expect("a tick");
++                let end = prof::now();
++                for key in scene.world.probe_last_pairs() {
++                    sum = (sum ^ key).wrapping_mul(0x100_0000_01b3);
++                }
++                // The second half: the tree has aged.
++                if tick > ticks / 2 {
++                    step.push((end - middle) as f64 * ns / 1e3);
++                    with.push((end - start) as f64 * ns / 1e3);
++                    repairs.push((middle - start) as f64 * ns / 1e3);
++                    if tick % 10 == 0 {
++                        let boxes = scene.world.probe_boxes();
++                        looked += count(scene.world.probe_trees(), &boxes).0;
++                        measured += boxes.len() as u64;
++                    }
++                }
++            }
++            let mean = repairs.iter().sum::<f64>() / repairs.len() as f64;
++            let worst = repairs.iter().copied().fold(0.0, f64::max);
++            let (s, w) = (median(&mut step), median(&mut with));
++            let p99 = with[(with.len() * 99).div_ceil(100) - 1];
++            println!(
++                "{},{shapes},{policy},{:.1},{s:.1},{w:.1},{mean:.2},{worst:.1},{p99:.1},{sum:016x}",
++                scene.name.replace(',', ";"), looked as f64 / measured as f64
++            );
++        }
++    }
++}
++
++fn main() {
++    let mut args = std::env::args().skip(1);
++    let mode = args.next().expect("a mode");
++    let filter = args.next().unwrap_or_default();
++    let ns = calibrate();
++    println!("# mode {mode}; one count of the time stamp counter is {ns:.5} ns");
++    match mode.as_str() {
++        "split" => split(ns, &filter),
++        "age" => age(ns, &filter),
++        "cache" => cache(ns, &filter),
++        "fix" => fix(ns, &filter),
++        "drift" => drift(&filter),
++        other => panic!("no mode {other}"),
++    }
++}
+diff --git a/tools/bench/src/bin/scenes.inc b/tools/bench/src/bin/scenes.inc
+new file mode 100644
+index 0000000..cd3e89b
+--- /dev/null
++++ b/tools/bench/src/bin/scenes.inc
+@@ -0,0 +1,244 @@
++// The scenes of the profile, through the engine's public API only. Included by `profile.rs`
++// (the clone with the probes) and by `plain.rs` (the engine as it is).
++use phys_world::*;
++
++pub struct Rng(pub u64);
++
++impl Rng {
++    pub fn next(&mut self) -> u64 {
++        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
++        let mut z = self.0;
++        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
++        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
++        z ^ (z >> 31)
++    }
++    pub fn range(&mut self, low: f32, high: f32) -> f32 {
++        let unit = (self.next() >> 40) as f32 / (1u32 << 24) as f32;
++        low + (high - low) * unit
++    }
++    pub fn vec3(&mut self, r: f32) -> Vec3 {
++        Vec3::new(self.range(-r, r), self.range(-r, r), self.range(-r, r))
++    }
++    pub fn rotation(&mut self) -> Quat {
++        loop {
++            let q = Quat {
++                x: self.range(-1.0, 1.0),
++                y: self.range(-1.0, 1.0),
++                z: self.range(-1.0, 1.0),
++                w: self.range(-1.0, 1.0),
++            };
++            if q.length_squared_f64() > 0.01 {
++                return q.normalized();
++            }
++        }
++    }
++}
++
++/// `PROF_SEED` moves the seed, for the counts over several seeds. 0 or unset: the benchmark's.
++fn seed() -> u64 {
++    let more = std::env::var("PROF_SEED").ok().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
++    0x0003_BE7C_0000_0001 + more * 0x1000_0000
++}
++
++pub enum Between {
++    /// The forces of the bench mode `step`.
++    Push,
++    /// Every 60 ticks every velocity is turned round (the bench mode `pairs`).
++    TurnRound,
++    /// A body that leaves the room gets the velocity back into it.
++    Walls(f32),
++}
++
++pub struct Scene {
++    pub name: &'static str,
++    pub world: World,
++    pub bodies: Vec<BodyHandle>,
++    pub between: Between,
++    pub ticks: usize,
++}
++
++fn world(bodies: u32, shapes: u32, gravity: bool) -> World {
++    let mut config = WorldConfig {
++        capacities: Capacities { bodies, shapes, assets: 1, pairs: 1 << 20 },
++        ..WorldConfig::default()
++    };
++    if !gravity {
++        config.gravity = Vec3::ZERO;
++    }
++    World::new(&config).expect("a world")
++}
++
++fn hull_points() -> [Vec3; 8] {
++    let (x, y, z, top) = (0.4, 0.25, 0.3, 0.6);
++    [
++        Vec3::new(-x, -y, -z),
++        Vec3::new(x, -y, -z),
++        Vec3::new(x, -y, z),
++        Vec3::new(-x, -y, z),
++        Vec3::new(-x * top, y, -z * top),
++        Vec3::new(x * top, y, -z * top),
++        Vec3::new(x * top, y, z * top),
++        Vec3::new(-x * top, y, z * top),
++    ]
++}
++
++/// The scene of the bench mode `step`: spheres, boxes, capsules and hulls in turn in a room of
++/// 100 m, up to 5 m/s on each axis; every fifth body has a second shape.
++pub fn spread(bodies: u32, long: bool) -> Scene {
++    let mut w = world(bodies, bodies * 2, !long);
++    w.register_hull(1, &hull_points()).expect("a hull");
++    let mut rng = Rng(seed());
++    let mut handles = Vec::new();
++    for i in 0..bodies {
++        let damped = i % 3 == 0 && !long;
++        let body = w
++            .create_body(&BodyDesc {
++                position: rng.vec3(50.0),
++                rotation: rng.rotation(),
++                linear_velocity: rng.vec3(5.0),
++                angular_velocity: rng.vec3(4.0),
++                linear_damping: if damped { 0.1 } else { 0.0 },
++                angular_damping: if damped { 0.2 } else { 0.0 },
++                user_tag: u64::from(i),
++                ..BodyDesc::default()
++            })
++            .expect("room");
++        let kind = match i % 4 {
++            0 => ShapeKind::Sphere { radius: rng.range(0.2, 0.6) },
++            1 => ShapeKind::Box {
++                half_extents: Vec3::new(rng.range(0.1, 0.5), rng.range(0.1, 0.5), rng.range(0.1, 0.5)),
++            },
++            2 => ShapeKind::Capsule { half_height: rng.range(0.2, 0.6), radius: rng.range(0.1, 0.3) },
++            _ => ShapeKind::Hull { asset: 1 },
++        };
++        w.create_shape(body, &ShapeDesc { kind, ..ShapeDesc::default() }).expect("room");
++        if i % 5 == 0 {
++            let second = ShapeDesc {
++                kind: ShapeKind::Sphere { radius: 0.2 },
++                local_position: Vec3::new(0.5, 0.3, 0.0),
++                ..ShapeDesc::default()
++            };
++            w.create_shape(body, &second).expect("room");
++        }
++        handles.push(body);
++    }
++    Scene {
++        name: if long { "spread, walls" } else { "spread" },
++        world: w,
++        bodies: handles,
++        between: if long { Between::Walls(50.0) } else { Between::Push },
++        ticks: 0,
++    }
++}
++
++/// Row B7: cubes with sides 0.1 to 10 m, 51.2 m^3 of room for each, up to 2 m/s on each axis.
++/// With `walls` the bodies wander through the whole room; without, they swing about their places.
++pub fn crowd(bodies: u32, walls: bool) -> Scene {
++    let mut rng = Rng(seed() ^ 0xB7);
++    let reach = (bodies as f32 * 51.2).cbrt() / 2.0;
++    let mut w = world(bodies, bodies, false);
++    let mut handles = Vec::new();
++    for _ in 0..bodies {
++        let body = w
++            .create_body(&BodyDesc {
++                position: rng.vec3(reach),
++                rotation: rng.rotation(),
++                linear_velocity: rng.vec3(2.0),
++                angular_velocity: rng.vec3(1.0),
++                ..BodyDesc::default()
++            })
++            .expect("room");
++        let half = 0.05 * 100.0f32.powf(rng.range(0.0, 1.0));
++        let kind = ShapeKind::Box { half_extents: Vec3::new(half, half, half) };
++        w.create_shape(body, &ShapeDesc { kind, ..ShapeDesc::default() }).expect("room");
++        handles.push(body);
++    }
++    Scene {
++        name: if walls { "crowd, walls" } else { "crowd" },
++        world: w,
++        bodies: handles,
++        between: if walls { Between::Walls(reach) } else { Between::TurnRound },
++        ticks: 0,
++    }
++}
++
++/// Cubes of 0.5 m packed as in a pile: a grid 0.52 m apart, up to 0.2 m/s on each axis.
++/// Nothing collides, so they swing about their places. What it has in common with a pile is
++/// how many neighbours are near each cube.
++pub fn packed(bodies: u32) -> Scene {
++    let mut rng = Rng(seed() ^ 0x9AC);
++    let width = (bodies as f32).cbrt().ceil() as u32;
++    let mut w = world(bodies, bodies, false);
++    let mut handles = Vec::new();
++    for i in 0..bodies {
++        let cell = [i % width, i / width % width, i / (width * width)].map(|c| c as f32 * 0.52);
++        let body = w
++            .create_body(&BodyDesc {
++                position: Vec3::new(cell[0], cell[1], cell[2]),
++                linear_velocity: rng.vec3(0.2),
++                angular_velocity: rng.vec3(0.2),
++                ..BodyDesc::default()
++            })
++            .expect("room");
++        let kind = ShapeKind::Box { half_extents: Vec3::new(0.25, 0.25, 0.25) };
++        w.create_shape(body, &ShapeDesc { kind, ..ShapeDesc::default() }).expect("room");
++        handles.push(body);
++    }
++    Scene { name: "packed", world: w, bodies: handles, between: Between::TurnRound, ticks: 0 }
++}
++
++impl Scene {
++    /// What the host does before a tick. Never timed.
++    pub fn host(&mut self) {
++        match self.between {
++            Between::Push => {
++                for (i, &b) in self.bodies.iter().enumerate().step_by(10) {
++                    let at = self.world.body_state(b).expect("alive").position;
++                    let force = Vec3::new(0.0, 40.0 + i as f32 * 0.01, 0.0);
++                    self.world.apply_force(b, force, at + Vec3::new(0.1, 0.0, 0.05)).expect("a force");
++                    self.world.apply_torque(b, Vec3::new(0.0, 0.5, 0.0)).expect("a torque");
++                }
++            }
++            Between::TurnRound => {
++                if self.ticks % 60 == 30 {
++                    for &b in &self.bodies {
++                        let mut s = self.world.body_state(b).expect("alive");
++                        s.linear_velocity = s.linear_velocity.scale(-1.0);
++                        s.angular_velocity = s.angular_velocity.scale(-1.0);
++                        self.world.set_body_state(b, &s, WakeMode::Keep).expect("a state");
++                    }
++                }
++            }
++            Between::Walls(reach) => {
++                for &b in &self.bodies {
++                    let mut s = self.world.body_state(b).expect("alive");
++                    let back = |x: f32, v: f32| if x.abs() > reach && x * v > 0.0 { -v } else { v };
++                    let v = s.linear_velocity;
++                    let p = s.position;
++                    let new = Vec3::new(back(p.x, v.x), back(p.y, v.y), back(p.z, v.z));
++                    if new != v {
++                        s.linear_velocity = new;
++                        self.world.set_body_state(b, &s, WakeMode::Keep).expect("a state");
++                    }
++                }
++            }
++        }
++        self.ticks += 1;
++    }
++
++    pub fn tick(&mut self) -> StepReport {
++        self.host();
++        self.world.step().expect("a tick")
++    }
++}
++
++/// The scenes of the split and their ticks: name, builder, runs, warm-up, timed ticks.
++pub type Build = fn() -> Scene;
++pub const SPLIT: [(Build, usize, usize, usize); 6] = [
++    (|| spread(100, false), 5, 100, 1000),
++    (|| spread(1000, false), 5, 100, 1000),
++    (|| crowd(100, false), 5, 100, 1000),
++    (|| crowd(1000, false), 5, 100, 1000),
++    (|| packed(1000), 5, 100, 1000),
++    (|| crowd(10_000, false), 3, 40, 100),
++];

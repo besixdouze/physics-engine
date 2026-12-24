@@ -4857,6 +4857,35 @@ is about the lab, not the engine.**
 - What would make us change it: the user.
 - Approved by user: **yes (2026-12-24), by the order itself.**
 
+### D-056: PROPOSED: the broad-phase trees are built again by halving every 10 ticks (2026-12-24)
+- Phase: 6 (plan run). The order: "If the trees really get worse over time, propose a deterministic
+  fix with its cost, for me to decide."
+- What was found (`docs/benchmarks/BENCHMARKS.md` section 10): they do. A search looks at 1.4 times
+  as many boxes at 1,000 bodies, 2.7 times at 10,000, within 30 to 200 ticks, and then no more. A
+  tree that the engine builds new is also 1.5 to 2.5 times worse than one that is cut in halves.
+- Proposal: at the start of every tick whose number is divisible by 10, `World::step` builds both
+  trees again from the stored boxes, from the top: the leaves are cut in two halves by the centres of
+  their boxes on the axis where the centres spread most, ties by shape index, until one is left.
+  `rebuild_broadphase` uses the same builder.
+- **Deterministic:** the pairs are a sorted function of the boxes (`MATH.md` 5.3), so the shape of a
+  tree changes no result. In the trial the pair lists of every tick were the same with every policy.
+  Nothing enters the image or the hash, and the versions stay 3. The height rule of `tree.rs` holds,
+  because two halves differ by one leaf at most.
+- **Cost, measured in a clone:** 0.19 to 0.23 ms in every tenth tick at 1,000 bodies (about 2.3 ms at
+  10,000), and scratch memory for one entry a shape, taken with the capacities and not in a step.
+  **Gain:** the median step of 1,000 bodies goes from 2.27 to 1.43 ms (crowd), 1.60 to 1.13 (spread)
+  and 0.96 to 0.90 (packed); of 10,000 from 50 to 26 to 28 ms.
+- Options:
+  - A. As proposed, as its own step of the Phase 6 build run, with benchmarks before and after (E7).
+  - B. The same in Phase 15, where optimising belongs. Until then nothing is wrong but slow.
+  - C. Halving in `rebuild_broadphase` only: the host decides when. No cost in a step, and a host that
+    does not know of it gets nothing.
+  - D. Nothing. At 1,000 bodies the broad-phase then keeps 1.9 to 2.3 of the 8 ms.
+- Recommended: **A**. Phase 6 to 9 measure their own time inside the same step, and the time budget of
+  the Phase 6 plan is 0.8 ms wider with it. B is sound too: no later phase needs it to be correct.
+- What would make us change it: a scene with contacts (Phase 9) in which the trees do not age.
+- Approved by user: **no, open.**
+
 ---
 
 ## Questions to post to developers of co-op games

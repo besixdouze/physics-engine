@@ -1,0 +1,14 @@
+# broad-phase profile of the Phase 6 plan run, 2026-12-24: plain
+# cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical); L2 512 kB a core, L3 32 MB; memory 32 GB at 3200
+# os: Windows 11 Home Single Language 10.0.26300, power plan High performance; one thread
+# rustc 1.100.1, release profile with its defaults, no RUSTFLAGS
+# engine: a clone of commit f7a58a1, with the probes of docs/benchmarks/raw/p06-2026-12-24-profile-probes.patch (not part of the engine)
+# command: plain (the engine as it is, no probe)
+# file plain-engine.csv
+scene,bodies,runs,ticks,step_median_us,hash_at_the_end
+spread,100,5,1000,100.5,08baea5782a515ff
+spread,1000,5,1000,1937.5,3a5d069bb2697342
+crowd,100,5,1000,85.3,eb0bee03099b1b90
+crowd,1000,5,1000,2298.1,8e56fdc1e7157b14
+packed,1000,5,1000,979.9,720684434626749d
+crowd,10000,3,100,115065.5,b7503a650f2f1731

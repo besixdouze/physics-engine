@@ -1309,10 +1309,13 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     (`Cargo.lock`). A plain `cargo update` would take newer ones; then the list in PLAN.md
     6.2 has to be made again.
   - **Speed:** the profile before the Phase 6 plan run, next item. Optimising is Phase 15.
-- **Before the Phase 6 plan run: REQUIRED, a profile of the broad-phase step** (your order of
-  2026-12-16, D-046; finding m4 of the Phase 4 gate review). Not done; you order it when you
-  want it.
-  - **What is known** (`BENCHMARKS.md` section 8): a step of 1,000 moving bodies takes 1.91
+- **The profile of the broad-phase step** (your order of 2026-12-16, D-046; finding m4 of the Phase 4
+  gate review): **done on 2026-12-24** in the Phase 6 plan run, `BENCHMARKS.md` section 10. The time
+  is in the searches when bodies overlap (81% at 1,000, 95% at 10,000) and in putting boxes back when
+  they fly free (41%). Searches do get slower within 30 to 200 ticks (1.4 times the boxes at 1,000
+  bodies, 2.7 times at 10,000) and then no more. The caches matter at 10,000 bodies, not at 1,000.
+  **Yours to decide: D-056**, a repair every 10 ticks. What the item said before:
+  - **What was known** (`BENCHMARKS.md` section 8): a step of 1,000 moving bodies takes 1.91
     ms, 4.6 times Phase 3's 0.42 ms; 1,000 overlapping boxes 2.24 ms; 10,000 take 110 ms. The
     cost for one body grows faster than `MATH.md` 5.1 expects: 2.2 microseconds at 1,000
     bodies, 10.9 at 10,000.

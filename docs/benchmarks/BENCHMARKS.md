@@ -2,7 +2,8 @@
 
 Phase 1, written 2026-12-02 as a plan with no results. **Since Phase 3 (2026-12-11) it
 has its first results: section 7. Phase 4 (2026-12-15 and 16) is section 8. Phase 5
-(2026-12-23), the C interface, is section 9.** Every other result cell still says NOT RUN.
+(2026-12-23), the C interface, is section 9. A profile of the broad-phase (2026-12-24) is
+section 10.** Every other result cell still says NOT RUN.
 A number appears in this file only together with the command that produced it and a link to
 its raw output.
 
@@ -628,3 +629,113 @@ The 100 bodies of Phase 4 had a spread of 99.2 to 121.0, so that row says nothin
 - The modes `refit`, `queries` and `pairs` of section 8: what they run was not changed in
   Phase 5 but for where the trees ask for their memory, which is outside the timed calls.
 - More than 1,000 bodies; a profile; any machine but this one.
+
+## 10. The broad-phase profile before Phase 6 (2026-12-24)
+
+Ordered on 2026-12-16 (D-046; finding m4 of the Phase 4 gate review). It explains where the time
+of section 8 goes. **Nothing in the engine was changed.**
+
+**In short.**
+1. **Where the time goes** depends on the scene. With 1,000 bodies that fly apart and overlap
+   nothing, putting moved boxes back into the trees is the largest part (41%), then the searches
+   (28%). With 1,000 bodies that overlap (8,232 pairs), the searches are 81%. At 10,000 they are
+   95%. Sorting never takes more than 8%.
+2. **Searches do get slower as bodies move, and then stop getting slower.** They reach their level
+   within the first 30 to 200 ticks and stay there up to tick 10,000. Against a tree the engine
+   builds new at that moment, a search looks at 1.4 times as many boxes at 1,000 bodies and 2.7
+   times as many at 10,000 (medians). In the dense grid ("packed") nothing gets worse.
+   **The larger loss was not on the list: a new tree is not good either.** It is built by putting
+   in one shape after another in slot order, and needs 1.5 to 2.5 times the boxes of a tree that is
+   cut in halves from the top.
+3. **The caches matter at 10,000 bodies and not at 1,000.** At 1,000 the tree has 82 to 98 kB and
+   fits into the 512 kB of the second cache; other places in memory for the same nodes change the
+   time by less than the runs differ among themselves. At 10,000 it has 820 kB: a node costs 9.6 to
+   10.0 ns where it cost 5 to 8, and asking neighbours one after another takes a third off the time.
+   Most of the growth for one body is more nodes, not slower ones.
+
+- Machine, system, compiler and every command: in the head of each raw file
+  (`raw/p06-2026-12-24-profile-*.csv`). One thread. Commit f7a58a1.
+- **How it was measured.** The core may not read a clock, so the probes are in a clone outside the
+  project (`raw/p06-2026-12-24-profile-probes.patch`): the processor's time stamp counter around
+  each part of `World::step`, and counters in the walks. **The clone is the same engine:** after
+  every scene its state hash equals that of the engine without probes, and the medians of the whole
+  step differ by at most 6.4% (`profile-plain.csv` and `profile-split.csv`, taken one after the
+  other).
+- **Scenes.** "Spread" is the scene of the mode `step` (100 m room, four shape kinds, up to 5 m/s
+  on each axis). "Crowd" is row B7 (cubes with sides from 0.1 to 10 m). "Packed" is new: cubes of
+  0.5 m in a grid 0.52 m apart, which has about as many near neighbours as a pile; nothing
+  collides, so it is **not** a pile. "Walls" means that a body that leaves the room is sent back,
+  so that long runs keep their density.
+
+### 10.1 The parts of a step
+
+Medians in microseconds; 5 runs of 1,000 ticks after 100 (at 10,000 bodies 3 runs of 100 after 40,
+fewer than rule 4 of section 1 asks, because one tick takes 0.11 s).
+
+| Part | spread, 1,000 | crowd, 1,000 | packed, 1,000 | crowd, 10,000 |
+|---|---|---|---|---|
+| whole step | 1,962 | 2,306 | 967 | 107,670 |
+| searches | 559 (28%) | 1,872 (81%) | 701 (73%) | 102,427 (95%) |
+| sorting the pairs | 0.02 | 63 (3%) | 78 (8%) | 859 (1%) |
+| new boxes for moved shapes | 138 (7%) | 110 (5%) | 89 (9%) | 1,091 (1%) |
+| putting them back into the trees | 812 (41%) | 164 (7%) | 9 (1%) | 1,944 (2%) |
+| moving the bodies | 414 (21%) | 68 (3%) | 68 (7%) | 684 (1%) |
+| all the rest | 11 | 11 | 11 | 132 |
+| pairs in a tick | 3 | 8,232 | 10,476 | 92,564 |
+| boxes put back in a tick | 1,200 of 1,200 | 220 of 1,000 | 9 of 1,000 | 2,286 of 10,000 |
+
+In "spread" every box is put back in every tick: at these speeds a body moves farther in a tick
+than the 0.1 m its box has to spare.
+
+### 10.2 Searches against the age of the tree
+
+Boxes looked at for one search: median over the seeds (8 seeds, at 10,000 bodies 4). These are
+counts, so they do not depend on the clock. "New" is what `rebuild_broadphase` gives at that
+moment; "halved" is a tree cut in halves from the top. All three found the same shapes every time.
+
+| Ticks since the tree was built | crowd 1,000: aged / new / halved | crowd 10,000 | packed 1,000 | spread, 1,200 shapes |
+|---|---|---|---|---|
+| 0 | 196 / 196 / 109 | 455 / 455 / 150 | 110 / 110 / 110 | 56 / 56 / 24 |
+| 30 | 233 / 182 / 117 | 817 / 492 / 160 | 123 / 137 / 112 | 72 / 58 / 24 |
+| 100 | 248 / 189 / 118 | 749 / 556 / 162 | 124 / 121 / 112 | 67 / 64 / 24 |
+| 300 | 252 / 174 / 118 | 1,030 / 333 / 162 | 126 / 129 / 112 | 103 / 58 / 24 |
+| 1,000 | 256 / 184 / 118 | (600:) 1,094 / 385 / 162 | 126 / 128 / 112 | 94 / 54 / 24 |
+| 10,000 | 248 / 173 / 118 | NOT RUN | (3,000:) 126 / 128 / 112 | 73 / 55 / 24 |
+
+- The spread between seeds is wide: from tick 100 on, "aged" over "new" is 0.94 to 1.92 (crowd
+  1,000), 0.72 to 3.65 (crowd 10,000) and 0.36 to 3.74 (spread). A tree can get better by luck.
+- The time follows the count: 4.9 to 6.8 ns for one box at 1,000 bodies whatever the age, 9.2 to
+  10.2 ns at 10,000 (`profile-age.csv`, one seed).
+- So of the 2.2 to 10.9 microseconds for one body between 1,000 and 10,000 bodies (section 8), the
+  number of boxes grows about 4 times and the cost of one about 1.5 times.
+
+### 10.3 What a repair would cost and give
+
+Tried in the clone, **not built**. Every policy depends on the tick number only, and **every one
+gave the same pairs in every tick as no repair** (a checksum over all pair lists): the pairs are a
+function of the boxes, and the shape of a tree is not state (`MATH.md` 5.3).
+
+| Policy | spread: step with the repair | crowd 1,000 | packed | crowd 10,000 (two runs) | cost of one repair at 1,000 |
+|---|---|---|---|---|---|
+| none | 1,595 | 2,271 | 957 | 50,049 and 50,058 | 0 |
+| the engine's rebuild every 60 ticks | 1,470 | 1,968 | 1,120 | 92,368 and 81,851 | 510 to 690 |
+| halving every 60 ticks | 1,132 | 1,814 | 904 | 45,119 and 45,098 | 190 to 240 |
+| **halving every 10 ticks** | **1,130** | **1,427** | **903** | **25,613 and 28,484** | 190 to 225 |
+| halving every tick | 1,321 | 1,411 | 1,079 | 24,412 and 24,584 | 180 to 220 |
+| a 64th of the leaves put in again every tick | 1,702 | 2,206 | 840 | 108,641 and 110,149 | 10 to 12 |
+
+Microseconds, medians of the second half of 1,200 ticks (at 10,000 bodies of 80 ticks, so the trees
+there are younger than in 10.2 and the gain is smaller than it would be later). Two more policies
+are in the raw file. The engine's rebuild makes 10,000 bodies slower, and so does putting leaves in
+again: what is weak is the insertion itself.
+
+The proposal that follows from this is **D-056** in `docs/DECISIONS.md`; it is the user's to decide.
+
+### 10.4 Not run
+
+- A scene with contacts: there are none before Phase 8. A pile that rests moves few boxes, so it
+  should look like "packed" (INFERENCE).
+- More than 600 ticks at 10,000 bodies. More than one seed for the timings.
+- Hardware counters for cache misses: no tool for them is on this PC. The third answer comes from
+  laying out the same tree in three orders, not from counted misses.
+- Any other machine.
