@@ -30,9 +30,13 @@ the root of the repository) builds the library, copies it into the package and r
 - **A built player**, with Mono or with IL2CPP. Every test runs in the editor.
 - Any platform but Windows x64, any Unity version but 6000.3.9f1. The library is built for
   Windows x64 only (`Plugins/x86_64/phys_ffi.dll`).
-- A reload of the scripts while another thread is in a call on a world. The package waits up to
-  two seconds for the call to end and otherwise says in the Console that the world was not freed.
-- Play mode with "Reload Domain" switched off in the project settings.
+- A reload of the scripts while another thread is in a call on a world. The package tries 2,000
+  times, a millisecond or more apart, so it waits **at least** two seconds for the call to end (on
+  Windows it can be much longer), and otherwise says in the Console that the world was not freed.
+- Play mode with "Reload Domain" switched off in the project settings: no test of the package runs
+  so. A reviewer tried it by hand, and the worlds of the components were freed when Play ended. **A
+  `PhysWorld` that a script of yours made and never disposed is not:** it keeps its place until the
+  next reload of the scripts, and a process has 64 places.
 - Burst-compiled callers.
 - More bodies than the tests use (24), and how long a frame takes. The only timing is of the
   library alone, called from Rust (`docs/benchmarks/BENCHMARKS.md`, section 9): there a step of
@@ -101,7 +105,9 @@ its native worlds, each world component makes a new one, and **every body starts
 Transform as it is at that moment, with the velocities and the mass in its fields** (the start
 velocities, not the ones it had). The Console gets one warning for each such reload, whatever the
 number of bodies. A world component that is switched off at that moment has no world, and its
-`Status` is `InvalidHandle`, until it is switched on. A `PhysWorld` that a script of yours made is
+`Status` is `InvalidHandle`, until something asks for the world: when the component is switched on,
+or right after the reload if a body of it is on (its world is then there again and `Status` is
+`Ok`, although the component itself is still off). A `PhysWorld` that a script of yours made is
 freed too: make it again. A world made through `Native` directly is yours alone: nobody frees it.
 Only the editor loads scripts anew, so none of this happens in a built game.
 
@@ -112,7 +118,7 @@ never active, because Unity calls `OnDestroy` only on a component that was activ
 would free that world. Activate its GameObject first. It throws too after the component was
 destroyed. In both cases `Status` is not `Ok`. (Outside play mode Unity calls neither `Awake` nor
 `OnDestroy`: a world that an editor script takes from a component there is freed at the next
-reload of the scripts, for example when you press Play.)
+reload of the scripts. Pressing Play is such a reload only while "Reload Domain" is on.)
 
 ## Mass
 
@@ -158,7 +164,9 @@ computers use an id of your own (`PhysBodyDesc.userTag` carries one when you mak
 ## Threads
 
 One call at a time for each world: a second call at the same moment returns `Busy` and does
-nothing. Different worlds can be used from different threads. A thread whose float settings are
+nothing. Different worlds can be used from different threads. Two threads that **make** worlds at the
+same moment can meet at the last free place of the 64: one of them gets `CapacityExceeded` although
+the other's attempt then fails and the place is free again. Try again. A thread whose float settings are
 not the default ones (rounding mode, flush to zero, denormals are zero) gets `FpEnvironment`
 from every call that would change a world, because its results would differ from other
 computers'.

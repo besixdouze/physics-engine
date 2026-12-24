@@ -70,6 +70,12 @@ this document does not.
 - Buffers the host passes in are used only during the call. The engine keeps no pointer.
 - `phys_world_destroy` frees the world and retires its handle. Using it afterwards
   returns `InvalidHandle`.
+- **The numbers of a place can run out** (found by trial in the second Phase 5 gate review, section
+  2, trials 4 and 5; no locked test, because it takes minutes). Every handle is given once, and a
+  generation has 32 bits. When a world has no number left, a create returns `CapacityExceeded` with
+  a needed count of **0**: no `reserve` helps, make a new world. A place whose worlds have used
+  more than 2^31 generations gets no further world, so the process then has room for fewer than 64.
+  Both are thousands of millions of creates and destroys away.
 - Text (status names, the last error message) is copied into a caller buffer as UTF-8
   with a terminating zero. If it does not fit: `BufferTooSmall` and the size needed.
 
@@ -132,6 +138,11 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
   same world and no other**, also while other threads make and destroy worlds: the flag and the
   start number of a place are one atomic number, so a call takes the flag of the world it names
   or of none (Phase 5 fix run, finding M1; test: `at_05_02_busy_only_from_the_same_world`).
+- **Making a world while another thread makes one can fail although a place is free** (second Phase 5
+  gate review, finding m-a; found by trial, no locked test). A `phys_world_create` holds its place
+  from the search to its end, also when it is then refused with `InvalidArgument` or `OutOfMemory`.
+  So with 63 worlds alive, a second create at that moment returns `CapacityExceeded`. Nothing is
+  lost: call it again. A host that makes its worlds from one thread never meets it.
 - The engine starts no threads before Phase 15. After that, a world may own a worker pool
   whose size is a setting; results do not depend on it (`DETERMINISM.md` rule 6).
 - The calling thread's float settings are probed (`DETERMINISM.md` rule 12).
