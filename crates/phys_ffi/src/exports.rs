@@ -776,6 +776,82 @@ mod tests {
         assert_eq!(phys_world_destroy(world), OK);
     }
 
+    /// Two things a host cannot bring about through the 14 functions, and that the library must
+    /// report all the same: a body that sleeps, and a slot that is used up. So the test reaches
+    /// into the registry and puts them there. What it looks at is what the host is told.
+    #[test]
+    fn a_sleeping_body_and_a_retired_slot_are_reported() {
+        let world = make_world(1);
+        let bodies = [0; 3].map(|_: i32| make_body(world, &body_desc()));
+        let flags = || {
+            let empty = PhysBodyState {
+                body: 0,
+                position: [0.0; 3],
+                rotation: [0.0; 4],
+                linear_velocity: [0.0; 3],
+                angular_velocity: [0.0; 3],
+                flags: 0,
+            };
+            let (mut records, mut count) = ([empty; 3], 0u32);
+            // SAFETY: the buffer holds three records of 64 bytes.
+            let status =
+                unsafe { phys_bodies_copy_states(world, records.as_mut_ptr(), 3, 64, &mut count) };
+            assert_eq!(status, OK);
+            records.map(|record| record.flags)
+        };
+        assert_eq!(flags(), [6, 6, 6], "dynamic, enabled, awake");
+        let inside = |change: &dyn Fn(&mut World)| {
+            let mut held = WORLDS.hold(world).expect("nobody uses this world");
+            change(held.entry().world.as_mut().expect("a living world"));
+        };
+        inside(&|engine| {
+            let second = engine.body_at(1).expect("the second body").body;
+            engine.set_asleep(second, true).expect("alive");
+        });
+        assert_eq!(flags(), [6, 6 | 8, 6], "the second one sleeps");
+
+        // The same world, loaded from an image that says that the first body's slot was used
+        // more than four thousand million times: one more destroy and it is retired.
+        inside(&|engine| {
+            let mut bytes = vec![0u8; 1 << 16];
+            let length = engine.write_image(&mut bytes).expect("room");
+            bytes.truncate(length);
+            // `docs/spec/SNAPSHOT.md` 2 and 4: the table entry of section 4 (the bodies) is at 40
+            // + 3 * 24 and has the offset at 8; after a count of 4 bytes the first record begins
+            // with its generation.
+            let at = 40 + 3 * 24 + 8;
+            let section = u64::from_le_bytes(bytes[at..at + 8].try_into().expect("8 bytes"));
+            let generation = section as usize + 4;
+            assert_eq!(bytes[generation..generation + 4], 1u32.to_le_bytes());
+            bytes[generation..generation + 4].copy_from_slice(&(u32::MAX - 1).to_le_bytes());
+            let assets = phys_world::AssetTable::new(0).expect("an empty table");
+            let capacities = engine.config().capacities;
+            *engine = World::read_image(&bytes, &assets, &capacities).expect("a good image");
+        });
+        let retired = || {
+            let mut report = PhysStepReport {
+                struct_size: 32,
+                awake_bodies: 0,
+                retired_slots: 77,
+                pairs: 0,
+                out_of_range_bodies: 0,
+                reserved: 0,
+                tick: 0,
+            };
+            // SAFETY: the pointer is to a living value of the declared type.
+            assert_eq!(unsafe { phys_world_step(world, &mut report) }, OK);
+            report.retired_slots
+        };
+        assert_eq!(retired(), 0);
+        inside(&|engine| {
+            let first = engine.body_at(0).expect("the first body").body;
+            engine.destroy_body(first).expect("alive");
+        });
+        assert_eq!(retired(), 1);
+        assert_eq!(phys_body_destroy(world, bodies[2]), OK, "the others live");
+        assert_eq!(phys_world_destroy(world), OK);
+    }
+
     #[test]
     fn a_destroyed_world_takes_no_call() {
         let world = make_world(1);
