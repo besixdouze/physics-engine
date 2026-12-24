@@ -16,6 +16,10 @@
 //! it and can be refused ([`NoMemory`], [`HullError::NoMemory`]): the room of the trees and
 //! the working lists of the hull builder. A system without memory gets an answer.
 //!
+//! For Phase 6 (`docs/phases/phase-06/PLAN.md`): the signatures of the narrow-phase
+//! ([`distance`], [`penetration`], [`contact`], [`cast`]). Their bodies are `unimplemented!()`
+//! until the build run.
+//!
 //! Core crate: it forbids `unsafe` code, and the `clippy.toml` next to its `Cargo.toml` is an
 //! unchanged copy of `tools/gate/core-clippy.toml`. The gate checks both.
 
@@ -24,6 +28,7 @@
 mod bounds;
 pub mod exact;
 mod hull;
+mod narrow;
 mod query;
 mod room;
 mod shape;
@@ -32,6 +37,10 @@ mod tree;
 pub use bounds::{AABB_MARGIN, Frame, Motion, SPECULATIVE_MARGIN, chord};
 pub use hull::{
     HULL_BUILDER_VERSION, HullAsset, HullError, MAX_HULL_CORNERS, MAX_HULL_TRIANGLES, content_hash,
+};
+pub use narrow::{
+    Cast, CastStatus, Contact, ContactPoint, Distance, DistanceStatus, GJK_MAX_ITER, LimitHits,
+    MAX_CONTACT_POINTS, Penetration, Posed, TOI_MAX_ITER, cast, contact, distance, penetration,
 };
 pub use query::{Beam, Crossing, NoAsset};
 pub use room::NoMemory;
