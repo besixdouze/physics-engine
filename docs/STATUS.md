@@ -1,34 +1,49 @@
 # Status
 
-- Current phase: 5 (early Unity checks). **The build run is done (2026-12-22 and 23). Phase 5 is
-  built and not through its gate.** Phase 4 is approved and tagged `phase-04-approved`.
+- Current phase: 5 (early Unity checks). **The fix run after the gate review is done (2026-12-23).
+  Phase 5 is built and not through its gate:** the review said FAIL (no blocker, two major
+  findings), and nobody has reviewed the fixes. Phase 4 is approved and tagged
+  `phase-04-approved`.
 
   **Next is yours, in this order:**
-  1. the report of your outside gate (E1);
-  2. `docs/phases/phase-05/P05-ci-hashes.patch`, which still applies: until it is in, CI does
-     not compare the hash file of Phase 5 between systems (E5);
+  1. `docs/phases/phase-05/P05-fix.patch`: read it, apply it, and lock. Its header has the steps
+     and the exact lines the lock must print (5 CHANGED, 7 newly locked);
+  2. the report of your outside gate (E1);
   3. the two scenes U1 and U2 (E10): the steps are in
-     `integrations/unity/com.physics-engine.unity/README.md` and in NOTES.md, "Scenes to open".
-     **Nobody has seen their picture yet**;
-  4. your answers: **D-053, point 1** (the package returns a status in every build and does not
-     throw in the editor only, which departs from PLAN.md 9.1); **D-052** (the spike: no-go on
-     6000.3.9f1, selected and "no go yet" on 6000.7.1f1, and whether Phase 11 looks again);
-     the questions at the end of NOTES.md;
-  5. then the gate review in a new session by another model (E9).
+     `integrations/unity/com.physics-engine.unity/README.md`. **Nobody has seen their picture
+     yet**;
+  4. the questions at the end of NOTES.md;
+  5. then a gate review of the fixes in a new session by another model (E9).
 
   **Before the Phase 6 plan run:** a profile of the broad-phase step, and that plan proposes
   a CI change ("Reminders by phase" below).
 
   What exists: everything of Phases 3 and 4 (the world, the step, the image, the state hash,
   rollback, `FixedStep`, candidate pairs, capacities, the world bound, queries, the viewer).
-  **Nothing collides.** Built in Phase 5 and not yet reviewed: a mass set on a body;
+  **Nothing collides.** Built in Phase 5 and not yet approved: a mass set on a body;
   `OutOfMemory` from every call that takes memory; the C interface `phys_ffi` (14 functions, ABI
   1.0, Unity's axes, handles that are refused when wrong, a panic that becomes a status, the
   check of the thread's float settings); the Unity package (two components and a C# layer with
   no physics), tested in the editor 6000.3.9f1 on Windows x64 only. Image format, determinism
   and engine version are 3 (a body record holds the mass the host set; `docs/spec/SNAPSHOT.md`).
-- Last finished run: Phase 5 **build run** (2026-12-22 and 23), on your orders **D-050** and
-  **D-051**. Its report is `docs/phases/phase-05/NOTES.md`.
+- Last finished run: Phase 5 **fix run** (2026-12-23), on `P05-gate-REVIEW.md` and your order,
+  **D-054**. Its report is `docs/phases/phase-05/NOTES.md`.
+  - **M1:** `Busy` comes only from a call on the same world. The review's 20-second trial: 121.7
+    million worlds, no false refusal.
+  - **M2:** a script reload in Play mode frees every native world and the scene goes on; 72 reloads,
+    62 free places before and after. The bodies start again from their Transforms, and the Console
+    and the README say so.
+  - **m1 to m4 are handled.** 8 new Rust tests and 3 new Unity tests wait for your lock. Not
+    testable, and listed as known limits: the panic guards of `phys_world_create` and
+    `phys_world_destroy`, and two answers that only a unit test reaches.
+  - **`P05-fix.patch`** makes the gate run the locked tests once in debug, starts the Unity tests
+    with `python -P`, and lets the guard allow that one command. No test is lost (416 names).
+  - PENDING-CHECKS
+  - No locked file, existing test, tolerance or physics was changed.
+- Before it: the Phase 5 **gate review** (2026-12-23) by Claude Opus 5.6: FAIL, no blocker.
+- Before it: Phase 5 **build run** (2026-12-22 and 23), on your orders **D-050** and
+  **D-051**. Its report is `git show b4b19ae:docs/phases/phase-05/NOTES.md`. What follows is as that
+  run left it; D-052 and D-053 are answered since (D-054).
   - **All twelve steps of PLAN.md section 2 are done.** No test, tolerance or locked file was
     changed; nothing is a stub.
   - **RUN on this PC: the 77 locked Rust tests pass in debug and in release, and 9 of 9 Unity
@@ -37,7 +52,7 @@
     `VERDICT: GREEN`, lock code 3059ba8ac36b, one warning: "44 code markers to read". All 44
     are `unsafe` in `crates/phys_ffi` (the C interface reads and writes through the caller's
     pointers); NOTES.md lists them. The five core crates still forbid `unsafe`.
-  - **G5.3, the spike** (`docs/phases/phase-05/SPIKE.md`; D-052, which waits): Unity 6000.3.9f1
+  - **G5.3, the spike** (`docs/phases/phase-05/SPIKE.md`; D-052, accepted since): Unity 6000.3.9f1
     lists a plugin's backend and cannot select it, in the editor and in a built player: no-go.
     Unity 6000.7.1f1 (d6f3d73be958) selects it in the editor and in the built Windows player.
     It then sends 21 different commands for a scene of one `Rigidbody`, one collider and one
@@ -55,8 +70,8 @@
   - **The N-mutations** (a clone outside the project): with the float probe changed in four ways
     its Rust test fails each time; with the panic guard taken out three locked Rust tests fail,
     the Unity editor ends with code 0xC0000409, and that clone's gate check is RED.
-  - **D-053: the 28 choices of the run.** Point 1 departs from the plan and needs your yes or
-    no; 2 to 28 fill gaps.
+  - **D-053: the 28 choices of the run.** Point 1 departs from the plan (your yes: D-054); 2 to 28
+    fill gaps.
   - **The run stood at BLOCKED once, after step 2**, because the guard refused a `touch` of mine
     that named a locked test file. The command did not run and no locked file changed. Your
     answer is D-051. **Eight refusals of the guard in all**, each in NOTES.md, "BLOCKED"; none
