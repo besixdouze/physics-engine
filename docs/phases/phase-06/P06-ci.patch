@@ -1,0 +1,217 @@
+P06-ci.patch: the debug and the release tests as two jobs of each system (Phase 6 plan run, 2026-12-24;
+your order of 2026-12-16, D-046, finding m3 of the Phase 4 gate review). Claude Code did not apply it.
+
+APPLY IT ONLY AFTER THE TEST REVIEW OF PHASE 6.
+
+WHY
+  A job may take 60 minutes. Windows took 23.5, 36:11 and 37:59 minutes in three runs of Phase 4, and
+  25:21 in the last one (run 51597709607 on 1dc09f4, 2026-12-24; Linux 19:39, macOS 21:29). GitHub's
+  machines differ by more than a third for nearly the same work. The tests of Phase 6 add, measured on
+  this PC with 4 of its 12 processors, 3 min 7 s in debug and 23 s in release. On a machine of GitHub
+  that may be about 3 to 6 minutes for both together (INFERENCE; NOT RUN there). The limit is not
+  reached in this phase. The phases after it add more.
+
+WHAT IT CHANGES
+  .github/workflows/ci.yml
+      a) "checks" runs six times instead of three: each system in debug and in release, at the same time,
+         each with 60 minutes of its own.
+      b) Nothing is left out. Format, lint, debug tests, wasm32 build and the gate's self-test are in the
+         debug job; release tests, the native library and the call into it are in the release job; the
+         hash files are uploaded by both. NO TEST, CASE COUNT OR TOLERANCE CHANGES.
+      c) The jobs "machines" and "hashes" know the six names. If GitHub had no machine for one of them,
+         only the files of that build may be missing, and not both of the system. New: if a name in the
+         list is no job of the run, "machines" is red, so a renamed job cannot be excused in silence.
+
+WHAT TO EXPECT (computed from the steps of run 51597709607, NOT RUN)
+      Windows: debug about 18.5 minutes and the new tests, release about 8 minutes. You wait for the
+      longer one. Two things get a little worse: each system is set up twice (about half a minute), and
+      macOS needs two machines, so "no machine" may come more often.
+      One thing gets better: today a red debug test ends the job, and the release tests are not run.
+
+WHAT WAS RUN
+  The two Python programs in the workflow, cut out of the changed file, on made-up answers of GitHub and
+  made-up hash files: 11 cases, all as they should be. The workflow itself: NOT RUN, only GitHub can.
+
+HOW TO APPLY (in your own terminal, in the project folder, with a clean "git status")
+  1. git apply --check docs/phases/phase-06/P06-ci.patch
+  2. git apply docs/phases/phase-06/P06-ci.patch
+  3. lock, together with the other files of this phase (PLAN.md section 0).
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index fe522a9..6bf739e 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -16,6 +16,10 @@
+ # run is green only when every system was compared, and a red `hashes` always means that files
+ # differ or that a system which ran wrote none.
+ #
++# From Phase 6 (docs/phases/phase-06/PLAN.md) the debug and the release tests of a system are two
++# jobs that run at the same time, each with the whole time limit. Every step is in one of them,
++# and every test runs in both.
++#
+ # Protected file (.github/workflows/** in tools/gate/gate.json). Once the user has locked it,
+ # only the user changes it.
+ #
+@@ -35,17 +39,20 @@ env:
+
+ jobs:
+   checks:
+-    name: checks (${{ matrix.os }})
++    name: checks (${{ matrix.os }}, ${{ matrix.build }})
+     runs-on: ${{ matrix.os }}
+     # Every test runs in debug and in release on every system, and none is shortened to save
+-    # time. The limit only ends a job that hangs. (30 until Phase 4.)
++    # time. The limit only ends a job that hangs. (30 until Phase 4; for both builds together
++    # until Phase 6.)
+     timeout-minutes: 60
+     strategy:
+-      # One system failing must not hide the result of the others.
++      # One job failing must not hide the result of the others.
+       fail-fast: false
+       matrix:
+         # windows-latest and ubuntu-latest are x86_64; macos-latest is arm64.
+         os: [windows-latest, ubuntu-latest, macos-latest]
++        # Gate item E2: all tests pass in debug and in release.
++        build: [debug, release]
+     steps:
+       - name: Check out
+         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+@@ -65,19 +72,22 @@ jobs:
+           cargo fmt --version
+
+       - name: Format
++        if: matrix.build == 'debug'
+         run: cargo fmt --all --check
+
+       - name: Lint
++        if: matrix.build == 'debug'
+         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+       - name: Tests (debug)
++        if: matrix.build == 'debug'
+         run: cargo test --workspace --locked --no-fail-fast
+
+-      # Gate item E2: all tests pass in debug and in release.
+       - name: Tests (release)
++        if: matrix.build == 'release'
+         run: cargo test --workspace --release --locked --no-fail-fast
+
+-      # The tests of AT-03-09 wrote one file each in each of the two test steps above
++      # The tests of AT-03-09 wrote one file each in the test step above
+       # (at_03_09_same_hashes_run_against_run in acceptance/tests/p03_determinism.rs, and
+       # at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4 in p04_determinism.rs,
+       # ..._of_phase_5 in p05_determinism.rs: the last through the C interface).
+@@ -87,7 +97,7 @@ jobs:
+         if: always()
+         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+         with:
+-          name: state-hashes-${{ matrix.os }}
++          name: state-hashes-${{ matrix.os }}-${{ matrix.build }}
+           path: |
+             target/tmp/p03-hashes-*.txt
+             target/tmp/p04-hashes-*.txt
+@@ -95,6 +105,7 @@ jobs:
+           if-no-files-found: error
+
+       - name: Build for wasm32
++        if: matrix.build == 'debug'
+         run: cargo build -p phys_wasm --target wasm32-unknown-unknown --locked
+
+       - name: Set up Python
+@@ -103,15 +114,18 @@ jobs:
+           python-version: "3.15"
+
+       - name: Gate self-test
++        if: matrix.build == 'debug'
+         run: python tools/gate/selftest.py
+
+       # CI has no Unity (docs/phases/phase-05/PLAN.md section 9). The rules of the C interface
+       # are tested by the p05 tests above, which link the library into a Rust program. This step
+       # shows that the shared library itself can be built, loaded and called from outside Rust.
+       - name: Build the native library
++        if: matrix.build == 'release'
+         run: cargo build -p phys_ffi --release --locked
+
+       - name: Load the native library and call it
++        if: matrix.build == 'release'
+         shell: python
+         run: |
+           import ctypes
+@@ -137,10 +151,10 @@ jobs:
+           # Version 1.0; code 1 is InvalidHandle.
+           sys.exit(0 if not missing and version == 0x10000 and status == 1 else 1)
+
+-  # Says which systems got no machine, and asks for another try. A job that started and then
++  # Says which jobs got no machine, and asks for another try. A job that started and then
+   # failed, hung or was cancelled is not one of them: that is a result. "Re-run failed jobs"
+   # would repeat it too, so after such a result no other try is asked for. If this job
+-  # cannot read GitHub's record it names no system, and `hashes` then fails on the missing files.
++  # cannot read GitHub's record it names none, and `hashes` then fails on the missing files.
+   machines:
+     name: every system got a machine
+     needs: checks
+@@ -170,10 +184,15 @@ jobs:
+           import subprocess
+           import sys
+
++          # The jobs, and the end of the name of the files that each one writes.
+           SYSTEMS = {
+-              "checks (windows-latest)": "windows-x86_64",
+-              "checks (ubuntu-latest)": "linux-x86_64",
+-              "checks (macos-latest)": "macos-aarch64",
++              f"checks ({machine}, {build})": f"{system}-{build}"
++              for machine, system in (
++                  ("windows-latest", "windows-x86_64"),
++                  ("ubuntu-latest", "linux-x86_64"),
++                  ("macos-latest", "macos-aarch64"),
++              )
++              for build in ("debug", "release")
+           }
+           # GitHub's words on a job that no machine took. With other words a job is not counted
+           # as "never started" and nothing is tried again.
+@@ -190,6 +209,9 @@ jobs:
+           repo, run, attempt = os.environ["GH_REPO"], os.environ["RUN"], int(os.environ["ATTEMPT"])
+           jobs = ask(f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100")["jobs"]
+           not_run, not_good = [], []
++          absent = sorted(set(SYSTEMS) - {job["name"] for job in jobs})
++          if absent:
++              sys.exit(f"The list in this job is out of date: no job is called {', '.join(absent)}.")
+           for job in jobs:
+               if job["name"] not in SYSTEMS:
+                   continue
+@@ -243,7 +265,7 @@ jobs:
+
+       # The whole rule is here, in a locked file. A file that is missing, empty or different
+       # fails the job. The only files that may be missing are those of a system that got no
+-      # machine: the job `machines` is red for it. If such a file is there all the same, from
++      # machine, build by build: the job `machines` is red for it. If one is there all the same, from
+       # an earlier try, it is compared. The lines that all systems agree on are printed in full.
+       - name: Compare the hash files
+         if: always()
+@@ -261,15 +283,15 @@ jobs:
+           FAMILIES = ["p03-hashes", "p04-hashes", "p05-hashes"]
+           # AT-03-09 names four platforms. This workflow builds wasm32 and has no test runner for it.
+           NOT_RUN = ["wasm32, debug and release: built by the checks job, never run (no test runner in CI)"]
+-          # Systems that got no machine in this try.
++          # Systems and builds that got no machine in this try, such as macos-aarch64-debug.
+           NO_MACHINE = os.environ["NO_MACHINE"].split()
+-          NOT_RUN += [f"{system}, debug and release: GitHub gave no machine in this try" for system in NO_MACHINE]
++          NOT_RUN += [f"{job}: GitHub gave no machine in this try" for job in NO_MACHINE]
+
+
+           def compare(family, folder):
+               """Compares the files of one family. Prints what it sees; returns the problems."""
+               expected = [f"{family}-{system}-{build}.txt" for system in SYSTEMS for build in BUILDS]
+-              excused = [f"{family}-{system}-{build}.txt" for system in NO_MACHINE for build in BUILDS]
++              excused = [f"{family}-{job}.txt" for job in NO_MACHINE]
+               first_line = f"{family} format 1"
+               found = {}
+               if folder.is_dir():
+@@ -348,6 +370,6 @@ jobs:
+                   print(f"  - {problem}")
+               sys.exit(1)
+           if NO_MACHINE:
+-              print(f"OK for the systems that ran. NOT COMPARED: {', '.join(NO_MACHINE)}. The job `machines` is red for it.")
++              print(f"OK for the jobs that ran. NOT COMPARED: {', '.join(NO_MACHINE)}. The job `machines` is red for it.")
+               sys.exit(0)
+           print(f"OK: {len(FAMILIES)} families of files, each the same on every system and in both builds.")

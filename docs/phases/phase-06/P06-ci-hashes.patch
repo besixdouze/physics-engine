@@ -1,0 +1,52 @@
+P06-ci-hashes.patch: CI compares the hash files of Phase 6 too (Phase 6 plan run, 2026-12-24; gate item
+E5). Claude Code did not apply it.
+
+APPLY IT AFTER THE TEST REVIEW, AFTER P06-ci.patch, AND NOT BEFORE STEP 8 OF THE BUILD RUN (PLAN.md
+section 2). Until the narrow-phase exists, p06_determinism.rs stops at a stub and writes no file, and the
+job "hashes" would be red for files that cannot be there yet.
+
+WHAT IT CHANGES
+  .github/workflows/ci.yml
+      the upload takes target/tmp/p06-hashes-*.txt, and the job "hashes" compares a fourth family of files:
+      193 lines each, with the bits of everything the narrow-phase returned for pairs of every kind.
+
+WHAT WAS RUN
+  The same 11 cases as for P06-ci.patch, with four families and 24 files: all as they should be. The
+  workflow itself: NOT RUN.
+
+HOW TO APPLY (in your own terminal, in the project folder, with a clean "git status")
+  1. git apply --check docs/phases/phase-06/P06-ci-hashes.patch
+  2. git apply docs/phases/phase-06/P06-ci-hashes.patch
+  3. lock. It must print one line, CHANGED : .github/workflows/ci.yml
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 6bf739e..eaacdc3 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -90,7 +90,8 @@ jobs:
+       # The tests of AT-03-09 wrote one file each in the test step above
+       # (at_03_09_same_hashes_run_against_run in acceptance/tests/p03_determinism.rs, and
+       # at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4 in p04_determinism.rs,
+-      # ..._of_phase_5 in p05_determinism.rs: the last through the C interface).
++      # ..._of_phase_5 in p05_determinism.rs, through the C interface, and ..._on_the_pairs_of_phase_6
++      # in p06_determinism.rs, which hashes what the narrow-phase returns).
+       # The step runs after a failure too, and fails if there is no file at all. One that is
+       # missing among others is found by the job `hashes`.
+       - name: Upload the state hashes
+@@ -102,6 +103,7 @@ jobs:
+             target/tmp/p03-hashes-*.txt
+             target/tmp/p04-hashes-*.txt
+             target/tmp/p05-hashes-*.txt
++            target/tmp/p06-hashes-*.txt
+           if-no-files-found: error
+
+       - name: Build for wasm32
+@@ -280,7 +282,7 @@ jobs:
+           SYSTEMS = ["windows-x86_64", "linux-x86_64", "macos-aarch64"]
+           BUILDS = ["debug", "release"]
+           # One family of files for each phase whose scenes are hashed (docs/ROADMAP.md E5).
+-          FAMILIES = ["p03-hashes", "p04-hashes", "p05-hashes"]
++          FAMILIES = ["p03-hashes", "p04-hashes", "p05-hashes", "p06-hashes"]
+           # AT-03-09 names four platforms. This workflow builds wasm32 and has no test runner for it.
+           NOT_RUN = ["wasm32, debug and release: built by the checks job, never run (no test runner in CI)"]
+           # Systems and builds that got no machine in this try, such as macos-aarch64-debug.
