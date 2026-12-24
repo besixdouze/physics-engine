@@ -86,17 +86,15 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
 - Detail is fetched with `phys_world_last_error(world, &detail)`: for
   `CapacityExceeded` the kind and the count needed; for `BufferTooSmall` the size; for
   `BadImage` the stage and byte offset; for `Panic` the message.
-- The C# wrapper turns statuses into exceptions only in editor and development builds
-  [PROPOSED]. In release builds it returns them, because exceptions allocate.
-  **As built in Phase 5 this is not so, and it waits for the user's answer (D-053, point 1):**
-  the wrapper does the same in every build. A method that has a status to return returns it
-  and never throws (`Step`, `CreateBody`, `CreateShape`, `DestroyBody`, `DestroyShape`,
-  `SetMass`, `ApplyImpulse`). A `PhysException` with the status comes only where there is
-  nothing to return a status in: the constructor of `PhysWorld`, `StateHash`, `ReadStates`,
-  `LastError`, `Dispose`, and the property `PhysWorldBehaviour.World`. The reason: the
-  proposal needs `#if` or `Debug.isDebugBuild` in the package's runtime code, which is code
-  that behaves differently in the editor, where every test runs, than in a player (CLAUDE.md,
-  never 15; `docs/phases/phase-05/PLAN.md` section 9.1 names both words for the gate reviewer).
+- **The C# wrapper does the same in every build** (D-053, point 1; the user's yes, D-054). A
+  method that has a status to return returns it and never throws (`Step`, `CreateBody`,
+  `CreateShape`, `DestroyBody`, `DestroyShape`, `SetMass`, `ApplyImpulse`). A `PhysException`
+  with the status comes only where there is nothing to return a status in: the constructor of
+  `PhysWorld`, `StateHash`, `ReadStates`, `LastError`, `Dispose`, and the property
+  `PhysWorldBehaviour.World`. The first proposal, exceptions in the editor and in development
+  builds only, is dropped: it needs `#if` or `Debug.isDebugBuild` in the package's runtime code,
+  which is code that behaves differently in the editor, where every test runs, than in a player
+  (CLAUDE.md, never 15).
 
 ## 4. Panics
 
@@ -130,7 +128,10 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
   is running returns `Busy`. It is never a data race, even if the host gets it wrong.
 - **Any thread may call**, as long as calls on one world do not overlap. The engine keeps
   no thread-local state.
-- Different worlds are independent and may run on different threads at once.
+- Different worlds are independent and may run on different threads at once. **`Busy` means this
+  same world and no other**, also while other threads make and destroy worlds: the flag and the
+  start number of a place are one atomic number, so a call takes the flag of the world it names
+  or of none (Phase 5 fix run, finding M1; test: `at_05_02_busy_only_from_the_same_world`).
 - The engine starts no threads before Phase 15. After that, a world may own a worker pool
   whose size is a setting; results do not depend on it (`DETERMINISM.md` rule 6).
 - The calling thread's float settings are probed (`DETERMINISM.md` rule 12).

@@ -155,7 +155,9 @@ fn a_dead_handle_beside_a_living_world() {
 // get.
 // Negative checks (N-oracle): thousands of worlds are made in each part, and in the second part
 // thousands of calls have a dead handle. N-mutation, in the fix run: the registry of the build run
-// (commit 6bf0daa) fails; so does today's with either half of that fault put back alone.
+// (commit 6bf0daa) fails. Today's with the search's half of that fault put back fails too (5 runs
+// of 5). With only the dead handle's half put back it failed in 2 runs of 5: that fault needs two
+// threads within a few nanoseconds of each other, so a pass is weak evidence against it alone.
 // It runs in a child, because the worlds belong to the process and other tests of this file would
 // share the 64 places.
 #[test]

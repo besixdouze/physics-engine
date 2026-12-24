@@ -22,7 +22,7 @@ implement, which versions work."
 - A backend that answers nothing is not harmless there: Unity runs on, says "Could not create
   Rigidbody actor" for the body, and **reports a ray hit with a distance that nobody wrote**
   (section 6).
-- The go or no-go for each version is proposed in `docs/DECISIONS.md` (D-052) and waits for you.
+- The go or no-go for each version is D-052 in `docs/DECISIONS.md`, accepted on 2026-12-23 (D-054).
 
 ## 2. The editors and the headers that were read
 

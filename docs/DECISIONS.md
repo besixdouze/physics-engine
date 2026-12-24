@@ -4670,7 +4670,7 @@ is about the lab, not the engine.**
 - Approved by user: **yes (2026-12-22), by the order itself.**
 
 ### D-052: The spike on Unity's physics backend API (G5.3): no-go on 6000.3.9f1; on 6000.7.1f1 the backend is selected, and it is no go yet (2026-12-23)
-- Phase: 5 (build run, step 10). **Proposed by the run; it waits for the user.** The report with
+- Phase: 5 (build run, step 10). Proposed by the run, accepted by the user (D-054). The report with
   every command and log line is `docs/phases/phase-05/SPIKE.md`.
 - Decision (proposed), for each version by itself, by the rule of `PLAN.md` section 10 (go needs
   all three: selected in the editor and in the built Windows player; `A <= E / 4`; nothing on the
@@ -4719,7 +4719,7 @@ is about the lab, not the engine.**
 - Approved by user: **yes (2026-12-23, D-054, point 1).**
 
 ### D-053: Phase 5 build run: what the run chose, and where it departs from the plan (2026-12-23)
-- Phase: 5 (build run). **Proposed by the run; it waits for the user.** Point 1 departs from a
+- Phase: 5 (build run). Proposed by the run, answered by the user (D-054). Point 1 departs from a
   text that was approved (PLAN.md 9.1) and from a proposal of `FFI.md` 3; points 2 to 28 fill
   gaps. The choice that the loader of an image is as strict as the mass call is not here: the
   user answered it in D-051.
