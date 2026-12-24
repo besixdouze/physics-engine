@@ -11,10 +11,15 @@
 // Phase 5 build run).
 
 using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
+
+// For PhysWorld.Living only.
+[assembly: InternalsVisibleTo("PhysicsEngine.Editor")]
 
 namespace PhysicsEngine
 {
@@ -38,6 +43,12 @@ namespace PhysicsEngine
     {
         const int FirstRoom = 16;
 
+        // Every world that was made and not disposed, so that all of them can be freed when the C# side
+        // ends before the process does: the editor does that when it loads the scripts anew
+        // (Editor/FreeWorldsOnReload.cs). Kept in every build, and used by nothing else. Worlds can be
+        // made on any thread, so the list is its own lock.
+        static readonly List<PhysWorld> living = new List<PhysWorld>();
+
         ulong handle;
         ulong tick;
         NativeArray<PhysBodyState> states;
@@ -55,6 +66,19 @@ namespace PhysicsEngine
                 throw new PhysException(status, "phys_world_create returned " + status);
             }
             handle = made;
+            lock (living)
+            {
+                living.Add(this);
+            }
+        }
+
+        /// <summary>The worlds that were made and not disposed, at this moment.</summary>
+        internal static PhysWorld[] Living()
+        {
+            lock (living)
+            {
+                return living.ToArray();
+            }
         }
 
         /// <summary>The C handle: 0 after Dispose.</summary>
@@ -214,6 +238,10 @@ namespace PhysicsEngine
                     throw new PhysException(status, "phys_world_destroy returned " + status);
                 }
                 handle = 0;
+                lock (living)
+                {
+                    living.Remove(this);
+                }
             }
             if (states.IsCreated)
             {

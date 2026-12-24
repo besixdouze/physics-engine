@@ -50,10 +50,12 @@ namespace PhysicsEngine
         public List<PhysShapeSettings> shapes = new List<PhysShapeSettings>();
 
         // The world the body was made in: the field above can be changed while the body lives.
-        PhysWorldBehaviour owner;
-        ulong handle;
-        PhysBodyState state;
-        bool reported;
+        // None of this outlives the body, also not when the editor loads the scripts anew while the game
+        // plays: OnDisable and OnEnable then make a new body.
+        [NonSerialized] PhysWorldBehaviour owner;
+        [NonSerialized] ulong handle;
+        [NonSerialized] PhysBodyState state;
+        [NonSerialized] bool reported;
 
         /// <summary>The C handle, or 0 while there is no body.</summary>
         public ulong Handle
