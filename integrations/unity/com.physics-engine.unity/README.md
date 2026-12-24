@@ -10,7 +10,7 @@ in Rust) and a thin C# layer that calls it. The package name is a placeholder.
 ## What works today, and the test that shows it
 
 The tests are in `Tests/` and run in the editor. `python integrations/unity/run_tests.py` (from
-the root of the repository) builds the library, copies it into the package and runs all nine.
+the root of the repository) builds the library, copies it into the package and runs all twelve.
 
 | What | Test |
 |---|---|
@@ -22,15 +22,17 @@ the root of the repository) builds the library, copies it into the package and r
 | The C# structs have the byte layout of the library's | `AT_05_02_TheVersionAndTheLayoutOfEveryStruct` |
 | 10,000 steps give the same state on Unity's main thread, on a managed thread and on a job worker thread | `AT_05_03_TenThousandStepsOnEachKindOfUnityThread` |
 | The mass of the component is the mass of the body | `AT_05_04_TheMassOfTheComponentIsTheMassOfTheBody` |
+| Scripts that are loaded anew while the game plays free every native world of the package, 72 times in a row, and the scene goes on **with new bodies** (see "When scripts are compiled while the game plays") | `AT_05_02_AScriptReloadFreesEveryWorldAndTheSceneGoesOn`, `AT_05_02_AScriptReloadFreesTheWorldsOfComponentsThatAreOff` |
+| A world component that was never active gives no world, and says why | `AT_05_02_AWorldComponentThatWasNeverActiveGivesNoWorld` |
 
 ## What is not tested
 
 - **A built player**, with Mono or with IL2CPP. Every test runs in the editor.
 - Any platform but Windows x64, any Unity version but 6000.3.9f1. The library is built for
   Windows x64 only (`Plugins/x86_64/phys_ffi.dll`).
-- Scripts that are compiled again while the game plays. What I expect, not tested: the worlds
-  made before are lost to their components and keep their places until the editor is closed
-  (there are 64 places for worlds in a process).
+- A reload of the scripts while another thread is in a call on a world. The package waits up to
+  two seconds for the call to end and otherwise says in the Console that the world was not freed.
+- Play mode with "Reload Domain" switched off in the project settings.
 - Burst-compiled callers.
 - More bodies than the tests use (24), and how long a frame takes. The only timing is of the
   library alone, called from Rust (`docs/benchmarks/BENCHMARKS.md`, section 9): there a step of
@@ -92,6 +94,26 @@ enabled again is a new body, at the Transform's pose of that moment.
 - **Unity's own physics does not see these bodies,** and they do not see it: a `Rigidbody`, a
   collider and `Physics.Raycast` know nothing of them.
 
+### When scripts are compiled while the game plays
+
+The editor then loads all scripts anew. **The motion does not survive that.** The package frees
+its native worlds, each world component makes a new one, and **every body starts again from its
+Transform as it is at that moment, with the velocities and the mass in its fields** (the start
+velocities, not the ones it had). The Console gets one warning for each such reload, whatever the
+number of bodies. A world component that is switched off at that moment has no world, and its
+`Status` is `InvalidHandle`, until it is switched on. A `PhysWorld` that a script of yours made is
+freed too: make it again. A world made through `Native` directly is yours alone: nobody frees it.
+Only the editor loads scripts anew, so none of this happens in a built game.
+
+### When a component has no world
+
+`PhysWorldBehaviour.World` throws a `PhysException` with `InvalidHandle` on a component that was
+never active, because Unity calls `OnDestroy` only on a component that was active once, so nobody
+would free that world. Activate its GameObject first. It throws too after the component was
+destroyed. In both cases `Status` is not `Ok`. (Outside play mode Unity calls neither `Awake` nor
+`OnDestroy`: a world that an editor script takes from a component there is freed at the next
+reload of the scripts, for example when you press Play.)
+
 ## Mass
 
 - **The component's default is 1 kg, as `Rigidbody`'s.** The shapes then only say where the
@@ -117,7 +139,7 @@ editor and in a player:**
   `CreateShape`, `DestroyBody`, `DestroyShape`, `SetMass`, `ApplyImpulse`;
 - a `PhysException` that carries the status comes only where there is nothing to return it in:
   `new PhysWorld(...)`, `StateHash()`, `ReadStates()`, `LastError(...)`, `Dispose()`, and the
-  property `PhysWorldBehaviour.World` while the world cannot be made;
+  property `PhysWorldBehaviour.World` while there can be no world;
 - when a step fails, the world component writes **one** error to the Console, keeps the status
   in `Status` and steps no more. Its bodies stand still.
 

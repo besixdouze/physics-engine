@@ -37,26 +37,39 @@ namespace PhysicsEngine
         /// at Unity's step, so a world with another tick would run at another speed than the game.</summary>
         const double AllowedTickDifference = 1000.0;
 
-        PhysWorld world;
-        PhysStatus status;
-        bool destroyed;
+        // When the editor loads the scripts anew while the game plays, it keeps the private fields of a
+        // component, but for those that say NonSerialized. The world does not live on, so what is said
+        // about it must not either.
+        [NonSerialized] PhysWorld world;
+        [NonSerialized] PhysStatus status;
+        [NonSerialized] bool destroyed;
+        // Kept over such a reload, because Awake does not run again and OnDestroy still will.
+        bool awoken;
         // Looked up by handle only. Its order is used once, in OnDestroy, where it changes nothing.
         readonly Dictionary<ulong, PhysBodyBehaviour> bodies = new Dictionary<ulong, PhysBodyBehaviour>();
 
         /// <summary>The native world, made in Awake, or on first use if that comes earlier, and
-        /// freed in OnDestroy. Throws a PhysException each time while the world cannot be made, and
-        /// after OnDestroy.</summary>
+        /// freed in OnDestroy. Throws a PhysException each time while the world cannot be made, after
+        /// OnDestroy, and on a component that was never active: Unity calls OnDestroy only on one
+        /// whose Awake ran, so nobody would free the world.</summary>
         public PhysWorld World
         {
             get
             {
                 if (world == null)
                 {
-                    if (destroyed)
+                    // A world made in one of these cases would have nobody to free it. (`this == null`:
+                    // Unity destroyed the component. Its name can no longer be asked for then.)
+                    if (destroyed || this == null)
                     {
-                        // A world made now would have nobody to free it.
+                        throw new PhysException(PhysStatus.InvalidHandle, "the world component was destroyed");
+                    }
+                    if (!awoken && !gameObject.activeInHierarchy)
+                    {
                         throw new PhysException(
-                            PhysStatus.InvalidHandle, "the world component '" + name + "' was destroyed");
+                            PhysStatus.InvalidHandle,
+                            "the world component '" + name + "' was never active, so it has no world: activate "
+                            + "its GameObject first");
                     }
                     world = Make();
                     status = PhysStatus.Ok;
@@ -67,10 +80,12 @@ namespace PhysicsEngine
 
         /// <summary>Ok, or what stopped this component: the status with which the world could not be
         /// made, or the one a call in FixedUpdate returned. After such a failure the component has
-        /// logged one error and steps no more.</summary>
+        /// logged one error and steps no more. InvalidHandle while there is no world for another
+        /// reason: never active, destroyed, or switched off when the editor loaded the scripts
+        /// anew.</summary>
         public PhysStatus Status
         {
-            get { return status; }
+            get { return status == PhysStatus.Ok && world == null ? PhysStatus.InvalidHandle : status; }
         }
 
         PhysWorld Make()
@@ -122,7 +137,20 @@ namespace PhysicsEngine
 
         void Awake()
         {
-            if (world != null)
+            awoken = true;
+            MakeIfThereIsNone();
+        }
+
+        // Awake has made the world, or has failed and said so. There is none and no failure only after
+        // the editor loaded the scripts anew: then a component that is on is enabled again, without Awake.
+        void OnEnable()
+        {
+            MakeIfThereIsNone();
+        }
+
+        void MakeIfThereIsNone()
+        {
+            if (world != null || status != PhysStatus.Ok)
             {
                 return;
             }
