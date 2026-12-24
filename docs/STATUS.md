@@ -64,14 +64,13 @@
     line was for; NOTES.md says why you may read that as a breach of "Rules for every run".
   - **The guard does not let me start `integrations/unity/run_tests.py`** (it is a locked file
     and `python` is not read-only). So each try of the Unity tests in this run was a whole gate
-    check, about 85 minutes. A question for you in NOTES.md.
+    check, about 25 minutes. (This line said 85 until the gate review measured it.)
   - **This PC shut down without warning once during the run** (21:34 on 2026-12-22, in the
     first gate check). `git status` and `git fsck` after it were clean but for one edited
     document; the build folder was damaged and was cleaned (`cargo clean -p phys_acceptance`).
-  - **CI:** every push of the run but the last had `[skip ci]` (D-051), so CI has not run on the
-    built code before the last commit. Its result on Windows, Linux and macOS, and the time of
-    the Windows job, are in the run's closing message; a commit cannot hold the result of its
-    own CI run.
+  - **CI:** green on Windows, Linux and macOS on commit a43fa6b (run 51479544111), which has your
+    patch `P05-ci-hashes.patch`: the hash files of Phases 3, 4 and 5 (661, 391 and 169 lines) are
+    identical on the three systems, debug and release.
   - **CI and billing (D-050):** the repository is public now (your word of 2026-12-22), so the
     minutes of GitHub's standard runners are no longer a limit, and the billing message of run
     49911806297 ("recent account payments have failed or your spending limit needs to be
@@ -944,7 +943,9 @@
   - **A refused search** (your answer of 2026-12-10, D-035, point 5): "a refused
     read-only search must be redone with the Grep or Read tool, NOT with a script file.
     A script file to get past the guard is a workaround even when harmless. Not a stop;
-    just use the right tool."
+    just use the right tool." **Said again on 2026-12-23 (D-054, point 3), after a counting
+    script of the Phase 5 build run, which was a breach:** "When the guard refuses a read-only
+    command, use Read or Grep, or drop it."
   - **Copies of a scratch clone** (your rule of 2026-12-10, given when the plan fix run
     4 stood at B10; D-037): "for copies of a scratch clone, do not use tar on a folder
     containing protected file names; if a copy is needed, ask me." So: no `tar` on a
@@ -1334,7 +1335,7 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
 - **After the full release of Unity 7: test it** (your order of 2026-12-22, D-050: "Unity 7 is not
   part of this phase"). Nothing of this project has met Unity 7, and until it is tested no
   document says anything about it. What such a test would hold is not in your order; my
-  suggestion, for you to change: the package's nine Unity tests in it (in a copy of the test
+  suggestion, for you to change: the package's twelve Unity tests in it (in a copy of the test
   project outside the project, because `run_tests.py` starts the editor that the locked
   `ProjectVersion.txt` names), the spike of G5.3 again on its headers
   (`docs/phases/phase-05/SPIKE.md` has the steps), and a line in the package's README for what
@@ -1342,12 +1343,13 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
 - **In the Phase 5 build run** (done on 2026-12-23): PLAN.md section 2 had the steps. The three
   things it was not to forget: the exports are `extern "C"`; no `Vec::with_capacity`, `vec![]`,
   `Box::new` or `collect` is left in a call that a host can reach (NOTES.md has the two
-  searches); **`P05-ci-hashes.patch` is yours to apply: the hash test passes.** G5.3 collected
+  searches); `P05-ci-hashes.patch` (applied by you in a43fa6b). G5.3 collected
   what D-049, point 6, asks: a built Windows player, the size figure, the exact editor builds
   (`SPIKE.md`).
-- **For the Phase 5 gate review:**
+- **For the next Phase 5 gate review** (the first is `P05-gate-REVIEW.md`, FAIL):
   - **D-053, point 1:** the package has no code that differs between the editor and a player,
-    where PLAN.md 9.1 asks for exceptions in the editor only. It waits for the user.
+    where PLAN.md 9.1 asks for exceptions in the editor only. Decided: yes (D-054). The assembly
+    that frees worlds at a script reload is for the editor only, by the order of the fix run.
   - **The scenes U1 and U2 were played without a window.** The picture and the click are the
     user's to see first (E10).
   - **The Unity test of the float settings does not see the probe** (INFERENCE, NOT RUN: on
@@ -1360,9 +1362,25 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     gives 6,641 where the plan had 6,652 for the same commit, and the difference of 11 was not
     found.
   - The benchmark calls the C functions from Rust in one program: no DLL, no C#.
-- **In the Phase 11 plan run, if you say yes to D-052, point 5:** look at Unity's physics
-  backend API again with a plugin that answers the creations, on the Unity version of then.
-  That is a question of scope and is not decided.
+- **In the Phase 11 plan run: look at Unity's physics backend API again** with a plugin that
+  answers the creations, on the Unity version of then (your decision of 2026-12-23, D-054, point 1;
+  D-052, point 5). Until then: no-go on 6000.3.9f1, no go yet on 6000.7.1f1.
+- **In the Phase 11 plan run: what surprises a Unity developer today** (your order of 2026-12-23;
+  found by the Phase 5 gate review, sections 5 and M2). The plan says for each one whether it
+  changes, and names its test. The package's README says each of them now.
+  1. **A body that is disabled and enabled again loses its velocity.** It is a new body, because
+     ABI 1.0 has no call that switches a body off and on (D-053, point 2).
+  2. **`PhysWorld.Dispose` can throw** (`Busy`, when another thread is in a call on that world;
+     D-053, point 6). C# code does not expect that of `Dispose`.
+  3. **One failed step stops the world component for good,** whatever the reason, also one that
+     could pass, such as `Busy` or a full pair list.
+  4. **A `Time.fixedDeltaTime` that is changed during play** (slow motion) is neither followed nor
+     reported. The review: worth an error in the Console.
+  5. **A new shape in the inspector starts with the rotation (0, 0, 0, 0)** and is refused.
+  6. **The scale of a Transform is ignored.**
+  7. **Worlds that survive a script reload with their motion.** Today every reload in Play mode
+     makes the worlds anew, and the bodies start again from their Transforms (fix run, M2). It
+     needs the world's image or its handle kept over the reload.
 - **From Phase 5 on the gate runs the Unity tests** (D-049, point 4; with
   `P05-gate-config.patch`): the gate check needs Unity 6000.3.9f1, the licence, and the test
   project closed. CI has no Unity.

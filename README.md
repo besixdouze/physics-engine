@@ -5,8 +5,8 @@ Unity comes first, Unreal later.
 
 > **Status: early. Bodies move, the engine finds which ones are near each other, and nothing
 > collides yet.** A first Unity package moves such bodies in the Unity editor on Windows. It was
-> built in phase 5, no second reviewer has looked at it yet, and it is a check of the way from
-> Rust into Unity, not something to make a game with. Nothing under "Planned" works today.
+> built in phase 5, it has not passed its gate yet, and it is a check of the way from Rust into
+> Unity, not something to make a game with. Nothing under "Planned" works today.
 
 Every item below names the test that shows it, and says what that test measures.
 - A name that starts with `at_` or `e6_` is a locked acceptance test in `acceptance/tests/`.
@@ -60,7 +60,7 @@ approved on 2026-12-13):
   `at_03_02_compound_without_a_destroyed_part`). A convex hull has at most 64 corners,
   counted on the hull and not on the points given (`at_03_12_bad_numbers_are_refused`).
   **Limit:** what passed its gate takes a body's mass only from its shapes. A mass set
-  directly on a body is built and not yet reviewed (see "Built in phase 5" below).
+  directly on a body is built and not yet approved (see "Built in phase 5" below).
 - **Bodies that move** (crate `phys_world`), at a fixed timestep.
   - Free fall follows the formula of the integrator (semi-implicit Euler) at 30, 60, 120
     and 240 ticks per second (`at_03_01_free_fall_matches_the_integrator`). **Limit:**
@@ -164,9 +164,11 @@ Nothing collides in these scenes, so the numbers say nothing about a scene with 
 
 ## Built in phase 5, not yet through its gate
 
-Built on 2026-12-22 and 23. **No second reviewer has looked at this and it is not approved.**
-Every test named here passed on one Windows PC (x86_64), in a debug and in a release build;
-the Unity tests in the Unity editor 6000.3.9f1 on that PC. Still nothing collides.
+Built on 2026-12-22 and 23. **It is not approved:** a second reviewer found two faults, a false
+`Busy` and worlds that were lost when Unity loaded the scripts anew. Both are fixed since, and
+nobody has reviewed the fixes. Every test named here passed on one Windows PC (x86_64), in a debug
+and in a release build; the Unity tests in the Unity editor 6000.3.9f1 on that PC. Still nothing
+collides.
 
 - **A mass set directly on a body**, with or without shapes, as Unity's `Rigidbody.mass`
   (`BodyMass::Total`, `World::set_body_mass`). With shapes, the shapes say where the mass
@@ -203,13 +205,20 @@ the Unity tests in the Unity editor 6000.3.9f1 on that PC. Still nothing collide
     (`at_05_02_forced_panic`).
   - A full world, and the 65th world of a process, are errors that say what was full
     (`at_05_02_room_and_the_last_error`, `at_05_02_every_world_there_is`). A second call
-    into a world while one is running returns `Busy` (`at_05_02_two_calls_at_once`).
+    into a world while one is running returns `Busy` (`at_05_02_two_calls_at_once`), and nothing
+    else does: threads that make, step and destroy worlds of their own never get it
+    (`at_05_02_busy_only_from_the_same_world`).
+  - The answers a host reads are held too: the type and the enabled bit of a copied state
+    (`at_05_02_the_flags_of_a_copied_state`), and the step's count of bodies outside the world
+    bound (`at_05_02_the_report_counts_the_bodies_out_of_range`).
   - **A thread with other float settings is refused** (another rounding mode, flush to
     zero, denormals are zero) by every call that would change a world, because its results
     would differ from other computers' (`at_05_03_float_environment`).
   - The mass set through C is the mass set in Rust; a mass of 0 there means "from the
     shapes" (`at_05_04_the_c_interface_sets_the_same_mass`). No memory is an error there
-    too (`at_05_05_the_c_interface_without_memory`).
+    too (`at_05_05_the_c_interface_without_memory`). The calls that destroy, read or step ask for
+    no memory at all (`at_05_05_calls_that_take_no_memory`), and a destroyed world gives back
+    every byte it took (`at_05_05_a_destroyed_world_gives_its_memory_back`).
   - **The calls of every frame allocate nothing:** the step and the reading of all bodies
     (`e6_the_calls_of_every_frame_allocate_nothing`).
   - **Limits:** no convex hull (the call answers `Unsupported`), no force or torque (one
@@ -217,12 +226,13 @@ the Unity tests in the Unity editor 6000.3.9f1 on that PC. Still nothing collide
     handles are good in one process only. There is no C header file yet.
 - **The same hashes for scenes driven through the C interface in Unity's axes**, with masses
   that change, pushes, and bodies that come and go: twice in one run, and in a debug and a
-  release build (`at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_5`; two files
-  of 169 lines with the same bytes). **Limit: not compared between systems.** CI does not
-  read this file yet.
+  release build (`at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_5`). The CI job
+  `hashes` compares the files of Windows (x86_64), Linux (x86_64) and macOS (arm64): six files of
+  169 lines, identical in CI run 51479544111, on commit a43fa6b. **Limit:** wasm32 is built and
+  never run.
 - **A Unity package** (`integrations/unity/com.physics-engine.unity`): two components, a world
   and a body, and a thin C# layer with no physics in it. Its README has what it does, how to
-  try it, and its limits. Nine tests in the Unity editor:
+  try it, and its limits. Twelve tests in the Unity editor:
   - A scene is moved by the native library, and tilted bodies spin as Unity's own maths says
     (`AT_05_01_ASceneOfTiltedSpinsFollowsUnitysOwnMaths`,
     `AT_05_01_ThePushedSceneMovesAsTheLibrarySays`,
@@ -235,6 +245,13 @@ the Unity tests in the Unity editor 6000.3.9f1 on that PC. Still nothing collide
   - 10,000 steps give the same state on Unity's main thread, a managed thread and a job
     worker thread (`AT_05_03_TenThousandStepsOnEachKindOfUnityThread`). The mass of the
     component is the mass of the body (`AT_05_04_TheMassOfTheComponentIsTheMassOfTheBody`).
+  - When Unity loads the scripts anew while the game plays, every native world is freed and the
+    scene goes on, 72 times in a row
+    (`AT_05_02_AScriptReloadFreesEveryWorldAndTheSceneGoesOn`,
+    `AT_05_02_AScriptReloadFreesTheWorldsOfComponentsThatAreOff`). **Limit:** the motion is lost:
+    the bodies start again from their Transforms with their start velocities, and the Console
+    says so once for each reload. A world component that was never active gives no world
+    (`AT_05_02_AWorldComponentThatWasNeverActiveGivesNoWorld`).
   - **Limits:** the Unity editor 6000.3.9f1 on Windows x64 and nothing else. **No built
     player was tested**, with Mono or IL2CPP. The native library is not in the repository;
     a script builds it. Unity's own physics (`Rigidbody`, colliders, `Physics.Raycast`) does
