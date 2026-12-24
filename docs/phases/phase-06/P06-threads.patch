@@ -1,0 +1,1206 @@
+P06-threads.patch: finding m-f, the thread test that passed or failed by the clock (Phase 6 plan run,
+2026-12-24; D-055, point 1). Claude Code did not apply it. It was applied and tested in a clone.
+
+APPLY IT ONLY AFTER THE TEST REVIEW OF PHASE 6. Until then it is a proposal.
+
+WHAT IT CHANGES
+  acceptance/tests/p05_threads.rs   (locked)
+      a) at_05_02_busy_only_from_the_same_world keeps its name and its rule (one false refusal is a
+         failure). It no longer runs for 1.5 seconds a part: it makes 6,000,000 worlds in the first
+         part, and in the second 80,000 worlds beside 25,000,000 calls with a dead handle, on every
+         machine. The least it asked for before: 1,000 of each. What it did in 1.5 seconds on this PC
+         with 12 processors: 1.8 to 5.7 million worlds, then 13,200 to 72,823 worlds beside 3.4 to
+         21.8 million dead calls.
+      b) a new test, at_05_02_every_order_of_calls. It runs the library's own registry under two or
+         three scripted threads in every order there is, so a fault in the rule shows every time.
+  acceptance/tests/support/p05_orders.rs   (new; the lock will take it)
+      the part that orders the threads. No new dependency.
+  crates/phys_ffi/src/registry.rs, crates/phys_ffi/src/lib.rs   (not locked)
+      the atomic number of a place becomes a parameter, so that the test can put in one that stops
+      before every touch. The library uses AtomicU64 as before; the rule and its order of swaps and
+      stores are the same. The module becomes public for the test and stays out of the documentation.
+      They are in this patch because the test does not compile without them.
+
+WHAT WAS RUN (docs/phases/phase-06/PLAN.md section 9 has the table)
+  With either half of finding M1 put back into the library's registry, the new test failed in 160 runs
+  of 160: 1, 2, 3 and 12 processors, debug and release, 10 runs of each. With the library as it is it
+  failed in 0 of 80. The old test failed on the right library in 39 runs of 76 with one or two
+  processors (the review's count); the new form of it in 0 of 40 on 1, 2, 3 and 12.
+
+HOW TO APPLY (in your own terminal, in the project folder, with a clean "git status")
+  1. git apply --check docs/phases/phase-06/P06-threads.patch
+  2. git apply docs/phases/phase-06/P06-threads.patch
+  3. cargo test -p phys_acceptance --test p05_threads     it must end with: 2 passed
+  4. lock, together with the other files of this phase (PLAN.md section 0 has the whole list and what
+     the lock has to print). No line may say REMOVED or TEST REMOVED.
+
+diff --git a/acceptance/tests/p05_threads.rs b/acceptance/tests/p05_threads.rs
+index 95e7684..1c8ba76 100644
+--- a/acceptance/tests/p05_threads.rs
++++ b/acceptance/tests/p05_threads.rs
+@@ -1,24 +1,514 @@
+ //! AT-05-02, "two calls at once", the other half (gate item G5.2; `docs/spec/FFI.md` 5; finding
+-//! M1 of `docs/phases/phase-05/P05-gate-REVIEW.md`): `Busy` means that another call is using
+-//! **this same world**, and nothing else. `at_05_02_two_calls_at_once` of `p05_errors.rs` shows
+-//! that two calls on one world are told apart; here a world belongs to one thread, so no call
+-//! of that thread on it may ever be refused.
++//! M1 of `docs/phases/phase-05/P05-gate-REVIEW.md` and finding m-f of `P05-gate-REVIEW-2.md`):
++//! `Busy` means that another call is using **this same world**, and nothing else.
++//! `at_05_02_two_calls_at_once` of `p05_errors.rs` shows that two calls on one world are told
++//! apart; here a world belongs to one thread, so no call of that thread on it may ever be refused.
++//!
++//! Two tests, for two questions:
++//! - `at_05_02_every_order_of_calls`: is the rule right? The registry of the library, the same
++//!   code, runs under two or three scripted threads in every order there is
++//!   (`support/p05_orders.rs`). A fault in the rule shows on every machine, every time.
++//! - `at_05_02_busy_only_from_the_same_world`: does the library keep it with real threads,
++//!   through its C interface? Here a fault shows or not as the threads happen to meet. A pass is
++//!   weak evidence; a failure is a fault.
++//!
++//! Neither reads the clock, and neither passes or fails by the number of processors: every loop
++//! ends after a number of calls that is written here.
+ //!
+ //! Tolerance: none. One false refusal is a failure.
+
+ #[path = "support/p05.rs"]
+ mod p05;
++#[path = "support/p05_orders.rs"]
++mod p05_orders;
+
+ use p05::abi::*;
+ use p05::child;
+-use std::sync::Barrier;
+-use std::sync::atomic::{AtomicU64, Ordering};
+-use std::time::{Duration, Instant};
++use p05_orders::{Orders, Watched, every_order};
++use phys_ffi::convert::Convention;
++use phys_ffi::registry::{Refused, Registry, Word};
++use phys_world::{World, WorldConfig};
++use std::collections::BTreeMap;
++use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
++use std::sync::{Barrier, Mutex, MutexGuard, PoisonError};
++
++// ---------------------------------------------------------------- what is judged
++
++/// A table of worlds. The library's registry is one; the others are wrong on purpose.
++trait Table: Sync {
++    /// A new world, as `phys_world_create` makes it. `entered` is told the place as soon as the
++    /// maker has it. None: no place is free.
++    fn make(&self, entered: &dyn Fn(usize)) -> Option<u64>;
++    /// One call on a world. `entered` is run as soon as the call has the world.
++    fn call(&self, world: u64, entered: &dyn Fn()) -> Result<(), Refused>;
++    /// Ends a world, as `phys_world_destroy` does.
++    fn end(&self, world: u64, entered: &dyn Fn()) -> Result<(), Refused>;
++}
++
++// SAFETY: one number behind a lock, so every thread sees the same one, each call is one step, and
++// who finds a number has seen all that was done before it was written.
++unsafe impl Word for Watched {
++    fn swap_if(&self, from: u64, to: u64) -> Result<(), u64> {
++        Watched::swap_if(self, from, to)
++    }
++
++    fn put(&self, to: u64) {
++        Watched::put(self, to);
++    }
++}
++
++impl Table for Registry<Watched> {
++    fn make(&self, entered: &dyn Fn(usize)) -> Option<u64> {
++        let mut held = self.hold_free()?;
++        entered(held.index());
++        let mut config = WorldConfig::default();
++        config.capacities.bodies = 1;
++        config.capacities.shapes = 1;
++        config.capacities.assets = 0;
++        config.capacities.pairs = 1;
++        let world = World::new(&config).expect("a small world");
++        let handle = held.open(world, Convention::Unity);
++        drop(held);
++        Some(handle)
++    }
++
++    fn call(&self, world: u64, entered: &dyn Fn()) -> Result<(), Refused> {
++        let held = self.hold(world)?;
++        entered();
++        drop(held);
++        Ok(())
++    }
++
++    fn end(&self, world: u64, entered: &dyn Fn()) -> Result<(), Refused> {
++        let mut held = self.hold(world)?;
++        entered();
++        let gone = held.close();
++        drop(held);
++        assert!(gone.is_some(), "a living world is in its place");
++        Ok(())
++    }
++}
++
++/// The rule written a second time, with either half of finding M1 put back. A place's number is
++/// the start of its world times two, plus 1 while somebody uses it.
++///
++/// Each half of the fault is the same mistake: to look at whose the place is, and to take the flag
++/// afterwards, of whoever has the place by then.
++struct Model {
++    places: [Watched; 4],
++    /// The start of the next world of each place. Only who has the place's flag touches it.
++    next: [AtomicU64; 4],
++    search_looks_first: bool,
++    call_looks_first: bool,
++}
++
++impl Model {
++    fn new(search_looks_first: bool, call_looks_first: bool) -> Model {
++        Model {
++            places: Default::default(),
++            next: std::array::from_fn(|_| AtomicU64::new(1)),
++            search_looks_first,
++            call_looks_first,
++        }
++    }
++
++    /// The flag of the place, if the world `start` lives there (0: none).
++    fn take(&self, place: usize, start: u64, looks_first: bool) -> Result<(), Refused> {
++        let number = &self.places[place];
++        let refused = |is: u64| match is / 2 == start {
++            true => Refused::Busy,
++            false => Refused::NoSuchWorld,
++        };
++        if !looks_first {
++            return number.swap_if(2 * start, 2 * start + 1).map_err(refused);
++        }
++        let first = number.look();
++        if first / 2 != start {
++            return Err(Refused::NoSuchWorld);
++        }
++        // The fault: whoever lives here by now, the flag is taken, and only then comes the look
++        // that finds a stranger.
++        let now = number.look() & !1;
++        number.swap_if(now, now + 1).map_err(|_| Refused::Busy)?;
++        if now / 2 != start {
++            number.put(now);
++            return Err(Refused::NoSuchWorld);
++        }
++        Ok(())
++    }
++
++    fn parts(world: u64) -> (usize, u64) {
++        ((world % 4) as usize, world / 4)
++    }
++}
++
++impl Table for Model {
++    fn make(&self, entered: &dyn Fn(usize)) -> Option<u64> {
++        let place = (0..self.places.len())
++            .find(|&place| self.take(place, 0, self.search_looks_first).is_ok())?;
++        entered(place);
++        let start = self.next[place].fetch_add(1, Ordering::Relaxed);
++        self.places[place].put(2 * start);
++        Some(4 * start + place as u64)
++    }
++
++    fn call(&self, world: u64, entered: &dyn Fn()) -> Result<(), Refused> {
++        let (place, start) = Model::parts(world);
++        self.take(place, start, self.call_looks_first)?;
++        entered();
++        self.places[place].put(2 * start);
++        Ok(())
++    }
++
++    fn end(&self, world: u64, entered: &dyn Fn()) -> Result<(), Refused> {
++        let (place, start) = Model::parts(world);
++        self.take(place, start, self.call_looks_first)?;
++        entered();
++        self.places[place].put(0);
++        Ok(())
++    }
++}
++
++// ---------------------------------------------------------------- the rule
++
++/// What a world is at a moment.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Is {
++    Free,
++    /// A call has it.
++    Used,
++    Dead,
++}
++
++/// What the calls of one run were told, or of all runs together.
++#[derive(Clone, Copy, Debug, Default)]
++struct Told {
++    calls: u64,
++    done: u64,
++    busy: u64,
++    dead: u64,
++    /// Of `dead`: another world lived in the place.
++    dead_beside: u64,
++    /// Worlds that were made in a place other than the first, because that was not free.
++    elsewhere: u64,
++}
++
++#[derive(Debug, Default)]
++struct Book {
++    /// For each world its place and everything it was, one after the other.
++    worlds: BTreeMap<u64, (usize, Vec<Is>)>,
++    /// The places in which a world is being made.
++    making: Vec<usize>,
++    told: Told,
++    wrong: Vec<String>,
++}
++
++impl Book {
++    fn lives_in(&self, place: usize) -> bool {
++        self.worlds
++            .values()
++            .any(|(at, was)| *at == place && was.last() != Some(&Is::Dead))
++    }
++}
++
++/// What one run shares: the table, a world that every script knows, and the book. The book is
++/// written in the same turn as the touch that made it true, so it is never behind.
++struct Run<T> {
++    table: T,
++    known: u64,
++    book: Mutex<Book>,
++}
++
++impl<T: Table> Run<T> {
++    /// `lives`: the world that everybody knows is still there when the scripts begin.
++    fn new(table: T, lives: bool) -> Run<T> {
++        let mut run = Run {
++            table,
++            known: 0,
++            book: Mutex::default(),
++        };
++        run.known = run.make().expect("the first world");
++        if !lives {
++            assert!(run.ask(run.known, true), "nobody uses the first world");
++        }
++        run.book().told = Told::default();
++        run
++    }
++
++    fn book(&self) -> MutexGuard<'_, Book> {
++        self.book.lock().unwrap_or_else(PoisonError::into_inner)
++    }
++
++    /// A new world. Rules: there is a place for it, no other world is in that place and no other
++    /// is being made there; no handle comes twice.
++    fn make(&self) -> Option<u64> {
++        let at = AtomicU64::new(u64::MAX);
++        let world = self.table.make(&|place| {
++            at.store(place as u64, Ordering::Relaxed);
++            let mut book = self.book();
++            if book.making.contains(&place) || book.lives_in(place) {
++                book.wrong
++                    .push(format!("place {place} was given to a second world"));
++            }
++            book.making.push(place);
++        });
++        let place = at.into_inner() as usize;
++        let mut book = self.book();
++        book.told.calls += 1;
++        let Some(world) = world else {
++            book.wrong.push("no place for a world".to_owned());
++            return None;
++        };
++        book.told.elsewhere += u64::from(place > 0);
++        book.making.retain(|p| *p != place);
++        if book.worlds.insert(world, (place, vec![Is::Free])).is_some() {
++            book.wrong.push(format!("the handle {world:#x} came twice"));
++        }
++        Some(world)
++    }
++
++    /// A call on a world, or its end. The rule: the answer says what the world was at some moment
++    /// of the call: free, used by another call, or dead. And who gets it is alone with it.
++    fn ask(&self, world: u64, ends: bool) -> bool {
++        let began = self.book().worlds[&world].1.len() - 1;
++        let entered = || {
++            let mut book = self.book();
++            let was = &mut book.worlds.get_mut(&world).expect("a world of this run").1;
++            let before = was.last().copied();
++            was.push(Is::Used);
++            if before != Some(Is::Free) {
++                book.wrong
++                    .push(format!("{world:#x} was given to a call while {before:?}"));
++            }
++        };
++        let answer = match ends {
++            true => self.table.end(world, &entered),
++            false => self.table.call(world, &entered),
++        };
++        let mut book = self.book();
++        book.told.calls += 1;
++        let (place, was) = book.worlds.get_mut(&world).expect("a world of this run");
++        let (place, meanwhile) = (*place, was[began..].to_vec());
++        match answer {
++            Ok(()) => {
++                was.push(if ends { Is::Dead } else { Is::Free });
++                book.told.done += 1;
++            }
++            Err(Refused::Busy) => {
++                book.told.busy += 1;
++                if !meanwhile.contains(&Is::Used) {
++                    book.wrong.push(format!(
++                        "{world:#x} is said to be busy, and it was {meanwhile:?} all the time"
++                    ));
++                }
++            }
++            Err(Refused::NoSuchWorld) => {
++                book.told.dead += 1;
++                book.told.dead_beside += u64::from(book.lives_in(place));
++                if !meanwhile.contains(&Is::Dead) {
++                    book.wrong.push(format!(
++                        "{world:#x} is said to be dead, and it was {meanwhile:?} all the time"
++                    ));
++                }
++            }
++        }
++        answer.is_ok()
++    }
++}
++
++// ---------------------------------------------------------------- the scripts
++
++/// A world of the thread's own: made, used, ended.
++fn own<T: Table>(run: &Run<T>) {
++    if let Some(world) = run.make() {
++        run.ask(world, false);
++        run.ask(world, true);
++    }
++}
++
++/// As `own`, without the end.
++fn make_and_call<T: Table>(run: &Run<T>) {
++    if let Some(world) = run.make() {
++        run.ask(world, false);
++    }
++}
++
++/// Ends the world that everybody knows, in three tries at most: in some orders whoever uses it
++/// never gets its turn.
++fn end_known<T: Table>(run: &Run<T>) -> bool {
++    (0..3).any(|_| run.ask(run.known, true))
++}
++
++/// Ends the world that everybody knows. The next world, of its own, gets the same place.
++fn replace<T: Table>(run: &Run<T>) {
++    if end_known(run) {
++        own(run);
++    }
++}
++
++/// As `replace`, without the end of its own world.
++fn replace_and_call<T: Table>(run: &Run<T>) {
++    if end_known(run) {
++        make_and_call(run);
++    }
++}
++
++/// Two calls with the handle that everybody knows, dead or alive.
++fn call_twice<T: Table>(run: &Run<T>) {
++    run.ask(run.known, false);
++    run.ask(run.known, false);
++}
++
++fn call_once<T: Table>(run: &Run<T>) {
++    run.ask(run.known, false);
++}
++
++/// All that came out of one list of scripts.
++#[derive(Debug, Default)]
++struct Found {
++    orders: Orders,
++    told: Told,
++    /// What was wrong in the last of these orders. Nothing comes after the first that is wrong.
++    wrong: Option<String>,
++}
++
++fn go_through<T: Table>(table: impl Fn() -> T, lives: bool, scripts: &[fn(&Run<T>)]) -> Found {
++    let mut found = Found::default();
++    found.orders = every_order(
++        scripts,
++        || Run::new(table(), lives),
++        |run, panicked| {
++            let mut book = run.book();
++            if let Some(text) = panicked {
++                book.wrong.push(format!("a script panicked: {text}"));
++            }
++            let (all, one) = (&mut found.told, book.told);
++            all.calls += one.calls;
++            all.done += one.done;
++            all.busy += one.busy;
++            all.dead += one.dead;
++            all.dead_beside += one.dead_beside;
++            all.elsewhere += one.elsewhere;
++            if !book.wrong.is_empty() {
++                found.wrong = Some(book.wrong.join("; "));
++            }
++            found.wrong.is_none()
++        },
++    );
++    found
++}
++
++/// The two shortest lists, one for each half of finding M1.
++fn short_lists<T: Table>(table: impl Fn() -> T) -> [(&'static str, Found); 2] {
++    [
++        (
++            "two makers, short",
++            go_through(&table, false, &[make_and_call, make_and_call]),
++        ),
++        (
++            "a dead handle, short",
++            go_through(&table, true, &[replace_and_call, call_once]),
++        ),
++    ]
++}
++
++fn long_lists<T: Table>(table: impl Fn() -> T) -> [(&'static str, Found); 4] {
++    [
++        ("two makers", go_through(&table, false, &[own, own])),
++        (
++            "a dead handle",
++            go_through(&table, true, &[replace, call_twice]),
++        ),
++        (
++            "two callers",
++            go_through(&table, true, &[replace, call_once, call_once]),
++        ),
++        ("a maker more", go_through(&table, true, &[replace, own])),
++    ]
++}
++
++// Catches: a search for a free place that takes the busy flag of a place in which another thread
++// has just opened a world, so that the owner of that world is told `Busy` by its own first call
++// (finding M1, first half); a call with the handle of a destroyed world that does the same to the
++// next world of its place (M1, second half); a place that two makers get; a `Busy` or an
++// `InvalidHandle` that was true at no moment of the call; a flag that is not given back.
++// Negative checks (N-oracle): the rule goes over a second registry first, the test's own. Written
++// right it breaks no rule in any order; with the first half of M1 put back, and with the second, it
++// does, both every time and on every machine. And the library's registry really works through the
++// numbers it is given (a turn for every call at least), and the orders meet every case.
++// N-mutation (P06 plan run, in a clone, on 1, 2, 3 and 12 processors, 10 runs of each in debug and in
++// release): the library's registry with either half put back failed in 160 runs of 160, always with
++// the same words; as it is it failed in 0 of 80.
++#[test]
++fn at_05_02_every_order_of_calls() {
++    let show = |who: &str, lists: &[(&str, Found)]| {
++        for (list, found) in lists {
++            println!("AT-05-02, every order, {who}, {list}: {found:?}");
++        }
++    };
++    let right = || Model::new(false, false);
++    for lists in [&short_lists(right)[..], &long_lists(right)[..]] {
++        show("the rule written again", lists);
++        assert!(
++            lists.iter().all(|(_, found)| found.wrong.is_none()),
++            "N-oracle: a right registry breaks a rule of this test"
++        );
++    }
++    let search = short_lists(|| Model::new(true, false));
++    let call = short_lists(|| Model::new(false, true));
++    show("a search that looks first", &search);
++    show("a call that looks first", &call);
++    for (half, found) in [("first", &search[0].1), ("second", &call[1].1)] {
++        assert!(
++            found.wrong.is_some(),
++            "N-oracle: the {half} half of finding M1 breaks no rule of this test: {found:?}"
++        );
++    }
++
++    let library = || Registry::with_words(Watched::default);
++    let judge = |lists: &[(&str, Found)]| {
++        show("the library", lists);
++        for (list, found) in lists {
++            assert!(
++                found.orders.turns >= found.told.calls,
++                "N-oracle, {list}: the registry does not work through the numbers it was given, so \
++                 the threads were in no order of this test: {found:?}"
++            );
++            assert!(
++                found.wrong.is_none(),
++                "{list}: order {} breaks a rule: {}",
++                found.orders.runs,
++                found.wrong.as_deref().unwrap_or("")
++            );
++        }
++    };
++    // The short ones first: a call that takes more turns than it should is met here, and not after
++    // a hundred thousand orders.
++    judge(&short_lists(library));
++    let library = long_lists(library);
++    judge(&library);
++    let told = |k: usize| library[k].1.told;
++    assert!(
++        told(0).elsewhere > 0
++            && [1, 2]
++                .iter()
++                .all(|&k| told(k).busy > 0 && told(k).dead_beside > 0 && told(k).done > 0),
++        "N-oracle: not every case was met: a second maker, a world in use, a dead handle beside a \
++         living world"
++    );
++}
++
++// ---------------------------------------------------------------- real threads
+
+ const THREADS: usize = 6;
+-/// The length of each part. The first fault this test is for was met about 100,000 times a second
+-/// in a release build.
+-const SECONDS: f64 = 1.5;
++/// The first part: the worlds that each thread makes for itself.
++const WORLDS_EACH: u64 = 1_000_000;
++/// The second part: the rounds, the calls of each thread in a round while the world everybody
++/// knows may live and after it is dead, and the worlds that are made in its place.
++const ROUNDS: u64 = 20_000;
++const CALLS_BEFORE: u64 = 100;
++const CALLS_AFTER: u64 = 250;
++const WORLDS_AFTER: u64 = 4;
+
+ fn small() -> WorldDesc {
+     WorldDesc {
+@@ -38,7 +528,7 @@ struct Seen {
+     busy_destroy: AtomicU64,
+     /// Any answer that no part of this test allows.
+     other: AtomicU64,
+-    /// The second part only: calls whose handle was dead when it was looked at.
++    /// The second part only: calls with a handle that was dead before the call began.
+     dead: AtomicU64,
+ }
+
+@@ -56,6 +546,8 @@ fn end(world: u64, busy: impl Fn(), other: impl Fn()) {
+             BUSY => busy(),
+             _ => return other(),
+         }
++        // On one processor whoever uses the world needs it to go on.
++        std::thread::yield_now();
+     }
+ }
+
+@@ -73,22 +565,23 @@ fn own_world(seen: &Seen) {
+     end(world, || count(&seen.busy_destroy), || count(&seen.other));
+ }
+
+-fn check(seen: &Seen, part: &str) {
++fn check(seen: &Seen, part: &str, worlds: u64, dead: u64) {
+     println!("AT-05-02, {part}: {seen:?}");
+     let get = |n: &AtomicU64| n.load(Ordering::Relaxed);
+-    assert!(
+-        get(&seen.worlds) > 1_000,
+-        "N-oracle, {part}: too few worlds to show anything: {seen:?}"
+-    );
+     assert_eq!(
+         [&seen.busy_step, &seen.busy_destroy, &seen.other].map(get),
+         [0; 3],
+         "{part}: (Busy from a step, Busy from a destroy, any other refusal) on worlds that one \
+          thread alone uses: {seen:?}"
+     );
++    assert_eq!(
++        [&seen.worlds, &seen.dead].map(get),
++        [worlds, dead],
++        "N-oracle, {part}: (worlds, calls with a dead handle): {seen:?}"
++    );
+ }
+
+-/// Runs `body` on every thread, again and again until the part is over.
++/// Runs `body` on every thread; they begin together.
+ fn on_all_threads(body: impl Fn(usize) + Sync) {
+     let start = Barrier::new(THREADS);
+     std::thread::scope(|scope| {
+@@ -96,10 +589,7 @@ fn on_all_threads(body: impl Fn(usize) + Sync) {
+             let (start, body) = (&start, &body);
+             scope.spawn(move || {
+                 start.wait();
+-                let ends = Instant::now() + Duration::from_secs_f64(SECONDS);
+-                while Instant::now() < ends {
+-                    body(thread);
+-                }
++                body(thread);
+             });
+         }
+     });
+@@ -107,57 +597,86 @@ fn on_all_threads(body: impl Fn(usize) + Sync) {
+
+ fn worlds_of_their_own() {
+     let seen = Seen::default();
+-    on_all_threads(|_| own_world(&seen));
+-    check(&seen, "worlds of their own");
++    on_all_threads(|_| (0..WORLDS_EACH).for_each(|_| own_world(&seen)));
++    check(
++        &seen,
++        "worlds of their own",
++        THREADS as u64 * WORLDS_EACH,
++        0,
++    );
+ }
+
+-/// One thread makes a world whose handle everybody knows, and destroys it while the others call
+-/// with that handle. At once it makes a world in the same place that nobody else knows of. A call
+-/// that began with the first handle ends while the second world lives: it must find no world,
+-/// and it must not be in the second one's way.
++/// In every round one thread makes a world whose handle everybody knows, and destroys it while the
++/// others call with that handle. At once it makes worlds in the same place that nobody else knows
++/// of, and the others go on calling. A call that began with the first handle ends while a second
++/// world lives: it must find no world, and it must not be in the second one's way.
++///
++/// The callers stop after `CALLS_BEFORE` calls until the world is dead, so the destroying thread
++/// gets its turn on any machine. After that each has `CALLS_AFTER` calls to make.
+ fn a_dead_handle_beside_a_living_world() {
+     let seen = Seen::default();
+     let known = AtomicU64::new(0);
++    let dead = AtomicBool::new(false);
++    let line = Barrier::new(THREADS);
+     on_all_threads(|thread| {
+-        if thread > 0 {
+-            for _ in 0..100 {
+-                match step(known.load(Ordering::Relaxed)).0 {
+-                    OK | BUSY => {}
+-                    INVALID_HANDLE => count(&seen.dead),
+-                    _ => count(&seen.other),
++        for _ in 0..ROUNDS {
++            if thread > 0 {
++                line.wait();
++                let world = known.load(Ordering::Relaxed);
++                for _ in 0..CALLS_BEFORE {
++                    if dead.load(Ordering::Acquire) {
++                        break;
++                    }
++                    match step(world).0 {
++                        OK | BUSY | INVALID_HANDLE => {}
++                        _ => count(&seen.other),
++                    }
++                }
++                while !dead.load(Ordering::Acquire) {
++                    std::thread::yield_now();
+                 }
++                for _ in 0..CALLS_AFTER {
++                    match step(world).0 {
++                        INVALID_HANDLE => count(&seen.dead),
++                        _ => count(&seen.other),
++                    }
++                }
++                line.wait();
++                continue;
+             }
+-            return;
+-        }
+-        let Ok(world) = try_world(&small()) else {
+-            return count(&seen.other);
+-        };
+-        known.store(world, Ordering::Relaxed);
+-        // Until somebody else has begun to use it, but not for ever.
+-        for _ in 0..200 {
+-            std::hint::spin_loop();
++            match try_world(&small()) {
++                Ok(world) => known.store(world, Ordering::Relaxed),
++                Err(_) => count(&seen.other),
++            }
++            dead.store(false, Ordering::Release);
++            line.wait();
++            // Until somebody else has begun to use it, perhaps.
++            for _ in 0..200 {
++                std::hint::spin_loop();
++            }
++            // `Busy` is right here: the others do use this world.
++            end(known.load(Ordering::Relaxed), || {}, || count(&seen.other));
++            dead.store(true, Ordering::Release);
++            (0..WORLDS_AFTER).for_each(|_| own_world(&seen));
++            line.wait();
+         }
+-        // `Busy` is right here: the others do use this world.
+-        end(world, || {}, || count(&seen.other));
+-        own_world(&seen);
+     });
+-    assert!(
+-        seen.dead.load(Ordering::Relaxed) > 1_000,
+-        "N-oracle: too few calls with a dead handle: {seen:?}"
++    check(
++        &seen,
++        "a dead handle beside a living world",
++        ROUNDS * WORLDS_AFTER,
++        ROUNDS * (THREADS as u64 - 1) * CALLS_AFTER,
+     );
+-    check(&seen, "a dead handle beside a living world");
+ }
+
+-// Catches: a search for a free place that takes the busy flag of a place in which another thread
+-// has just opened a world, so that the owner of that world is told `Busy` by its own first step
+-// (finding M1 of the gate review: about one false `Busy` for 40 worlds); a call with the handle of
+-// a destroyed world that does the same to the next world in its place; a place that two makers
+-// get.
+-// Negative checks (N-oracle): thousands of worlds are made in each part, and in the second part
+-// thousands of calls have a dead handle. N-mutation, in the fix run: the registry of the build run
+-// (commit 6bf0daa) fails. Today's with the search's half of that fault put back fails too (5 runs
+-// of 5). With only the dead handle's half put back it failed in 2 runs of 5: that fault needs two
+-// threads within a few nanoseconds of each other, so a pass is weak evidence against it alone.
++// Catches: what `at_05_02_every_order_of_calls` catches, if it is in the C interface and not in the
++// registry, and if the threads happen to meet. On one processor they hardly ever do.
++// Negative checks (N-oracle): the numbers of worlds and of calls with a dead handle are those that
++// are written here; neither the clock nor the machine can make them smaller.
++// N-mutation (as above, 5 runs of each in debug and in release): the first half of M1 put back
++// failed in every run on 2, 3 and 12 processors and in none on 1; the second half in 2 runs of 10 on
++// 12 and in none on 1, 2 and 3. The library as it is failed in 0 of 40. So this test alone is no
++// proof, and the one above is.
+ // It runs in a child, because the worlds belong to the process and other tests of this file would
+ // share the 64 places.
+ #[test]
+diff --git a/acceptance/tests/support/p05_orders.rs b/acceptance/tests/support/p05_orders.rs
+new file mode 100644
+index 0000000..0b46f6c
+--- /dev/null
++++ b/acceptance/tests/support/p05_orders.rs
+@@ -0,0 +1,222 @@
++//! Runs a few scripted threads in **every order there is**, for the part of AT-05-02 about two
++//! calls at once (`docs/spec/FFI.md` 5; finding m-f of
++//! `docs/phases/phase-05/P05-gate-REVIEW-2.md`).
++//!
++//! The threads share numbers of the type [`Watched`]. Before a thread touches one it stops, and
++//! goes on when it is told to. So one thread runs at a time, from one touch to the next, and the
++//! list of who was told to go on is the whole order of the run. [`every_order`] runs the scripts
++//! again and again, each time with the next list, until there is none left.
++//!
++//! Nothing here depends on the clock, on the number of processors or on chance: a thread waits
++//! until it is told, however long that takes, and the lists are the same on every machine.
++//!
++//! What this cannot show: an order that the processor makes by itself, when it lets one thread
++//! see the writes of another late. Here every write is seen at once. (`Acquire` and `Release` in
++//! `registry.rs` are right by the argument written there; no test of this project shows it.)
++
++use std::cell::RefCell;
++use std::panic::{AssertUnwindSafe, catch_unwind};
++use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
++
++/// A script that touches more numbers than this has no end.
++const MOST_TURNS: usize = 1_000;
++/// The number of orders grows with the power of the number of turns. Above this one the scripts are
++/// too long to go through, which is said and not waited for.
++const MOST_ORDERS: u64 = 200_000;
++
++/// Who runs, and what was decided so far.
++#[derive(Debug, Default)]
++struct State {
++    /// For each thread: it waits to be told.
++    waiting: Vec<bool>,
++    ended: Vec<bool>,
++    turn: Option<usize>,
++    /// The decisions to make first; after them always the first thread that can go on.
++    plan: Vec<usize>,
++    /// Each decision that was made: which of how many.
++    made: Vec<(usize, usize)>,
++}
++
++impl State {
++    /// If every thread waits or has ended, one of those that wait is told to go on.
++    fn decide(&mut self) {
++        let ready: Vec<usize> = (0..self.waiting.len())
++            .filter(|&t| self.waiting[t])
++            .collect();
++        let resting = (0..self.waiting.len()).all(|t| self.waiting[t] || self.ended[t]);
++        if self.turn.is_some() || !resting || ready.is_empty() {
++            return;
++        }
++        assert!(self.made.len() < MOST_TURNS, "a script has no end");
++        let choice = self.plan.get(self.made.len()).copied().unwrap_or(0);
++        self.made.push((choice, ready.len()));
++        self.turn = Some(ready[choice]);
++    }
++}
++
++#[derive(Debug, Default)]
++struct Stage {
++    state: Mutex<State>,
++    moved: Condvar,
++}
++
++impl Stage {
++    /// A script that panics is an answer of the test, not a reason to lose the lock.
++    fn lock(&self) -> MutexGuard<'_, State> {
++        self.state.lock().unwrap_or_else(PoisonError::into_inner)
++    }
++
++    fn wait_for_turn(&self, me: usize) {
++        let mut state = self.lock();
++        if state.turn == Some(me) {
++            state.turn = None;
++        }
++        state.waiting[me] = true;
++        state.decide();
++        self.moved.notify_all();
++        while state.turn != Some(me) {
++            state = self
++                .moved
++                .wait(state)
++                .unwrap_or_else(PoisonError::into_inner);
++        }
++        state.waiting[me] = false;
++    }
++
++    fn end(&self, me: usize) {
++        let mut state = self.lock();
++        if state.turn == Some(me) {
++            state.turn = None;
++        }
++        state.ended[me] = true;
++        state.decide();
++        self.moved.notify_all();
++    }
++}
++
++thread_local! {
++    /// The stage that this thread is on, and its number there. None outside a script.
++    static PLACE: RefCell<Option<(Arc<Stage>, usize)>> = const { RefCell::new(None) };
++}
++
++/// Lets the others go first, as the order of this run wants it.
++fn stop() {
++    let place = PLACE.with_borrow(Clone::clone);
++    if let Some((stage, me)) = place {
++        stage.wait_for_turn(me);
++    }
++}
++
++/// A number that threads share. Outside a script it is a number like any other.
++#[derive(Debug, Default)]
++pub struct Watched(Mutex<u64>);
++
++impl Watched {
++    fn number(&self) -> MutexGuard<'_, u64> {
++        self.0.lock().unwrap_or_else(PoisonError::into_inner)
++    }
++
++    pub fn look(&self) -> u64 {
++        stop();
++        *self.number()
++    }
++
++    /// Makes the number `to` if it is `from`; the error is what it is instead.
++    pub fn swap_if(&self, from: u64, to: u64) -> Result<(), u64> {
++        stop();
++        let mut number = self.number();
++        if *number != from {
++            return Err(*number);
++        }
++        *number = to;
++        Ok(())
++    }
++
++    pub fn put(&self, to: u64) {
++        stop();
++        *self.number() = to;
++    }
++}
++
++/// The number of orders, and of turns in all of them together.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct Orders {
++    pub runs: u64,
++    pub turns: u64,
++}
++
++/// Runs the scripts in every order, or until `judge` says that it has seen enough. `fresh` makes
++/// what one run needs; `judge` looks at it when all scripts have ended, with the message of one that
++/// panicked, if one did, and says whether to go on.
++pub fn every_order<T: Sync>(
++    scripts: &[fn(&T)],
++    fresh: impl Fn() -> T,
++    mut judge: impl FnMut(&T, Option<String>) -> bool,
++) -> Orders {
++    let mut orders = Orders::default();
++    let mut plan = Vec::new();
++    loop {
++        let stage = Arc::new(Stage {
++            state: Mutex::new(State {
++                waiting: vec![false; scripts.len()],
++                ended: vec![false; scripts.len()],
++                plan,
++                ..State::default()
++            }),
++            moved: Condvar::new(),
++        });
++        let shared = fresh();
++        let failed = std::thread::scope(|scope| {
++            let running: Vec<_> = scripts
++                .iter()
++                .enumerate()
++                .map(|(me, script)| {
++                    let (stage, shared) = (stage.clone(), &shared);
++                    scope.spawn(move || {
++                        PLACE.set(Some((stage.clone(), me)));
++                        let ended = catch_unwind(AssertUnwindSafe(|| script(shared)));
++                        PLACE.set(None);
++                        stage.end(me);
++                        ended.err().map(|payload| text_of(payload.as_ref()))
++                    })
++                })
++                .collect();
++            running
++                .into_iter()
++                .filter_map(|thread| thread.join().expect("the script's panic was caught"))
++                .next()
++        });
++        let go_on = judge(&shared, failed);
++        let mut made = std::mem::take(&mut stage.lock().made);
++        orders.runs += 1;
++        orders.turns += made.len() as u64;
++        if !go_on {
++            return orders;
++        }
++        assert!(
++            orders.runs < MOST_ORDERS,
++            "could not test: more than {MOST_ORDERS} orders. A call on a world takes more turns than \
++             these scripts were made for; they have to be shorter."
++        );
++        // The next list: the last decision that has another choice left takes it.
++        while made.last().is_some_and(|(choice, of)| choice + 1 == *of) {
++            made.pop();
++        }
++        let Some(last) = made.last_mut() else {
++            return orders;
++        };
++        last.0 += 1;
++        plan = made.iter().map(|(choice, _)| *choice).collect();
++    }
++}
++
++fn text_of(payload: &(dyn std::any::Any + Send)) -> String {
++    match (
++        payload.downcast_ref::<String>(),
++        payload.downcast_ref::<&str>(),
++    ) {
++        (Some(text), _) => text.clone(),
++        (_, Some(text)) => (*text).to_owned(),
++        _ => "a panic without a text".to_owned(),
++    }
++}
+diff --git a/crates/phys_ffi/src/lib.rs b/crates/phys_ffi/src/lib.rs
+index 4e6bade..4d37f32 100644
+--- a/crates/phys_ffi/src/lib.rs
++++ b/crates/phys_ffi/src/lib.rs
+@@ -33,7 +33,9 @@ mod exports;
+ mod float_env;
+ mod guard;
+ mod handle;
+-mod registry;
++// Public for one acceptance test, which orders its threads (`registry.rs` says why).
++#[doc(hidden)]
++pub mod registry;
+ pub mod types;
+
+ pub use exports::{
+diff --git a/crates/phys_ffi/src/registry.rs b/crates/phys_ffi/src/registry.rs
+index ab28fe9..bfd1e9f 100644
+--- a/crates/phys_ffi/src/registry.rs
++++ b/crates/phys_ffi/src/registry.rs
+@@ -22,6 +22,12 @@
+ //! What different worlds do share is this table of 64 places, and the memory of the process.
+ //!
+ //! A place also keeps the start of its next world, in the entry that the flag protects.
++//!
++//! **The number is a [`Word`], and the library's is an [`AtomicU64`].** Which thread comes when
++//! decides whether a fault in this file shows, and a test cannot order that from outside. So the
++//! acceptance test of this rule (`acceptance/tests/p05_threads.rs`) runs this same code with a word
++//! of its own, which stops before every swap and store and lets the test say who goes next. For
++//! that test alone the module is public, and hidden from the documentation. It is no interface.
+
+ use crate::convert::Convention;
+ use crate::handle::{self, LAST_START, PLACES};
+@@ -105,6 +111,33 @@ impl ErrorRecord {
+     }
+ }
+
++/// What this file needs of the atomic number of a place.
++///
++/// # Safety
++///
++/// Threads are kept apart by it (`Place`), so it has to be one number that every thread sees, and
++/// each of the two calls one step in which nobody else writes. A `swap_if` that succeeds sees all
++/// that was done before the `put` whose number it found.
++pub unsafe trait Word {
++    /// Makes the number `to` if it is `from`. If it is not, nothing changes and the error is what
++    /// it is instead.
++    fn swap_if(&self, from: u64, to: u64) -> Result<(), u64>;
++    /// Writes the number. Only the holder of the busy flag calls this.
++    fn put(&self, to: u64);
++}
++
++// SAFETY: an atomic number, a compare-and-swap that acquires and a store that releases.
++unsafe impl Word for AtomicU64 {
++    fn swap_if(&self, from: u64, to: u64) -> Result<(), u64> {
++        self.compare_exchange(from, to, Ordering::Acquire, Ordering::Relaxed)
++            .map(|_| ())
++    }
++
++    fn put(&self, to: u64) {
++        self.store(to, Ordering::Release);
++    }
++}
++
+ /// What a place holds. Only the holder of the place's busy flag reads or writes it.
+ pub(crate) struct Entry {
+     /// The world, while one lives here.
+@@ -132,11 +165,11 @@ impl Entry {
+     };
+ }
+
+-struct Place {
++struct Place<W> {
+     /// Bits 63 to 32: the start of the world that lives here; 0 while there is none. Bit 0:
+     /// the busy flag. See [`idle`] and [`BUSY`]. While the flag is set only its holder writes
+     /// this number.
+-    owner: AtomicU64,
++    owner: W,
+     entry: UnsafeCell<Entry>,
+ }
+
+@@ -161,26 +194,27 @@ const fn start_of(owner: u64) -> u32 {
+ // most one thread has a reference into `entry` at any time, and the swap and the store order the
+ // accesses of one thread after those of the one before (`Ordering::Acquire` and `Release`). What
+ // moves from thread to thread with the flag is an `Entry`, which is `Send` (the assertion below).
+-unsafe impl Sync for Place {}
++// What this needs of the word is the contract of `Word`.
++unsafe impl<W: Word + Sync> Sync for Place<W> {}
+
+ const _: () = {
+     const fn must_be_send<T: Send>() {}
+     must_be_send::<Entry>();
+ };
+
+-impl Place {
+-    /// A place that never had a world.
+-    const fn empty() -> Place {
++impl<W> Place<W> {
++    /// A place that never had a world. `owner` is 0, which is `idle(0)`.
++    const fn empty(owner: W) -> Place<W> {
+         Place {
+-            owner: AtomicU64::new(idle(0)),
++            owner,
+             entry: UnsafeCell::new(Entry::EMPTY),
+         }
+     }
+ }
+
+ /// All the places. The library has one, [`WORLDS`]; a unit test makes its own.
+-pub(crate) struct Registry {
+-    places: [Place; PLACES],
++pub struct Registry<W = AtomicU64> {
++    places: [Place<W>; PLACES],
+ }
+
+ /// The worlds of this process.
+@@ -188,7 +222,7 @@ pub(crate) static WORLDS: Registry = Registry::new();
+
+ /// Why a handle did not give its world.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+-pub(crate) enum Refused {
++pub enum Refused {
+     /// Null, random, of another kind, or of a world that was destroyed.
+     NoSuchWorld,
+     /// Another call is using this world.
+@@ -197,39 +231,43 @@ pub(crate) enum Refused {
+
+ /// The right to use one place, until it is dropped. Dropping gives the busy flag back, also
+ /// when a panic unwinds through the holder.
+-pub(crate) struct Held<'a> {
+-    place: &'a Place,
++pub struct Held<'a, W: Word = AtomicU64> {
++    place: &'a Place<W>,
+     index: usize,
+     /// The start of the world that lives here now; 0 if there is none. [`Held::open`] and
+     /// [`Held::close`] change it.
+     start: u32,
+ }
+
+-impl Drop for Held<'_> {
++impl<W: Word> Drop for Held<'_, W> {
+     fn drop(&mut self) {
+         // The start and the flag in one store: whoever sees a new world, or none, sees it free.
+-        self.place.owner.store(idle(self.start), Ordering::Release);
++        self.place.owner.put(idle(self.start));
+     }
+ }
+
+ impl Registry {
+     pub(crate) const fn new() -> Registry {
+         Registry {
+-            places: [const { Place::empty() }; PLACES],
++            places: [const { Place::empty(AtomicU64::new(idle(0))) }; PLACES],
++        }
++    }
++}
++
++impl<W: Word> Registry<W> {
++    /// A registry with words of the caller's own, each of which is 0. For the acceptance test.
++    pub fn with_words(mut word: impl FnMut() -> W) -> Registry<W> {
++        Registry {
++            places: core::array::from_fn(|_| Place::empty(word())),
+         }
+     }
+
+     /// Takes the busy flag of a place in which the world of the start `start` lives (0: no
+     /// world) and which nobody is using. If that is not so, nothing changes, not even for a
+     /// moment, and the error is what the place's owner is instead.
+-    fn take(&self, index: usize, start: u32) -> Result<Held<'_>, u64> {
++    fn take(&self, index: usize, start: u32) -> Result<Held<'_, W>, u64> {
+         let place = &self.places[index];
+-        place.owner.compare_exchange(
+-            idle(start),
+-            idle(start) | BUSY,
+-            Ordering::Acquire,
+-            Ordering::Relaxed,
+-        )?;
++        place.owner.swap_if(idle(start), idle(start) | BUSY)?;
+         Ok(Held {
+             place,
+             index,
+@@ -238,7 +276,7 @@ impl Registry {
+     }
+
+     /// The living world that `handle` names, for one call.
+-    pub(crate) fn hold(&self, handle: u64) -> Result<Held<'_>, Refused> {
++    pub fn hold(&self, handle: u64) -> Result<Held<'_, W>, Refused> {
+         let Some((index, start)) = handle::world_parts(handle) else {
+             return Err(Refused::NoSuchWorld);
+         };
+@@ -256,7 +294,7 @@ impl Registry {
+
+     /// A place for a new world: the first that has none, that nobody is using and whose
+     /// starts are not used up. `None` if 64 worlds live, or are being made at this moment.
+-    pub(crate) fn hold_free(&self) -> Option<Held<'_>> {
++    pub fn hold_free(&self) -> Option<Held<'_, W>> {
+         for index in 0..PLACES {
+             let Ok(mut held) = self.take(index, 0) else {
+                 continue;
+@@ -269,9 +307,9 @@ impl Registry {
+     }
+ }
+
+-impl Held<'_> {
++impl<W: Word> Held<'_, W> {
+     /// The number of the place: bits 29 to 24 of every handle into its world.
+-    pub(crate) fn index(&self) -> usize {
++    pub fn index(&self) -> usize {
+         self.index
+     }
+
+@@ -290,7 +328,7 @@ impl Held<'_> {
+     /// Puts a new world into the place, with the start the place kept for it, and returns
+     /// the world's handle. The handle names a living world from the moment this holder is
+     /// dropped; the caller drops it before it gives the handle to anybody.
+-    pub(crate) fn open(&mut self, world: World, convention: Convention) -> u64 {
++    pub fn open(&mut self, world: World, convention: Convention) -> u64 {
+         let entry = self.entry();
+         let start = entry.next_start;
+         *entry = Entry {
+@@ -306,7 +344,7 @@ impl Held<'_> {
+     /// Takes the world out of the place and sets the start of the next one above every
+     /// generation this world gave out. Until this holder is dropped a call on the world is
+     /// `Busy`; from then on every handle into it is dead. The caller drops the world.
+-    pub(crate) fn close(&mut self) -> Option<World> {
++    pub fn close(&mut self) -> Option<World> {
+         let start = self.start;
+         let entry = self.entry();
+         let world = entry.world.take();
