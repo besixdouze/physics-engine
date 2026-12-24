@@ -289,7 +289,7 @@ gravity and kinematic bodies that move by themselves, and the dots come from `Wo
 | **S8 Every pair** | Watch. Ten pairs in a row, one for each combination. The right shape of each moves slowly into the left one and out again. | Dots appear shortly before the shapes meet and lie on their surfaces. Every line points from the left shape to the right one. A sphere has one dot, a lying capsule two, a box on a box four. | Dots in the air or deep inside; a line that jumps to the other side; a pair that never gets a dot. |
 | **S9 A box tilts on a floor** | Watch. The box rocks from its face to an edge, to a corner and back. The button turns it by 45 degrees. | Four dots on the face, two on the edge, one on the corner. While the box rocks slowly a dot keeps its colour. | Dots that change colour while the box hardly moves; three or one on a flat face; flicker between four and two. |
 | **S10 Far away** | Compare the left half and the right half. The left scene is at the origin, the right one is the same 4,000 m away. | Both look the same. | Dots on the right that tremble or stand beside the surface. |
-| **S11 Hard shapes** | Go through them with the button: two crossed needles, two plates, a 5 mm box on a 5 m box, a small box inside a large one, two boxes with parallel edges, a six-sided hull on a floor. | Dots where you would expect to be able to put a finger between the shapes. In the small-in-large case the line shows the shortest way out. The six-sided hull has four dots, and two corners of the hexagon have none. | No dots; a line along a needle instead of across it; a way out through the far side. |
+| **S11 Hard shapes** | Go through them with the button: two crossed needles, two plates, a 5 mm box on a 5 m box, a small box inside a large one, two boxes with parallel edges, a six-sided hull on a floor. | Dots where the two shapes are nearest to each other. In the small-in-large case the line shows the shortest way out. The six-sided hull has four dots, and two corners of the hexagon have none. | No dots; a line along a needle instead of across it; a way out through the far side. |
 | **S12 Casts** | Move the arrow with the keys. A shape is cast along it. | A pale copy stands where the shape first touches, and a line shows the normal. Along a thin wall there is no gap in the hits. | A copy inside the wall, or behind it, or none although the path crosses it. |
 
 Each scene has its texts "todo", "right" and "wrong" in the viewer, like S1 to S7.
@@ -331,7 +331,7 @@ All RUN in a clone. "First half" and "second half" are the two halves of finding
 | first half put back | **80 of 80** | 0 / 10 / 10 / 10 of 10 each |
 | second half put back | **80 of 80** | 0 / 0 / 0 / 2 of 10 each |
 
-- The last column shows why real threads are not enough, whatever the number of calls.
+- The last column shows why real threads alone are not enough: they rarely meet at the right moment.
 - Orders tried: 1,584 for two makers, 70 for a dead handle, 160 for two callers, 6,303 with a third thread.
 - Time: both tests 7.5 s in debug and 4.3 s in release; on one processor up to 23 s.
 - With the patch the 31 unit tests of `phys_ffi` and all p05 tests pass, debug and release (RUN).
