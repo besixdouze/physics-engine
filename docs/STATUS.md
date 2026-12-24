@@ -38,7 +38,10 @@
     `phys_world_destroy`, and two answers that only a unit test reaches.
   - **`P05-fix.patch`** makes the gate run the locked tests once in debug, starts the Unity tests
     with `python -P`, and lets the guard allow that one command. No test is lost (416 names).
-  - PENDING-CHECKS
+  - **The gate check** (`--phase 5 --type fix`): `VERDICT: NEEDS YOUR APPROVAL`, only because the
+    seven new test files are not locked; no RED; lock code 0ffc58d78b6f. 416 workspace tests, 85
+    acceptance tests in debug and in release and 12 Unity tests pass. The same tests pass in a fresh
+    clone with the patch. CI on the last commit is in the run's closing message.
   - No locked file, existing test, tolerance or physics was changed.
 - Before it: the Phase 5 **gate review** (2026-12-23) by Claude Opus 5.6: FAIL, no blocker.
 - Before it: Phase 5 **build run** (2026-12-22 and 23), on your orders **D-050** and

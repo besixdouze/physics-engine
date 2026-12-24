@@ -42,7 +42,31 @@ section 9.
 
 ### The checks
 
-PENDING
+All RUN on this PC on 2026-12-23. **The project**, on commit 838b8b1 (after it only documents
+changed), alone on its line:
+
+    python tools/gate/gate.py check --phase 5 --type fix
+    VERDICT: NEEDS YOUR APPROVAL
+      [approval] New protected files need your review: (the seven that `P05-fix.patch` lists)
+      [warn] 46 code markers to read (see the marker list)
+    Lock code: 0ffc58d78b6f
+
+| Command of the gate | Result |
+|---|---|
+| format; Clippy with `-D warnings` | clean |
+| `workspace-tests` | 416 passed, 0 failed, 0 ignored |
+| `acceptance-debug`; `acceptance-release` | 85 passed each, 0 failed, 0 ignored (77 locked, 8 new) |
+| `unity-tests` | 12 passed (7 EditMode, 5 PlayMode), 0 failed, 0 ignored |
+
+No RED, and no line "Locked files were modified". It is not GREEN because the new test files are not
+locked yet. The 46 markers are `unsafe` in `phys_ffi`: 44 as before, and two
+calls in the new unit test of `exports.rs`.
+
+**A fresh clone of 44fd44f with `P05-fix.patch`:** `git apply --check` passes and the patch applies;
+self-test 142 of 142; `cargo fmt --all --check` and Clippy clean; workspace without the acceptance
+tests 331 passed; acceptance 85 in debug and 85 in release; `python -P
+integrations/unity/run_tests.py`: 12 passed, "UNITY TESTS: PASSED". Nothing failed or was ignored. I
+ran the commands one by one: that clone's own gate check would be RED until the lock is renewed.
 
 ## Review findings handled (fix runs only)
 
