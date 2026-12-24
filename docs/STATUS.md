@@ -1,8 +1,22 @@
 # Status
 
-- Current phase: 6 (narrow-phase for convex shapes). **The plan run is going on (2026-12-24)**, on
-  your order; its decisions are **D-055**. Phase 5 is approved and tagged `phase-05-approved`
-  (commit 735e41d).
+- Current phase: 6 (narrow-phase for convex shapes). **The plan run is done (2026-12-24)**, on your
+  order, **D-055**, by Claude Opus 5.6. Its report is `docs/phases/phase-06/NOTES.md`, the plan
+  `docs/phases/phase-06/PLAN.md`. **Next: the test review** by Claude Fable 5.2. Phase 5 is approved
+  and tagged `phase-05-approved` (commit 735e41d).
+  - **Yours to decide, in one table in PLAN.md section 0.1:** D-056 (build the broad-phase trees again
+    every 10 ticks) and D-057, five points, first the 90% cover of AT-06-02, which no engine with four
+    points can always reach.
+  - **13 new tests** in 6 files. 11 fail at stubs, 2 try the oracles and pass, so **CI is red until the
+    build run**, on those 11 and nothing else. A right engine passes all 13; of 42 wrong ones 40 fail,
+    and the two others are explained (PLAN.md section 15).
+  - **The gate check** (`--phase 6 --type plan`, on ea8b156): `VERDICT: PLAN: REVIEW THE TESTS`, no RED,
+    lock code 2c8d89a605b3. 331 workspace tests and all 85 earlier acceptance tests pass.
+  - **Four patches for you, all only after the test review:** `P06-threads.patch` (finding m-f, K22),
+    `P06-accept.patch`, `P06-ci.patch`, and after step 8 of the build run `P06-ci-hashes.patch`. After
+    the first three the lock must take 110 files and 99 tests (PLAN.md section 0.3).
+  - **The time budget is a goal:** 2.0 ms for the narrow-phase of the 8 ms. The best trial needs 4.3 ms
+    for a mixed block of 1,000 bodies and 10.8 ms for boxes only (PLAN.md section 6).
 
   What exists: everything of Phases 3 to 5 (the world, the step, the image, the state hash,
   rollback, `FixedStep`, candidate pairs, capacities, the world bound, queries, the viewer; a mass
@@ -1132,7 +1146,7 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | K19 | **Phase 3 has no world bound** (your decision of 2026-12-09, D-034; review finding M1). The loader of an image requires a position to be finite and nothing more; a body at `f32::MAX` loads. `NETCODE.md` 6 asks for "a stated world bound". **No Phase 3 test depends on the missing bound any more** (your decision of 2026-12-10, D-036; second review, finding M3): AT-03-12 poisons a world with the body at the origin, a velocity of `-f32::MAX` and a gravity scale of `f32::MAX`. RUN: the reviewer's throwaway engine with a loader that refuses a body beyond 4 km passes all 31 tests. The unlock that this row planned until then is removed | `NETCODE.md` 6; D-016 (working range 4 km from the origin); D-036 | **Phase 4**, the phase that adds the broad-phase, enforces the bound. Nothing of Phase 3 has to be unlocked for it. **Decided by you on 2026-12-14 (D-042, point 2): commands refuse a position outside the cube of 4,000 m; a step and the loader count such a body and do not touch it; "any image the engine writes, its loader must accept". `NETCODE.md` 6 says so now. Built in the Phase 4 build run (2026-12-15); the five tests of `p04_bound.rs` (AT-04-05) pass. The Phase 4 gate closes this row** |
 | K20 | **A math module made of `std` calls fails no test on one computer** (second test review, finding m3; BLOCKED B6 of the plan fix run 3; accepted by you on 2026-12-10, D-037). On one computer a platform's `sin` is a correct function within AT-03-03's 2 ulp; what is wrong with it is that another platform's library may give other bits. RUN in the plan fix runs 3 and 4: the reviewer's fake with the nine `f32` std calls passes all 31 tests in debug and in release, and so does the reviewer's own engine, whose math module is `f64` std calls rounded to `f32`. **The guards are the lint and the CI comparison** (your words: "the lint and the cross-platform CI comparison (P03-ci.patch, applied when AT-03-09 first passes)"). RUN: Clippy with the gate's lint list names each of the fake's nine calls. Until the CI patch is applied, the lint alone stands between the engine and `std` math; and the CI job compares Windows, Linux and macOS, not wasm32 (K18) | D-036 ("What could not be shown"); D-037, point 1; PLAN.md, R15; BC-40 and BC-44 | **Phase 3 build run:** the lint runs in every gate check; the CI comparison starts when you apply `P03-ci.patch`. **Phase 17** for wasm32 (K18). A test on one computer would need correctly rounded results (a change of AT-03-03's tolerance and of scope) and is not planned. **Build run, 2026-12-11: the module is the `msun` port and calls no `std` math; the lint passes; you applied the CI patch (commit 2105d83); the comparison passed on its first run (48838042546): Windows, Linux and macOS, debug and release, identical** |
 | K21 | **A dynamic body with no shape has no mass. It falls under gravity, and a force, a torque or an impulse on it returns the error `Unsupported` and changes nothing** (your decision of 2026-12-13, D-039, after the gate review's finding M3; until then the call returned `Ok`). Density is stored on each shape and mass is derived from the shapes (D-033), so a body without a shape has nothing to derive it from. **Your remark of 2026-12-11: "in Unity a Rigidbody with no collider still responds to forces with its set mass, so this may need an explicit mass in a later phase."** A Unity developer who makes a Rigidbody first and adds colliders later, or uses one with no collider at all (a joint anchor), gets an error from `AddForce` until then. **An explicit mass is planned** (your decision of 2026-12-13): a mass that the host sets on a body, with or without shapes, like Unity's `Rigidbody.mass`. It is not built | D-039; D-038 b; `ARCHITECTURE.md` 6; `MATH.md` 2.4; unit test `phys_world` `world::tests::a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing` | **Phase 5 [PROPOSED by the fix run; `ROADMAP.md` names no phase for it; yours to confirm or move].** Why Phase 5: it has the first C interface, and an explicit mass is new state in the image and the hash (`SNAPSHOT.md` 4, a new image format version) and a change of D-033, cheaper before that interface is fixed. It must exist before the Unity package (Phase 11) and before a body with no collider is used as a joint anchor (Phase 12). The Phase 5 plan run writes its rule (a mass with the centre and inertia from the shapes, or all three set) and its locked test; the item is under "Reminders by phase". **Planned, 2026-12-16: the rule is in `docs/phases/phase-05/PLAN.md` section 6 (D-048, points 1 to 3, accepted), the tests are in `p05_mass.rs`. The Phase 5 build run builds it** **Closed: built, and approved with Phase 5 (2026-12-24)** |
-| K22 | **The locked thread test passes or fails by the clock and by the number of processors** (finding m-f of the second Phase 5 gate review). `at_05_02_busy_only_from_the_same_world` fails on the right code in 39 runs of 76 with one or two processors, and never sees the fault it is for there; with three it does not see the rarer half of it. With three or more it never failed on the right code (0 of 138, and 18 of 18 in CI) | `docs/phases/phase-05/P05-gate-REVIEW-2.md` 4.3; D-055, point 1 (minor) | **Phase 6** (D-055): a patch of the Phase 6 plan run, for you to apply after the test review |
+| K22 | **The locked thread test passes or fails by the clock and by the number of processors** (finding m-f of the second Phase 5 gate review). `at_05_02_busy_only_from_the_same_world` fails on the right code in 39 runs of 76 with one or two processors, and never sees the fault it is for there; with three it does not see the rarer half of it. With three or more it never failed on the right code (0 of 138, and 18 of 18 in CI) | `docs/phases/phase-05/P05-gate-REVIEW-2.md` 4.3; D-055, point 1 (minor) | **Phase 6** (D-055): `docs/phases/phase-06/P06-threads.patch`, for you to apply after the test review; open until then |
 | K23 | **`phys_world_create` can answer `CapacityExceeded` although a place is free,** while another create, also one that is then refused, holds the last of the 64 (m-a). Nothing is lost; the next try succeeds | the review, section 2, trial 3; `docs/spec/FFI.md` 5; both READMEs | **Phase 11 [PROPOSED; yours to confirm]**, the plan that fixes the C interface for others |
 | K24 | **What no locked test of Phase 5 catches** (m-e): the asleep bit and `retired_slots` in the C layer, and a used-up place that is opened again (unit tests only, and those are not locked); the panic guards of `phys_world_create` and `phys_world_destroy` (nothing). And `at_05_02_two_calls_at_once` hangs instead of failing if every refused call says `InvalidHandle` | the review, sections 4.1 and 4.2 | **Phase 11 [PROPOSED; yours to confirm]** for the asleep bit, when the interface gets a call that puts a body to sleep, and for the hang; the rest stays a limit |
 | K25 | **`python -P` does not keep `PYTHONPATH` out** (m-c): a folder named in that variable can still replace a module for `run_tests.py` in the gate. `python -I` would close it. Your outside gate, started from your own terminal, is not touched by it unless your own environment sets the variable | the review, section 5 | **Open: yours.** The change is in two locked files, `gate.json` and the guard's one allowed text, with the self-test. Not made and not in a patch, because no order asks for it |
@@ -1329,9 +1343,22 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     code and with a raw file; what the processor's caches have to do with it.
   - **Why before Phase 6:** the goal is 8 ms for a step of 1,000 awake bodies
     (`BENCHMARKS.md` section 3). Contacts and the solver have to fit into it too.
+- **In the Phase 6 build run** (PLAN.md section 2 has its 13 steps):
+  - From step 8 on `p06_determinism.rs` writes its hash file. The run tells you, and you apply
+    `P06-ci-hashes.patch`.
+  - It tells you before it goes on if the mixed block of PLAN.md section 6 takes more than 4 ms, or a
+    touching pair of 64-corner hulls more than 20 microseconds. The second is what D-012 names as a
+    reason to change the method.
+  - It writes the changed rules of D-057, point 2, into `MATH.md`, if you approved them.
+- In Phase 8: contacts with impulses become state (image, hash and snapshot in the same run), and the
+  counts of searches at their limit go into the `StepReport`. **Two equal boxes exactly on top of each
+  other** have corners of both at one place, and the last bit decides which one names a contact point
+  (PLAN.md of Phase 6, 4.6). Warm starting has to stand that.
 - **In the Phase 6 plan run: propose a CI change before the time limit is reached** (your
-  order of 2026-12-16, D-046; finding m3 of the Phase 4 gate review). The workflow is a locked
-  file, so the plan makes a patch and you apply it.
+  order of 2026-12-16, D-046; finding m3 of the Phase 4 gate review): **done on 2026-12-24,
+  `docs/phases/phase-06/P06-ci.patch`**, for you to apply after the test review. The debug and the
+  release tests of a system become two jobs. The last Windows time was 25 min 21 s (run 51597709607).
+  What the item said before:
   - The limit is 60 minutes for each system (`timeout-minutes`, your patch of 2026-12-15).
     Windows is the slowest:
 
