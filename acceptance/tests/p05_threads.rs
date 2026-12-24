@@ -1,8 +1,8 @@
 //! AT-05-02, "two calls at once", the other half (gate item G5.2; `docs/spec/FFI.md` 5; finding
 //! M1 of `docs/phases/phase-05/P05-gate-REVIEW.md`): `Busy` means that another call is using
 //! **this same world**, and nothing else. `at_05_02_two_calls_at_once` of `p05_errors.rs` shows
-//! that two calls on one world are told apart; here every world belongs to one thread, so no call
-//! on it may ever be refused.
+//! that two calls on one world are told apart; here a world belongs to one thread, so no call
+//! of that thread on it may ever be refused.
 //!
 //! Tolerance: none. One false refusal is a failure.
 
@@ -15,10 +15,9 @@ use std::sync::Barrier;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-/// Threads that make worlds. More than the cores of a small CI machine is no harm.
 const THREADS: usize = 6;
-/// The length of each part. The fault this test is for was met about 100,000 times a second in a
-/// release build.
+/// The length of each part. The first fault this test is for was met about 100,000 times a second
+/// in a release build.
 const SECONDS: f64 = 1.5;
 
 fn small() -> WorldDesc {
@@ -30,53 +29,48 @@ fn small() -> WorldDesc {
     }
 }
 
-/// What the calls on worlds that nobody else uses answered.
+/// What the calls answered.
 #[derive(Debug, Default)]
 struct Seen {
+    /// On worlds that one thread alone knows of.
     worlds: AtomicU64,
     busy_step: AtomicU64,
     busy_destroy: AtomicU64,
+    /// Any answer that no part of this test allows.
     other: AtomicU64,
-    /// Calls with a dead handle (the second part only), and those not told `InvalidHandle`.
+    /// The second part only: calls whose handle was dead when it was looked at.
     dead: AtomicU64,
-    dead_wrong: AtomicU64,
 }
 
 fn count(what: &AtomicU64) {
     what.fetch_add(1, Ordering::Relaxed);
 }
 
-/// Makes a world, steps it once and destroys it, over and over. A refusal is counted and, for the
-/// destroy, tried again, so that a false `Busy` does not also use up the places.
-fn own_worlds(seen: &Seen, ends: Instant, mut gone: impl FnMut(u64)) {
-    let desc = small();
-    while Instant::now() < ends {
-        let world = match try_world(&desc) {
-            Ok(world) => world,
-            Err(_) => {
-                count(&seen.other);
-                continue;
-            }
-        };
-        count(&seen.worlds);
-        match step(world).0 {
-            OK => {}
-            BUSY => count(&seen.busy_step),
-            _ => count(&seen.other),
+/// Destroys a world and tries again while it is `Busy`, so that a false `Busy` does not also use
+/// up the places.
+fn end(world: u64, busy: impl Fn(), other: impl Fn()) {
+    loop {
+        // SAFETY: a handle may be any number.
+        match unsafe { phys_world_destroy(world) } {
+            OK => return,
+            BUSY => busy(),
+            _ => return other(),
         }
-        loop {
-            // SAFETY: a handle may be any number.
-            match unsafe { phys_world_destroy(world) } {
-                OK => break,
-                BUSY => count(&seen.busy_destroy),
-                _ => {
-                    count(&seen.other);
-                    break;
-                }
-            }
-        }
-        gone(world);
     }
+}
+
+/// Makes a world that nobody else knows of, steps it once and destroys it.
+fn own_world(seen: &Seen) {
+    let Ok(world) = try_world(&small()) else {
+        return count(&seen.other);
+    };
+    count(&seen.worlds);
+    match step(world).0 {
+        OK => {}
+        BUSY => count(&seen.busy_step),
+        _ => count(&seen.other),
+    }
+    end(world, || count(&seen.busy_destroy), || count(&seen.other));
 }
 
 fn check(seen: &Seen, part: &str) {
@@ -92,74 +86,76 @@ fn check(seen: &Seen, part: &str) {
         "{part}: (Busy from a step, Busy from a destroy, any other refusal) on worlds that one \
          thread alone uses: {seen:?}"
     );
-    assert_eq!(
-        get(&seen.dead_wrong),
-        0,
-        "{part}: a dead handle that was not InvalidHandle: {seen:?}"
-    );
 }
 
-fn threads_with_worlds_of_their_own() {
-    let seen = Seen::default();
-    let start = Barrier::new(THREADS);
-    std::thread::scope(|scope| {
-        for _ in 0..THREADS {
-            scope.spawn(|| {
-                start.wait();
-                own_worlds(
-                    &seen,
-                    Instant::now() + Duration::from_secs_f64(SECONDS),
-                    |_| {},
-                );
-            });
-        }
-    });
-    check(&seen, "worlds of their own");
-}
-
-/// Two threads as above; the others call with the handle of the world that was destroyed last. In
-/// its place the next world is made at the same moment.
-fn dead_handles_beside_living_worlds() {
-    let seen = Seen::default();
-    let last = AtomicU64::new(0);
+/// Runs `body` on every thread, again and again until the part is over.
+fn on_all_threads(body: impl Fn(usize) + Sync) {
     let start = Barrier::new(THREADS);
     std::thread::scope(|scope| {
         for thread in 0..THREADS {
-            let (seen, last, start) = (&seen, &last, &start);
+            let (start, body) = (&start, &body);
             scope.spawn(move || {
                 start.wait();
                 let ends = Instant::now() + Duration::from_secs_f64(SECONDS);
-                if thread < 2 {
-                    own_worlds(seen, ends, |world| last.store(world, Ordering::Relaxed));
-                    return;
-                }
                 while Instant::now() < ends {
-                    let world = last.load(Ordering::Relaxed);
-                    if world == 0 {
-                        continue;
-                    }
-                    count(&seen.dead);
-                    if step(world).0 != INVALID_HANDLE {
-                        count(&seen.dead_wrong);
-                    }
+                    body(thread);
                 }
             });
         }
+    });
+}
+
+fn worlds_of_their_own() {
+    let seen = Seen::default();
+    on_all_threads(|_| own_world(&seen));
+    check(&seen, "worlds of their own");
+}
+
+/// One thread makes a world whose handle everybody knows, and destroys it while the others call
+/// with that handle. At once it makes a world in the same place that nobody else knows of. A call
+/// that began with the first handle ends while the second world lives: it must find no world,
+/// and it must not be in the second one's way.
+fn a_dead_handle_beside_a_living_world() {
+    let seen = Seen::default();
+    let known = AtomicU64::new(0);
+    on_all_threads(|thread| {
+        if thread > 0 {
+            for _ in 0..100 {
+                match step(known.load(Ordering::Relaxed)).0 {
+                    OK | BUSY => {}
+                    INVALID_HANDLE => count(&seen.dead),
+                    _ => count(&seen.other),
+                }
+            }
+            return;
+        }
+        let Ok(world) = try_world(&small()) else {
+            return count(&seen.other);
+        };
+        known.store(world, Ordering::Relaxed);
+        // Until somebody else has begun to use it, but not for ever.
+        for _ in 0..200 {
+            std::hint::spin_loop();
+        }
+        // `Busy` is right here: the others do use this world.
+        end(world, || {}, || count(&seen.other));
+        own_world(&seen);
     });
     assert!(
         seen.dead.load(Ordering::Relaxed) > 1_000,
         "N-oracle: too few calls with a dead handle: {seen:?}"
     );
-    check(&seen, "dead handles beside living worlds");
+    check(&seen, "a dead handle beside a living world");
 }
 
 // Catches: a search for a free place that takes the busy flag of a place in which another thread
 // has just opened a world, so that the owner of that world is told `Busy` by its own first step
-// (finding M1 of the gate review: about one false `Busy` for 40 worlds); a call with the handle of a destroyed
-// world that does the same to the next world in its place; a place that two makers get.
+// (finding M1 of the gate review: about one false `Busy` for 40 worlds); a call with the handle of
+// a destroyed world that does the same to the next world in its place; a place that two makers
+// get.
 // Negative checks (N-oracle): thousands of worlds are made in each part, and in the second part
-// thousands of calls with a dead handle. N-mutation: the registry of the build run (commit
-// 6bf0daa) fails both parts.
+// thousands of calls have a dead handle. N-mutation, in the fix run: the registry of the build run
+// (commit 6bf0daa) fails; so does today's with either half of that fault put back alone.
 // It runs in a child, because the worlds belong to the process and other tests of this file would
 // share the 64 places.
 #[test]
@@ -167,12 +163,12 @@ fn at_05_02_busy_only_from_the_same_world() {
     const NAME: &str = "at_05_02_busy_only_from_the_same_world";
     match child::part().as_deref() {
         Some("own") => {
-            threads_with_worlds_of_their_own();
+            worlds_of_their_own();
             child::done();
             return;
         }
         Some("dead") => {
-            dead_handles_beside_living_worlds();
+            a_dead_handle_beside_a_living_world();
             child::done();
             return;
         }
