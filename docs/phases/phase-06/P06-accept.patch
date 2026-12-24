@@ -1,0 +1,97 @@
+P06-accept.patch: what the texts of AT-05-02, 06-01, 06-02, 06-03 and 06-05 leave open (Phase 6 plan
+run, 2026-12-24; BC-60 to BC-62 in docs/research/BRIEF_CHANGES.md). Claude Code did not apply it.
+
+APPLY IT ONLY AFTER THE TEST REVIEW OF PHASE 6, and only if you say yes to D-057, point 1.
+
+WHAT IT CHANGES
+  docs/spec/ACCEPTANCE.md, words only. No tolerance gets wider and no range or count gets smaller,
+  with one exception that you have to look at: AT-06-02's "90% of the true contact polygon's area".
+  Four points cannot cover 90% of every polygon (67% of a regular hexagon), so no engine can pass
+  that text. The patch keeps the 90% wherever four points can reach it and says what holds where they
+  cannot. The tests of this phase already work that way and print how many pairs it is about.
+  Without the patch nothing else breaks: no program reads this file.
+
+HOW TO APPLY (in your own terminal, in the project folder, with a clean "git status")
+  1. git apply --check docs/phases/phase-06/P06-accept.patch
+  2. git apply docs/phases/phase-06/P06-accept.patch
+  3. lock, together with the other files of this phase (PLAN.md section 0).
+
+diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
+index 7caf4c3..744461b 100644
+--- a/docs/spec/ACCEPTANCE.md
++++ b/docs/spec/ACCEPTANCE.md
+@@ -1174,12 +1174,15 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+   worlds alive, so that the place is used again at once, 120 rounds for each seed with
+   bodies and shapes that come and go, then 70,000 worlds in one place, then three worlds one
+   after the other whose one slot is used 70,000 times (more than 16 bits can count, both
+-  ways). Calls with two faults, along the documented order of the checks.
++  ways). Calls with two faults, along the documented order of the checks. Calls that meet:
++  two and three threads that make, use and end worlds, in every order of their steps, and
++  six real threads with a fixed number of calls; neither goes by the clock.
+ - Expected: `phys_debug_force_panic` returns the `Panic` code; the editor is still running;
+   that world reports `WorldPoisoned` afterwards and the other world still works. Every bad
+   handle returns `InvalidHandle`. A handle of a destroyed world is refused by every later
+   world of the process, however many there were; no handle is ever given twice. Of two
+-  faults the one that is checked first is reported. Never a crash.
++  faults the one that is checked first is reported. `Busy` only if another call used that
++  same world at some moment of the call. Never a crash.
+ - Tolerance: none. Reason: a crash or a wrong code is a failure outright.
+ - Catches: a panic that crosses the C boundary; an index used without a check; a body of a
+   destroyed world that is taken for a body of the next one.
+@@ -1256,8 +1259,11 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+ - Step and platforms: no stepping; all four.
+ - Ranges: sizes 0.02 to 5 m; relative poses from clearly apart to deeply overlapping; the
+   special cases of BRIEF section 9 are generated on purpose: just touching, one inside the
+-  other, parallel edges, needles and flat plates (aspect 50), size ratio up to 1e3.
+-- Expected: overlapping: depth and normal from the overlap checker. Apart (fix run, review
++  other, parallel edges, needles and flat plates (aspect 50), size ratio up to 1e3 (there
++  the small shape is down to 5 mm).
++- Expected: overlapping: depth and normal from the overlap checker, for the function that
++  returns the least depth; the points of the contact function may lie along a face whose
++  depth is worse by at most what `MATH.md` 6.4 allows. Apart (fix run, review
+   finding R17; unreviewed; the first text took the separation from the overlap checker,
+   which gives none): the engine's distance function (`MATH.md` 6.3, the one behind
+   closest-point queries and sweeps) returns the distance oracle's separation. The contact
+@@ -1277,7 +1283,11 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+ - Ranges: sizes as AT-06-01; random poses; for the stability part, the pair is moved by
+   less than 1 mm and 0.1 degree.
+ - Expected: face contacts give 3 or 4 points whose convex hull covers at least 90% of the
+-  true contact polygon's area (the oracle clips in `f64`); every point is within 1e-4 m of
++  true contact polygon's area (the oracle clips in `f64`); where no four corners of that
++  polygon can cover 90% of it (a regular hexagon: 67%, an octagon: 71%), at least 90% of the
++  most that four of them can cover, one of them as deep as any. An edge on a face: the points
++  level with it, within 1e-4 m, span at least 90% of the length that lies there. Every point
++  is within 1e-4 m of
+   both surfaces' contact region; point count never above 4. Stability: after the small
+   move the same feature IDs come back for at least 95% of the points.
+ - Tolerance: the 90%, 1e-4 m and 95% above [PROPOSED]. Reason: four points cannot cover
+@@ -1290,7 +1300,7 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+ - Setup: the narrow-phase functions called directly, under a wall-clock guard.
+ - Step and platforms: no stepping; all four.
+ - Ranges: 1e6 random and adversarial pairs (near-degenerate, huge size ratios, subnormal
+-  sizes).
++  sizes), the fixed seeds together.
+ - Expected: every call returns within the documented iteration limit; a result that did
+   not converge is flagged and counted; no panic; no endless loop.
+ - Tolerance: none. The limits are counts.
+@@ -1313,8 +1323,8 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+ **AT-06-05. Shape casts and closest points** (G6.5)
+ - Setup: every shape pair, queried as pure functions.
+ - Step and platforms: no stepping; all four.
+-- Ranges: 1e4 random casts and closest-point queries per pair; sizes as AT-06-01; cast
+-  lengths 0.01 to 100 m.
++- Ranges: 1e4 random casts and closest-point queries per pair, the fixed seeds together;
++  sizes as AT-06-01; cast lengths 0.01 to 100 m.
+ - Expected: (fix run, review finding R17; unreviewed) closest points and separation from
+   the distance oracle. Time of first touch from the oracle's cast rule (section 1): the
+   least distance along the cast, then the first time the distance is 0.
+@@ -1322,7 +1332,8 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
+   relative + 2e-5 m; where the oracle says the closest pair is not unique, only the
+   distance is compared. Reason: the cast stops at a small target gap, not at exact
+   contact. For the same reason a cast that misses by less than that target gap may be
+-  reported as a hit or as a miss; the test counts these cases and does not judge them.
++  reported as a hit or as a miss; the test counts these cases and does not judge them. The
++  gap may be no larger than 2e-5 m.
+ - Catches: a cast that steps in fixed increments and jumps over thin shapes.
+ - Negative check: N-oracle: a cast model with 20 fixed steps must be rejected.
+

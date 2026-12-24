@@ -1316,3 +1316,49 @@ The exact text of all three is `docs/phases/phase-05/P05-accept.patch`, for
   `at_05_02_handles_of_destroyed_worlds`, `at_05_05_the_c_interface_without_memory`) and three in
   Unity (`AT_05_01_ThePushedSceneMovesAsTheLibrarySays`, `AT_05_01_ATickThatIsNotUnitysIsRefused`,
   `AT_05_02_HandlesOfADestroyedWorldAreRefusedInItsPlace`); more cases in six files.
+
+### BC-60. Phase 6: AT-06-02 asks for a cover that four points cannot always give (PROPOSED, 2026-12-24)
+- What is wrong. `docs/spec/ACCEPTANCE.md`, AT-06-02: "face contacts give 3 or 4 points whose convex
+  hull covers at least 90% of the true contact polygon's area", with the reason "four points cannot
+  cover every polygon exactly". For some polygons they cannot cover 90% either. The most that four
+  corners can cover: 0.667 of a regular hexagon, 0.724 of a pentagon, 0.707 of an octagon
+  (`at_06_02_four_points_cannot_cover_every_polygon`, by trying every four corners). Two boxes
+  already meet in polygons of up to eight corners. In the test's own random pairs it is 5 to 12% of
+  the face contacts. So **no engine that keeps to four points can pass the text as it stands.**
+- Change: after "(the oracle clips in `f64`)" add: "; where no four corners of that polygon can cover
+  90% of it, at least 90% of the most that four of them can cover, one of them as deep as any".
+- **The 90% stays wherever four points can reach it.** The test takes it literally there, and prints
+  how many pairs are judged by the second rule.
+- Options: A. as proposed. B. A lower figure for all (0.6): it would let a worse choice pass where a
+  good one exists, so it loosens the test. C. More than four points: against the brief, 5.6.3
+  ("reduced to at most 4 points").
+- Recommended: A. The patch: `docs/phases/phase-06/P06-accept.patch`.
+
+### BC-61. Phase 6: five places in AT-06-01, 02 and 05 where the text can be read in two ways (PROPOSED, 2026-12-24)
+- What is unclear, and how the tests read it. None of these readings makes a tolerance wider or a
+  range or a count smaller than the text says.
+  1. AT-06-01: "sizes 0.02 to 5 m" beside "size ratio up to 1e3". 5 / 0.02 is 250. Read: in the case
+     "size ratio" one shape is as small as 5 mm, so that 1e3 is reached; everywhere else 0.02 to 5 m.
+  2. AT-06-01: "depth within 1e-4 relative + 2e-5 m" beside `docs/spec/MATH.md` 6.4, which prefers a
+     face "unless the edge axis is better by more than 5% of the depth plus 0.1 mm". Both cannot hold
+     for one number. Read: `penetration` returns the least depth and is held to AT-06-01; the points
+     of `contact` may be measured along a direction that is worse by at most what 6.4 allows.
+  3. AT-06-02: "face on face, edge on face and edge on edge", but the 90% is about an area, and an edge
+     on a face has none. Read: the points that lie within 1e-4 m of the contact's level must span 90%
+     of the length of the edge that lies there. This is a rule of mine beside the text.
+  4. AT-06-03 ("1e6 random and adversarial pairs") and AT-06-05 ("1e4 random casts and closest-point
+     queries per pair"): read as totals over the three fixed seeds. The seed from `PHYS_ACCEPT_SEED`
+     comes on top.
+  5. AT-06-05: "The cast stops at a small target gap" and a cast that misses "by less than that target
+     gap" is counted and not judged. The text does not say how small. Read: 2e-5 m, the length that
+     AT-06-01 allows a distance to be wrong by. With the 5 mm of `MATH.md` section 1 the touch of a
+     short cast is wrong by more than "1e-3 of the cast length" (wrong engine 28, RUN).
+- Change: the readings go into the text of the three tests. The same patch.
+
+### BC-62. Phase 6: AT-05-02 says nothing of two calls at once (PROPOSED, 2026-12-24)
+- What is wrong. Since the Phase 5 fix run two locked tests of AT-05-02 are about calls that meet
+  (`p05_errors.rs`, `p05_threads.rs`), and finding m-f was about one of them. ACCEPTANCE.md names
+  neither, so nothing says what they have to show.
+- Change: under "Ranges" and "Expected" of AT-05-02 one sentence each: two or three threads in every
+  order of their steps, without the clock; `Busy` only if another call used that same world at some
+  moment of the call. The same patch.

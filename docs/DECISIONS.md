@@ -4886,6 +4886,47 @@ is about the lab, not the engine.**
 - What would make us change it: a scene with contacts (Phase 9) in which the trees do not age.
 - Approved by user: **no, open.**
 
+### D-057: PROPOSED: the choices of the Phase 6 plan (2026-12-24)
+- Phase: 6 (plan run). The reasons and the numbers are in `docs/phases/phase-06/PLAN.md`; the section
+  is named at each point. "Wrong engine N" is a row of its section 15.
+- **To decide, each on its own:**
+  1. **AT-06-02's 90% cover** holds where four points can reach it. Where they cannot (67% of a
+     regular hexagon), it is 90% of the most that four corners can cover (section 14, BC-60). The
+     text is in `P06-accept.patch`.
+     Options: A, this; B, a lower figure for every polygon; C, more than four points.
+     Recommended: A. B lets a worse choice pass where a good one exists, and C is against the brief.
+  2. **Changes to `MATH.md`, because its rules do not pass its own tests** (section 4): the search for
+     nearly parallel edges (`PARALLEL_EPS` 1e-6 becomes 1e-12), the face that is clipped (6.5), the
+     order of the reduction (6.6), what an ID is made of (6.7), and the gap at which a query cast
+     stops. Recommended: yes. The build run writes them into `MATH.md` in the step that builds them.
+  3. **The step does not call the narrow-phase before Phase 8** (section 4.10). Without a solver,
+     contacts would cost time in every step and change nothing. So Phase 6 has no new state: the
+     image, the hash and the versions stay as they are. The viewer gets the contacts from a new
+     read-only call, `World::debug_contacts`.
+     Option B: call it in the step now and count contacts in the `StepReport`. Recommended: not yet.
+  4. **`overlap` with a capsule or a hull** (your D-042, point 4: "Unsupported until Phase 6"). The
+     locked test `at_04_06_query_arguments` holds the engine to `Unsupported`, so lifting it needs a
+     patch of that test and a new one against the oracle, which your order does not name.
+     A. Lift it in this phase: a short plan fix run writes both, together with what the test review
+     finds. B. Leave it `Unsupported` until the phase that brings `World::shape_cast` and
+     `World::closest_point`. **No phase of ROADMAP.md names those two calls**, so B needs a phase
+     from you as well. Recommended: A for `overlap`, and Phase 10 for the other two, which walk the
+     same trees as the sweep.
+  5. **Two tests that no AT-06 names:** `p06_determinism.rs` for gate item E5 and `p06_alloc.rs` for E6,
+     as in Phases 4 and 5. Recommended: yes. Without them nothing shows E5 or E6 in this phase.
+- **Smaller choices, which stand unless you object:**
+  - The arithmetic inside a pair is `f64`, in the frame of the first shape, from `f32` state to `f32`
+    results, as the queries of Phase 4 do it (4.1).
+  - `penetration` gives the least depth exactly. `contact` may prefer a face by what `MATH.md` 6.4
+    allows (4.4, 4.5).
+  - A hull asset keeps its faces and edges, worked out once when it is built. The content hash does
+    not change (4.2).
+  - No shape is cut up, no pair is skipped, and a point beyond a buffer cannot happen: the buffers
+    have room for the largest pair there is (4.6).
+- Evidence: the throwaway engine that passes all 13 tests and the 42 wrong ones, PLAN.md section 15.
+- What would make us change it: the build run finds a rule that is simpler and passes the same tests.
+- Approved by user: **no, open.**
+
 ---
 
 ## Questions to post to developers of co-op games
