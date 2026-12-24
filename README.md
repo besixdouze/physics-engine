@@ -4,9 +4,9 @@ A 3D rigid-body physics engine, written from scratch in Rust, for developers of 
 Unity comes first, Unreal later.
 
 > **Status: early. Bodies move, the engine finds which ones are near each other, and nothing
-> collides yet.** A first Unity package moves such bodies in the Unity editor on Windows. It was
-> built in phase 5, it has not passed its gate yet, and it is a check of the way from Rust into
-> Unity, not something to make a game with. Nothing under "Planned" works today.
+> collides yet.** A first Unity package moves such bodies in the Unity editor on Windows. It is a
+> check of the way from Rust into Unity, not something to make a game with. Nothing under "Planned"
+> works today.
 
 Every item below names the test that shows it, and says what that test measures.
 - A name that starts with `at_` or `e6_` is a locked acceptance test in `acceptance/tests/`.
@@ -59,8 +59,7 @@ approved on 2026-12-13):
   `at_03_02_hull_and_compound_against_two_oracles`,
   `at_03_02_compound_without_a_destroyed_part`). A convex hull has at most 64 corners,
   counted on the hull and not on the points given (`at_03_12_bad_numbers_are_refused`).
-  **Limit:** what passed its gate takes a body's mass only from its shapes. A mass set
-  directly on a body is built and not yet approved (see "Built in phase 5" below).
+  A mass can also be set directly on a body: see phase 5 below.
 - **Bodies that move** (crate `phys_world`), at a fixed timestep.
   - Free fall follows the formula of the integrator (semi-implicit Euler) at 30, 60, 120
     and 240 ticks per second (`at_03_01_free_fall_matches_the_integrator`). **Limit:**
@@ -77,8 +76,9 @@ approved on 2026-12-13):
     `(w h)^2 / 10` of itself plus 0.0001 rad (`at_03_06_orientation_update_accuracy`).
   - Forces, torques and impulses on dynamic bodies (`at_03_11_forces_and_impulses`,
     `at_03_11_force_at_a_point_and_torque_turn_the_body`). **Limit:** a dynamic body with
-    no shape has no mass. Gravity moves it; a force, a torque or an impulse on it returns
-    the error `Unsupported` and changes nothing (`at_03_17_push_on_a_body_with_no_mass`).
+    no shape and no mass set on it has no mass. Gravity moves it; a force, a torque or an
+    impulse on it returns the error `Unsupported` and changes nothing
+    (`at_03_17_push_on_a_body_with_no_mass`).
   - Damping (`at_03_13_damping_is_what_the_document_says`).
   - A kinematic body moves at the velocity it was given, and gravity and damping do not
     act on it; a static body does not move (`at_03_14_kinematic_motion`).
@@ -162,13 +162,10 @@ thread, release build; 2026-12-15 and 16, commits ad3b1a8 and 8b0428b), all medi
 
 Nothing collides in these scenes, so the numbers say nothing about a scene with contacts.
 
-## Built in phase 5, not yet through its gate
-
-Built on 2026-12-22 and 23. **It is not approved:** a second reviewer found two faults, a false
-`Busy` and worlds that were lost when Unity loaded the scripts anew. Both are fixed since, and
-nobody has reviewed the fixes. Every test named here passed on one Windows PC (x86_64), in a debug
-and in a release build; the Unity tests in the Unity editor 6000.3.9f1 on that PC. Still nothing
-collides.
+And from phase 5 (reviewed twice by a second reviewer, approved on 2026-12-24). The first review
+found two faults, a false `Busy` and worlds that were lost when Unity loaded the scripts anew; the
+second read and tried the fixes and passed them. The Rust tests run on the three systems of CI, the
+Unity tests in the Unity editor 6000.3.9f1 on one Windows PC only. Still nothing collides.
 
 - **A mass set directly on a body**, with or without shapes, as Unity's `Rigidbody.mass`
   (`BodyMass::Total`, `World::set_body_mass`). With shapes, the shapes say where the mass
@@ -202,15 +199,22 @@ collides.
     error and changes nothing (`at_05_02_bad_arguments`, `at_05_02_two_faults_in_one_call`).
   - **A panic inside the library becomes an error code.** The program that called goes on;
     that one world answers `WorldPoisoned` from then on and other worlds are untouched
-    (`at_05_02_forced_panic`).
+    (`at_05_02_forced_panic`). **Limit:** no test reaches the guards of the two calls that make
+    and destroy a world.
   - A full world, and the 65th world of a process, are errors that say what was full
     (`at_05_02_room_and_the_last_error`, `at_05_02_every_world_there_is`). A second call
     into a world while one is running returns `Busy` (`at_05_02_two_calls_at_once`), and nothing
     else does: threads that make, step and destroy worlds of their own never get it
-    (`at_05_02_busy_only_from_the_same_world`).
+    (`at_05_02_busy_only_from_the_same_world`). **Limits:** that last test shows something only on
+    a machine with three processors or more; on fewer it can fail although the library is right.
+    And two threads that make worlds at the same moment can meet at the last free place of the 64:
+    one can be told `CapacityExceeded` although the place is free again a moment later
+    (`docs/spec/FFI.md` 5).
   - The answers a host reads are held too: the type and the enabled bit of a copied state
     (`at_05_02_the_flags_of_a_copied_state`), and the step's count of bodies outside the world
-    bound (`at_05_02_the_report_counts_the_bodies_out_of_range`).
+    bound (`at_05_02_the_report_counts_the_bodies_out_of_range`). **Limit:** the asleep bit and the
+    count of used-up slots are held by a unit test only (`phys_ffi`
+    `a_sleeping_body_and_a_retired_slot_are_reported`).
   - **A thread with other float settings is refused** (another rounding mode, flush to
     zero, denormals are zero) by every call that would change a world, because its results
     would differ from other computers' (`at_05_03_float_environment`).

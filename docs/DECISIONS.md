@@ -4832,6 +4832,31 @@ is about the lab, not the engine.**
 - What would make us change it: the user.
 - Approved by user: **yes (2026-12-23), by the order itself.**
 
+### D-055: Phase 5 is approved; finding m-f is minor and is fixed in Phase 6; who builds and who reviews from Phase 6 on (2026-12-24)
+- Phase: 6 (plan run). The user's order of 2026-12-24, which opens the plan run: "Phase 5 is approved
+  and tagged phase-05-approved". The tag is on commit 735e41d, here and on GitHub.
+- Decision (the user's, from the same order):
+  1. **Finding m-f of `docs/phases/phase-05/P05-gate-REVIEW-2.md` is minor, and it is fixed in this
+     phase.** The finding: the locked test `at_05_02_busy_only_from_the_same_world` passes or fails
+     by the clock and by the number of processors. The review had left the rank to the user ("if you
+     rank it major, the verdict is FAIL").
+  2. **Claude Fable 5.2 reviewing the fixes of Claude Opus 5.6 satisfies E9.** The review had asked,
+     because Fable 5.2 had also made the build of Phase 5, in an earlier session.
+  3. **The reviewer's one redo of a refused command was within the rules** (the review's "Slips of
+     this run", first item).
+  4. **From Phase 6 on Claude Opus 5.6 builds and Claude Fable 5.2 reviews.** The user compares the
+     two after this phase.
+- Options considered: none by the run; these are the user's decisions.
+- Why: the user's order. For 1, the review's own reason: no machine of this project is hit today, and
+  the engine is right.
+- Evidence: the order; the review, sections 4.3 and 8; the outside gate's report on 735e41d
+  (`P05-run-01-REPORT.md`, 2026-12-24: GREEN, lock code 2c8d89a605b3).
+- What follows: point 1 changes a locked file, so the fix is a patch that the user applies
+  (`docs/phases/phase-06/PLAN.md` names it). Point 4 is for the user's comparison: each run's NOTES.md
+  names its model.
+- What would make us change it: the user.
+- Approved by user: **yes (2026-12-24), by the order itself.**
+
 ---
 
 ## Questions to post to developers of co-op games

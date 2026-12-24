@@ -1,45 +1,39 @@
 # Status
 
-- Current phase: 5 (early Unity checks). **The fix run after the gate review is done (2026-12-23).
-  Phase 5 is built and not through its gate:** the review said FAIL (no blocker, two major
-  findings), and nobody has reviewed the fixes. Phase 4 is approved and tagged
-  `phase-04-approved`.
+- Current phase: 6 (narrow-phase for convex shapes). **The plan run is going on (2026-12-24)**, on
+  your order; its decisions are **D-055**. Phase 5 is approved and tagged `phase-05-approved`
+  (commit 735e41d).
 
-  **Next is yours, in this order:**
-  1. `docs/phases/phase-05/P05-fix.patch`: read it, apply it, and lock. Its header has the steps
-     and the exact lines the lock must print (5 CHANGED, 7 newly locked);
-  2. the report of your outside gate (E1);
-  3. the two scenes U1 and U2 (E10): the steps are in
-     `integrations/unity/com.physics-engine.unity/README.md`. **Nobody has seen their picture
-     yet**;
-  4. the questions at the end of NOTES.md;
-  5. then a gate review of the fixes in a new session by another model (E9).
-
-  **Before the Phase 6 plan run:** a profile of the broad-phase step, and that plan proposes
-  a CI change ("Reminders by phase" below).
-
-  What exists: everything of Phases 3 and 4 (the world, the step, the image, the state hash,
-  rollback, `FixedStep`, candidate pairs, capacities, the world bound, queries, the viewer).
-  **Nothing collides.** Built in Phase 5 and not yet approved: a mass set on a body;
-  `OutOfMemory` from every call that takes memory; the C interface `phys_ffi` (14 functions, ABI
-  1.0, Unity's axes, handles that are refused when wrong, a panic that becomes a status, the
-  check of the thread's float settings); the Unity package (two components and a C# layer with
-  no physics), tested in the editor 6000.3.9f1 on Windows x64 only. Image format, determinism
-  and engine version are 3 (a body record holds the mass the host set; `docs/spec/SNAPSHOT.md`).
-- Last finished run: Phase 5 **fix run** (2026-12-23), on `P05-gate-REVIEW.md` and your order,
+  What exists: everything of Phases 3 to 5 (the world, the step, the image, the state hash,
+  rollback, `FixedStep`, candidate pairs, capacities, the world bound, queries, the viewer; a mass
+  set on a body; `OutOfMemory` from every call that takes memory; the C interface `phys_ffi`, 14
+  functions, ABI 1.0; the Unity package, tested in the editor 6000.3.9f1 on Windows x64 only).
+  **Nothing collides.** Image format, determinism and engine version are 3
+  (`docs/spec/SNAPSHOT.md`).
+- Before it: the second Phase 5 **gate review** (2026-12-24) by Claude Fable 5.2, on the fixes:
+  `docs/phases/phase-05/P05-gate-REVIEW-2.md`. **PASS with known limits**, no blocker, no major
+  finding, six minor ones. The gate check was GREEN with lock code **2c8d89a605b3**, and CI was
+  green on Windows, Linux and macOS (run 51597709607 on 1dc09f4, in its second try; macOS got no
+  machine in the first). Your outside gate on 735e41d: GREEN, the same lock code
+  (`P05-run-01-REPORT.md`). `P05-fix.patch` is applied and locked (commit 1dc09f4).
+  - The warning "passing tests dropped from 340 to 331" in both is that patch's doing and no lost
+    test: the 85 locked tests are counted by the next command (m-b).
+  - What the review found and nothing fixes yet is in the table of known limits, K22 to K25.
+- Before it: Phase 5 **fix run** (2026-12-23), on `P05-gate-REVIEW.md` and your order,
   **D-054**. Its report is `docs/phases/phase-05/NOTES.md`.
   - **M1:** `Busy` comes only from a call on the same world. The review's 20-second trial: 121.7
     million worlds, no false refusal.
   - **M2:** a script reload in Play mode frees every native world and the scene goes on; 72 reloads,
     62 free places before and after. The bodies start again from their Transforms, and the Console
     and the README say so.
-  - **m1 to m4 are handled.** 8 new Rust tests and 3 new Unity tests wait for your lock. Not
-    testable, and listed as known limits: the panic guards of `phys_world_create` and
-    `phys_world_destroy`, and two answers that only a unit test reaches.
+  - **m1 to m4 are handled.** 8 new Rust tests and 3 new Unity tests, locked since (commit
+    1dc09f4). Not testable, and listed as known limits: the panic guards of `phys_world_create`
+    and `phys_world_destroy`, and two answers that only a unit test reaches.
   - **`P05-fix.patch`** makes the gate run the locked tests once in debug, starts the Unity tests
     with `python -P`, and lets the guard allow that one command. No test is lost (416 names).
   - **The gate check** (`--phase 5 --type fix`): `VERDICT: NEEDS YOUR APPROVAL`, only because the
-    seven new test files are not locked; no RED; lock code 0ffc58d78b6f. 416 workspace tests, 85
+    seven new test files were not locked then; no RED; lock code 0ffc58d78b6f (since your lock:
+    2c8d89a605b3). 416 workspace tests, 85
     acceptance tests in debug and in release and 12 Unity tests pass. The same tests pass in a fresh
     clone with the patch. CI on the last commit is in the run's closing message.
   - No locked file, existing test, tolerance or physics was changed.
@@ -1036,7 +1030,7 @@
   approved: brief patch, ACCEPTANCE.md locked"); 2 (tag `phase-02-approved` at commit
   7316e64, "P02 fix: gate review F1 F2 F3, cfg marker", 2026-12-09); **3 (tag
   `phase-03-approved`; D-040, 2026-12-13)**; **4 (tag `phase-04-approved` at commit 7702e0b,
-  2026-12-16).** Lock codes:
+  2026-12-16)**; **5 (tag `phase-05-approved` at commit 735e41d, 2026-12-24; D-055).** Lock codes:
   2981a3e5d9a2 at the end of Phase 1; 5912c359291d since the lock of commit 709545e;
   125ec7d06695 since your lock of commit 822ad00; 9c3e12b8346d since your lock of commit
   b974d15; **42a011a2a90b since your lock of commit 7316e64**, after `P02-fix.patch`
@@ -1047,7 +1041,9 @@
   message of that day had a placeholder where the code belongs, so the code here is the
   gate's output and not your words); 379150d4eb76 in the Phase 4 plan runs; d1ea4735797f
   since your lock of the Phase 4 tests (commit 1ebd516; the gate's output);
-  **389dafea6c5d since your lock with `P04-ci.patch`** (commit 3ebc934; your word).
+  **389dafea6c5d since your lock with `P04-ci.patch`** (commit 3ebc934; your word); in Phase 5
+  1d56d4705d2b, 3059ba8ac36b and 0ffc58d78b6f (the gate's output in its runs);
+  **2c8d89a605b3 since your lock of commit 1dc09f4** (named in your order for the Phase 6 plan run).
 - **Phase 1, in short.** Review 5 (`docs/phases/phase-01/P01-fresh-context-REVIEW-5.md`):
   PASS with known limits. Your approvals of 2026-12-05 are in `docs/DECISIONS.md` (D-009
   to D-024; BC-36). You applied the brief patch and locked `docs/spec/ACCEPTANCE.md` on
@@ -1135,7 +1131,11 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | K18 | **wasm32 is not run in CI** (your decision of 2026-12-09, D-034; review finding m11). CI builds for wasm32 and has no test runner for it, so AT-03-09's "identical on all four platforms" is shown for three (Windows, Linux, macOS; debug and release), and E5 and G3.7 are met for three once `P03-ci.patch` is applied. **Applied by you (commit 2105d83); met for the three in CI run 48838042546 (2026-12-11).** The comparison job names wasm32 as not run. Also: CI's wasm32 step builds `phys_wasm` alone, which depends on no engine crate. **Your answer of 2026-12-10 (D-035, point 6): "the existing build-only step stays; running tests on wasm32 is a known limit."** So until `phys_wasm` depends on the engine, CI compiles no engine code for wasm32 | `DETERMINISM.md` 6; `P03-ci.patch`; BC-44 | **Phase 17** (`ACCEPTANCE.md` AT-17-01 is where wasm32 first runs), or earlier if you order a wasm runner in CI (a change of the locked CI file) |
 | K19 | **Phase 3 has no world bound** (your decision of 2026-12-09, D-034; review finding M1). The loader of an image requires a position to be finite and nothing more; a body at `f32::MAX` loads. `NETCODE.md` 6 asks for "a stated world bound". **No Phase 3 test depends on the missing bound any more** (your decision of 2026-12-10, D-036; second review, finding M3): AT-03-12 poisons a world with the body at the origin, a velocity of `-f32::MAX` and a gravity scale of `f32::MAX`. RUN: the reviewer's throwaway engine with a loader that refuses a body beyond 4 km passes all 31 tests. The unlock that this row planned until then is removed | `NETCODE.md` 6; D-016 (working range 4 km from the origin); D-036 | **Phase 4**, the phase that adds the broad-phase, enforces the bound. Nothing of Phase 3 has to be unlocked for it. **Decided by you on 2026-12-14 (D-042, point 2): commands refuse a position outside the cube of 4,000 m; a step and the loader count such a body and do not touch it; "any image the engine writes, its loader must accept". `NETCODE.md` 6 says so now. Built in the Phase 4 build run (2026-12-15); the five tests of `p04_bound.rs` (AT-04-05) pass. The Phase 4 gate closes this row** |
 | K20 | **A math module made of `std` calls fails no test on one computer** (second test review, finding m3; BLOCKED B6 of the plan fix run 3; accepted by you on 2026-12-10, D-037). On one computer a platform's `sin` is a correct function within AT-03-03's 2 ulp; what is wrong with it is that another platform's library may give other bits. RUN in the plan fix runs 3 and 4: the reviewer's fake with the nine `f32` std calls passes all 31 tests in debug and in release, and so does the reviewer's own engine, whose math module is `f64` std calls rounded to `f32`. **The guards are the lint and the CI comparison** (your words: "the lint and the cross-platform CI comparison (P03-ci.patch, applied when AT-03-09 first passes)"). RUN: Clippy with the gate's lint list names each of the fake's nine calls. Until the CI patch is applied, the lint alone stands between the engine and `std` math; and the CI job compares Windows, Linux and macOS, not wasm32 (K18) | D-036 ("What could not be shown"); D-037, point 1; PLAN.md, R15; BC-40 and BC-44 | **Phase 3 build run:** the lint runs in every gate check; the CI comparison starts when you apply `P03-ci.patch`. **Phase 17** for wasm32 (K18). A test on one computer would need correctly rounded results (a change of AT-03-03's tolerance and of scope) and is not planned. **Build run, 2026-12-11: the module is the `msun` port and calls no `std` math; the lint passes; you applied the CI patch (commit 2105d83); the comparison passed on its first run (48838042546): Windows, Linux and macOS, debug and release, identical** |
-| K21 | **A dynamic body with no shape has no mass. It falls under gravity, and a force, a torque or an impulse on it returns the error `Unsupported` and changes nothing** (your decision of 2026-12-13, D-039, after the gate review's finding M3; until then the call returned `Ok`). Density is stored on each shape and mass is derived from the shapes (D-033), so a body without a shape has nothing to derive it from. **Your remark of 2026-12-11: "in Unity a Rigidbody with no collider still responds to forces with its set mass, so this may need an explicit mass in a later phase."** A Unity developer who makes a Rigidbody first and adds colliders later, or uses one with no collider at all (a joint anchor), gets an error from `AddForce` until then. **An explicit mass is planned** (your decision of 2026-12-13): a mass that the host sets on a body, with or without shapes, like Unity's `Rigidbody.mass`. It is not built | D-039; D-038 b; `ARCHITECTURE.md` 6; `MATH.md` 2.4; unit test `phys_world` `world::tests::a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing` | **Phase 5 [PROPOSED by the fix run; `ROADMAP.md` names no phase for it; yours to confirm or move].** Why Phase 5: it has the first C interface, and an explicit mass is new state in the image and the hash (`SNAPSHOT.md` 4, a new image format version) and a change of D-033, cheaper before that interface is fixed. It must exist before the Unity package (Phase 11) and before a body with no collider is used as a joint anchor (Phase 12). The Phase 5 plan run writes its rule (a mass with the centre and inertia from the shapes, or all three set) and its locked test; the item is under "Reminders by phase". **Planned, 2026-12-16: the rule is in `docs/phases/phase-05/PLAN.md` section 6 (D-048, points 1 to 3, accepted), the tests are in `p05_mass.rs`. The Phase 5 build run builds it** |
+| K21 | **A dynamic body with no shape has no mass. It falls under gravity, and a force, a torque or an impulse on it returns the error `Unsupported` and changes nothing** (your decision of 2026-12-13, D-039, after the gate review's finding M3; until then the call returned `Ok`). Density is stored on each shape and mass is derived from the shapes (D-033), so a body without a shape has nothing to derive it from. **Your remark of 2026-12-11: "in Unity a Rigidbody with no collider still responds to forces with its set mass, so this may need an explicit mass in a later phase."** A Unity developer who makes a Rigidbody first and adds colliders later, or uses one with no collider at all (a joint anchor), gets an error from `AddForce` until then. **An explicit mass is planned** (your decision of 2026-12-13): a mass that the host sets on a body, with or without shapes, like Unity's `Rigidbody.mass`. It is not built | D-039; D-038 b; `ARCHITECTURE.md` 6; `MATH.md` 2.4; unit test `phys_world` `world::tests::a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing` | **Phase 5 [PROPOSED by the fix run; `ROADMAP.md` names no phase for it; yours to confirm or move].** Why Phase 5: it has the first C interface, and an explicit mass is new state in the image and the hash (`SNAPSHOT.md` 4, a new image format version) and a change of D-033, cheaper before that interface is fixed. It must exist before the Unity package (Phase 11) and before a body with no collider is used as a joint anchor (Phase 12). The Phase 5 plan run writes its rule (a mass with the centre and inertia from the shapes, or all three set) and its locked test; the item is under "Reminders by phase". **Planned, 2026-12-16: the rule is in `docs/phases/phase-05/PLAN.md` section 6 (D-048, points 1 to 3, accepted), the tests are in `p05_mass.rs`. The Phase 5 build run builds it** **Closed: built, and approved with Phase 5 (2026-12-24)** |
+| K22 | **The locked thread test passes or fails by the clock and by the number of processors** (finding m-f of the second Phase 5 gate review). `at_05_02_busy_only_from_the_same_world` fails on the right code in 39 runs of 76 with one or two processors, and never sees the fault it is for there; with three it does not see the rarer half of it. With three or more it never failed on the right code (0 of 138, and 18 of 18 in CI) | `docs/phases/phase-05/P05-gate-REVIEW-2.md` 4.3; D-055, point 1 (minor) | **Phase 6** (D-055): a patch of the Phase 6 plan run, for you to apply after the test review |
+| K23 | **`phys_world_create` can answer `CapacityExceeded` although a place is free,** while another create, also one that is then refused, holds the last of the 64 (m-a). Nothing is lost; the next try succeeds | the review, section 2, trial 3; `docs/spec/FFI.md` 5; both READMEs | **Phase 11 [PROPOSED; yours to confirm]**, the plan that fixes the C interface for others |
+| K24 | **What no locked test of Phase 5 catches** (m-e): the asleep bit and `retired_slots` in the C layer, and a used-up place that is opened again (unit tests only, and those are not locked); the panic guards of `phys_world_create` and `phys_world_destroy` (nothing). And `at_05_02_two_calls_at_once` hangs instead of failing if every refused call says `InvalidHandle` | the review, sections 4.1 and 4.2 | **Phase 11 [PROPOSED; yours to confirm]** for the asleep bit, when the interface gets a call that puts a body to sleep, and for the hang; the rest stays a limit |
+| K25 | **`python -P` does not keep `PYTHONPATH` out** (m-c): a folder named in that variable can still replace a module for `run_tests.py` in the gate. `python -I` would close it. Your outside gate, started from your own terminal, is not touched by it unless your own environment sets the variable | the review, section 5 | **Open: yours.** The change is in two locked files, `gate.json` and the guard's one allowed text, with the self-test. Not made and not in a patch, because no order asks for it |
 
 ## Reminders by phase
 
@@ -1364,7 +1364,7 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   searches); `P05-ci-hashes.patch` (applied by you in a43fa6b). G5.3 collected
   what D-049, point 6, asks: a built Windows player, the size figure, the exact editor builds
   (`SPIKE.md`).
-- **For the next Phase 5 gate review** (the first is `P05-gate-REVIEW.md`, FAIL):
+- **For the second Phase 5 gate review** (done on 2026-12-24: PASS; what stays true of this list):
   - **D-053, point 1:** the package has no code that differs between the editor and a player,
     where PLAN.md 9.1 asks for exceptions in the editor only. Decided: yes (D-054). The assembly
     that frees worlds at a script reload is for the editor only, by the order of the fix run.
