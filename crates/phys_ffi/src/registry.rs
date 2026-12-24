@@ -8,16 +8,26 @@
 //! **One call at a time for each world.** A place has a busy flag, taken by an atomic
 //! compare-and-swap. Whoever holds it is the only one that reads or writes what the place
 //! holds; everybody else gets `Busy`. So two threads that use one world at the same time are
-//! told, and it is never a data race. Different worlds share nothing.
+//! told, and it is never a data race.
 //!
-//! A place also keeps two numbers of 32 bits: the start of the world in it, which is the
-//! generation of that world's handle, and the start of the next one (`handle.rs`).
+//! **`Busy` means this same world, and no other.** The flag and the start of the world that
+//! lives in the place (the generation of its handle, `handle.rs`; 0 for none) are one atomic
+//! number, so the swap that takes the flag also says whose flag it takes. A call takes the flag
+//! of the world its handle names or none at all; a new world takes the flag of a place that is
+//! free or none at all. With two atomics there is a moment between looking at the start and
+//! taking the flag in which another thread opens a world in the place, and the owner of that
+//! world is told `Busy` although nobody uses it (finding M1 of
+//! `docs/phases/phase-05/P05-gate-REVIEW.md`).
+//!
+//! What different worlds do share is this table of 64 places, and the memory of the process.
+//!
+//! A place also keeps the start of its next world, in the entry that the flag protects.
 
 use crate::convert::Convention;
 use crate::handle::{self, LAST_START, PLACES};
 use crate::types::PhysErrorDetail;
 use core::cell::UnsafeCell;
-use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use core::sync::atomic::{AtomicU64, Ordering};
 use phys_world::{CapacityKind, PhysError, World};
 
 /// The length of the message of [`PhysErrorDetail`], its ending zero included.
@@ -123,19 +133,34 @@ impl Entry {
 }
 
 struct Place {
-    /// The start of the world that lives here; 0 while there is none. Written only by the
-    /// holder of `busy`; read by anybody, to refuse a dead handle without waiting.
-    start: AtomicU32,
-    busy: AtomicBool,
+    /// Bits 63 to 32: the start of the world that lives here; 0 while there is none. Bit 0:
+    /// the busy flag. See [`idle`] and [`BUSY`]. While the flag is set only its holder writes
+    /// this number.
+    owner: AtomicU64,
     entry: UnsafeCell<Entry>,
 }
 
+/// The busy flag in `Place::owner`.
+const BUSY: u64 = 1;
+
+/// `Place::owner` of a place with the world of the start `start` (0: no world), which nobody
+/// is using.
+const fn idle(start: u32) -> u64 {
+    (start as u64) << 32
+}
+
+/// The start in `Place::owner`.
+const fn start_of(owner: u64) -> u32 {
+    (owner >> 32) as u32
+}
+
 // SAFETY: `entry` is reached only through a `Held`, and a `Held` exists only between a
-// compare-and-swap of `busy` from false to true that succeeded and the store of false in its
-// `Drop`. So at most one thread has a reference into `entry` at any time, and the swap and
-// the store order the accesses of one thread after those of the one before
-// (`Ordering::Acquire` and `Release`). The other fields are atomics. What moves from thread
-// to thread with the flag is an `Entry`, which is `Send` (the assertion below).
+// compare-and-swap of `owner` from a number without the busy flag to the same with it that
+// succeeded, and the store of a number without the flag in its `Drop`. In between nobody else
+// writes `owner`: every other write is such a swap, which fails while the flag is set. So at
+// most one thread has a reference into `entry` at any time, and the swap and the store order the
+// accesses of one thread after those of the one before (`Ordering::Acquire` and `Release`). What
+// moves from thread to thread with the flag is an `Entry`, which is `Send` (the assertion below).
 unsafe impl Sync for Place {}
 
 const _: () = {
@@ -147,8 +172,7 @@ impl Place {
     /// A place that never had a world.
     const fn empty() -> Place {
         Place {
-            start: AtomicU32::new(0),
-            busy: AtomicBool::new(false),
+            owner: AtomicU64::new(idle(0)),
             entry: UnsafeCell::new(Entry::EMPTY),
         }
     }
@@ -176,11 +200,15 @@ pub(crate) enum Refused {
 pub(crate) struct Held<'a> {
     place: &'a Place,
     index: usize,
+    /// The start of the world that lives here now; 0 if there is none. [`Held::open`] and
+    /// [`Held::close`] change it.
+    start: u32,
 }
 
 impl Drop for Held<'_> {
     fn drop(&mut self) {
-        self.place.busy.store(false, Ordering::Release);
+        // The start and the flag in one store: whoever sees a new world, or none, sees it free.
+        self.place.owner.store(idle(self.start), Ordering::Release);
     }
 }
 
@@ -191,14 +219,22 @@ impl Registry {
         }
     }
 
-    /// Takes the busy flag of a place, if nobody has it.
-    fn take(&self, index: usize) -> Option<Held<'_>> {
+    /// Takes the busy flag of a place in which the world of the start `start` lives (0: no
+    /// world) and which nobody is using. If that is not so, nothing changes, not even for a
+    /// moment, and the error is what the place's owner is instead.
+    fn take(&self, index: usize, start: u32) -> Result<Held<'_>, u64> {
         let place = &self.places[index];
-        place
-            .busy
-            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
-            .ok()
-            .map(|_| Held { place, index })
+        place.owner.compare_exchange(
+            idle(start),
+            idle(start) | BUSY,
+            Ordering::Acquire,
+            Ordering::Relaxed,
+        )?;
+        Ok(Held {
+            place,
+            index,
+            start,
+        })
     }
 
     /// The living world that `handle` names, for one call.
@@ -206,33 +242,26 @@ impl Registry {
         let Some((index, start)) = handle::world_parts(handle) else {
             return Err(Refused::NoSuchWorld);
         };
-        // A place number is six bits, so it is always one of the 64.
-        let place = &self.places[index];
-        // First without the flag: a dead handle is `InvalidHandle` and not `Busy`, whatever
-        // lives in its place now. `start` is not 0, so a place without a world matches none.
-        if place.start.load(Ordering::SeqCst) != start {
-            return Err(Refused::NoSuchWorld);
-        }
-        let held = self.take(index).ok_or(Refused::Busy)?;
-        // And again with it: the world may have been destroyed in between.
-        if place.start.load(Ordering::SeqCst) != start {
-            return Err(Refused::NoSuchWorld);
-        }
-        Ok(held)
+        // A place number is six bits, so it is always one of the 64. `start` is not 0, so a
+        // place without a world matches none.
+        self.take(index, start).map_err(|owner| {
+            // A dead handle is `InvalidHandle` and not `Busy`, whatever lives in its place now.
+            if start_of(owner) == start {
+                Refused::Busy
+            } else {
+                Refused::NoSuchWorld
+            }
+        })
     }
 
     /// A place for a new world: the first that has none, that nobody is using and whose
     /// starts are not used up. `None` if 64 worlds live, or are being made at this moment.
     pub(crate) fn hold_free(&self) -> Option<Held<'_>> {
         for index in 0..PLACES {
-            if self.places[index].start.load(Ordering::SeqCst) != 0 {
-                continue;
-            }
-            let Some(mut held) = self.take(index) else {
+            let Ok(mut held) = self.take(index, 0) else {
                 continue;
             };
-            let free = held.place.start.load(Ordering::SeqCst) == 0;
-            if free && held.entry().next_start <= LAST_START {
+            if held.entry().next_start <= LAST_START {
                 return Some(held);
             }
         }
@@ -248,7 +277,7 @@ impl Held<'_> {
 
     /// The start of the world that lives here; 0 if there is none.
     pub(crate) fn start(&self) -> u32 {
-        self.place.start.load(Ordering::SeqCst)
+        self.start
     }
 
     pub(crate) fn entry(&mut self) -> &mut Entry {
@@ -259,7 +288,8 @@ impl Held<'_> {
     }
 
     /// Puts a new world into the place, with the start the place kept for it, and returns
-    /// the world's handle. From here on the handle names a living world.
+    /// the world's handle. The handle names a living world from the moment this holder is
+    /// dropped; the caller drops it before it gives the handle to anybody.
     pub(crate) fn open(&mut self, world: World, convention: Convention) -> u64 {
         let entry = self.entry();
         let start = entry.next_start;
@@ -269,22 +299,22 @@ impl Held<'_> {
             next_start: start,
             ..Entry::EMPTY
         };
-        self.place.start.store(start, Ordering::SeqCst);
+        self.start = start;
         handle::of_world(start, self.index)
     }
 
     /// Takes the world out of the place and sets the start of the next one above every
-    /// generation this world gave out. From here on every handle into the world is dead.
-    /// The caller drops the world.
+    /// generation this world gave out. Until this holder is dropped a call on the world is
+    /// `Busy`; from then on every handle into it is dead. The caller drops the world.
     pub(crate) fn close(&mut self) -> Option<World> {
-        let start = self.start();
+        let start = self.start;
         let entry = self.entry();
         let world = entry.world.take();
         *entry = Entry {
             next_start: handle::next_start(start, entry.highest),
             ..Entry::EMPTY
         };
-        self.place.start.store(0, Ordering::SeqCst);
+        self.start = 0;
         world
     }
 }
@@ -363,6 +393,35 @@ mod tests {
         }));
         assert!(caught.is_err());
         assert!(registry.hold(handle).is_ok(), "a panic kept the flag");
+    }
+
+    /// A holder that is refused leaves no trace in the place: not for a dead handle, not for a
+    /// search for a free place. `take` with any start but the right one changes nothing.
+    #[test]
+    fn a_place_is_taken_only_as_what_it_is() {
+        let registry = Registry::new();
+        let handle = registry
+            .hold_free()
+            .expect("a free place")
+            .open(small_world(), Convention::Unity);
+        let (place, start) = handle::world_parts(handle).expect("a world handle");
+        let owner = || registry.places[place].owner.load(Ordering::SeqCst);
+        assert_eq!(owner(), idle(start));
+        for wrong in [0, start + 1, LAST_START, u32::MAX] {
+            assert_eq!(registry.take(place, wrong).err(), Some(idle(start)));
+            assert_eq!(owner(), idle(start), "taken as {wrong}");
+        }
+        let held = registry.hold(handle).expect("nobody holds it");
+        assert_eq!(owner(), idle(start) | BUSY);
+        assert_eq!(
+            registry.take(place, start).err(),
+            Some(idle(start) | BUSY),
+            "the right start, in use"
+        );
+        drop(held);
+        assert_eq!(owner(), idle(start));
+        // The largest start does not touch the flag.
+        assert_eq!(start_of(idle(u32::MAX) | BUSY), u32::MAX);
     }
 
     #[test]

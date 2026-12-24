@@ -4716,7 +4716,7 @@ is about the lab, not the engine.**
 - What would make us change it: the user. A newer 6000.3 build in which a preloaded plugin is
   found; a Unity build whose headers differ (all 27 files differ between the two that were read);
   a log from a plugin that answers creations, which gives the real list.
-- Approved by user: **no. It waits.**
+- Approved by user: **yes (2026-12-23, D-054, point 1).**
 
 ### D-053: Phase 5 build run: what the run chose, and where it departs from the plan (2026-12-23)
 - Phase: 5 (build run). **Proposed by the run; it waits for the user.** Point 1 departs from a
@@ -4807,7 +4807,30 @@ is about the lab, not the engine.**
 - What would make us change it: the user. For point 1: your "no", which brings back the plan's
   sentence and with it a difference between editor and player that needs its own test in a
   built player.
-- Approved by user: **no. It waits. Point 1 needs your yes or no.**
+- Approved by user: **yes (2026-12-23, D-054): point 1 yes; point 10 changed (D-054, point 2);
+  all other points accepted.**
+
+### D-054: D-052 and D-053 are answered; a world component that was never active gives no world; a script file to get past the guard was a breach (2026-12-23)
+- Phase: 5 (fix run after the gate review, `docs/phases/phase-05/P05-gate-REVIEW.md`). The
+  user's order of 2026-12-23; the words in quotation marks are the user's.
+- Decision:
+  1. **D-052 is accepted: "No-go on 6000.3.9f1, no go yet on 6000.7.1f1. Phase 11 looks again
+     with a plugin that answers creations".** It is on the Phase 11 list of `docs/STATUS.md`.
+  2. **D-053: "point 1 yes. Point 10 changed as the review says (m2). All other points
+     accepted."** Point 10 now reads: the property `PhysWorldBehaviour.World` refuses (a
+     `PhysException` with `InvalidHandle` and a text that says why) after `OnDestroy`, **and on a
+     component that was never active**, because Unity calls `OnDestroy` only on a component whose
+     `Awake` ran, so nobody would free that world. The proposal of `FFI.md` 3 (exceptions in the
+     editor only) is replaced by D-053, point 1.
+  3. **"count_variants.py was a breach of the rules, without harm. When the guard refuses a
+     read-only command, use Read or Grep, or drop it."** The rule is in `docs/STATUS.md`, "Rules
+     for every run".
+- Options considered: none by the run; these are the user's decisions.
+- Why: the user's order. For 2: the review made three worlds that nobody could free (finding m2).
+- Evidence: the order; `P05-gate-REVIEW.md` m2 and m5; the tests of the fix run in
+  `docs/phases/phase-05/NOTES.md`.
+- What would make us change it: the user.
+- Approved by user: **yes (2026-12-23), by the order itself.**
 
 ---
 
