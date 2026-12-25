@@ -723,7 +723,9 @@ is about the lab, not the engine.**
 - What would make us change it: a new shape that is neither (cylinder, cone); SAT on
   64-vertex hulls being too slow in Phase 6 profiles.
 - Under Path B: unused.
-- Approved by user: yes, 2026-12-05 (recorded in the approval run).
+- Approved by user: yes, 2026-12-05 (recorded in the approval run). **Replaced on 2026-12-24 by D-058,
+  point 6:** boxes by the separating axes in closed form, every other overlapping pair of polytopes by
+  GJK and EPA, with a counted fall back to the separating axes.
 
 ### D-013: Two snapshot formats; derived data stays out of the state (proposed; BC-17)
 - Phase: 1
@@ -4884,7 +4886,9 @@ is about the lab, not the engine.**
 - Recommended: **A**. Phase 6 to 9 measure their own time inside the same step, and the time budget of
   the Phase 6 plan is 0.8 ms wider with it. B is sound too: no later phase needs it to be correct.
 - What would make us change it: a scene with contacts (Phase 9) in which the trees do not age.
-- Approved by user: **no, open.**
+- Approved by user: **yes to option A (2026-12-24), with other words: D-058, point 1.** The proposal above
+  says "from the stored boxes". That is wrong (finding F2 of the Phase 6 test review): a rebuild in a
+  step rearranges the leaves and changes no box.
 
 ### D-057: PROPOSED: the choices of the Phase 6 plan (2026-12-24)
 - Phase: 6 (plan run). The reasons and the numbers are in `docs/phases/phase-06/PLAN.md`; the section
@@ -4925,7 +4929,56 @@ is about the lab, not the engine.**
     have room for the largest pair there is (4.6).
 - Evidence: the throwaway engine that passes all 13 tests and the 42 wrong ones, PLAN.md section 15.
 - What would make us change it: the build run finds a rule that is simpler and passes the same tests.
-- Approved by user: **no, open.**
+- Approved by user: **yes to all five points (2026-12-24, D-058), with two changes to point 2:** the 2%
+  clause of the reduction goes, and so does the fourth kind of ID, unless it is named with a reason.
+
+### D-058: the test review of Phase 6 is answered: D-056 and D-057 yes with changes, D-012 replaced, budget rules (2026-12-24)
+- Phase: 6 (plan fix run). The user's order of 2026-12-24 on `docs/phases/phase-06/P06-test-REVIEW.md`
+  (FAIL: two blockers, F1 and F4; F1 to F14). F-numbers are that review's.
+- Decision (the user's; what a run adds to it is marked "Run's reading"):
+  1. **D-056: yes to option A, with corrected words (F2).**
+     - A rebuild inside a step rearranges the leaves of the two trees and **changes no box**. It does
+       not build from the stored boxes, as D-056 said; that sentence is withdrawn.
+     - **The tick number and nothing else starts it:** no counter of its own, no flag, no measure of how
+       good a tree is.
+     - **Nothing may ever read tree order, node numbers or tree size as a result.**
+     - What a refused step leaves behind is said in `MATH.md` 5.3 and `ARCHITECTURE.md`.
+  2. **D-057: yes to all five points, with two changes to point 2.** The 2% clause of the four-point
+     reduction goes (F6). The fourth kind of ID goes, or is named in PLAN.md and `MATH.md` 6.7 with a
+     reason (F7).
+  3. **F1: a query cast stops by the part of the motion that is left.** `MATH.md` gives the number, the
+     largest early stop in metres for a cast of 100 m, and says that a reported hit is never late. The
+     last line of `at_06_03` asks for the engine's counter as AT-06-03 words it, and not for casts at
+     the limit.
+  4. **F5: the contact of two leaning faces is the corners inside the margin.** The 1 degree of PLAN.md
+     4.5 goes into `MATH.md` as [PROPOSED], to be settled in Phase 8.
+  5. **F3 and F11: accepted.** The header of `P06-accept.patch` names all three places where the text
+     asks for less.
+  6. **D-012 is replaced.** Box against box uses the separating axes, in closed form from the two
+     rotation matrices. Every other overlapping pair of polytopes, one of them a hull, uses GJK, then
+     EPA for the depth and the direction. If EPA reaches its limit or fails its own check, that pair
+     falls back to the separating axes, **and this is counted**. No state is kept between ticks. The
+     separating axes also stay as the comparison in unit tests.
+  7. **F14, the budget rule.** The build run is over budget if the mixed block takes more than 2.0 ms, a
+     touching pair of boxes more than 0.35 microseconds, or a touching pair of 64-corner hulls more
+     than 20 microseconds. It then finishes its documents, writes OVER BUDGET at the top of its report
+     and leaves the decision to the user.
+  8. **K23 and K24 go to Phase 11. K25 stays a known limit.**
+  9. **The evidence folders of Phases 3 and 4, and of Phase 5 except `build\spike`, are no longer needed
+     and may be gone.** `docs/STATUS.md` marks their paths as deleted.
+- Options considered: for 6, the separating axes for every pair (the old D-012; a touching pair of
+  64-corner hulls takes about 110 microseconds in the trial); GJK and EPA for every pair (for two boxes
+  the 15 axes are a closed form, and nothing is searched). For 3, an absolute gap (its rounds grow with
+  the size of the shapes, review 2). The others are the user's words.
+- Why: the user's order. For 6: "SAT on 64-vertex hulls being too slow in Phase 6 profiles" is what D-012
+  itself named as a reason to change it, and the review's engine needs 5 microseconds for such a pair
+  with GJK and EPA (its section 8).
+- Evidence: the review, sections 2, 5, 6, 7 and 8. The proof of this run, for the tests that hold these
+  rules, is in PLAN.md section 15 and in `D:\dev\phase-06-evidence\fix-1\`.
+- What would make us change it: for 4, the scenes of Phase 8; for 6, a hard case of EPA that the fall
+  back does not catch, or a count of fall backs that is not rare in the scenes of Phase 9.
+- Approved by user: **yes (2026-12-24), by the order itself.** What this run chose inside it is listed
+  at the end of this entry when the run closes.
 
 ---
 
