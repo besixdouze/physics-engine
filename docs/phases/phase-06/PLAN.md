@@ -218,7 +218,8 @@ In `crates/phys_collision/src/narrow.rs` (f5b5939, changed by the fix run in f92
   possible (wrong engine 21).
 - New rule: of all choices of four points, one of them as deep as any to within 1e-4 m, take the one with the
   largest area; equal areas go to the lowest IDs. If the points level with the deepest lie on one line, both
-  ends of that line are kept. `MATH.md` 6.6 says what "level" is.
+  ends of that line are kept, unless they are nearer than 0.1 mm to each other. `MATH.md` 6.6 says what "level"
+  is and which two points are the ends.
 - The plan run let the choice stay with one that was up to 2% smaller. That clause is gone (D-058, F6). What
   it costs: more IDs change while a body moves a little. AT-06-02 still finds at least 95% of them again
   with both engines (RUN).
@@ -462,7 +463,7 @@ All RUN in a clone. "First half" and "second half" are the two halves of finding
 | E6 no heap | `p06_alloc::e6_the_narrow_phase_allocates_nothing`; the step's own tests of Phases 3 to 5 |
 | E7 benchmarks | B8 and the table of section 6; D-056 before and after |
 | E8 limits written, README true | section 5; STATUS.md; README.md in step 13 |
-| E9 gate review | Claude Fable 5.2 (D-055) |
+| E9 gate review | Claude Fable 5.2 (D-055). It should set many seeds of its own and not one: five real faults showed with one seed of forty each (15.1) |
 | E10 scenes | S8 to S12, yours |
 | E11 approval | yours |
 
@@ -483,9 +484,8 @@ All RUN in a clone. "First half" and "second half" are the two halves of finding
 
 - **At the stubs 18 fail, each with "not implemented"; 3 pass:** two try the oracles only, and
   `at_06_07_saved_around_a_rebuild` passes on today's engine, as you asked.
-- A seed from `PHYS_ACCEPT_SEED` comes on top of the three fixed ones. The plan run tried 60 other seeds on
-  the tests as they were then: 0 of 240 runs failed. The review tried its own. For the tests as they are now
-  see section 15.
+- A seed from `PHYS_ACCEPT_SEED` comes on top of the three fixed ones. What other seeds did to right engines:
+  section 15.1.
 - The oracles are in `f64`, share no code with the engine, and use other methods: least depth over all face
   and edge directions without pruning, distance by features, first touch by golden section and bisection.
 
@@ -539,7 +539,7 @@ one set of points to choose (4,249 pairs, RUN). Elsewhere it compares depth and 
 to the rules of AT-06-01. A cast that misses by less than the target gap is counted and not judged, as the
 text says.
 
-## 15. The proof: three right engines and 108 others
+## 15. The proof: three right engines and 111 others
 
 RUN on 2026-12-24 and 25 in `D:\dev\phase-06-evidence\fix-1\` (its README.md says what each file is). Every program was
 built from the project's own test files, plus `p04_queries.rs` as `P06-queries.patch` leaves it. Raw results:
@@ -556,19 +556,32 @@ names. The proof of the plan run, on the tests as they were then, is in `D:\dev\
 
 `p06_rebuild` ran on these three, which arrange no tree anew, and on a clone with D-056 built in: pass.
 
-**Other seeds found three things that the fixed ones did not.** The gate review sets a seed that is in no file
+**Other seeds found seven things that the fixed ones did not.** The gate review sets a seed that is in no file
 (`PHYS_ACCEPT_SEED`), and a right engine has to pass with it. So the test files that draw their cases ran with
-16 other seeds on each of the three engines (`seeds.py`; first result: `out\seeds-first.txt`). 7 of 288 runs
-failed, for three reasons:
+other seeds on each of the three engines (`seeds.py`), and again after each repair. Seeds 1 to 16 found the
+first three below (`out\seeds-first.txt`), 17 to 22 the next two (`out\seeds-second.txt`), and 40 the last two
+(`out\seeds-third.txt`).
 
 | Seed | Failed | Whose fault | Repair |
 |---|---|---|---|
 | 629598 | the swapped casts, reviewer's engine and the mix | **the engine's.** Its distance search was 7 nm off between boxes that nearly touch, and a slow cast stopped 2.7e-5 of its motion early; 1e-5 is allowed. The first touch in exact fractions (`exact_boxes.py`) agrees with the test and with the planner's engine | the direction of the search, `MATH.md` 6.3 |
 | 734327 | the swapped pairs, the same two | **the engine's.** The two points of capsules side by side were on the axis of the first one, 0.6 mm apart in the two orders | `MATH.md` 6.1 |
 | 1572159 | `p06_queries`, all three | **the test's, and mine.** It asks that in every scene more than 500 of 5,000 volumes of a kind have a shape in them. In a scene of ten shapes, which has none left for part of the run, there were 481. **Any right engine would have failed** | while fewer than one volume in five has a shape in it, the next is put on one. The 500 and the 10,000 stay |
+| 2200533 | `p06_rebuild`, all three | **the test's, and mine.** Its negative check leaves out the commands of one tick and asks for another result. The three commands of that tick happened to change nothing | the first command of a tick now always moves a body. The check asks for the same as before |
+| 2305262 | the pairs 1,000 m away, reviewer's engine and the mix | **the engine's.** Two capsules at 40 degrees counted as side by side; one of their two points was 5 mm outside | a limit on the lean, `MATH.md` 6.1 |
+| 4190384 | the leaning faces, all three | **the text's, and mine** (`MATH.md` 6.6, rule 2, from the plan run). An "edge" of 5 thousandths of a millimetre was kept as one that lies, and a corner 26 mm away was given up | shorter than 0.1 mm is no edge |
+| 4190384 | the cover, the planner's engine | **the text's, and mine**, the same rule. With the deepest point in the middle of three on a line, "the deepest and the farthest" gave up the other end of the edge that lay | the two that are farthest from each other |
 
-The two faults of the engine are 144 and 145 in the list of 15.4. No other rule, tolerance or count of a test was
-touched.
+What was wrong in an engine or in the text is now in the lists below: 144 to 147 in 15.4, 43 in 15.3. Of the
+tests only the two places named here were touched: no rule, tolerance or number that a test asks for.
+
+**After the last repair: no failure with 70 other seeds** (RUN). Exactly what ran:
+- seeds 1 to 40, all three engines, `p06_manifolds` and `p06_pairs`, the two files that the last repair touches
+  (`out\seeds-a.txt`). The other four files that draw their cases had passed with these seeds just before it
+  (`out\seeds-third.txt`) and did not run with them again;
+- seeds 41 to 70, the planner's engine and the mix, all six files (`out\seeds-b.txt`). NOT RUN with the reviewer's.
+
+Seven finds in 40 seeds say that three fixed seeds and one of the reviewer's are few.
 
 ### 15.2 The seven that passed the test review
 
@@ -588,9 +601,10 @@ In the reviewer's engine. Alone, each fails, and what the test says names the fa
 manifolds 2, limits 1, casts 3). Six of the seven show in what the tests say. 110 does not: the test of bad
 numbers ends at the panic of 109, before it asks for infinity. Without 109 it does show (15.4, last line).
 
-### 15.3 The plan run's 42, again
+### 15.3 The plan run's 42, again, and one new one
 
-In the planner's engine. **40 fail.** The last column counts the tests that failed in each file.
+In the planner's engine. **40 of the 42 fail.** The last column counts the tests that failed in each file. New here:
+43, which this engine really had (15.1).
 
 | N | The fault | Failed in |
 |---|---|---|
@@ -636,11 +650,12 @@ In the planner's engine. **40 fail.** The last column counts the tests that fail
 | 40 | a buffer on the heap in every contact | alloc 1 |
 | 41 | a search that starts where the last one ended | pairs 1, determinism 1 |
 | **42** | a fused multiply-add, on this machine only | **passes here**, see 15.6 |
+| **43** | of an edge that lies: the deepest point and the farthest level one, at any length | **passes** with the fixed seeds; manifolds 2 with the seed 4190384 |
 
-### 15.4 The review's list, again, and eight new ones
+### 15.4 The review's list, again, and ten new ones
 
-In the reviewer's engine. 124 was withdrawn by the review. New here: 136, 137, 138, 141, 142, 143, and 144 and
-145, which this engine really had (15.1).
+In the reviewer's engine. 124 was withdrawn by the review. New here: 136, 137, 138, 141, 142, 143, and 144 to 147,
+which this engine really had (15.1).
 
 | N | The fault | Failed in |
 |---|---|---|
@@ -674,6 +689,8 @@ In the reviewer's engine. 124 was withdrawn by the review. New here: 136, 137, 1
 | **143** | EPA falls back to the axes and does not count it | **passes**, see 15.6 |
 | **144** | the distance search takes its direction from the sum of far corners | **passes** with the fixed seeds; casts 1 with the seed 629598 |
 | **145** | the two points of capsules side by side are both on the axis of the first | **passes** with the fixed seeds; pairs 1 with the seed 734327 |
+| **146** | two capsules count as side by side at any angle if they share a stretch | **passes** with the fixed seeds; pairs 1 with the seed 2305262 |
+| **147** | an edge that lies may be as short as rounding | **passes** with the fixed seeds; manifolds 1 with the seed 4190384 |
 | 51 | the reduction order of the old `MATH.md` 6.6 | manifolds 3 |
 | 52 | the incident face of the old `MATH.md` 6.5 | manifolds 1 |
 | 53 | the IDs of the old `MATH.md` 6.7 | pairs 1, manifolds 2 |
@@ -714,7 +731,7 @@ forgotten; hull against capsule left out; the set in the order of the tree. All 
 | 42 | on one machine both runs are fused alike | the comparison of the hash files in CI: 10 of 193 lines differed (RUN in the plan run; NOT RUN in CI) |
 | 136 | a gap of a thousandth of a millimetre is far below what AT-06-05 judges | nothing, and it is harmless. Without that limit it is 142, and fails |
 | **143** | the answer after a fall back is as good, so nobody outside can know that there was one | **no acceptance test.** Step 3b's own unit tests, which make a pair for each way to fall back and read the count. The gate review has to look at them |
-| **144, 145** | the pair that shows them is rare: one in 16 seeds each. Both are small: a slow cast 2.7e-5 of its motion early, two points 0.6 mm to the side | other seeds, and `MATH.md` 6.1 and 6.3, which now say how it is done right. **The gate review should set sixteen seeds and not one** (15.1) |
+| **43, 144, 145, 146, 147** | the pair that shows them is rare: one seed of the first 40 each. Two are small: a slow cast 2.7e-5 of its motion early (144), two points 0.6 mm to the side (145). 146 is a point 5 mm outside a shape, 43 and 147 leave a part of the contact without a point | other seeds, and `MATH.md` 6.1, 6.3 and 6.6, which now say how it is done right. **The gate review should set many seeds and not one** (15.1) |
 | rebuild 6 | no answer is different, only the arrangement, and nothing may look at that | step 10's own unit test |
 | 61, 66, 67 | not faults: they are the 1 degree that is [PROPOSED] until Phase 8. With 5 degrees and with 0.1 every corner that AT-06-02 asks for is still there | Phase 8 settles the angle |
 
