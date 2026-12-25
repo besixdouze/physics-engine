@@ -815,6 +815,10 @@ The mix is slow with boxes because this trial goes through all 144 pairs of thei
 15 axes that D-058 asks for is not written, and none of the five cheap changes is in it. So the row of the
 hulls says something about the method, and the row of the boxes does not.
 
+**B and the mix were timed before a small repair** of 2026-12-25: each round of their distance search now also
+makes its direction square to the side or the triangle (PLAN.md of Phase 6, 15.1; `MATH.md` 6.3). That adds one
+cross product and a few multiplications to a round. NOT timed again.
+
 ### 11.3 As the two engines really work: data kept from tick to tick
 
 Their own world, their own timer around the contact stage. The bodies swing by at most 2 cm, at up to 0.1
