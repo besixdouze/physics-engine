@@ -5009,9 +5009,16 @@ is about the lab, not the engine.**
      the set.
   g. Item 5 of the order: the test has the number AT-06-07, and it looks at the trees through the one
      window there is, the buffer that is too small.
-  h. **Not tried by any engine: the exact mix of 6** (closed form for two boxes, EPA for the rest). The
-     planner's engine has the axes for every pair, the reviewer's has EPA for every pair of polytopes.
-     Each half has passed the tests, the two together have not.
+  h. Item 1 of the order, IDs in both orders (AT-06-06): **up to 2% of the points may break the rule** that
+     one name in the one order is one name in the other. The three right engines need 0.95% at most (two
+     hulls). The number is in the test and in `P06-accept.patch`.
+  i. **No acceptance test can see an EPA that falls back without counting it,** because the answer is as
+     good. The unit tests of step 3b in PLAN.md have to, and the gate review has to look at them.
+  j. **Three engines and not two went through the proof:** the planner's (the axes for every pair), the
+     reviewer's (EPA for every pair with a polytope), and a third made from the reviewer's that has the
+     mix of 6: the axes for two boxes and for the segment of a capsule, EPA for box and hull and for hull
+     and hull, the axes again, counted, where EPA fails. It works out the axes of two boxes from all
+     edges; the closed form with 15 axes is the build run's.
 
 ---
 

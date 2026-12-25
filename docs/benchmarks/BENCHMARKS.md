@@ -801,6 +801,20 @@ Only the pairs that get a contact point (closer than the margin of 2 cm), micros
 **Box3D could not be timed with 64-corner hulls.** It refuses all 20 of them: "hull final half edge count of
 372 exceeds limit of 255". No number stands in its place.
 
+**A second sitting with a trial that has the mix of D-058** (B, but the axes for two boxes): three rounds, other
+programs at 0.6 to 9.1 processors, 3.1 in the median;
+[`raw/p06-2026-12-24-contacts-mix.csv`](raw/p06-2026-12-24-contacts-mix.csv). Median (least):
+
+| | Rapier | Box3D | Ours, B | Ours, the mix |
+|---|---|---|---|---|
+| mixed block, ms | 2.95 (2.86) | 7.03 (6.93) | 8.08 (7.78) | 9.63 (9.23) |
+| one pair of boxes, microseconds | 0.65 (0.63) | 1.58 (1.34) | 2.72 (2.63) | 7.82 (7.70) |
+| one pair of 64-corner hulls, microseconds | 3.75 (3.58) | not timed | 7.28 (7.00) | 7.23 (7.06) |
+
+The mix is slow with boxes because this trial goes through all 144 pairs of their edges. The closed form with
+15 axes that D-058 asks for is not written, and none of the five cheap changes is in it. So the row of the
+hulls says something about the method, and the row of the boxes does not.
+
 ### 11.3 As the two engines really work: data kept from tick to tick
 
 Their own world, their own timer around the contact stage. The bodies swing by at most 2 cm, at up to 0.1
