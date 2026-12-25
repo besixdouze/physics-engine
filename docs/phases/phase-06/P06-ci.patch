@@ -21,6 +21,8 @@ WHAT IT CHANGES
       c) The jobs "machines" and "hashes" know the six names. If GitHub had no machine for one of them,
          only the files of that build may be missing, and not both of the system. New: if a name in the
          list is no job of the run, "machines" is red, so a renamed job cannot be excused in silence.
+      d) A note where "checks" is defined (finding F13 of the test review): why that job must never get
+         an `if` or a `needs`. Today it has neither, and nothing else guards against it.
 
 WHAT TO EXPECT (computed from the steps of run 51597709607, NOT RUN)
       Windows: debug about 18.5 minutes and the new tests, release about 8 minutes. You wait for the
@@ -38,7 +40,7 @@ HOW TO APPLY (in your own terminal, in the project folder, with a clean "git sta
   3. lock, together with the other files of this phase (PLAN.md section 0).
 
 diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
-index fe522a9..6bf739e 100644
+index fe522a9..12adcf2 100644
 --- a/.github/workflows/ci.yml
 +++ b/.github/workflows/ci.yml
 @@ -16,6 +16,10 @@
@@ -52,9 +54,15 @@ index fe522a9..6bf739e 100644
  # Protected file (.github/workflows/** in tools/gate/gate.json). Once the user has locked it,
  # only the user changes it.
  #
-@@ -35,17 +39,20 @@ env:
+@@ -34,18 +38,26 @@ env:
+   CARGO_TERM_COLOR: never
 
  jobs:
++  # No `if` and no `needs` on this job (docs/phases/phase-06/P06-test-REVIEW.md, F13). GitHub calls a
++  # job that such a line stops "skipped". `machines` does not count that as "no machine", and if
++  # an earlier try of the same run left its hash files, `hashes` compares those: the run would be
++  # green with tests that nobody ran. Whoever needs one of the two must first make `machines` red
++  # for every job of its list that did not end with a result of its own.
    checks:
 -    name: checks (${{ matrix.os }})
 +    name: checks (${{ matrix.os }}, ${{ matrix.build }})
@@ -76,7 +84,7 @@ index fe522a9..6bf739e 100644
      steps:
        - name: Check out
          uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-@@ -65,19 +72,22 @@ jobs:
+@@ -65,19 +77,22 @@ jobs:
            cargo fmt --version
 
        - name: Format
@@ -101,7 +109,7 @@ index fe522a9..6bf739e 100644
        # (at_03_09_same_hashes_run_against_run in acceptance/tests/p03_determinism.rs, and
        # at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4 in p04_determinism.rs,
        # ..._of_phase_5 in p05_determinism.rs: the last through the C interface).
-@@ -87,7 +97,7 @@ jobs:
+@@ -87,7 +102,7 @@ jobs:
          if: always()
          uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
          with:
@@ -110,7 +118,7 @@ index fe522a9..6bf739e 100644
            path: |
              target/tmp/p03-hashes-*.txt
              target/tmp/p04-hashes-*.txt
-@@ -95,6 +105,7 @@ jobs:
+@@ -95,6 +110,7 @@ jobs:
            if-no-files-found: error
 
        - name: Build for wasm32
@@ -118,7 +126,7 @@ index fe522a9..6bf739e 100644
          run: cargo build -p phys_wasm --target wasm32-unknown-unknown --locked
 
        - name: Set up Python
-@@ -103,15 +114,18 @@ jobs:
+@@ -103,15 +119,18 @@ jobs:
            python-version: "3.15"
 
        - name: Gate self-test
@@ -137,7 +145,7 @@ index fe522a9..6bf739e 100644
          shell: python
          run: |
            import ctypes
-@@ -137,10 +151,10 @@ jobs:
+@@ -137,10 +156,10 @@ jobs:
            # Version 1.0; code 1 is InvalidHandle.
            sys.exit(0 if not missing and version == 0x10000 and status == 1 else 1)
 
@@ -150,7 +158,7 @@ index fe522a9..6bf739e 100644
    machines:
      name: every system got a machine
      needs: checks
-@@ -170,10 +184,15 @@ jobs:
+@@ -170,10 +189,15 @@ jobs:
            import subprocess
            import sys
 
@@ -169,7 +177,7 @@ index fe522a9..6bf739e 100644
            }
            # GitHub's words on a job that no machine took. With other words a job is not counted
            # as "never started" and nothing is tried again.
-@@ -190,6 +209,9 @@ jobs:
+@@ -190,6 +214,9 @@ jobs:
            repo, run, attempt = os.environ["GH_REPO"], os.environ["RUN"], int(os.environ["ATTEMPT"])
            jobs = ask(f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100")["jobs"]
            not_run, not_good = [], []
@@ -179,7 +187,7 @@ index fe522a9..6bf739e 100644
            for job in jobs:
                if job["name"] not in SYSTEMS:
                    continue
-@@ -243,7 +265,7 @@ jobs:
+@@ -243,7 +270,7 @@ jobs:
 
        # The whole rule is here, in a locked file. A file that is missing, empty or different
        # fails the job. The only files that may be missing are those of a system that got no
@@ -188,7 +196,7 @@ index fe522a9..6bf739e 100644
        # an earlier try, it is compared. The lines that all systems agree on are printed in full.
        - name: Compare the hash files
          if: always()
-@@ -261,15 +283,15 @@ jobs:
+@@ -261,15 +288,15 @@ jobs:
            FAMILIES = ["p03-hashes", "p04-hashes", "p05-hashes"]
            # AT-03-09 names four platforms. This workflow builds wasm32 and has no test runner for it.
            NOT_RUN = ["wasm32, debug and release: built by the checks job, never run (no test runner in CI)"]
@@ -207,7 +215,7 @@ index fe522a9..6bf739e 100644
                first_line = f"{family} format 1"
                found = {}
                if folder.is_dir():
-@@ -348,6 +370,6 @@ jobs:
+@@ -348,6 +375,6 @@ jobs:
                    print(f"  - {problem}")
                sys.exit(1)
            if NO_MACHINE:

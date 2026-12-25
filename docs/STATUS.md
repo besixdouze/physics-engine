@@ -1354,14 +1354,25 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
 - **In the Phase 6 build run** (PLAN.md section 2 has its 13 steps):
   - From step 8 on `p06_determinism.rs` writes its hash file. The run tells you, and you apply
     `P06-ci-hashes.patch`.
-  - It tells you before it goes on if the mixed block of PLAN.md section 6 takes more than 4 ms, or a
-    touching pair of 64-corner hulls more than 20 microseconds. The second is what D-012 names as a
-    reason to change the method.
-  - It writes the changed rules of D-057, point 2, into `MATH.md`, if you approved them.
+  - **OVER BUDGET (your order of 2026-12-24, D-058, point 7)** if the mixed block of PLAN.md section 6
+    takes more than 2.0 ms, a touching pair of boxes more than 0.35 microseconds, or a touching pair of
+    64-corner hulls more than 20 microseconds. It then finishes its documents, writes OVER BUDGET at
+    the top of its report and leaves the decision to you.
+  - The step that gives `overlap` capsules and hulls turns `at_04_06_query_arguments` green (it is red
+    from the moment you apply `P06-queries.patch`).
+- **For the Phase 8 plan run (your order of 2026-12-24, item 8; from the test review of Phase 6, sections
+  5.1 and 5.4).** The roadmap is locked and has no line for it, so it lives here and in D-058, point 11:
+  1. **A contact point whose ID is not found takes the impulse of the nearest old point of that
+     pair.** Why: where two equal boxes lie exactly on top of each other, the last bit decides whether a
+     point is a corner of the one, a corner of the other or a crossing. In the review only 24 to 83%
+     of the IDs came back there, whatever the rule for the IDs; the points stayed where they were.
+     The plan has to say: nearest by what (the place in the frame of one shape), whether an old point
+     may give its impulse twice, how a tie is broken, and how far "nearest" may be.
+  2. **Scenes, as acceptance tests:** two equal boxes exactly on top of each other; a tower of ten of
+     them; and a box of 5 cm over a rim at 0.9 to 1.1 degrees, on both sides of `FACE_LEAN`.
+  3. The 1 degree of `FACE_LEAN` (`MATH.md` 6.5, [PROPOSED]) is settled with the third scene.
 - In Phase 8: contacts with impulses become state (image, hash and snapshot in the same run), and the
-  counts of searches at their limit go into the `StepReport`. **Two equal boxes exactly on top of each
-  other** have corners of both at one place, and the last bit decides which one names a contact point
-  (PLAN.md of Phase 6, 4.6). Warm starting has to stand that.
+  counts of searches at their limit go into the `StepReport`.
 - **In the Phase 6 plan run: propose a CI change before the time limit is reached** (your
   order of 2026-12-16, D-046; finding m3 of the Phase 4 gate review): **done on 2026-12-24,
   `docs/phases/phase-06/P06-ci.patch`**, for you to apply after the test review. The debug and the

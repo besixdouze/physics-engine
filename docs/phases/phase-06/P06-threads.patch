@@ -8,18 +8,29 @@ WHAT IT CHANGES
       a) at_05_02_busy_only_from_the_same_world keeps its name and its rule (one false refusal is a
          failure). It no longer runs for 1.5 seconds a part: it makes 6,000,000 worlds in the first
          part, and in the second 80,000 worlds beside 25,000,000 calls with a dead handle, on every
-         machine. The least it asked for before: 1,000 of each. What it did in 1.5 seconds on this PC
-         with 12 processors: 1.8 to 5.7 million worlds, then 13,200 to 72,823 worlds beside 3.4 to
-         21.8 million dead calls.
+         machine. The least it asked for before: 1,000 of each.
+         LIKE FOR LIKE (corrected after finding F12 of the test review): the new second part makes four
+         worlds a round, so 80,000 worlds are 20,000 rounds; the old one made one world a round. What
+         the old test did in 1.5 seconds on this PC with 12 processors, by two counts:
+             plan run:   1.8 to 5.7 million worlds in the first part;  13,200 to 72,823 rounds
+             review:     8.2 to 10.8 million worlds (quiet, release);  10,427 to 25,185 rounds
+             new, always:                 6,000,000 worlds;            20,000 rounds
+         So on a small machine the new test does much more than the old one, and on this PC about as
+         much; on a fast and quiet PC the old one could do more.
       b) a new test, at_05_02_every_order_of_calls. It runs the library's own registry under two or
          three scripted threads in every order there is, so a fault in the rule shows every time.
+         WHAT IT DOES NOT COVER (F12): it puts its own atomic number in the place of the library's. The
+         eight lines that are the atomic itself, `impl Word for AtomicU64` in registry.rs, are not run by
+         it. A fault there, such as a weaker memory order, is seen only by test a) with real
+         threads, and there a pass is weak evidence.
   acceptance/tests/support/p05_orders.rs   (new; the lock will take it)
       the part that orders the threads. No new dependency.
   crates/phys_ffi/src/registry.rs, crates/phys_ffi/src/lib.rs   (not locked)
       the atomic number of a place becomes a parameter, so that the test can put in one that stops
       before every touch. The library uses AtomicU64 as before; the rule and its order of swaps and
-      stores are the same. The module becomes public for the test and stays out of the documentation.
-      They are in this patch because the test does not compile without them.
+      stores are the same. The module becomes public for the test and stays out of the documentation
+      (DECISIONS.md D-058, point 10, has the list). They are in this patch because the test does not
+      compile without them.
 
 WHAT WAS RUN (docs/phases/phase-06/PLAN.md section 9 has the table)
   With either half of finding M1 put back into the library's registry, the new test failed in 160 runs
