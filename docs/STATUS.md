@@ -1,12 +1,25 @@
 # Status
 
-- Current phase: 6 (narrow-phase for convex shapes). **The plan fix run is at work (2026-12-24)**, by
-  Claude Opus 5.6, on the test review `docs/phases/phase-06/P06-test-REVIEW.md` (Claude Fable 5.2: FAIL,
-  two blockers, fourteen findings) and your order, **D-058**. If this line still stands, the run was
-  cut off: `git log` shows the items that are done. Phase 5 is approved and tagged
-  `phase-05-approved` (commit 735e41d).
+- Current phase: 6 (narrow-phase for convex shapes). Phase 5 is approved and tagged `phase-05-approved`
+  (commit 735e41d).
+- **Last run: Phase 6 plan fix run (2026-12-24)**, by Claude Opus 5.6, on the test review
+  `docs/phases/phase-06/P06-test-REVIEW.md` (Claude Fable 5.2: FAIL, two blockers, fourteen findings) and your
+  order, **D-058**. Its report is `docs/phases/phase-06/NOTES.md`. All ten items are done.
+  - **Next, yours:** a second look at the tests by another model, then the four patches and the lock:
+    `P06-threads.patch`, `P06-queries.patch`, `P06-ci.patch`, `P06-accept.patch`, in this order. The lock
+    must take 112 files and 107 tests (PLAN.md section 0.3 has the exact lists). `P06-ci-hashes.patch` is for
+    after step 8 of the build run.
+  - **21 tests in 8 files** (13 in 6 before). 18 fail at stubs; 2 try the oracles and pass, and
+    `at_06_07_saved_around_a_rebuild` passes on today's engine, as ordered. **CI stays red until the build
+    run.**
+  - **The proof** (PLAN.md section 15; `D:\dev\phase-06-evidence\fix-1\`): three right engines pass all 21,
+    debug and release. The seven faults that passed the review fail, alone and built in together. Of all
+    106 wrong engines and variants eight pass; section 15.6 says why, and what catches them.
+  - **The budget of 2.0 ms is not realistic** with nothing kept between ticks: on the same bodies Rapier needs
+    3.0 to 3.7 ms and Box3D 7.0 to 8.0 (`docs/benchmarks/BENCHMARKS.md` section 11). Expect the build run to
+    report OVER BUDGET. The decision is yours then (D-058, point 7).
 - Before it: Phase 6 **plan run** (2026-12-24), on your order, **D-055**, by Claude Opus 5.6. What
-  follows is as that run left it.
+  follows is as that run left it; D-056 and D-057 are answered since (D-058).
   - **Yours to decide, in one table in PLAN.md section 0.1:** D-056 (build the broad-phase trees again
     every 10 ticks) and D-057, five points, first the 90% cover of AT-06-02, which no engine with four
     points can always reach.

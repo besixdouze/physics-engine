@@ -391,6 +391,12 @@ polygons, and no shape is replaced by a bounding volume (CLAUDE.md rule 1).
 looked at, so every function gives for it, bit for bit, what it gives for the sphere of that
 radius at that place, whatever the rotation says (D-058, F8; `p06_pairs`).
 
+**Two capsules side by side** have two points, at the two ends of the stretch that they share. Each of
+those ends is an end of one of the two axes. Its point lies on the line along the normal through **that**
+end, whichever capsule is the first one. With both points on the axis of the first one, axes that lean
+by a thousandth gave points 0.6 mm apart in the two orders, and AT-06-06 allows 0.1 mm (RUN, Phase 6
+plan fix run, PLAN.md 15.1).
+
 **6.2 Support function.** `support(d)` = the vertex with the largest `d . v`; ties go to
 the lowest vertex index. Box: sign pattern of `d`. Hull: a scan (at most 64 vertices
 [PROPOSED]; hill climbing is an optimisation for later).
@@ -402,6 +408,14 @@ point makes no progress (`d . (w - v) <= GJK_REL_EPS |v|^2`), when the simplex c
 the origin (overlap), or after `GJK_MAX_ITER`. It returns closest points, distance and a
 status: `Separated`, `Overlapping`, or `IterationLimit`. The last is counted and handled
 by 6.9.
+
+**The direction `v` of the next support comes from the simplex, not from the weighted sum of its
+corners:** for a triangle its normal times the distance of its plane, for a side the sum made square to
+it. The sum is off by the rounding of the corners, about 1e-15 m for corners metres away. Where the gap
+is 1e-8 m that turns `v` by 1e-7, a corner 2.5 m to the side looks 250 nm nearer than it is, and the search
+stops too early. Measured: 7 nm above the true gap, and a slow cast then stopped 2.7e-5 of its motion
+early, where section 14 allows 1e-5 (RUN, Phase 6 plan fix run, against the first touch in exact fractions;
+PLAN.md 15.1).
 
 **6.4 SAT** for polytopes. Candidate axes: face normals of A, face normals of B, and
 cross products of edge pairs. The axis of least overlap wins. It is used for two boxes; for a

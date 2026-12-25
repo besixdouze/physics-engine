@@ -39,6 +39,10 @@ const TICKS: u64 = 300;
 const MOMENTS: u64 = 20;
 /// Capsules and hulls in turn, as many as AT-04-03 has "query boxes and spheres per scene".
 const QUERIES: usize = 10_000;
+/// While fewer than one volume in so many has a shape in it, the next is put on one. A scene can be
+/// ten shapes far from each other; how many volumes hold one of them was then a matter of the
+/// seed, and a right engine could fail for it.
+const ON_A_SHAPE: usize = 5;
 /// The models of the negative check are tried on every so many'th query.
 const MODELS: usize = 5;
 
@@ -235,6 +239,8 @@ struct Tally {
     /// Volumes asked, by capsule and hull; those that a shape must be reported for.
     asked: [usize; 2],
     some: [usize; 2],
+    /// Volumes whose filter took no shape of the world at that moment.
+    none_taken: usize,
     /// Shapes that must be reported, by their kind.
     by_kind: [usize; 4],
     /// Capsules with no cylinder part that found something, compared with the ball.
@@ -270,7 +276,17 @@ fn ask_scene(seed: u64, case: usize, made: &Scene) -> Tally {
         for _ in 0..QUERIES / MOMENTS as usize {
             let k = tally.asked[0] + tally.asked[1];
             let filter = query::draw_filter(&mut rng, &shapes);
-            let (placed, kind) = draw_volume(&mut rng, made, &shapes, &hulls, k);
+            let (mut placed, kind) = draw_volume(&mut rng, made, &shapes, &hulls, k);
+            let taken = shapes.iter().zip(&all).filter(|(s, _)| takes(&filter, s));
+            let taken: Vec<&Known> = taken.map(|(_, known)| known).collect();
+            tally.none_taken += usize::from(taken.is_empty());
+            let of = usize::from(placed.shape.kind == Kind::Hull);
+            if tally.some[of] * ON_A_SHAPE <= tally.asked[of] && !taken.is_empty() {
+                // Middle on middle; the other volumes are the ones that only just reach a shape.
+                let (middle, _) = taken[rng.int(0, taken.len() as i64 - 1) as usize].ball;
+                let own = sub(placed.pos, placed.ball().0);
+                placed = Placed::new(placed.shape.clone(), add(middle, own), q4_of(placed.rot32));
+            }
             let volume = Known {
                 ball: placed.ball(),
                 placed,
@@ -366,11 +382,13 @@ fn at_04_03_overlaps_of_capsules_and_hulls_equal_brute_force() {
     for ((seed, case, made), tally) in scenes.iter().zip(&found) {
         println!(
             "AT-04-03: seed {seed:#x}, scene {case} ({} shapes at the start): [capsules, hulls] \
-             {:?}, {:?} with a shape in them, {:?} shapes by kind, {} capsules that are balls; of {} \
-             the box, the ball and the unturned volume are refused in {:?}",
+             {:?}, {:?} with a shape in them, {} with a filter that takes none, {:?} shapes by kind, {} \
+             capsules that are balls; of {} the box, the ball and the unturned volume are refused in \
+             {:?}",
             made.shape_count(),
             tally.asked,
             tally.some,
+            tally.none_taken,
             tally.by_kind,
             tally.balls,
             tally.models,
