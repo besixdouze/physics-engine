@@ -395,7 +395,9 @@ radius at that place, whatever the rotation says (D-058, F8; `p06_pairs`).
 those ends is an end of one of the two axes. Its point lies on the line along the normal through **that**
 end, whichever capsule is the first one. With both points on the axis of the first one, axes that lean
 by a thousandth gave points 0.6 mm apart in the two orders, and AT-06-06 allows 0.1 mm (RUN, Phase 6
-plan fix run, PLAN.md 15.1).
+plan fix run, PLAN.md 15.1). "Side by side" needs axes that lean by less than 0.05 against each other
+[PROPOSED]; else the closest pair is the only point. Without a limit on the lean, two axes at 40 degrees
+that share almost no stretch gave two points 14 mm apart, one of them 5 mm outside (RUN, the same).
 
 **6.2 Support function.** `support(d)` = the vertex with the largest `d . v`; ties go to
 the lowest vertex index. Box: sign pattern of `d`. Hull: a scan (at most 64 vertices

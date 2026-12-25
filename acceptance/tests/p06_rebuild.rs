@@ -291,15 +291,16 @@ fn start(rng: &mut Rng) -> Host {
 }
 
 /// What the host does before a tick: a function of the scene's number, the tick and the host's
-/// list, so a restored run gets the commands of the run that went on.
+/// list, so a restored run gets the commands of the run that went on. The first one always moves a
+/// body: three others may happen to change nothing, and then a tick without them is no other tick.
 fn commands(host: &mut Host, scene: u64) {
     let tick = host.world.tick();
     let mut rng = Rng::new(scene, 0x0607_0000 + tick);
-    for _ in 0..3 {
+    for number in 0..3 {
         let k = rng.int(0, host.bodies.len() as i64 - 1) as usize;
         let body = host.bodies[k];
         let world = &mut host.world;
-        match rng.int(0, 9) {
+        match if number == 0 { 0 } else { rng.int(0, 9) } {
             0..=4 => {
                 let mut state = world.body_state(body).expect("alive");
                 state.position = vec3(inside(&mut rng, HALF));

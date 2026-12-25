@@ -5019,6 +5019,10 @@ is about the lab, not the engine.**
      mix of 6: the axes for two boxes and for the segment of a capsule, EPA for box and hull and for hull
      and hull, the axes again, counted, where EPA fails. It works out the axes of two boxes from all
      edges; the closed form with 15 axes is the build run's.
+  k. Rules in `MATH.md` that no point of the order asks for, because other seeds than the fixed ones showed
+     that the reviewer's engine broke AT-06-04 and AT-06-06 without them: when two capsules are side by
+     side (axes that lean by less than 0.05) and where their two points lie (6.1), and where the distance
+     search takes its direction from (6.3).
 
 ---
 

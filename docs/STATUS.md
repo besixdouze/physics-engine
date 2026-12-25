@@ -2,7 +2,7 @@
 
 - Current phase: 6 (narrow-phase for convex shapes). Phase 5 is approved and tagged `phase-05-approved`
   (commit 735e41d).
-- **Last run: Phase 6 plan fix run (2026-12-24)**, by Claude Opus 5.6, on the test review
+- **Last run: Phase 6 plan fix run (2026-12-24 and 25)**, by Claude Opus 5.6, on the test review
   `docs/phases/phase-06/P06-test-REVIEW.md` (Claude Fable 5.2: FAIL, two blockers, fourteen findings) and your
   order, **D-058**. Its report is `docs/phases/phase-06/NOTES.md`. All ten items are done.
   - **Next, yours:** a second look at the tests by another model, then the four patches and the lock:
@@ -14,7 +14,10 @@
     run.**
   - **The proof** (PLAN.md section 15; `D:\dev\phase-06-evidence\fix-1\`): three right engines pass all 21,
     debug and release. The seven faults that passed the review fail, alone and built in together. Of all
-    106 wrong engines and variants eight pass; section 15.6 says why, and what catches them.
+    109 wrong engines and variants eleven pass; section 15.6 says why, and what catches them.
+  - **Many seeds are worth more than one.** Twenty-two of them found three real faults in the reviewer's engine
+    and two in tests of this run; all five are repaired (PLAN.md 15.1). For the gate review: set many seeds,
+    not one.
   - **The budget of 2.0 ms is not realistic** with nothing kept between ticks: on the same bodies Rapier needs
     3.0 to 3.7 ms and Box3D 7.0 to 8.0 (`docs/benchmarks/BENCHMARKS.md` section 11). Expect the build run to
     report OVER BUDGET. The decision is yours then (D-058, point 7).
