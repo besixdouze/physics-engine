@@ -4966,6 +4966,19 @@ is about the lab, not the engine.**
   8. **K23 and K24 go to Phase 11. K25 stays a known limit.**
   9. **The evidence folders of Phases 3 and 4, and of Phase 5 except `build\spike`, are no longer needed
      and may be gone.** `docs/STATUS.md` marks their paths as deleted.
+  10. **F12: a part of `phys_ffi` becomes public Rust API for one test** (`P06-threads.patch`): the module
+     `registry`, `pub unsafe trait Word` (the atomic number of a place), `Registry` with
+     `Registry::with_words`, `hold`, `hold_free`, `Held` with `index`, `open` and `close`, and
+     `Refused`. It is hidden from the documentation (`#[doc(hidden)]`), it is not in the C interface, and
+     nobody may build on it: it can change in any version without a word. Reason: the test
+     `at_05_02_every_order_of_calls` runs the library's own code in every order of the threads, and a
+     copy in the test would prove nothing. The library behaves the same under test: no `cfg(test)`,
+     no feature, no branch on the parameter. **Not covered by that test:** `impl Word for AtomicU64`, the
+     eight lines that are the atomic itself; only the test with real threads runs them.
+  11. **For the Phase 8 plan:** a contact point whose ID is not found takes the impulse of the nearest old
+     point of that pair; and three scenes: two equal boxes exactly on top of each other, a tower of
+     ten of them, and a box of 5 cm over a rim at 0.9 to 1.1 degrees. `docs/STATUS.md`, "Reminders by
+     phase", holds the list and what the plan still has to say.
 - Options considered: for 6, the separating axes for every pair (the old D-012; a touching pair of
   64-corner hulls takes about 110 microseconds in the trial); GJK and EPA for every pair (for two boxes
   the 15 axes are a closed form, and nothing is searched). For 3, an absolute gap (its rounds grow with

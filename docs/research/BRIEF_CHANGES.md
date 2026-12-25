@@ -1362,3 +1362,32 @@ The exact text of all three is `docs/phases/phase-05/P05-accept.patch`, for
 - Change: under "Ranges" and "Expected" of AT-05-02 one sentence each: two or three threads in every
   order of their steps, without the clock; `Busy` only if another call used that same world at some
   moment of the call. The same patch.
+
+**BC-60 to BC-62: accepted by the user on 2026-12-24** (`docs/DECISIONS.md` D-058, points 2 and 5). Two
+corrections to BC-61 after the test review: its first sentence is wrong. Readings 2 and 4 do ask for less
+than the text can be read to ask (finding F11), and the header of the patch now names them beside BC-60.
+Reading 5 stays for casts that miss; for casts that hit, BC-63 replaces it.
+
+### BC-63. Phase 6: AT-06-01 to 06-06 say what the user decided on the test review, and AT-06-07 is new (2026-12-24)
+- Why: D-058. The text of `docs/spec/ACCEPTANCE.md` has to ask for what the tests ask.
+- Change, all in `docs/phases/phase-06/P06-accept.patch`:
+  1. AT-06-05: a hit is never late, and early by at most 1e-5 of the way (F1). The old text allowed
+     1e-3 both ways. Half of the pairs in the other order of kinds (F4). Casts of length zero (F8).
+  2. AT-06-03: "the engine's own counter" is that of the distance search (F1). Bad numbers are
+     refused by name and counted (F9).
+  3. AT-06-02: leaning faces, 0.06 to 10 degrees (F5); (hull, box) beside (box, hull) (F4).
+  4. AT-06-01: a capsule with no cylinder part is the sphere, bit for bit (F8).
+  5. AT-06-06: casts the other way round; IDs name the same places in both orders (F4). The run's own
+     number: up to 2% of the points may break the ID rule [PROPOSED].
+  6. AT-06-07, new: saves around a rebuild of the trees (F10).
+- **No tolerance gets wider and no count smaller by this entry.**
+
+### BC-64. Phase 6: AT-04-03 and AT-04-06 for capsules and hulls as query volumes (2026-12-24)
+- Why: D-042, point 4, left them `Unsupported` "until Phase 6"; D-057, point 4, and D-058 lift it. The
+  locked test `at_04_06_query_arguments` asks for `Unsupported`, so the build run could not do what the
+  decision says without breaking it.
+- Change: `docs/phases/phase-06/P06-queries.patch` (the locked test) and two places in
+  `P06-accept.patch` (the texts). A new test, `acceptance/tests/p06_queries.rs`, asks 10,000 capsules
+  and hulls in each scene of AT-04-01 and compares with the exact distance and depth.
+- The order of refusals is the run's choice: a bad number before a missing asset, as `create_shape` has
+  it.
