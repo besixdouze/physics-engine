@@ -15,6 +15,16 @@ license = "MIT OR Apache-2.0"
 # The latest release on crates.io on 2026-12-08. Pinned exactly: the result names this version.
 rapier3d = "=0.36.1"
 
+# Only for the second program, which times the contact stage (tools/comparison/contacts): it
+# switches Rapier's own timers on. The kill-test harness is built without it, as before.
+[features]
+timers = ["rapier3d/profiler"]
+
+[[bin]]
+name = "contacts_rapier"
+path = "src/bin/contacts.rs"
+required-features = ["timers"]
+
 [profile.release]
 # Rapier's documented cross-platform determinism needs its "enhanced-determinism" feature; it
 # is NOT on here, because the kill tests ask for the documented defaults.

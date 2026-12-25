@@ -1,8 +1,11 @@
-# tools/comparison: the kill tests on outside engines
+# tools/comparison: outside engines on this project's tests and scenes
 
 This folder runs the two kill tests of `docs/spec/ACCEPTANCE.md` section 2 (KT-2 and KT-3) on
 other physics engines. It answers gate G2.7 of `docs/ROADMAP.md`. Results:
 `docs/phases/phase-02/G2.7-RESULTS.md` and `docs/DECISIONS.md` D-028.
+
+Since Phase 6 it also times the contact stage of Rapier and Box3D: see "The contact stage" below.
+Results: `docs/benchmarks/BENCHMARKS.md` section 11.
 
 It is **not** part of the engine. The root `Cargo.toml` excludes it, so no physics library
 reaches the engine's workspace or its `Cargo.lock` (CLAUDE.md, "Never" 16). Nothing here is
@@ -17,9 +20,11 @@ used by the engine's tests.
 | `kt/run.py` | Runs both tests on one engine and prints every measured value. |
 | `kt/summary.py` | Makes the tables of the results file from `results/*.json`. |
 | `kt/extra.py` | One run outside the kill test's grid, labelled and not counted: KT-2 on Rapier with its solver iterations alone at 8 and 12. |
-| `rapier/` | Harness for Rapier: its own Cargo workspace, `rapier3d = "=0.36.1"` from crates.io. |
+| `contacts/blocks.py` | Writes the blocks of 1,000 bodies of `docs/phases/phase-06/PLAN.md` section 6 as files. Stops if its pairs are not those of the plan run. |
+| `contacts/run.py` | Times the contact stage of Rapier and Box3D on these files, in rounds, and writes one raw file. |
+| `rapier/` | Harness for Rapier: its own Cargo workspace, `rapier3d = "=0.36.1"` from crates.io. `src/main.rs`: the kill tests. `src/bin/contacts.rs`: the times. |
 | `jolt/` | Harness for Jolt Physics, release tag `v5.7.0` (commit `cf16769bb0ede9c45d57d06068ff0689e9702f5c`). |
-| `box3d/` | Harness for Box3D, release tag `v0.1.0` (commit `8441b4a06d6d09dcfb0b0f704df4d847d1437b92`). |
+| `box3d/` | Harness for Box3D, release tag `v0.1.0` (commit `8441b4a06d6d09dcfb0b0f704df4d847d1437b92`). `main.c`: the kill tests. `contacts.c`: the times. |
 | `build_cpp.bat` | Builds the Jolt or the Box3D harness with the Visual Studio Build Tools. |
 | `results/` | The report (`.txt`) and the numbers (`.json`) of the last run of each engine. |
 | `target/` | Not in git: the two engines' sources, the C and C++ builds, logs. |
@@ -56,6 +61,19 @@ its full Windows path: `cmd //c "$(cygpath -w "$PWD/tools/comparison/build_cpp.b
 
 `run.py` runs the pass rules' negative checks first. If one fails, it runs no engine and
 records nothing. Each run rewrites `results/<engine>.txt` and `results/<engine>.json`.
+
+## The contact stage
+
+```
+cargo build --release --features timers --manifest-path tools/comparison/rapier/Cargo.toml
+tools\comparison\build_cpp.bat box3d
+python -I tools/comparison/contacts/blocks.py tools/comparison/target/blocks
+python -I tools/comparison/contacts/run.py <raw file.csv> --rounds 5
+```
+
+The feature `timers` switches Rapier's own timers on (`rapier3d/profiler`). Without it the kill-test
+harness is built, as in Phase 2. What each way of timing means is at the head of `contacts.rs` and
+`contacts.c`. Jolt is not timed: it was not asked for.
 
 ## The harness commands
 

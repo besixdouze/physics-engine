@@ -16,9 +16,13 @@ add_subdirectory("${BOX3D_SRC}" box3d)
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
+# kt_box3d: the kill tests. contacts_box3d: the times of the contact stage (tools/comparison/contacts).
 add_executable(kt_box3d main.c)
-target_link_libraries(kt_box3d PRIVATE box3d)
-if(MSVC)
-	# The same C runtime as the Box3D library (it links the static one).
-	set_property(TARGET kt_box3d PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-endif()
+add_executable(contacts_box3d contacts.c)
+foreach(program kt_box3d contacts_box3d)
+	target_link_libraries(${program} PRIVATE box3d)
+	if(MSVC)
+		# The same C runtime as the Box3D library (it links the static one).
+		set_property(TARGET ${program} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+	endif()
+endforeach()
