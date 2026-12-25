@@ -14,10 +14,10 @@
     run.**
   - **The proof** (PLAN.md section 15; `D:\dev\phase-06-evidence\fix-1\`): three right engines pass all 21,
     debug and release. The seven faults that passed the review fail, alone and built in together. Of all
-    109 wrong engines and variants eleven pass; section 15.6 says why, and what catches them.
-  - **Many seeds are worth more than one.** Twenty-two of them found three real faults in the reviewer's engine
-    and two in tests of this run; all five are repaired (PLAN.md 15.1). For the gate review: set many seeds,
-    not one.
+    111 wrong engines and variants thirteen pass; section 15.6 says why, and what catches them.
+  - **Many seeds are worth more than one.** Forty of them found seven things: three real faults in the
+    reviewer's engine, two in a rule of `MATH.md` 6.6 that the plan run wrote, and two in tests of this run.
+    All are repaired (PLAN.md 15.1). For the gate review: set many seeds, not one.
   - **The budget of 2.0 ms is not realistic** with nothing kept between ticks: on the same bodies Rapier needs
     3.0 to 3.7 ms and Box3D 7.0 to 8.0 (`docs/benchmarks/BENCHMARKS.md` section 11). Expect the build run to
     report OVER BUDGET. The decision is yours then (D-058, point 7).
