@@ -3,7 +3,8 @@
 Phase 1, written 2026-12-02 as a plan with no results. **Since Phase 3 (2026-12-11) it
 has its first results: section 7. Phase 4 (2026-12-15 and 16) is section 8. Phase 5
 (2026-12-23), the C interface, is section 9. A profile of the broad-phase (2026-12-24) is
-section 10.** Every other result cell still says NOT RUN.
+section 10. The contact stage of two other engines (2026-12-24) is section 11.** Every other
+result cell still says NOT RUN.
 A number appears in this file only together with the command that produced it and a link to
 its raw output.
 
@@ -739,3 +740,109 @@ The proposal that follows from this is **D-056** in `docs/DECISIONS.md`; it is t
 - Hardware counters for cache misses: no tool for them is on this PC. The third answer comes from
   laying out the same tree in three orders, not from counted misses.
 - Any other machine.
+
+## 11. The contact stage of Rapier and Box3D, for the budget of Phase 6 (2026-12-24)
+
+Ordered on 2026-12-24 (D-058). The question: is a budget of 2.0 ms for the narrow-phase realistic?
+
+**In short. No, not in the way this engine is to work.**
+1. **With nothing kept between ticks (D-058, point 6) neither engine reaches 2.0 ms for the mixed block.**
+   Rapier, the faster one, needs 3.65 ms (median; 2.90 at best). Box3D needs 7.96 (6.89).
+2. **Neither reaches 0.35 microseconds for a pair of boxes.** Rapier needs 0.71 (0.63 at best).
+3. **20 microseconds for a pair of 64-corner hulls are realistic.** Rapier needs 4.4, and the trial engine
+   of the test review, with GJK and EPA, 8.4. The separating axes need 127.
+4. **Below 2 ms the two engines come only by not testing most pairs again.** With their default settings a
+   pair that has moved by less than 5 cm since its last full test keeps its old points. The mixed block
+   then takes 1.0 to 1.7 ms where the bodies creep at 0.1 m/s, and 2.9 to 3.6 ms at 1 m/s.
+
+What follows for the budget is the user's to decide: PLAN.md of Phase 6, section 6.
+
+### 11.1 How it was measured
+
+- **Same bodies for all:** the blocks of 10 x 10 x 10 bodies of about 0.5 m from PLAN.md of Phase 6,
+  section 6, written to files by `tools/comparison/contacts/blocks.py`. It reproduces the plan run's
+  number of pairs for all eight blocks and stops if it does not.
+- **Same machine** (section 1), one thread, release builds. Rapier 0.36.1 with Parry 0.31.1, rustc 1.100.1;
+  Box3D v0.1.0, commit 8441b4a, its own Release options, MSVC. These are the versions pinned in
+  `tools/comparison`. Its README has the four commands; the head of the raw file has the last one:
+  [`raw/p06-2026-12-24-contacts.csv`](raw/p06-2026-12-24-contacts.csv).
+- Five rounds; in each every program runs on every block, in another order each round. 40 passes a round.
+- **The PC was not quiet.** Other programs used 0.5 to 9.7 of its 12 processors, 4.6 in the median (last
+  column of the raw file). So each number is given twice: **the median of the rounds, and in brackets the
+  least time of all passes**, which is nearest to a quiet PC. Rule 6 of section 1 is met, rule 4 is not:
+  these are functions on fixed poses, not a scene of 1,000 ticks.
+- **"Ours" is no engine yet.** The three columns are throwaways that pass the tests of Phase 6: A finds the
+  depth of every pair with the separating axes (the plan run's); B uses GJK and EPA (the reviewer's); C is
+  A with five cheap changes, at the rules of the plan run. None is the mix that D-058 asks for.
+
+### 11.2 Nothing kept: the same work as ours
+
+One call of each engine's own function for a pair, for every pair of the block, with empty caches. Whole
+block in ms, median (least):
+
+| Block | Pairs | Rapier | Box3D | Ours, A | Ours, B | Ours, C |
+|---|---|---|---|---|---|---|
+| boxes, tilted by up to 0.5 degree | 10,476 | 7.54 (6.65) | 17.70 (14.40) | 29.72 (24.61) | 33.32 (28.21) | 14.11 (10.97) |
+| **mixed, hulls of 16 corners** | 10,628 | **3.65 (2.90)** | **7.96 (6.89)** | 11.29 (9.91) | 9.49 (7.90) | **5.45 (4.46)** |
+| hulls, 16 corners | 10,451 | 3.74 (3.12) | 25.63 (23.11) | 22.33 (19.25) | 12.67 (10.62) | 10.02 (8.63) |
+| hulls, 32 corners | 10,475 | 6.89 (5.83) | 130.56 (117.27) | 93.17 (81.83) | 20.85 (17.92) | 62.02 (56.01) |
+| hulls, 64 corners | 10,476 | 13.20 (11.51) | **not timed** | 389.65 (347.95) | 39.09 (35.00) | 313.16 (284.50) |
+
+Only the pairs that get a contact point (closer than the margin of 2 cm), microseconds for one, median:
+
+| Block | Such pairs | Rapier | Box3D | Ours, A | Ours, B | Ours, C | Budget |
+|---|---|---|---|---|---|---|---|
+| boxes | 10,476 | **0.71** | 1.64 | 3.04 | 3.15 | 1.24 | 0.35 |
+| mixed | 1,511 | 1.11 | 3.03 | 2.59 | 2.05 | 2.26 | |
+| hulls, 16 corners | 510 | 1.85 | 16.96 | 13.59 | 3.45 | 13.89 | |
+| hulls, 32 corners | 1,499 | 2.66 | 57.31 | 38.97 | 5.13 | 38.35 | |
+| hulls, 64 corners | 2,412 | **4.43** | not timed | 127.32 | 8.45 | 124.35 | 20 |
+
+**Box3D could not be timed with 64-corner hulls.** It refuses all 20 of them: "hull final half edge count of
+372 exceeds limit of 255". No number stands in its place.
+
+### 11.3 As the two engines really work: data kept from tick to tick
+
+Their own world, their own timer around the contact stage. The bodies swing by at most 2 cm, at up to 0.1
+m/s ("slow") or 1 m/s ("fast"). "Reuse off" switches off that a pair which has hardly moved is not tested
+again; **the other data stay**, because neither engine lets them be switched off here. ms, median (least):
+
+| Block | Rapier, reuse off, slow / fast | Rapier, default, slow / fast | Box3D, reuse off, slow / fast | Box3D, default, slow / fast |
+|---|---|---|---|---|
+| boxes | 11.67 (7.96) / 13.47 (9.16) | 1.78 (0.90) / 4.83 (2.35) | 8.72 (5.63) / 14.93 (10.48) | 1.95 (0.93) / 6.00 (3.44) |
+| **mixed** | 5.90 (3.56) / 6.35 (3.89) | **1.66 (0.59) / 3.57 (1.93)** | 3.69 (2.97) / 5.46 (4.62) | **0.95 (0.59) / 2.94 (2.22)** |
+| hulls, 16 corners | 6.09 (3.81) / 6.27 (4.06) | 1.85 (0.59) / 3.90 (2.37) | 3.10 (2.40) / 7.86 (6.24) | 0.99 (0.60) / 3.18 (2.08) |
+| hulls, 32 corners | 10.39 (7.11) / 11.39 (8.30) | 2.46 (0.86) / 5.30 (3.55) | 12.79 (10.55) / 50.95 (44.32) | 2.61 (0.86) / 16.21 (11.03) |
+| hulls, 64 corners | 15.82 (11.96) / 17.80 (13.49) | 2.48 (1.05) / 7.10 (4.46) | not timed | not timed |
+
+- Box3D counts what it did not test again: 97% of the slow box pairs and 76% of the fast ones, 91% and 40%
+  of the mixed block. Rapier does not say.
+- **This is the best case for reuse:** no body moves by more than the 5 cm in all. In a pile that falls the
+  time lies between "reuse off" and "default" (INFERENCE).
+- Ours has no row here, because it keeps nothing.
+
+### 11.4 What differs between the engines
+
+| | Rapier 0.36.1 | Box3D 0.1.0 | Ours |
+|---|---|---|---|
+| Numbers inside a pair | `f32` | `f32` | `f64` |
+| SIMD written by hand in the functions for a pair | none found (features `simd8` and `parallel` off, the default) | none found; its SIMD header serves the tree, meshes and height fields | none |
+| Kept from tick to tick | points, start direction, and whole pairs that hardly moved | last axis, start corners, and whole pairs that hardly moved | nothing (D-058, point 6) |
+| Two boxes | separating axes, a function of its own | a box is a hull | separating axes in closed form |
+| Hulls | GJK and EPA, then the faces | separating axes | A and C: separating axes; B: GJK and EPA |
+| Points for a pair with a hull of 16 | 4.6 on average; four at most reach the solver | 3.2, at most four | 1.8, at most four |
+| Points for two tilted boxes | 4.3 | 3.9 | 3.9 |
+| Contact margin | 2 cm | 2 cm | 2 cm |
+| Pairs in 11.3 | from its own boxes: 8,539 in the mixed block | from its own tree: 9,790 | 10,628 |
+
+- What the compiler makes of plain code with SIMD instructions was not looked at, for any of the three.
+- **How right their answers are was not measured.** Neither had to pass the tests of Phase 6. Box3D gives no
+  point to 108 of the 1,511 pairs of the mixed block that have one with Rapier and with ours; why was not
+  looked into.
+- Labels: the table is VERIFIED in the sources of the pinned versions and in the raw file.
+
+### 11.5 Not run
+
+- Jolt, which was not asked for. PhysX and Unity Physics are not in `tools/comparison`.
+- A quiet PC. A second machine. More than one thread, SIMD features, or a build for one processor only.
+- A real pile. There is none before Phase 9.
