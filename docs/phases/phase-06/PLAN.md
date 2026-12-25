@@ -1,53 +1,62 @@
 # Phase 6 plan: narrow-phase for convex shapes
 
-- Run type: plan (2026-12-24), on your order (D-055). Model: Claude Opus 5.6. Lock code 2c8d89a605b3.
+- Run types: plan (2026-12-24, D-055), test review (`P06-test-REVIEW.md`: FAIL, fourteen findings), plan
+  fix (2026-12-24, on your order; this text). Model of the plan and the fix: Claude Opus 5.6. Lock code
+  2c8d89a605b3.
 - **Status: nothing in it is built.** The functions exist as signatures with the body `unimplemented!()`.
-  D-056 and the five points of D-057 wait for your yes or no.
-- Labels: RUN means I ran it in this run and saw the output. NOT RUN means I did not. VERIFIED,
-  INFERENCE and UNVERIFIED are for claims about sources (section 17).
-- "The throwaway" is the engine I wrote outside the project to try the tests (section 15). It is not in
-  the repository. "Wrong engine N" is a row of the table in section 15.
+  All questions of the plan run are decided: **D-058**.
+- Labels: RUN means the plan run or the fix run ran it and saw the output. NOT RUN means neither did.
+  VERIFIED, INFERENCE and UNVERIFIED are for claims about sources (section 17).
+- "The planner's engine" and "the reviewer's engine" are the two throwaways outside the project with which
+  the tests were tried (section 15). The first finds depths with separating axes, the second with closest
+  points and EPA. Both follow the rules of D-058 now. "Wrong engine N" is a row of a table in section 15.
 
-## 0. What you decide, what the review must check, and your steps
+## 0. What was decided, what a second look must check, and your steps
 
-### 0.1 For you to decide
+### 0.1 Decided (D-058)
 
-| | Question | Recommended | If no |
-|---|---|---|---|
-| D-056 | Build the broad-phase trees again every 10 ticks? | A, yes, as step 10 | the time budget of section 6 does not close: 8.7 ms instead of 7.8 |
-| D-057, 1 | AT-06-02 asks for 90% cover, which four points cannot always give. Accept the added rule? | yes | no engine can pass AT-06-02 as it is written |
-| D-057, 2 | Change four rules and one constant of `MATH.md` that fail its own tests? | yes | the build run cannot pass the tests |
-| D-057, 3 | The step calls the narrow-phase from Phase 8 on, not now? | yes | time and state in every step, for contacts that nothing uses yet |
-| D-057, 4 | `overlap` with capsules and hulls in this phase; `World::shape_cast` and `World::closest_point` in Phase 10? | yes, both | the first stays `Unsupported`; the other two are in no phase of the roadmap |
-| D-057, 5 | Two tests beyond AT-06-01 to 06, for E5 and E6? | yes | nothing shows E5 and E6 in this phase |
+| | Question | Your answer |
+|---|---|---|
+| D-056 | Arrange the broad-phase trees anew every 10 ticks? | yes, option A, with other words: it changes no box, the tick number alone starts it, nothing reads the shape of a tree |
+| D-057, 1 | AT-06-02 asks for 90% cover, which four points cannot always give | yes: 90% wherever four points can reach it |
+| D-057, 2 | Four rules and one constant of `MATH.md` that fail its own tests | yes, without the 2% clause of the reduction and without the fourth kind of ID |
+| D-057, 3 | The step calls the narrow-phase from Phase 8 on, not now | yes |
+| D-057, 4 | `overlap` with capsules and hulls in this phase; `World::shape_cast` and `World::closest_point` in Phase 10 | yes, both |
+| D-057, 5 | Two tests beyond AT-06-01 to 06, for E5 and E6 | yes |
+| D-012 | How to find the depth of two polytopes | replaced: a closed form for two boxes, EPA with a hull, the axes where EPA fails (4.4) |
+| F14 | When the build run is over budget | section 6: 2.0 ms, 0.35 µs, 20 µs. It then finishes its documents and leaves the decision to you |
 
-### 0.2 What the review must check hardest
+### 0.2 What a second look must check hardest
 
-1. **The one place where a test asks for less than the text of the spec:** the 90% cover (section 14,
-   point 1). The test counts these pairs: 594 of 7,112 face contacts (RUN).
-2. **The rules I changed** (4.4 to 4.8). Each has a wrong engine that follows the old text and fails.
+1. **The three places where a test asks for less than the text of the spec** (the header of
+   `P06-accept.patch` names them): the 90% cover (594 of 7,112 face contacts, RUN), an ID that is found
+   again (95%), and the points of a swapped pair where more than one choice is right.
+2. **What the fix run chose where D-058 left it open.** The list is at the end of D-058.
 3. **The oracles** in `acceptance/tests/support/p06_*.rs`. They share no code and no method with the engine.
-   They were tried against cases with known answers, and only against engines that I wrote.
-4. **The tests have met one right engine.** One that works in another way could meet a rule that is too
-   tight. The rules beyond the spec's words are in section 14, points 2 to 6.
-5. **The time** (section 6). The throwaway does not reach the budget, and I say so there.
-6. **`P06-threads.patch` touches the library too** (`registry.rs`): it makes a type a parameter, so that the
+   They were tried against cases with known answers and against two engines of two authors.
+4. **The time** (section 6). No engine I know of reaches the budget in this way of working, and I say so
+   there.
+5. **`P06-threads.patch` touches the library too** (`registry.rs`): it makes a type a parameter, so that the
    test can stop a thread at every step.
 
-### 0.3 Your steps, after the test review
+### 0.3 Your steps
 
 In your own terminal, in the project folder, with a clean `git status`. Each patch has its own header.
 
-1. Apply `P06-threads.patch`, `P06-accept.patch` (only with a yes to D-057, 1) and `P06-ci.patch`. They
-   were applied together, in this order, to a fresh clone (RUN).
-2. Lock. By my count it must take **110 files** (95 today) and **99 tests** (85 today). NEW: the six files
-   `acceptance/tests/p06_*.rs`, the eight `acceptance/tests/support/p06_*.rs`, and
-   `acceptance/tests/support/p05_orders.rs`. CHANGED: `acceptance/tests/p05_threads.rs`,
-   `.github/workflows/ci.yml`, `docs/spec/ACCEPTANCE.md`. **No line may say REMOVED or TEST REMOVED.**
-3. **Not yet:** `P06-ci-hashes.patch`. It is for after step 8 of the build run.
+1. Apply, in this order: `P06-threads.patch`, `P06-queries.patch`, `P06-ci.patch`, `P06-accept.patch`. The
+   four and the fifth of point 3 were applied together to a fresh clone (RUN).
+2. Lock. By my count it must take **112 files** (95 today) and **107 tests** (85 today).
+   - CHANGED, four: `.github/workflows/ci.yml`, `acceptance/tests/p04_queries.rs`,
+     `acceptance/tests/p05_threads.rs`, `docs/spec/ACCEPTANCE.md`.
+   - NEW, seventeen: `acceptance/tests/p06_alloc.rs`, `p06_casts.rs`, `p06_determinism.rs`,
+     `p06_limits.rs`, `p06_manifolds.rs`, `p06_pairs.rs`, `p06_queries.rs`, `p06_rebuild.rs`; and in
+     `acceptance/tests/support/`: `p05_orders.rs`, `p06.rs`, `p06_distance.rs`, `p06_engine.rs`,
+     `p06_hard.rs`, `p06_judge.rs`, `p06_overlap.rs`, `p06_region.rs`, `p06_shapes.rs`.
+   - **No line may say REMOVED or TEST REMOVED.**
+3. **Not yet:** `P06-ci-hashes.patch`. It is for after step 8 of the build run, and needs `P06-ci.patch`.
 
-With a yes to D-057, 4 a short plan fix run comes before the build run. It writes the test for `overlap`
-and the patch of the locked test that pins `Unsupported`, together with what the review finds.
+From the lock to step 9 of the build run `at_04_06_query_arguments` is red too: `P06-queries.patch` lets it
+ask for the answer that step 9 brings.
 
 ## 1. Goal, and what Phase 6 builds and does not
 
@@ -55,8 +64,8 @@ and the patch of the locked test that pins `Unsupported`, together with what the
 
 **Built:** four pure functions in `phys_collision`: `distance`, `penetration`, `contact`, `cast`, for all ten
 pairs. The faces and edges of a hull, worked out when the asset is built. A read-only call for the viewer,
-`World::debug_contacts`, and five scenes. Benchmark B8. With your yes: `overlap` for capsules and hulls, and
-the repair of the trees.
+`World::debug_contacts`, and five scenes. Benchmark B8. `overlap` for capsules and hulls, and the repair of
+the trees (D-056).
 
 **Not built:** no solver, so **bodies still pass through each other after this phase**. No stored contacts,
 no warm starting, no contact events (Phase 8 and later). No meshes and no compounds (Phase 7). No sweep
@@ -69,36 +78,45 @@ One commit each. After each step the workspace builds, all earlier tests pass, a
 | Step | What | It is done when |
 |---|---|---|
 | 1 | Faces and edges of a hull and a box (4.2) | own unit tests: Euler's formula, every edge has two faces, slivers merged, the content hash unchanged |
-| 2 | Closed forms of round shapes, GJK, `distance` (4.1, 4.3) | `at_06_05_closest_points` |
-| 3 | `penetration`: SAT and the round shapes that cut in (4.4) | own unit tests against the oracle's formulas; `p06_pairs` gets past its depth part |
-| 4 | `contact` for pairs with a sphere or a capsule (4.5, 4.6) | own unit tests: one or two points, IDs |
+| 2 | The refusal of bad numbers (4.11); closed forms of round shapes, GJK, `distance` (4.1, 4.3) | `at_06_05_closest_points`; `at_06_03_bad_numbers_are_refused` gets past its `distance` part |
+| 3a | The separating axes: two boxes in closed form; every axis with a hull (4.4) | own unit tests against the oracle's formulas |
+| 3b | EPA with its limit, its own check and the counted fall back; `penetration` (4.4) | own unit tests: EPA against the separating axes on 10,000 pairs or more of each kind with a hull, hard cases included; a pair made for each of the three ways to fall back, and the count |
+| 4 | `contact` for pairs with a sphere or a capsule (4.5, 4.6) | own unit tests: one or two points, IDs; `at_06_01_a_capsule_with_no_cylinder_is_a_sphere` |
 | 5 | `contact` for boxes and hulls: face, clipping, IDs (4.5, 4.6) | own unit tests |
 | 6 | Reduction to four points (4.7) | all of `p06_manifolds` and `p06_pairs` |
 | 7 | `cast` (4.8) | `p06_casts` and `p06_limits` |
-| 8 | All 13 tests in debug and release; the hash files are written | `p06_determinism`, `p06_alloc`. **Then the run tells you that `P06-ci-hashes.patch` can go in** |
-| 9 | `overlap` for capsules and hulls, only with a yes to D-057, 4 | the test of the plan fix run |
-| 10 | D-056, only with your yes | pairs of every tick the same as before; benchmarks before and after |
+| 8 | The tests of steps 2 to 7 in debug and release; the hash files are written | `p06_determinism`, `p06_alloc`. **Then the run tells you that `P06-ci-hashes.patch` can go in** |
+| 9 | `overlap` for capsules and hulls (4.12). The core's own test in `crates/phys_world/src/query/tests.rs` that pins `Unsupported` for them asks for the answer instead: your yes to D-057, point 4 | `p06_queries`; `at_04_06_query_arguments` as `P06-queries.patch` leaves it |
+| 10 | D-056: the trees arranged anew (4.13) | `p06_rebuild` still passes; own unit test: a world made from an image has the same tree, node for node, as the one that went on, after the first tick that arranges them; pairs, boxes, queries and hashes of the Phase 4 scenes the same as before; benchmarks before and after |
 | 11 | `World::debug_contacts`, scenes S8 to S12 (section 7) | own tests in the viewer; its output shown |
-| 12 | Speed: the box path and the other changes of section 6; B8 | all 13 tests again; the table of section 6 filled in |
-| 13 | `MATH.md` 1, 5.4, 6.4 to 6.7 and 14, ARCHITECTURE.md 5 to 7, README.md, FFI.md; the N-mutations; close | gate check, NOTES.md, STATUS.md |
+| 12 | Speed: the changes of section 6; B8 | all 21 tests of Phase 6 again; the table of section 6 filled in; the three limits of section 6 |
+| 13 | What the code taught about `MATH.md` 1, 5.4, 6 and 14 and ARCHITECTURE.md 5 to 7; README.md, FFI.md; the N-mutations; close | gate check, NOTES.md, STATUS.md |
 
 - README.md and FFI.md name the thread test of `P06-threads.patch` in step 13.
+- Step 3b opens the source of EPA first (section 17). `MATH.md` 6.8 has the method.
+- Step 10 needs its own test because no result shows the arrangement of a tree, and none may (D-058, point
+  1). `p06_rebuild` looks at it through the one window there is, a buffer that is too small. That shows a
+  counter, and it does not show a builder that breaks ties by node number (section 15).
 - A step that turns out wrong is reported, not worked around. A test that seems wrong is BLOCKED.
 
 ## 3. Signatures
 
-In `crates/phys_collision/src/narrow.rs`, committed in this run (f5b5939).
+In `crates/phys_collision/src/narrow.rs` (f5b5939, changed by the fix run in f9230f3).
 
 | Function | Gives | Section of `MATH.md` |
 |---|---|---|
 | `distance(a, b, hulls, hits)` | status, distance, a closest point of each shape in its own frame, rounds used | 6.3 |
-| `penetration(a, b, hulls, hits)` | the least depth and its direction, or `None` if apart | 6.4 |
-| `contact(a, b, margin, hulls, hits)` | normal, 0 to 4 points with gap and ID, a mark if a search hit its limit | 6.1 to 6.9 |
-| `cast(a, motion, b, hulls, hits)` | hit, miss or limit; the fraction; the normal | 10.3, 14 |
+| `penetration(a, b, hulls, hits)` | the least depth and its direction, or `None` if apart | 6.4, 6.8 |
+| `contact(a, b, margin, hulls, hits)` | normal, 0 to 4 points with gap and ID, a mark if a search hit its limit | 6.1 to 6.11 |
+| `cast(a, motion, b, hulls, hits)` | hit, miss or limit; the fraction; the normal | 14 |
 
-- `Posed` is a shape with a `Frame`; the frame's origin is in `f64`. `LimitHits` counts for the caller.
-- A hull slot without an asset gives `NoAsset`, as the queries of Phase 4 do.
-- Limits: `MAX_CONTACT_POINTS` 4, `GJK_MAX_ITER` 32, `TOI_MAX_ITER` 20.
+- `Posed` is a shape with a `Frame`; the frame's origin is in `f64`.
+- Each returns a `Result`. `PairError::BadInput`: a number that no pair has (4.11). `PairError::NoAsset`: a
+  hull slot without an asset, as the queries of Phase 4 do. If both are wrong, `BadInput`.
+- `LimitHits` counts for the caller: `distance` and `cast` (a search at its limit), `fallback` (EPA gave the
+  pair to the separating axes), `bad_input` (refused).
+- Limits: `MAX_CONTACT_POINTS` 4, `GJK_MAX_ITER` 32, `TOI_MAX_ITER` 20, `CAST_LEFT` 1e-5. `EPA_MAX_ITER` is a
+  private number of step 3b.
 - Step 11 adds to `phys_world`: `debug_contacts(&self, out: &mut [DebugContact]) -> Result<usize, _>`, in the
   form of `debug_pairs`: sorted by pair key, `BufferTooSmall` with the number needed, no change of state.
 
@@ -130,17 +148,33 @@ In `crates/phys_collision/src/narrow.rs`, committed in this run (f5b5939).
 - Below a distance of 1e-7 m the direction between two points is made of rounding. Then the direction comes
   from the axes of 4.4.
 
-### 4.4 SAT (6.4)
+### 4.4 The depth and its direction (6.4, 6.8; D-058, which replaces D-012)
 
-- Faces of A, faces of B, and pairs of edges that pass the Gauss-map test: the arcs of the two edges cross
-  on the unit sphere, and in the same half. The rule is from [Gregorius 2013] (VERIFIED). `MATH.md` 6.4
-  names [Gregorius 2015] for it, and that talk only refers to the one of 2013. Step 13 corrects this. The
-  sample code of the talk is "All rights reserved"; none of it is copied.
-- **`PARALLEL_EPS` becomes 1e-12.** With the 1e-6 of `MATH.md` 1, two long boxes that are turned by 9e-4 rad
-  get a depth that is wrong by up to **3.05 mm**, in 1,409 of 2,000 pairs; at 3e-4 rad by 1.02 mm. With
-  1e-12 no error was found (RUN; wrong engine 9).
-- `penetration` gives the least depth over all axes, exactly. `contact` may prefer a face by what 6.4
+| Pair | Method |
+|---|---|
+| two boxes | the 15 separating axes in closed form, from the two rotation matrices |
+| two polytopes that overlap, one of them a hull | GJK says that they overlap; EPA gives the depth and the direction |
+| the same, if EPA reaches its limit, fails its own check or finds no tetrahedron | every separating axis, counted in `LimitHits::fallback` |
+| a capsule whose axis cuts into a box or a hull | the separating axes of a segment and a polytope |
+
+- **Why not the axes for hulls:** a touching pair of 64-corner hulls takes 110 to 115 µs with them and 5 µs
+  with closest points and EPA (RUN, both engines; section 6).
+- **EPA cannot be wrong in silence.** The depth along the direction it found is measured again from the two
+  shapes. If it is not the depth that was reported, the pair goes to the axes. A depth along any direction
+  is never less than the least one; so a direction that is only nearly right gives a depth that is a little
+  too large, and the rule for the end of the search bounds that by 1e-11 of the size.
+- **No state is kept between ticks:** no last axis, no last polytope. Rapier and Box3D do keep such data
+  (section 6), and that is the larger part of their speed.
+- **With a hull, all axes:** faces of A, faces of B, and pairs of edges that pass the Gauss-map test: the
+  arcs of the two edges cross on the unit sphere, and in the same half. The rule is from [Gregorius 2013]
+  (VERIFIED). The sample code of the talk is "All rights reserved"; none of it is copied.
+- **`PARALLEL_EPS` is 1e-12.** With 1e-6 two long boxes that are turned by 9e-4 rad get a depth that is wrong
+  by up to **3.05 mm**, in 1,409 of 2,000 pairs; at 3e-4 rad by 1.02 mm. With 1e-12 no error was found (RUN;
+  wrong engine 9).
+- `penetration` gives the least depth over all directions, exactly. `contact` may prefer a face by what 6.4
   allows: 5% of the depth plus 0.1 mm.
+- **Not tried:** the closed form of two boxes and EPA in one engine. The planner's engine has the axes for
+  every pair, the reviewer's has closest points and EPA for every pair with a polytope.
 
 ### 4.5 The normal and the face that is clipped (6.4, 6.5)
 
@@ -148,7 +182,11 @@ In `crates/phys_collision/src/narrow.rs`, committed in this run (f5b5939).
   can be a face that does not touch (wrong engine 16). New rule: from the corner that is lowest along the
   normal, take the edge that rises least, and of its two faces the one most against the normal.
 - **A normal that leans by less than 1 degree from a face's normal** gets that face's points. Otherwise a box
-  that leans by 0.05 degree stands on one point (wrong engine 17).
+  that leans by 0.05 degree stands on one point (wrong engine 17). The 1 degree is [PROPOSED], and Phase 8
+  settles it on stacks (D-058, point 4).
+- **The contact of two leaning faces is the corners inside the margin** (D-058, point 4). A corner above the
+  margin is left out, and no point is made on the line where the gap equals the margin. So a box that leans
+  by some degrees stands on two points, or one, until its far corners come near.
 - For a gap below about 0.1 mm the normal comes from the features and not from the two closest points.
 
 ### 4.6 Clipping, IDs and buffers (6.5, 6.7)
@@ -157,14 +195,19 @@ In `crates/phys_collision/src/narrow.rs`, committed in this run (f5b5939).
   that is outside a side by less than 1e-6 m counts as inside.
 - **IDs do not name the reference face.** 6.7 builds an ID from the incident feature and the reference side.
   When the other shape becomes the reference, every ID changes although nothing moved (wrong engine 26). New
-  rule, 32 bits: a corner of A, a corner of B, or the crossing of an edge of A with an edge of B, whichever
-  shape was clipped. Sphere and capsule pairs have fixed IDs.
+  rule, 32 bits, **three kinds**: a corner of A, a corner of B, or the crossing of an edge of A with an edge
+  of B, whichever shape was clipped. Sphere and capsule pairs have fixed IDs. The fourth kind of the plan run
+  (a place between two sides that are not next to each other) is gone: such a point is the corner nearest to
+  it (D-058, F7; `MATH.md` 6.7).
+- **In the other order of the two shapes** the numbers may differ, and they name the same places: two points
+  with one ID in the one order have one ID in the other (D-058, F4; AT-06-06).
 - **The same between ticks and after a restore.** An ID is a function of the two poses and shapes and of
   nothing else. There is no counter and no memory of the last tick. So a restored world gets the same IDs as
   the one that went on. AT-06-02 moves pairs by up to 1 mm and 0.1 degree and asks for 95% of the IDs. The
   least of the throwaway in nine groups each: faces 98.7%, edge on face 97.8%, edge on edge 97.4% (RUN).
 - **Known weakness:** two equal boxes exactly on top of each other have corners of both at one place. The
-  last bit decides which one names the point. Phase 8 or 9 has to look at it when impulses are kept.
+  last bit decides which one names the point. Your rule for Phase 8 (D-058, point 11): a point whose ID is
+  not found takes the impulse of the nearest old point of that pair, and this case is one of its scenes.
 - **Buffers** are arrays of fixed size on the stack. Two faces of at most 64 corners cross in at most 128
   points, and there is room for 128. So no point can be dropped for lack of room.
 
@@ -172,10 +215,12 @@ In `crates/phys_collision/src/narrow.rs`, committed in this run (f5b5939).
 
 - The order of 6.6 (deepest, farthest, largest triangle, most area) leaves less than 90% where 90% is
   possible (wrong engine 21).
-- New rule: of all choices of four points, one of them as deep as any to within 1e-4 m, take the first by ID
-  whose area is within 2% of the largest, and never below 90% of the whole polygon where 90% is possible.
-  The 2% keeps the same points while a body moves a little. If the deepest points lie on one edge, both ends
-  of that edge are kept.
+- New rule: of all choices of four points, one of them as deep as any to within 1e-4 m, take the one with the
+  largest area; equal areas go to the lowest IDs. If the points level with the deepest lie on one line, both
+  ends of that line are kept. `MATH.md` 6.6 says what "level" is.
+- The plan run let the choice stay with one that was up to 2% smaller. That clause is gone (D-058, F6). What
+  it costs: more IDs change while a body moves a little. AT-06-02 still finds at least 95% of them again
+  with both engines (RUN).
 - Cost: four nested loops, up to 128 points. Eight points, the most for two boxes, are 70 choices. Large
   hull faces are rare and slow; step 12 measures them.
 
@@ -183,18 +228,23 @@ In `crates/phys_collision/src/narrow.rs`, committed in this run (f5b5939).
 
 - Conservative advancement: the distance between two convex shapes on a straight path is convex in time, so
   its tangent never passes the first touch. No fixed steps (wrong engine 36).
-- **A query cast stops at 1e-5 m, not at the 5 mm of `TOI_TARGET_GAP`.** With 5 mm the time of touch of a
-  short cast is wrong by more than AT-06-05 allows (wrong engine 28). The 5 mm stay for the sweep of Phase
-  10, where they have a purpose.
-- Near a tangent touch the steps become short. So before it stops, the cast looks 5e-4 of the motion ahead:
-  if the shapes overlap there, the hit is proven.
+- **A query cast stops by the part of the motion that is left** (D-058, point 3): a hit is reported when at
+  most `CAST_LEFT`, 1e-5 of the motion, is left before the touch, and a look at the end of that part shows
+  that the shapes do touch there. So it is early by at most 1 mm in a cast of 100 m, and **a reported hit is
+  never late**: the fraction is rounded down. The 5 mm of `TOI_TARGET_GAP` make the time of touch of a short
+  cast wrong by more than AT-06-05 allows (wrong engine 28); they stay for the sweep of Phase 10.
+- The look ahead has a purpose: near a tangent touch a short step alone proves nothing (wrong engine 136 in
+  section 15).
+- A cast of length zero is a hit at 0 if the shapes overlap, else a miss. A capsule with half height 0
+  behaves exactly like a sphere (D-058, F8; `MATH.md` 14 and 6.1).
 
 ### 4.9 When a search reaches its limit (6.9)
 
 | Where | What the caller gets |
 |---|---|
 | `distance` | status `IterationLimit`. The points are points of the two shapes, so the distance is never too small, and may be too large. `hits.distance` goes up |
-| `penetration` | the depth from the axes, which needs no search; `limit_hit` if a search inside stopped |
+| EPA inside `penetration` and `contact` | the depth from the separating axes. No mark, because the answer is not worse; `hits.fallback` goes up |
+| `penetration` | `limit_hit` if a distance search inside stopped |
 | `contact` | **points all the same**, made from the last result, with `limit_hit`. Never "no contact" |
 | `cast` | status `IterationLimit` and a fraction up to which the shapes do not touch. `hits.cast` goes up |
 
@@ -208,6 +258,30 @@ most 25 rounds. From Phase 8 the counts go into the `StepReport`.
 The step does not call them in this phase. The manifolds with their impulses come in Phase 8, and that phase
 adds them to all three in the same run (CLAUDE.md, "Determinism").
 
+### 4.11 Numbers that are refused (D-058, F9; `MATH.md` 6.11)
+
+- NaN, an infinity, a rotation of length zero, a size that is none, a margin below zero, and a pair that
+  reaches over more than an `f32` holds: the answer is `BadInput`, and `hits.bad_input` goes up by one.
+  **Never a panic, never "apart", never a contact** (wrong engines 109 and 110).
+- `World` never passes such numbers on (AT-03-10). This is the second lock, for whoever calls the four
+  functions directly.
+
+### 4.12 `overlap` with capsules and hulls (D-057, point 4; `MATH.md` 14)
+
+- The volume that asks may be any of the four kinds. For a sphere or a box the rules of Phase 4 stay. For a
+  capsule or a hull a shape is in the set if `distance` says `Overlapping`; no depth is needed. **A shape
+  for which the search stops at its limit is in the set**: what is not known is not left out in silence.
+- `at_04_06_query_arguments` is locked and asks for `Unsupported` today. `P06-queries.patch` changes that.
+
+### 4.13 The trees, arranged anew (D-056 as D-058 has it; `MATH.md` 5.3)
+
+- At the start of a step whose tick number is divisible by 10 the leaves of both trees are cut in halves, by
+  the centres of their boxes, again and again. **No box changes.** The tick number alone starts it, so it
+  needs no new state: a restored world does it in the same ticks as the one that went on.
+- A step that is refused in such a tick leaves the trees cut, and nothing that can be asked is different.
+- **Nothing reads the arrangement as a result:** no order of pairs or of query answers, no node number, no
+  size of a tree (wrong rebuilds 1 to 8 in section 15).
+
 ## 5. The hard cases
 
 Each is made on purpose in `support/p06_shapes.rs`, 30 pairs for each of the ten pair kinds and each seed.
@@ -216,7 +290,8 @@ Each is made on purpose in `support/p06_shapes.rs`, 30 pairs for each of the ten
 |---|---|---|---|
 | Parallel edges | the cross product is rounding, or the axis is skipped and the depth is wrong by millimetres | 4.4: 1e-12 in `f64` | wrong engines 7, 8, 9 |
 | Just touching | the direction between two equal points is noise; "apart" or "overlapping" flips | 4.3, 4.5: the normal from the features; distance 0 is `Overlapping` with depth 0 | 23, 31 |
-| One inside the other | GJK has no direction; a depth towards the middle is too large | 4.4: SAT gives the nearest way out | 30, 35 |
+| One inside the other | GJK has no direction; a depth towards the middle is too large | 4.4: EPA, or the axes for two boxes and as the fall back, give the nearest way out | 30, 35 |
+| Faces that lean by 0.06 to 10 degrees (`p06_manifolds`) | one point where a box still stands on an edge or on four corners | 4.5: every corner inside the margin | 17, 133, 134, 135 |
 | Needles (50 to 1) | slivers; nearly parallel long edges | 4.2, 4.4 | 1, 2, 5, 9 |
 | Flat plates (50 to 1) | the thin side is missed; four points nearly on a line | 4.5, 4.7 | 16, 18, 20 |
 | Size ratio up to 1,000 | the small shape is lost in the rounding of the large one | 4.1; tolerances in proportion to the size | 11 |
@@ -240,8 +315,9 @@ in a tilting container, comes in Phase 9, so its number of pairs is **not known 
 | The rest | 0.4 ms | the whole step of Phase 3 took 0.42 ms |
 | Together | 7.8 ms | without D-056: 8.7 ms, over the goal |
 
-**What I measured** (RUN; this PC, a Ryzen 5 5600X; release, one thread; a dense block of 10 x 10 x 10 bodies
-of about 0.5 m, where a body has up to 26 neighbours; `pair_times.txt`, `pair_times_fast.txt`):
+**What the plan run measured** (RUN; this PC, a Ryzen 5 5600X; release, one thread; a dense block of 10 x 10 x
+10 bodies of about 0.5 m, where a body has up to 26 neighbours; `pair_times.txt`, `pair_times_fast.txt`). Both
+throwaways use the separating axes for every pair, the method that D-058 replaces for hulls:
 
 | Block of 1,000 | Pairs | Touching or near | Throwaway | With five cheap changes |
 |---|---|---|---|---|
@@ -254,27 +330,52 @@ of about 0.5 m, where a body has up to 26 neighbours; `pair_times.txt`, `pair_ti
 | hulls of 64 corners | 10,476 | 2,412 | 343 ms | **270 ms** |
 | all four kinds, hulls of 16 | 10,628 | 1,511 | 9.8 ms | 4.3 ms |
 
-The faster version passes all 13 tests (RUN). The five changes: a ball around each shape that only says
-"farther than the margin" and is never used as the shape; the distance search before the axes; nine edge
-directions for two boxes instead of 144 pairs; small buffers for boxes; small buffers for up to 16 corners.
+The five changes: a ball around each shape that only says "farther than the margin" and is never used as the
+shape; the distance search before the axes; nine edge directions for two boxes instead of 144 pairs; small
+buffers for boxes; small buffers for up to 16 corners.
 
-**So the 2.0 ms are a goal, and nothing shows yet that they can be reached.** The mixed block needs twice as
-much, the block of boxes five times. That block is harsher than a pile: in a loose heap a body may touch 6
-to 12 others, which is 3,000 to 6,000 touching pairs (INFERENCE).
+**What two finished engines need for the same bodies** (RUN in the fix run, all in one sitting on a PC that
+was busy with other programs, so the numbers of ours are higher than in the table above; median, in brackets
+the least time; BENCHMARKS.md section 11 has all of it and what differs between the engines):
 
-What the build run does, in this order, and every version has to pass all 13 tests:
-1. The five changes above.
-2. Each shape's rotation matrix once a tick and not once a pair. The frames cost 0.3 µs a pair today.
+| Nothing kept between ticks | Rapier 0.36.1 | Box3D 0.1.0 | Best trial of ours | Your limit (F14) |
+|---|---|---|---|---|
+| the mixed block | 3.65 ms (2.90) | 7.96 ms (6.89) | 5.45 ms (4.46), axes with the five changes | **2.0 ms** |
+| one pair of boxes that touch or are near | 0.71 µs (0.63) | 1.64 µs (1.36) | 1.24 µs (1.05), the same | **0.35 µs** |
+| one such pair of 64-corner hulls | 4.4 µs (3.6) | refuses these hulls | 8.5 µs (7.5), GJK and EPA | **20 µs** |
+
+**So, plainly:**
+- **2.0 ms and 0.35 µs are not realistic in this way of working.** Rapier, in `f32`, needs 1.5 to 1.8 times
+  the one and 1.8 to 2 times the other. I expect the build run to end OVER BUDGET on both. The mix of D-058
+  should start between 4 and 5.5 ms for the mixed block (INFERENCE; nobody has built it).
+- **20 µs is realistic.** That is what the change of method brings: 127 µs with the separating axes, 8.5 with
+  EPA.
+- **Rapier and Box3D get below 2 ms by not testing a pair again that moved by less than 5 cm.** For the mixed
+  block that gives 1.0 to 1.7 ms with slow bodies and 2.9 to 3.6 ms with fast ones. D-058, point 6, says "No
+  state is kept between ticks", so this is not open to the build run. If you want it one day: what is kept
+  is then state, goes into the snapshot and the hash, and points that were not computed again are up to 5 cm
+  out of date.
+- The block of boxes is harsher than a pile: in a loose heap a body may touch 6 to 12 others, which is 3,000
+  to 6,000 touching pairs (INFERENCE).
+
+**What the build run does in step 12,** in this order; every version has to pass all 21 tests of Phase 6:
+1. The five changes above, as far as the method still has a use for them.
+2. Each shape's rotation matrix once a tick and not once a pair. The frames cost 0.3 µs a pair in the trial.
 3. Clipping two boxes as a rectangle against a rectangle, in two dimensions.
-4. For hulls: search the edges only near the closest features.
+4. For hulls: the corner of a hull that is farthest in a direction by walking along its edges, where that is
+   faster than looking at all corners.
 
-What it must never do for speed: fewer points, a bounding volume as a shape, a skipped axis, a shorter limit.
+What it must never do for speed: fewer points, a bounding volume as a shape, a skipped axis, a shorter limit,
+or anything kept from the last tick.
 
-**When the run has to stop and tell you:**
-- The mixed block takes more than 4 ms after step 12. Then the solver's 4 ms are in doubt before Phase 8.
-- A touching pair of 64-corner hulls takes more than 20 µs. Today it is about 110 µs. D-012 names this case
-  as a reason to change the method: "SAT on 64-vertex hulls being too slow in Phase 6 profiles". Until then:
-  hulls of 16 corners or fewer are the ones to use for many moving bodies.
+**OVER BUDGET (your rule, D-058, point 7).** The build run is over budget if, after step 12,
+- the mixed block takes more than **2.0 ms**, or
+- a touching pair of boxes takes more than **0.35 µs**, or
+- a touching pair of 64-corner hulls takes more than **20 µs**.
+
+It then finishes its documents, writes OVER BUDGET at the top of its report and leaves the decision to you. It
+does not stop earlier for it, and it does not try a fourth way of its own. The times are the medians of 5 runs
+on a PC as quiet as it can be, with the least times beside them.
 
 SIMD and threads belong to Phase 15 and are not counted here.
 
@@ -343,15 +444,17 @@ All RUN in a clone. "First half" and "second half" are the two halves of finding
 
 | Item | What proves it |
 |---|---|
-| G6.1 every pair against an oracle, with the degenerate cases | `p06_pairs::at_06_01_every_pair_against_the_oracle`, `at_06_01_the_oracles_know_the_exact_answers`, `at_06_06_swapped_and_moved_together` |
-| G6.2 multi-point manifolds, stable IDs | `p06_manifolds`: `at_06_02_the_points_cover_the_contact`, `at_06_02_ids_come_back_after_a_small_move`, `at_06_02_an_id_that_comes_back_is_the_same_point`, `at_06_02_four_points_cannot_cover_every_polygon`; scene S9 |
-| G6.3 non-convergence is found and handled; no endless loops | `p06_limits::at_06_03_what_does_not_converge_says_so` |
+| G6.1 every pair against an oracle, with the degenerate cases | `p06_pairs::at_06_01_every_pair_against_the_oracle`, `at_06_01_the_oracles_know_the_exact_answers`, `at_06_01_a_capsule_with_no_cylinder_is_a_sphere`, `at_06_06_swapped_and_moved_together` |
+| G6.2 multi-point manifolds, stable IDs | `p06_manifolds`: `at_06_02_the_points_cover_the_contact`, `at_06_02_leaning_faces_keep_their_corners`, `at_06_02_ids_come_back_after_a_small_move`, `at_06_02_an_id_that_comes_back_is_the_same_point`, `at_06_02_four_points_cannot_cover_every_polygon`; `p06_pairs::at_06_06_ids_name_the_same_places_in_both_orders`; scene S9 |
+| G6.3 non-convergence is found and handled; no endless loops | `p06_limits::at_06_03_what_does_not_converge_says_so`, `at_06_03_bad_numbers_are_refused`; the own tests of step 3b for EPA and its fall back |
 | G6.4 far away and large ratios, limits stated | `p06_pairs::at_06_04_far_from_the_origin`; the case `Ratio` of AT-06-01; section 5; scenes S10, S11 |
-| G6.5 casts and closest points | `p06_casts::at_06_05_casts`, `at_06_05_closest_points`; scene S12 |
+| G6.5 casts and closest points | `p06_casts::at_06_05_casts`, `at_06_05_closest_points`, `at_06_05_a_cast_of_no_length`, `at_06_06_a_cast_with_the_shapes_swapped`; scene S12 |
+| Not a gate item: `overlap` with capsules and hulls (D-057, 4) | `p06_queries::at_04_03_overlaps_of_capsules_and_hulls_equal_brute_force`, `p04_queries::at_04_06_query_arguments` with `P06-queries.patch` |
+| Not a gate item: the trees arranged anew (D-056) | `p06_rebuild::at_06_07_saved_around_a_rebuild`, `p04_pairs` (AT-04-01, AT-04-02), the own test of step 10 |
 | E1 your outside gate | yours, after the gate review |
 | E2 earlier tests, debug and release | `gate.py check --phase 6 --type build`, and CI |
 | E3 every criterion mapped | this table, and NOTES.md of the build run |
-| E4 new state saved and restored | none is added (4.10). The replay tests of Phases 3 to 5 pass unchanged. That an ID needs no memory: `p06_determinism` |
+| E4 new state saved and restored | none is added (4.10). The replay tests of Phases 3 to 5 pass unchanged. That an ID needs no memory: `p06_determinism`. That D-056 adds none: `p06_rebuild` |
 | E5 hashes on every platform | `p06_determinism::at_03_09_same_hashes_run_against_run_on_the_pairs_of_phase_6`, with `P06-ci-hashes.patch`. **Missing: wasm32** (K18) |
 | E6 no heap | `p06_alloc::e6_the_narrow_phase_allocates_nothing`; the step's own tests of Phases 3 to 5 |
 | E7 benchmarks | B8 and the table of section 6; D-056 before and after |
@@ -362,20 +465,24 @@ All RUN in a clone. "First half" and "second half" are the two halves of finding
 
 ## 11. The tests
 
-13 tests in 6 files, committed in this run (51eece4, 7918a3e). Above each stands which fake it catches.
+21 tests in 8 files. Above each stands which fake it catches. **Bold: new in the fix run.**
 
 | File | Tests | Cases for each run | N-oracle in the test |
 |---|---|---|---|
-| `p06_pairs.rs` | 4 | 10 pair kinds x 12 cases x 30 pairs x 3 seeds = 10,800; far: 1, 100, 1,000, 4,000 m | bounding spheres; world coordinates in `f32` |
-| `p06_manifolds.rs` | 4 | 1,000 pairs for each of 3 kinds, 3 ways to touch and 3 seeds | one, two and three points; IDs by depth or by place |
-| `p06_limits.rs` | 1 | 1,002,000 pairs under a guard that watches the time | the set must reach the limit |
-| `p06_casts.rs` | 2 | 10,200 casts and 10,200 closest points for each of 10 pair kinds | 20 fixed steps; bounding spheres |
+| `p06_pairs.rs` | 4 + **2** | 10 pair kinds x 12 cases x 30 pairs x 3 seeds = 10,800; far: 1, 100, 1,000, 4,000 m; **the IDs of all pairs in both orders; capsules with no cylinder** | bounding spheres; world coordinates in `f32`; **a normal not turned back; IDs by their place in the array; a cylinder of a hundredth of the radius** |
+| `p06_manifolds.rs` | 4 + **1** | 1,000 pairs for each of 4 kinds (**(hull, box) too**), 3 ways to touch and 3 seeds; **1,000 leaning pairs for each of 4 kinds and 3 seeds** | one, two and three points; IDs by depth or by place; **only the deepest point; all but the highest corner** |
+| `p06_limits.rs` | 1 + **1** | 1,002,000 pairs under a guard that watches the time; **28,416 calls with bad numbers** | the set must reach the limit; **the same calls with good numbers are answered** |
+| `p06_casts.rs` | 2 + **2** | 10,200 casts and 10,200 closest points for each of 10 pair kinds, **half of them with the kinds in the other order**; **1,080 swapped casts and 720 casts of no length for each** | 20 fixed steps; bounding spheres; **hits said too late or too early; a normal not turned back; always a hit, always a miss** |
+| **`p06_queries.rs`** | **1** | 5 scenes x 3 seeds x 10,000 volumes, half capsules and half hulls | the volume as a box, as a ball, and not turned |
+| **`p06_rebuild.rs`** | **1** | saves at ticks 9, 10, 11, 19, 20 and 21, as rollback snapshot and as image, 4 scenes, up to tick 45 | trees arranged anew at the load; a tick that is missing |
 | `p06_determinism.rs` | 1 | pairs of every kind, two runs, a file with 193 lines | shapes one `f32` further along change the hash of every function |
 | `p06_alloc.rs` | 1 | every function, every pair kind | the counter sees an allocation made on purpose |
 
-- **At the stubs 11 fail, each with "not implemented"; 2 pass**, because they try the oracles only (RUN).
-- A seed from `PHYS_ACCEPT_SEED` comes on top of the three fixed ones. 60 other seeds on the four files of
-  AT-06: 0 of 240 runs failed (RUN; one later change of the throwaway was tried on the fixed seeds only).
+- **At the stubs 18 fail, each with "not implemented"; 3 pass:** two try the oracles only, and
+  `at_06_07_saved_around_a_rebuild` passes on today's engine, as you asked.
+- A seed from `PHYS_ACCEPT_SEED` comes on top of the three fixed ones. The plan run tried 60 other seeds on
+  the tests as they were then: 0 of 240 runs failed. The review tried its own. For the tests as they are now
+  see section 15.
 - The oracles are in `f64`, share no code with the engine, and use other methods: least depth over all face
   and edge directions without pruning, distance by features, first touch by golden section and bisection.
 
@@ -386,13 +493,15 @@ None. No crate is added, to the engine or to the tests.
 ## 13. Risks
 
 1. **Time** (section 6): the largest. The budget is not shown to be reachable.
-2. **Hulls with many corners** are far too slow for piles. D-012 may come back to you.
-3. **IDs of exactly aligned equal boxes** (4.6). A stack of cubes is that case. It matters from Phase 8 on.
+2. **EPA with its fall back is new for this project.** One trial engine has it, and that one is the
+   reviewer's. Its limit, its own check and its counter are the build run's to get right (step 3b).
+3. **IDs of exactly aligned equal boxes** (4.6). A stack of cubes is that case. It matters from Phase 8 on,
+   and D-058, point 11, says what Phase 8 does about it.
 4. **Contacts judged one by one can be right and a stack still shake.** Nothing in this phase can show that;
    the first stacks are in Phases 8 and 9.
 5. **One machine may use a fused multiply-add.** Then hashes differ between systems. No test on one computer
    sees it (wrong engine 42). The comparison in CI does: 10 of 193 lines differ (RUN).
-6. **The tests were passed by engines of one author.** See 0.2, point 4.
+6. **Two engines passed the tests, by two authors, and neither is the one that will be built.** See 0.2.
 
 ## 14. What is unclear in the specs
 
@@ -408,7 +517,8 @@ The first six are BC-60 to BC-62 in `docs/research/BRIEF_CHANGES.md`; their word
    **Read:** the first for `penetration`, the second for `contact`.
 4. AT-06-02: "face on face, edge on face and edge on edge". The 90% is an area, and an edge has none.
    **Read:** 90% of the length of the edge that lies on the other shape. This rule is mine.
-5. AT-06-05: "the cast stops at a small target gap". How small? **Read:** 2e-5 m.
+5. AT-06-05: "the cast stops at a small target gap". How small? The plan run read 2e-5 m. **Settled by D-058,
+   point 3:** not a gap but the part of the motion that is left, 1e-5 of it.
 6. AT-06-03 "1e6 random and adversarial pairs", AT-06-05 "1e4 random casts and closest-point queries per
    pair". For each seed or together? **Read:** together over the three seeds.
 7. `MATH.md` 6.5: "the face of the other shape most against it". See 4.5.
@@ -416,6 +526,8 @@ The first six are BC-60 to BC-62 in `docs/research/BRIEF_CHANGES.md`; their word
 9. `MATH.md` 6.7: "the crossing of incident edge `i` with reference side plane `j`". See 4.6.
 10. `docs/spec/ARCHITECTURE.md` 7 on `overlap`: "`Unsupported` until Phase 6", and on the others:
     "`shape_cast` and `closest_point` come later." No phase of the roadmap names them. D-057, 4.
+
+All ten are settled: 1 to 6 by the patch of ACCEPTANCE.md, 7 to 10 in the documents themselves (D-058).
 
 Beyond the words of the spec the tests also ask: that the normal of a cast parts the two shapes at the touch;
 that an ID that comes back is the same point. In one place they ask for less than one may read into the text:
@@ -479,11 +591,13 @@ Not tried: two faults at once; a fault that shows only in some release build of 
 
 ## 16. What this run did not do
 
-- No implementation. The throwaway is not a proposal for the code, and the build run must not copy it: it
-  was written to pass the tests, not to be read.
+- No implementation. The throwaways are not a proposal for the code, and the build run must not copy them:
+  they were written to pass the tests, not to be read.
 - The CI workflow, the scenes and `World::debug_contacts` were not tried.
 - Scene B1 does not exist, so the budget rests on a block of bodies that I chose.
-- No test for `overlap` with capsules and hulls (D-057, 4).
+- No engine was tried that has the closed form for two boxes **and** EPA with its counted fall back, as D-058
+  asks. The reviewer's engine has EPA with a fall back, and gives two boxes to EPA too.
+- The text of the source for EPA was not opened (section 17).
 
 ## 17. Sources
 
@@ -492,4 +606,6 @@ Not tried: two faults at once; a fault that shows only in some release build of 
 | [Gregorius 2013] D. Gregorius, talk on the separating axis test between convex polyhedra, GDC 2013, slides (`media.steampowered.com/apps/valve/2013/DGregorius_GDC2013.zip`) | the Gauss-map test (4.4) | VERIFIED: opened in this run. "All rights reserved": nothing copied |
 | [Gregorius 2015] D. Gregorius, talk on robust contact creation for physics simulations, GDC 2015 (`media.steampowered.com/apps/valve/2015/DirkGregorius_Contacts.pdf`) | clipping, merged faces, preference for faces, reduction by area | VERIFIED: opened in this run. For the Gauss-map test it says "Please refer to my GDC 2013 presentation for details!" |
 | E. Catto, "Computing Distance", GDC 2010 | GJK | VERIFIED in Phase 0, not opened again |
+| G. van den Bergen, "Proximity Queries and Penetration Depth Computation on 3D Game Objects", GDC 2001 | EPA (4.4) | **UNVERIFIED**: the text could not be opened in the fix run. Step 3b opens it before it writes code, or names another source |
+| The sources of parry3d 0.31.1, rapier3d 0.36.1 and Box3D v0.1.0 | what these engines keep between ticks (section 6) | VERIFIED: read in the fix run. Nothing copied |
 | `docs/spec/MATH.md` 6, 10.1, 10.3, 14; its check script Q | everything else | in the repository |
