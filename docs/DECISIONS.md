@@ -4990,8 +4990,28 @@ is about the lab, not the engine.**
   rules, is in PLAN.md section 15 and in `D:\dev\phase-06-evidence\fix-1\`.
 - What would make us change it: for 4, the scenes of Phase 8; for 6, a hard case of EPA that the fall
   back does not catch, or a count of fall backs that is not rare in the scenes of Phase 9.
-- Approved by user: **yes (2026-12-24), by the order itself.** What this run chose inside it is listed
-  at the end of this entry when the run closes.
+- Approved by user: **yes (2026-12-24), by the order itself.**
+- **What the run chose inside it (not yet seen by the user; each is [PROPOSED]):**
+  a. To 3: the part is `CAST_LEFT`, **1e-5 of the motion**: 1 mm early at most for a cast of 100 m. A
+     second look at the end of that part has to find the touch. Without it a path that passes close by
+     could be called a hit.
+  b. To 6: "polytope pair with a hull" is read as box and hull, and hull and hull. A **capsule** that
+     overlaps a box or a hull stays with the separating axes of its segment, as before (`MATH.md` 6.4).
+  c. To 6: a pair that falls back is counted in `LimitHits::fallback` and **not marked** in the answer,
+     because the answer is not worse, only slower. EPA's own check: the depth along the direction found is
+     measured again.
+  d. The reduction to four points: where the deepest points lie on a line, both of its ends stay. A point
+     counts as level with the deepest up to 0.02 mm plus 0.1 degree. The first text had no number, and
+     then the last bit of a pose chose between two points and four.
+  e. F9: the refusal is an error by name, `PairError::BadInput`, and not a status inside an answer. If a
+     number is bad **and** the asset is missing, `BadInput` comes first.
+  f. `overlap` with a capsule or a hull: a shape for which the distance search stops at its limit is **in**
+     the set.
+  g. Item 5 of the order: the test has the number AT-06-07, and it looks at the trees through the one
+     window there is, the buffer that is too small.
+  h. **Not tried by any engine: the exact mix of 6** (closed form for two boxes, EPA for the rest). The
+     planner's engine has the axes for every pair, the reviewer's has EPA for every pair of polytopes.
+     Each half has passed the tests, the two together have not.
 
 ---
 

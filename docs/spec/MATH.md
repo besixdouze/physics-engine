@@ -470,8 +470,9 @@ for each end. An ID is a function of the two shapes and poses alone: no counter,
   what has one ID in the one order has one ID in the other (AT-06-06; D-058, F4).
 
 A point with the same pair key and the same ID next tick inherits its impulses (warm
-start). Whether a point whose ID is not found inherits anything is decided in Phase 8: see the
-reminder in `docs/STATUS.md`.
+start). A point whose ID is not found takes the impulse of the nearest old point of that pair (D-058,
+point 11); the Phase 8 plan says how near, and what breaks a tie: see the reminder in
+`docs/STATUS.md`.
 
 **6.8 EPA** (D-058, which replaces D-012: "SAT on 64-vertex hulls being too slow in Phase 6
 profiles" was its own reason to change). For two polytopes that overlap, one of them a hull, the
@@ -509,7 +510,7 @@ unbounded loop (AT-06-03).
 | a number that is no number (6.11) | `BadInput` | `bad_input` |
 
 **6.10 Degenerate cases covered by AT-06-01:** just touching (distance 0: `Overlapping`
-with depth 0); containment (SAT still finds the least-depth axis); parallel edges (6.4);
+with depth 0); containment (6.8, and 6.4 for two boxes, find the nearest way out); parallel edges (6.4);
 needles and plates (aspect up to 50); size ratio up to 1e3; far from the origin: contact
 points are computed in the frame of body A and stored relative to each body's centre
 (the fix described by [Solver2D], VERIFIED in Phase 0).
