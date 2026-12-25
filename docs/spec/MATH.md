@@ -40,11 +40,14 @@ All tolerances are named constants in one place in the code. Starting values [PR
 | `SLEEP_SPEED` | 0.05 m/s | sleep test | Box2D v3 body default (VERIFIED) |
 | `SLEEP_TIME` | 0.5 s | time below `SLEEP_SPEED` before sleep | own choice; Box2D's value was not found |
 | `GJK_MAX_ITER` | 32 | iteration limit | own choice |
-| `GJK_REL_EPS` | 1e-6 | GJK progress test | own choice |
+| `GJK_REL_EPS` | 1e-12 | GJK progress test, in `f64` | own choice; 1e-6 until D-058, when the sums became `f64` |
+| `EPA_MAX_ITER` | 96 | rounds of the expanding polytope (6.8) | own choice (D-058) |
+| `FACE_LEAN` | 1 degree | a normal that leans less from a face's normal gets the points of that face (6.5) | [PROPOSED] (D-058); to be settled in Phase 8 |
 | `TOI_MAX_ITER` | 20 | conservative advancement | own choice; check script J |
-| `TOI_TARGET_GAP` | 5 mm | where a swept body is stopped | own choice |
+| `CAST_LEFT` | 1e-5 of the motion | where a query cast stops (14) | own choice (D-058) |
+| `TOI_TARGET_GAP` | 5 mm | where a swept body is stopped; not for query casts | own choice |
 | `TOI_ALLOWED_OVERLAP` | 15 mm | overlap the sweep leaves to the contact rows of a pair already in contact (10.2) | own choice (fix run): above `LINEAR_SLOP` plus the rest depths of 8.3, so a loaded resting body is not stopped; below the envelope's 20 mm |
-| `PARALLEL_EPS` | 1e-6 (sine squared) | "these two edges are parallel" | own choice |
+| `PARALLEL_EPS` | 1e-12 (sine squared) | "these two edges are parallel" | own choice; with the 1e-6 of before D-057 the depth of two long boxes was wrong by up to 3 mm (6.4) |
 | `MESH_EDGE_ANGLE` | 5 degrees | flat mesh edges are inactive | Jolt's default (VERIFIED, [Jolt arch]) |
 | `JACOBI_SWEEPS` | 8 | principal axes | DERIVED, check script D |
 | `FRICTION_NEWTON_STEPS` | 5 | Newton steps of the friction rule at the limit (9.1) | DERIVED, check script U (fix run 5; unreviewed (fix run 5)); the count is proposed, D-018 |
@@ -326,6 +329,27 @@ different bodies; at least one body is dynamic and awake (or a
 moving kinematic one); and no joint between the bodies disables collision. The set is
 produced in ascending order of the key `(A << 32) | B`. However the tree is shaped, the
 same boxes give the same sorted list. Rebuilding the tree changes nothing (AT-04-02).
+
+**The rebuild every ten ticks (D-056, D-058).** Trees get worse while bodies move. So at the
+start of stage 1, in a tick whose number is divisible by 10, `World::step` arranges the
+leaves of both trees again: all leaves are cut in two halves by the centres of their boxes, on
+the axis on which the centres spread most, ties by shape index, and each half again, until one
+leaf is left.
+- **It moves leaves and changes no box.** No enlarged box is computed again. That is what
+  `rebuild_broadphase` and the load of an image do; they make the leaves as before, and the
+  leaves are then cut in halves by the same code.
+- **The tick number and nothing else starts it.** No counter of its own, no flag, no measure of
+  how good a tree is. A world that was restored to tick 9 rebuilds in the same ticks as the one
+  that went on.
+- **Tree order, node numbers and tree size are not results.** Nothing that the engine gives back
+  may depend on them, and nobody may read them as if they said something. Two things show them
+  today and say nothing: what a too small buffer of `ray_cast_all` or `overlap` holds after
+  `CapacityExceeded`, and `RollbackSnapshot::size_bytes`.
+- **After a refused step** (`CapacityExceeded` in such a tick) the trees are already cut again and
+  stay so. This is not state: no box, pair, answer of a query, hash or image is different. The
+  tick number has not moved, so the step after the `reserve` cuts them once more, with the same
+  result as if nothing had been refused.
+
 Manifolds for a mesh or compound add the child index: key `(A, B, child)`.
 A pair that drops out of the set only because its bodies fell asleep keeps its manifold:
 it is carried over (section 12).
@@ -354,12 +378,18 @@ sorted by distance, then shape index. Never in tree order.
 | capsule, capsule | closest points of two segments; parallel case handled apart | 1 or 2 |
 | sphere, box or hull | GJK distance from the centre; if the centre is inside, the nearest face (exact) | 1 |
 | capsule, box or hull | GJK distance from the axis segment when apart; SAT with the segment when it cuts in; face clipping when the axis is parallel to a face | 1 or 2 |
-| box or hull, box or hull | SAT, then face clipping, or the edge pair's closest points | 1 to 4 |
+| box, box | SAT in closed form (6.4); when apart, GJK for the closest points; then face clipping, or the edge pair's closest points | 1 to 4 |
+| box or hull, hull | GJK; when they overlap, EPA for the depth and the direction (6.8), and SAT where EPA fails; then face clipping, or the edge pair's closest points | 1 to 4 |
 | any, mesh triangle | as "hull" for the triangle, then the edge rule of 7.2 | 1 to 4 |
 
-A box is a hull with 8 vertices and gets a faster path with the same results. Spheres and
-capsules are a point or a segment plus a radius, so they are never approximated by
+(Changed by D-058, which replaces D-012: the last but one row was SAT.)
+
+Spheres and capsules are a point or a segment plus a radius, so they are never approximated by
 polygons, and no shape is replaced by a bounding volume (CLAUDE.md rule 1).
+
+**A capsule with half height 0 is a sphere.** It is taken as one before anything else is
+looked at, so every function gives for it, bit for bit, what it gives for the sphere of that
+radius at that place, whatever the rotation says (D-058, F8; `p06_pairs`).
 
 **6.2 Support function.** `support(d)` = the vertex with the largest `d . v`; ties go to
 the lowest vertex index. Box: sign pattern of `d`. Hull: a scan (at most 64 vertices
@@ -374,46 +404,132 @@ status: `Separated`, `Overlapping`, or `IterationLimit`. The last is counted and
 by 6.9.
 
 **6.4 SAT** for polytopes. Candidate axes: face normals of A, face normals of B, and
-cross products of edge pairs (15 for two boxes). The axis of least overlap wins. Rules:
-- An edge pair is skipped when `|e_a x e_b|^2 < PARALLEL_EPS |e_a|^2 |e_b|^2`.
+cross products of edge pairs. The axis of least overlap wins. It is used for two boxes; for a
+capsule whose axis cuts into a box or hull; where EPA fails (6.8); and in unit tests as the
+comparison for EPA. Rules:
+- **Two boxes: a closed form.** With `C = R_A^T R_B` and the centre of B in the frame of A there
+  are 15 axes, 3 and 3 face normals and 9 cross products. The overlap along each is a sum of
+  the half extents times entries of `C`. Nothing is searched and nothing is pruned.
+- An edge pair is skipped when `|e_a x e_b|^2 < PARALLEL_EPS |e_a|^2 |e_b|^2`. The arithmetic
+  is `f64`, so 1e-12 is far above rounding. With 1e-6, an angle of 1e-3, two long boxes got a
+  depth that was wrong by up to 3.05 mm (`docs/phases/phase-06/PLAN.md` 4.4, RUN).
 - Face axes are preferred over an edge axis unless the edge axis is better by more than
   5% of the depth plus 0.1 mm [PROPOSED], so a resting box does not flicker between a
-  face contact and an edge contact. Ties between equal axes go to the lower feature index.
-- Edge pairs that cannot be a contact are pruned with the Gauss-map test of
-  [Gregorius 2015] (VERIFIED as the source of the idea in Phase 0; the test itself is
-  INFERENCE until Phase 6 re-opens it).
+  face contact and an edge contact. This holds for `contact`, and for every pair of
+  polytopes, whichever method found the direction. `penetration` gives the least depth, without
+  the preference. Ties between equal axes go to the lower feature index.
+- With a hull, edge pairs that cannot be a contact are pruned with the Gauss-map test of
+  [Gregorius 2013] (VERIFIED, opened in Phase 6; [Gregorius 2015] only refers to it).
 
-**6.5 Face clipping** ([Gregorius 2015], VERIFIED in Phase 0). Reference face = the face of
-the winning axis. Incident face = the face of the other shape most against it. Clip the
-incident polygon by the reference face's side planes; keep points below the reference
-plane plus the pair margin (10.1: `SPECULATIVE_MARGIN`, more for a moving kinematic body).
+**6.5 Face clipping** ([Gregorius 2015], VERIFIED in Phase 0 and again in Phase 6).
+- **Reference face:** the face whose normal is the contact normal. If the contact normal is not a
+  face normal but leans less than `FACE_LEAN` from one, that face is taken all the same, of
+  several the one that leans least. Without this a box that leans by 0.05 degree stands on one
+  point. **The 1 degree is [PROPOSED], to be settled in Phase 8** (D-058, F5), when there are
+  stacks to try it on.
+- **Incident face:** from the corner of the other shape that is lowest along the normal take the
+  edge that rises least; of the two faces at that edge the one whose normal is most against the
+  contact normal. (The text said "the face of the other shape most against it". On a hull that
+  can be a face that does not touch; Phase 6 plan run.)
+- Clip the incident polygon by the reference face's side planes. A corner that is outside a side
+  by less than 1e-6 m counts as inside.
+- **The contact of two faces that lean against each other is the corners inside the margin**
+  (D-058, F5): every corner of the clipped polygon whose gap along the normal is not above the
+  pair margin (10.1: `SPECULATIVE_MARGIN`, more for a moving kinematic body). A corner above it
+  is left out. No point is made on the line where the gap equals the margin. So the contact of
+  a leaning box can have two points, or one, and the far corners join when they come near.
 
-**6.6 Reduction to four points.** In this order: the deepest point; the point farthest
-from it; the point giving the largest triangle area with those two; the point adding the
-most area on the other side. Ties go to the lower clip index. ([Gregorius 2015].)
+**6.6 Reduction to four points** (changed by D-057 and D-058; the idea of keeping the area is
+from [Gregorius 2015]). With more than four points, of all choices of four take the one that
+covers the largest area seen along the normal, among those that keep:
+1. a point that is as deep as any, to 0.1 mm;
+2. **both ends of an edge that lies**: if the points that are level with the deepest are on one
+   line, the deepest point and the farthest of those. A point is level if it is higher by at
+   most 0.02 mm plus 0.1 degree times its distance from the deepest. If only one end were kept,
+   the shape could turn about it.
 
-**6.7 Feature IDs.** Each point's ID is built from what made it: an incident vertex
-(vertex index), or the crossing of incident edge `i` with reference side plane `j`
-(`i`, `j`), packed with the kind into 32 bits. Sphere and capsule pairs use fixed IDs.
+Areas that are equal to 1e-9 of their size go to the choice with the lowest IDs. (The first text
+took the points one after another: the deepest, the farthest from it, the largest triangle, the
+most on the other side. That can leave less than 90% of the area where 90% is possible. The
+clause that let the choice stay with one up to 2% smaller is gone: D-058, F6.)
+
+**6.7 Feature IDs.** Each point's ID is built from what made it, packed with the kind into 32
+bits. **There are three kinds:**
+1. a corner of A (its index);
+2. a corner of B (its index);
+3. the crossing of an edge of A with an edge of B (the two edges, each by its two corners).
+
+The ID does not say which face was the reference face: when the other shape becomes the
+reference, nothing has moved and no ID may change. Sphere and capsule pairs use fixed IDs, one
+for each end. An ID is a function of the two shapes and poses alone: no counter, nothing kept.
+- Where the polygon goes from one side of the reference face to another that is not next to it, the
+  sides between them are shorter than rounding. The point is then the corner of that face
+  nearest to it. It is not a kind of its own (D-058, F7).
+- Two points with one ID are at one place, to rounding. They are one point.
+- With the shapes given in the other order the numbers may differ, but they name the same places:
+  what has one ID in the one order has one ID in the other (AT-06-06; D-058, F4).
+
 A point with the same pair key and the same ID next tick inherits its impulses (warm
-start). Nothing else does.
+start). Whether a point whose ID is not found inherits anything is decided in Phase 8: see the
+reminder in `docs/STATUS.md`.
 
-**6.8 EPA: assessed, not used [PROPOSED].** BRIEF 5.6.3 lists EPA. Every shape here is a
-polytope, or a point or segment with a radius. For those, SAT gives the exact depth and
-names the features that clipping needs. EPA would add a second algorithm with its own
-failure cases (flat faces in the expanding polytope) for no gain. If a later shape is
-neither (a cylinder, a cone), EPA comes back with it.
+**6.8 EPA** (D-058, which replaces D-012: "SAT on 64-vertex hulls being too slow in Phase 6
+profiles" was its own reason to change). For two polytopes that overlap, one of them a hull, the
+expanding polytope algorithm gives the depth and the direction. Source: G. van den Bergen,
+"Proximity Queries and Penetration Depth Computation on 3D Game Objects", GDC 2001:
+**UNVERIFIED**, its text could not be opened in this run; the build run opens it before it writes
+the code. What follows is what the reviewer's engine does (RUN), and [PROPOSED]:
+1. Start with a tetrahedron of corners of `A - B`: the two ends of the axis on which it is widest,
+   the corner farthest from that line, the corner farthest from that plane.
+2. Each round takes the face whose plane is nearest to the origin, ties to the lowest face number,
+   and asks 6.2 for the corner of `A - B` farthest along its normal.
+3. If that corner is beyond the plane by no more than 1e-11 of the size of the pair, the face
+   is a face of `A - B`. Its normal is the direction, its distance the depth.
+4. Else the faces that the new corner sees are taken away and the hole is closed with faces to the
+   new corner. A face whose plane is made of rounding is not asked twice.
+
+**Limits:** `EPA_MAX_ITER` rounds, and buffers of a fixed size on the stack.
+**Its own check:** the depth along the direction found is measured again from the two shapes, by 6.2,
+and must be the depth that was reported, to 1e-9 of the size. A depth along any direction is never
+less than the least one, so a wrong direction cannot pass as a smaller depth.
+**The fall back:** if a limit is reached, the check fails, or no tetrahedron can be made (a hull that is
+thinner than rounding), the pair goes through 6.4, with every axis. The answer is as good and
+slower. `LimitHits::fallback` goes up by one each time. **No state is kept between ticks:** the search
+starts anew in every call.
 
 **6.9 When something does not converge.** The result is flagged, a counter goes up, and
-the pair falls back in a fixed way: GJK at its limit returns its last simplex's closest
-points (still a valid upper bound on distance). There is no silent "no contact" and no
+the pair falls back in a fixed way. There is no silent "no contact" and no
 unbounded loop (AT-06-03).
+
+| What | What the caller gets | Counted in |
+|---|---|---|
+| GJK at `GJK_MAX_ITER` | its last simplex's closest points: points of the two shapes, so the distance is never too small; `IterationLimit`, or `limit_hit` | `distance` |
+| EPA at a limit, or its check fails | the result of SAT. No mark, because the answer is not worse | `fallback` |
+| a cast at `TOI_MAX_ITER` | `IterationLimit`, and a part of the motion up to which the shapes do not touch | `cast` |
+| a number that is no number (6.11) | `BadInput` | `bad_input` |
 
 **6.10 Degenerate cases covered by AT-06-01:** just touching (distance 0: `Overlapping`
 with depth 0); containment (SAT still finds the least-depth axis); parallel edges (6.4);
 needles and plates (aspect up to 50); size ratio up to 1e3; far from the origin: contact
 points are computed in the frame of body A and stored relative to each body's centre
 (the fix described by [Solver2D], VERIFIED in Phase 0).
+
+**6.11 Numbers that are refused (D-058, F9).** `distance`, `penetration`, `contact` and `cast` look at
+their numbers before anything else. The answer is the named error `BadInput`, and
+`LimitHits::bad_input` goes up by one, if
+- a position, a rotation, a size, a motion or a margin is NaN or infinite;
+- a rotation has length zero (dividing by it gives NaN);
+- a size is not one of a shape (zero or below; a capsule may have half height 0), or a margin is
+  below zero (minus zero is zero);
+- the two shapes and the motion together reach over more than an `f32` holds:
+  `|x_B - x_A|` plus the reach of both shapes plus the length of the motion is above `f32::MAX`.
+
+**Never a panic, never "apart", never a contact.** An answer would have to be one of these, and a caller
+could not tell it from a real one. A hull whose asset is not there gives `NoAsset`; if both are
+wrong, `BadInput` comes first. No limit is lowered for numbers that are merely large: up to the last
+line above there is an answer. `World` never passes such numbers on, because its own calls refuse
+them first (AT-03-10); this is the second lock, for whoever calls the functions directly. AT-06-03
+asks for all of it.
 
 ## 7. Static meshes and compounds
 
@@ -1396,6 +1512,7 @@ rate), with `d(t)` the distance from GJK and `T` the end of the tick:
         if step >= bound (T - t):       no hit in this tick   (bound = 0 ends here)
         t <- t + step / bound                                 (bound > 0 here; the new t is before T)
 
+This is the sweep of 10.2. A query cast does not stop at `TOI_TARGET_GAP`: section 14 has its loop.
 If the limit is reached the current `t` is used: the body stops **early**, never late.
 The same loop serves every case of 10.2: `d(t)` is measured to the shape, to the
 moved-back shape, or from the centre sphere. Check script J: 4,000 random spinning boxes
@@ -1641,6 +1758,35 @@ Ray cast (nearest, or all sorted), overlap (shape against world), shape cast (li
 motion; conservative advancement with GJK), closest point (GJK). All take a filter. All
 return results in the order of 5.4. They read state and change nothing.
 
+**Where a query cast stops (D-058, F1).** The shape moves by `m` without turning, and `t` from 0 to 1
+is the part of the motion that is done. With `d(t)` and the direction `n` from GJK:
+
+    t = 0;  repeat, at most TOI_MAX_ITER times:
+        if the shapes touch or overlap at t:            a hit at t
+        if m . n <= 0:                                  a miss      (they do not come nearer)
+        left = d(t) / (m . n)
+        if t + left > 1:                                a miss
+        if left <= CAST_LEFT, and the shapes touch or
+           overlap at min(t + CAST_LEFT, 1):            a hit at t
+        t <- t + left
+
+"Touch" is a distance of at most 1e-12 of the size of the pair, in `f64`: rounding, not a gap.
+- **A reported hit is never late.** The distance of two convex shapes on a straight path is convex in
+  `t`, so its tangent reaches zero at the first touch or before it, and `t` never passes it. The
+  part is rounded down to an `f32`.
+- **It is early by at most `CAST_LEFT`, 1e-5 of the motion: 1 mm for a cast of 100 m**, 0.01 mm for a
+  cast of 1 m. The second look proves that the touch is not farther. (The rounding to `f32` adds at
+  most 6e-8 of the motion, 6 micrometres of the 100 m.) The rule is a part of the motion and not a
+  gap in metres, because the rounds that a gap needs grow with the size of the shapes.
+- **Near a tangent** `left` stays small and the second look finds no touch, so the search goes on. After
+  `TOI_MAX_ITER` rounds the answer is `IterationLimit`, counted, with the part up to which the shapes
+  do not touch. It is never a miss that nobody proved.
+- **A cast that begins where the shapes touch or overlap**, whatever the motion, is a hit at 0. Its
+  normal is the direction of `penetration` (6.4, 6.8).
+- **A cast of length zero** is a hit at 0 if the shapes touch or overlap, else a miss (D-058, F8). Nothing
+  is divided by the length.
+- Each round has at most two distance searches.
+
 ## 15. Character move-and-slide (toolkit)
 
 A kinematic capsule. One update order, the same every tick [PROPOSED]:
@@ -1669,7 +1815,7 @@ value, and everything the next tick needs is recomputed from the world.
 | Affine Body Dynamics | not used | fast compared with other intersection-free methods, not with impulse solvers; changes what a body's state is (12 numbers, slightly deformable), which touches every other document (INFERENCE) |
 | OGC | inspiration only | stated for cloth and rods, not rigid bodies (BRIEF section 2). The idea kept: a conservative bound on motion from the distance to nearby geometry, which is what 10.3 does |
 | XPBD | a candidate in 8.7 | not the default; [Solver2D] reports friction and far-from-origin trouble |
-| EPA | not used | 6.8 |
+| EPA | **used since D-058** (2026-12-24) for overlapping pairs with a hull; not for two boxes | 6.8 |
 
 ## 17. Under Path B (build on Box3D or Rapier)
 
@@ -1706,3 +1852,8 @@ value, and everything the next tick needs is recomputed from the world.
 7. **8.4's anchor rule for round shapes (fix run).** My own rule, with arithmetic behind
    the fault it removes and nothing yet behind the rule itself. A capsule that rolls and
    yaws at once is the case I have thought about least.
+8. **6.8's EPA (D-058).** Its numbers come from one engine that passes the tests, and its source was
+   not opened. Flat and nearly flat hulls are where such a search goes wrong. The check and the
+   counted fall back are there for that; how often they are needed in a pile is not known.
+9. **6.5's 1 degree and 6.6's lying edge.** Both change which points a leaning box stands on. A
+   single pair can be judged today, a stack cannot before Phase 8.
