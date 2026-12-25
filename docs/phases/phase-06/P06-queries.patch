@@ -1,0 +1,217 @@
+P06-queries.patch: the locked test at_04_06_query_arguments, for capsules and hulls as query volumes
+(Phase 6 plan fix run, 2026-12-24; D-057 point 4 and D-058). Claude Code did not apply it.
+
+WHAT IT CHANGES
+  acceptance/tests/p04_queries.rs, the test at_04_06_query_arguments and its helpers.
+  Out: the 13 lines that ask for `Unsupported` for a capsule and a hull as the query volume.
+  In: both kinds are taken. A rod as a capsule and as a hull, at five places of the row of bodies, finds
+  the right bodies (two at once, the sleeping one, not the disabled one, and none where only its
+  box or its ball would meet something), with the filter and with a buffer that is one too short.
+  Twelve calls with bad numbers are refused with `InvalidArgument`; a hull that is not registered is
+  `AssetMissing`, and a bad number is reported before that, as in `create_shape`. The oracle of
+  Phase 4 checks the places written here, with 5 cm to spare.
+  Nothing else changes: no tolerance, no count, no other test of the file.
+
+WHAT YOU WILL SEE AFTER IT
+  This test FAILS until the build step that gives `World::overlap` its two new kinds (PLAN.md section
+  2), at the first capsule: "overlap with no room gave Err(Unsupported)". That is the only test of
+  Phases 3 to 5 that fails for this reason. Without the patch it passes today, and would fail as
+  soon as the build run does what D-057 point 4 asks.
+
+HOW TO APPLY: PLAN.md section 0 has the order of all patches. In your own terminal, in the project
+folder, with a clean "git status":
+  1. git apply --check docs/phases/phase-06/P06-queries.patch
+  2. git apply docs/phases/phase-06/P06-queries.patch
+  3. lock, together with the other files of this phase.
+
+diff --git a/acceptance/tests/p04_queries.rs b/acceptance/tests/p04_queries.rs
+index 8ec4e17..9d4afbf 100644
+--- a/acceptance/tests/p04_queries.rs
++++ b/acceptance/tests/p04_queries.rs
+@@ -606,9 +606,10 @@ fn row_of_bodies() -> (World, Vec<BodyHandle>) {
+ // AT-04-06 (BC-50; the rules: `docs/DECISIONS.md` D-042, point 4): a ray
+ // whose direction is not a unit vector within 1e-3, or with a number that is not finite,
+ // or with a negative length, is `InvalidArgument`; so is a query volume with a size that
+-// is not positive or a rotation that is not a unit quaternion. A capsule or a hull as a
+-// query volume is `Unsupported` until Phase 6. A disabled body is never found; a sleeping
+-// one is. No query changes the world.
++// is not positive or a rotation that is not a unit quaternion. A capsule and a hull are
++// query volumes like a sphere and a box since Phase 6 (D-057, point 4; D-058); a hull that
++// is not registered is `AssetMissing`. A disabled body is never found; a sleeping one is.
++// No query changes the world.
+ // A ray that starts inside a shape hits it at distance 0 with the normal against the ray.
+ // Catches: a NaN that reaches the tree walk, a direction that is used without being
+ // normalised (the distances are then in other units), a query volume that is silently
+@@ -620,7 +621,12 @@ fn row_of_bodies() -> (World, Vec<BodyHandle>) {
+ #[test]
+ fn at_04_06_query_arguments() {
+     check_the_row_with_the_oracle();
+-    let (world, bodies) = row_of_bodies();
++    let (mut world, bodies) = row_of_bodies();
++    let corners = [0, 1, 2, 3, 4, 5, 6, 7].map(|k: u32| {
++        let side = |axis: u32, half: f64| if k >> axis & 1 == 0 { -half } else { half };
++        base::vec3([side(0, ROD[0]), side(1, ROD[1]), side(2, ROD[0])])
++    });
++    world.register_hull(7, &corners).expect("register_hull");
+     let before = base::image_of(&world);
+     let all = every_body();
+     // A ray along +x from x = -5, 100 m long: it meets the static box at 4.5 m, the
+@@ -869,17 +875,85 @@ fn at_04_06_query_arguments() {
+         1,
+         "a box of 2 m at x = 10"
+     );
+-    // A capsule or a hull as the query volume needs the narrow-phase of Phase 6. It is
+-    // refused, and never answered with its box or its ball.
+-    let capsule = ShapeKind::Capsule {
+-        half_height: 0.5,
+-        radius: 0.5,
++    // A capsule and a hull, never answered with their box or their ball: the slanted rod
++    // meets nothing, though its box and its ball hold the kinematic sphere.
++    let rod = |half_height: f32, radius: f32| ShapeKind::Capsule {
++        half_height,
++        radius,
+     };
+-    for kind in [capsule, ShapeKind::Hull { asset: 1 }] {
++    let good_rod = rod((ROD[1] - ROD[0]) as f32, ROD[0] as f32);
++    let hull = ShapeKind::Hull { asset: 7 };
++    for kind in [good_rod, hull] {
++        for (x, degrees, want) in RODS {
++            let position = Vec3::new(x as f32, 0.0, 0.0);
++            let rotation = base::quat(about_z(degrees));
++            let mut by = every_body();
++            let find = |by: &QueryFilter| -> Vec<BodyHandle> {
++                let found = overlap_all(&world, &kind, position, rotation, by);
++                assert!(
++                    found.windows(2).all(|w| w[0].index() < w[1].index()),
++                    "the set is not in ascending shape index: {found:?}"
++                );
++                let ray = |h: &ShapeHandle| hits.iter().find(|r| r.shape == *h);
++                let body = |h| ray(h).expect("a shape the good ray hits").body;
++                found.iter().map(body).collect()
++            };
++            let want: Vec<BodyHandle> = want.iter().map(|k| bodies[*k]).collect();
++            let at = format!("{kind:?} at x = {x}, turned by {degrees} degrees");
++            assert_eq!(find(&all), want, "{at}");
++            // The filter: without the first body found, and without bodies that move.
++            if let Some(first) = want.first() {
++                by.exclude_body = *first;
++                assert_eq!(find(&by), want[1..], "{at}, without {first:?}");
++            }
++            by = every_body();
++            (by.kinematics, by.dynamics) = (false, false);
++            let fixed = want.iter().filter(|b| **b == bodies[0]).copied();
++            assert_eq!(find(&by), fixed.collect::<Vec<_>>(), "{at}, only statics");
++        }
++        // One room short: refused with the count, as for a sphere.
++        let lying = base::quat(about_z(90.0));
++        let place = Vec3::new(15.0, 0.0, 0.0);
++        assert_eq!(
++            world.overlap(&kind, place, lying, &all, &mut [ShapeHandle::NONE; 1]),
++            Err(PhysError::BufferTooSmall { needed: 2 }),
++            "overlap of {kind:?} with room for 1 of 2 shapes"
++        );
++    }
++    let unknown = ShapeKind::Hull { asset: 8 };
++    let far = Vec3::new(f32::NAN, 0.0, 0.0);
++    let long = Quat { w: 2.0, ..unit };
++    let refused: [(&str, ShapeKind, Vec3, Quat, PhysError); 12] = {
++        use PhysError::{AssetMissing, InvalidArgument};
++        [
++            ("a radius of 0", rod(1.0, 0.0), at, unit, InvalidArgument),
++            ("radius -1", rod(1.0, -1.0), at, unit, InvalidArgument),
++            ("radius NaN", rod(1.0, f32::NAN), at, unit, InvalidArgument),
++            ("height -1", rod(-1.0, 1.0), at, unit, InvalidArgument),
++            ("height NaN", rod(f32::NAN, 1.0), at, unit, InvalidArgument),
++            ("a capsule nowhere", good_rod, far, unit, InvalidArgument),
++            ("a hull nowhere", hull, far, unit, InvalidArgument),
++            ("a long rotation", good_rod, at, long, InvalidArgument),
++            ("the same, a hull", hull, at, long, InvalidArgument),
++            ("an unknown hull", unknown, at, unit, AssetMissing),
++            // As in `create_shape`: a bad number is reported before a missing asset.
++            ("both faults", unknown, far, unit, InvalidArgument),
++            ("both, turned", unknown, at, long, InvalidArgument),
++        ]
++    };
++    for (what, kind, position, rotation, why) in refused {
++        assert_eq!(
++            world.overlap(&kind, position, rotation, &all, &mut [ShapeHandle::NONE; 8]),
++            Err(why),
++            "overlap with {what}: {kind:?}"
++        );
++    }
++    // With the bad number made good each is taken; a capsule of half height 0 is a ball.
++    for kind in [rod(1.0, 1.0), rod(0.0, 1.0), good_rod, hull] {
+         assert_eq!(
+-            world.overlap(&kind, at, unit, &all, &mut [ShapeHandle::NONE; 8]),
+-            Err(PhysError::Unsupported),
+-            "overlap with the query volume {kind:?}"
++            overlap_all(&world, &kind, at, unit, &all).len(),
++            1,
++            "{kind:?} at x = 10"
+         );
+     }
+     assert!(
+@@ -888,6 +962,24 @@ fn at_04_06_query_arguments() {
+     );
+ }
+
++/// The half thickness and the half length of a rod along Y. The hull has square ends; the
++/// capsule lies inside the hull.
++const ROD: [f64; 2] = [0.25, 6.0];
++/// Where the rod is asked for on the row's line: x, its turn about Z in degrees, and the
++/// bodies of the row that it meets.
++const RODS: [(f64, f64, &[usize]); 5] = [
++    (-0.6, 0.0, &[0]),
++    (10.6, 0.0, &[1]),
++    (15.0, 90.0, &[1, 2]),
++    (14.0, 45.0, &[]),
++    (35.0, 90.0, &[3]),
++];
++
++fn about_z(degrees: f64) -> Q4 {
++    let half = degrees.to_radians() / 2.0;
++    [0.0, 0.0, half.sin(), half.cos()]
++}
++
+ /// Rays that start inside a body of the row: the body's place in the row, the origin and
+ /// the direction, which meets no other body.
+ const STARTS_INSIDE: [(usize, V3, V3); 4] = [
+@@ -955,4 +1047,38 @@ fn check_the_row_with_the_oracle() {
+         |k: usize, x: f64, radius: f64| p04::geom::sphere_overlaps(&row[k], [x, 0.0, 0.0], radius);
+     assert!(touches(1, 10.9, 1.0) && !touches(0, 10.9, 1.0) && !touches(2, 10.9, 1.0));
+     assert!((0..4).all(|k| touches(k, 20.0, 30.0)));
++    // The rods, 5 cm or more from any other answer: the thinner capsule still meets what the
++    // hull meets, and a box thicker by 5 cm meets no more.
++    for (x, degrees, want) in RODS {
++        let placed = |solid: Solid| Placed {
++            solid,
++            pos: [x, 0.0, 0.0],
++            rot: qmat(about_z(degrees)),
++        };
++        let thin = placed(Solid::Capsule {
++            half_height: ROD[1] - ROD[0] - 0.05,
++            radius: ROD[0] - 0.05,
++        });
++        let thick = ROD[0] + 0.05;
++        let thick = placed(Solid::Box {
++            half: [thick, ROD[1] + 0.05, thick],
++        });
++        for (k, body) in row.iter().enumerate() {
++            let sure = match &body.solid {
++                Solid::Box { .. } => p04::geom::box_overlaps(&thin, body),
++                _ => p04::geom::sphere_overlaps(&thin, body.pos, 0.5),
++            };
++            assert_eq!(
++                (sure, p04::geom::box_overlaps(body, &thick)),
++                (want.contains(&k), want.contains(&k)),
++                "the rod at x = {x}, turned by {degrees} degrees, and body {k}"
++            );
++        }
++        let around = thin.tight_box();
++        let ball = p04::geom::sphere_overlaps(&row[1], [x, 0.0, 0.0], ROD[1]);
++        assert!(
++            degrees != 45.0 || ball && around.overlaps(&row[1].tight_box()),
++            "the box and the ball around the slanted rod must hold body 1"
++        );
++    }
+ }

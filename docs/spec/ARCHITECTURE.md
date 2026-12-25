@@ -433,7 +433,8 @@ calls: D-046, finding m6 of the gate review):
 - a force, a torque or an impulse on a dynamic body with no mass (section 6);
 - `overlap` with a capsule or a hull as the query volume, until the Phase 6 build run lifts it with the
   narrow-phase (D-057 point 4, D-058). Then all four kinds are taken, bad sizes are
-  `InvalidArgument`, and a hull that is not registered is `AssetMissing`, as in `create_shape`;
+  `InvalidArgument`, and a hull that is not registered is `AssetMissing`; as in `create_shape`, a
+  bad number is reported before a missing asset;
 - **one case that cannot happen:** a walk through the broad-phase trees that runs out of its
   room, in `step`, `ray_cast`, `ray_cast_all` and `overlap`. No tree is higher than 34 and a
   walk has room for 64 (the reasoning is at the top of `phys_collision`, `tree.rs`). The call
