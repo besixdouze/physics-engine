@@ -1758,6 +1758,13 @@ Ray cast (nearest, or all sorted), overlap (shape against world), shape cast (li
 motion; conservative advancement with GJK), closest point (GJK). All take a filter. All
 return results in the order of 5.4. They read state and change nothing.
 
+**Overlap (D-057 point 4, D-058).** The volume is any of the four kinds. The set is every shape whose
+distance to the volume is 0 (6.3: `Overlapping`), so shapes that only touch are in it. For a sphere
+or a box as the volume the rules of Phase 4 stay (closed forms, separating axes). For a capsule or a
+hull it is the distance search; no depth is needed. A shape for which that search stops at its limit
+is **in** the set: what is not known is not left out in silence (CLAUDE.md, never 17). A capsule with
+half height 0 gives the set of the ball. Bad numbers are refused before a missing asset is.
+
 **Where a query cast stops (D-058, F1).** The shape moves by `m` without turning, and `t` from 0 to 1
 is the part of the motion that is done. With `d(t)` and the direction `n` from GJK:
 
