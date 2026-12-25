@@ -12,6 +12,8 @@
   - **21 tests in 8 files** (13 in 6 before). 18 fail at stubs; 2 try the oracles and pass, and
     `at_06_07_saved_around_a_rebuild` passes on today's engine, as ordered. **CI stays red until the build
     run.**
+  - **The gate check** (`--phase 6 --type plan`, on c2a2683): `VERDICT: PLAN: REVIEW THE TESTS`, no RED, lock code
+    2c8d89a605b3. 331 workspace tests and all 85 earlier acceptance tests pass, debug and release.
   - **The proof** (PLAN.md section 15; `D:\dev\phase-06-evidence\fix-1\`): three right engines pass all 21,
     debug and release. The seven faults that passed the review fail, alone and built in together. Of all
     111 wrong engines and variants thirteen pass; section 15.6 says why, and what catches them.
