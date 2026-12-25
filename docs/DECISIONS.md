@@ -5002,7 +5002,8 @@ is about the lab, not the engine.**
      measured again.
   d. The reduction to four points: where the deepest points lie on a line, both of its ends stay. A point
      counts as level with the deepest up to 0.02 mm plus 0.1 degree. The first text had no number, and
-     then the last bit of a pose chose between two points and four.
+     then the last bit of a pose chose between two points and four. Which two points are the ends, and that
+     two ends nearer than 0.1 mm are no edge, came later, from other seeds (`MATH.md` 6.6).
   e. F9: the refusal is an error by name, `PairError::BadInput`, and not a status inside an answer. If a
      number is bad **and** the asset is missing, `BadInput` comes first.
   f. `overlap` with a capsule or a hull: a shape for which the distance search stops at its limit is **in**
