@@ -1,6 +1,7 @@
 //! AT-06-03 (gate item G6.3; `docs/spec/ACCEPTANCE.md`, Phase 6): what the narrow-phase functions
 //! do with a million pairs, many of them made to be hard: they return within their limits, and
-//! what did not converge says so.
+//! what did not converge says so. And what they do with numbers that are no numbers: they refuse,
+//! by name, and count it.
 //!
 //! The functions are called directly; nothing is stepped.
 
@@ -14,12 +15,14 @@ mod p06_hard;
 use p03::num::*;
 use p03::rng::{Rng, seeds};
 use p06::distance::{gap, segments};
-use p06::engine::{Pair, Table, points, v3};
+use p06::engine::{Pair, Table, points, v3, vec3};
 use p06::shapes::*;
 use p06_hard::LONG_WAY;
 use phys_collision::{
-    CastStatus, DistanceStatus, GJK_MAX_ITER, LimitHits, SPECULATIVE_MARGIN, TOI_MAX_ITER,
+    CastStatus, DistanceStatus, Frame, GJK_MAX_ITER, Geometry, LimitHits, PairError, Posed,
+    SPECULATIVE_MARGIN, TOI_MAX_ITER,
 };
+use phys_math::{Quat, Vec3};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
@@ -444,6 +447,9 @@ fn check_cast(rng: &mut Rng, table: &Table, a: &Placed, b: &Placed, seen: &mut S
 /// before and after. Radii and places are powers of two, so nothing here is rounded. Near the
 /// touch each step of a search only halves the way that is left. The largest radius is
 /// 6.9e10 m.
+///
+/// The search may find the touch or say that it gave up. "Miss" is wrong: they do touch, and a
+/// search that has not come past half the way cannot know better.
 fn check_tangent(rng: &mut Rng, seen: &mut Seen, at: &str) {
     let radius = 2.0f64.powi(rng.int(-6, 36) as i32);
     let half_way = radius * 2.0f64.powi(rng.int(-3, 6) as i32);
@@ -458,12 +464,241 @@ fn check_tangent(rng: &mut Rng, seen: &mut Seen, at: &str) {
     let cast = Pair::new(&a, &b).cast(v3_to_f32(motion), &mut hits);
     seen.tangent_flags += hits.cast;
     let flagged = cast.status == CastStatus::IterationLimit;
-    let on_time = cast.status == CastStatus::Miss || f64::from(cast.fraction) <= 0.5 + 1e-3;
-    if cast.iterations > TOI_MAX_ITER || hits.cast != u64::from(flagged) || !on_time {
+    let on_time = f64::from(cast.fraction) <= 0.5 + f64::from(f32::EPSILON);
+    let missed = cast.status == CastStatus::Miss;
+    if cast.iterations > TOI_MAX_ITER || hits.cast != u64::from(flagged) || !on_time || missed {
         panic!(
             "{at}: a touch at half the way, radius {radius}, way {half_way}: {cast:?}, {hits:?}"
         );
     }
+}
+
+/// What a host hands over for one shape.
+#[derive(Clone, Copy, Debug)]
+struct Given {
+    geometry: Geometry,
+    at: [f32; 3],
+    turn: [f32; 4],
+}
+
+impl Given {
+    fn new(posed: &Posed, placed: &Placed) -> Given {
+        Given {
+            geometry: posed.geometry,
+            at: placed.pos32,
+            turn: placed.rot32,
+        }
+    }
+
+    fn posed(&self) -> Posed {
+        let [x, y, z, w] = self.turn;
+        Posed {
+            geometry: self.geometry,
+            frame: Frame::new(vec3(self.at), Quat { x, y, z, w }),
+        }
+    }
+}
+
+/// The same shape with one of its sizes replaced.
+fn with_size(geometry: Geometry, k: usize, size: f32) -> Geometry {
+    match geometry {
+        Geometry::Sphere { .. } => Geometry::Sphere { radius: size },
+        Geometry::Capsule { radius, .. } if k.is_multiple_of(2) => Geometry::Capsule {
+            half_height: size,
+            radius: if size == 0.0 { -radius } else { radius },
+        },
+        Geometry::Capsule { half_height, .. } => Geometry::Capsule {
+            half_height,
+            radius: size,
+        },
+        Geometry::Box { half_extents: h } => {
+            let mut h = [h.x, h.y, h.z];
+            h[k % 3] = size;
+            Geometry::Box {
+                half_extents: vec3(h),
+            }
+        }
+        hull => hull,
+    }
+}
+
+/// Every way in which one shape can hold a number that is none, or that no shape and no place has.
+fn bad_ones(good: Given) -> Vec<(String, Given)> {
+    let odd = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+    let mut all = Vec::new();
+    for x in odd {
+        for k in 0..3 {
+            let mut bad = good;
+            bad.at[k] = x;
+            all.push((format!("a place with {x}"), bad));
+        }
+        for k in 0..4 {
+            let mut bad = good;
+            bad.turn[k] = x;
+            all.push((format!("a rotation with {x}"), bad));
+        }
+    }
+    for zero in [0.0, -0.0] {
+        let bad = Given {
+            turn: [zero; 4],
+            ..good
+        };
+        all.push(("a rotation of zeros".into(), bad));
+    }
+    if !matches!(good.geometry, Geometry::Hull { .. }) {
+        for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.0, -0.5] {
+            for k in 0..3 {
+                let geometry = with_size(good.geometry, k, x);
+                all.push((format!("a size of {x}"), Given { geometry, ..good }));
+            }
+        }
+    }
+    all
+}
+
+/// The four functions with the same shapes: what each says, and how it counts.
+fn ask_all(
+    a: &Posed,
+    b: &Posed,
+    motion: Vec3,
+    margin: f64,
+    pair: &Pair,
+) -> [(&'static str, Result<(), PairError>, LimitHits); 4] {
+    // Not zero, so that a count that is set and not added to shows.
+    let before = LimitHits {
+        distance: 3,
+        cast: 5,
+        fallback: 7,
+        bad_input: 11,
+    };
+    let mut hits = [before; 4];
+    let [d, p, c, t] = &mut hits;
+    let hulls = &pair.hulls;
+    let said = [
+        phys_collision::distance(a, b, hulls, d).map(|_| ()),
+        phys_collision::penetration(a, b, hulls, p).map(|_| ()),
+        phys_collision::contact(a, b, margin, hulls, c).map(|_| ()),
+        phys_collision::cast(a, motion, b, hulls, t).map(|_| ()),
+    ];
+    let names = ["distance", "penetration", "contact", "cast"];
+    [0, 1, 2, 3].map(|k| (names[k], said[k], hits[k]))
+}
+
+// AT-06-03 (G6.3), numbers that are no numbers (`docs/spec/MATH.md` 6.11; the user's decision,
+// `docs/DECISIONS.md` D-058, F9).
+// Catches: a panic for a NaN; "far apart" for an infinity; a contact, a depth or a hit made of them;
+// a refusal that nobody counts, or that is counted as a search that gave up; a check of one of the
+// two shapes only.
+// Negative check: the same call with the good number is answered and not counted, before and after
+// each bad one; and shapes that are as far apart as an `f32` allows are answered too.
+#[test]
+fn at_06_03_bad_numbers_are_refused() {
+    let refused = LimitHits {
+        distance: 3,
+        cast: 5,
+        fallback: 7,
+        bad_input: 12,
+    };
+    let (mut bad_calls, mut good_calls) = (0, 0);
+    for seed in seeds() {
+        for (number, kinds) in KINDS
+            .iter()
+            .flat_map(|a| KINDS.map(|b| (*a, b)))
+            .enumerate()
+        {
+            let mut rng = Rng::new(seed, 0x0603_0009 << 32 | number as u64);
+            // One pair that overlaps, and one that is apart.
+            for case in [Case::Shallow, Case::Apart] {
+                let (a, b) = pair(&mut rng, kinds, case, 2);
+                let pair = Pair::new(&a, &b);
+                let (ga, gb) = (Given::new(&pair.a, &a), Given::new(&pair.b, &b));
+                let motion = v3_to_f32(scale(rng.unit_vec(), rng.range(0.1, 10.0)));
+                let mut good = |what: &str| {
+                    for (name, said, hits) in ask_all(
+                        &ga.posed(),
+                        &gb.posed(),
+                        vec3(motion),
+                        SPECULATIVE_MARGIN,
+                        &pair,
+                    ) {
+                        assert!(
+                            said.is_ok() && hits.bad_input == 11,
+                            "{kinds:?}, {what}: {name} refuses good numbers: {said:?}, {hits:?}\n\
+                             {a:?}\n{b:?}"
+                        );
+                        good_calls += 1;
+                    }
+                };
+                good("before");
+                // `only`: the functions that take the number.
+                let mut bad = |what: &str, a: Given, b: Given, by: Vec3, m: f64, only: &[usize]| {
+                    let all = ask_all(&a.posed(), &b.posed(), by, m, &pair);
+                    for (name, said, hits) in only.iter().map(|k| all[*k]) {
+                        assert!(
+                            said == Err(PairError::BadInput) && hits == refused,
+                            "{kinds:?}, {what}: {name} says {said:?} and counts {hits:?}\n\
+                             {a:?}\n{b:?}\n{by:?}, margin {m}"
+                        );
+                        bad_calls += 1;
+                    }
+                };
+                let (by, margin, all) = (vec3(motion), SPECULATIVE_MARGIN, [0, 1, 2, 3]);
+                for (what, bad_a) in bad_ones(ga) {
+                    let what = format!("the first shape has {what}");
+                    bad(&what, bad_a, gb, by, margin, &all);
+                }
+                for (what, bad_b) in bad_ones(gb) {
+                    let what = format!("the second shape has {what}");
+                    bad(&what, ga, bad_b, by, margin, &all);
+                }
+                for x in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0e-9] {
+                    bad(&format!("a margin of {x}"), ga, gb, by, x, &[2]);
+                }
+                for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+                    for k in 0..3 {
+                        let mut by = motion;
+                        by[k] = x;
+                        let what = format!("a motion with {x}");
+                        bad(&what, ga, gb, vec3(by), margin, &[3]);
+                    }
+                }
+                // Farther apart than an `f32` can say, though each number is one.
+                let (mut one, mut other) = (ga, gb);
+                (one.at[1], other.at[1]) = (-f32::MAX, f32::MAX);
+                bad("too far apart", one, other, by, margin, &all);
+                let far = vec3([f32::MAX, -f32::MAX, 0.0]);
+                bad("too long a motion", ga, gb, far, margin, &[3]);
+                // A hull that nobody registered has its own name, but the numbers come first.
+                let mut lost = ga;
+                lost.geometry = Geometry::Hull { slot: 1_000 };
+                for (name, said, hits) in ask_all(&lost.posed(), &gb.posed(), by, margin, &pair) {
+                    assert!(
+                        said == Err(PairError::NoAsset) && hits.bad_input == 11,
+                        "{kinds:?}: a hull that is not there: {name} says {said:?}, {hits:?}"
+                    );
+                }
+                lost.at[0] = f32::NAN;
+                bad("no asset and no place", lost, gb, by, margin, &all);
+                good("after");
+
+                // A quarter of the way to the end of `f32`: an answer, and the right one.
+                other.at = [0.0, f32::MAX / 4.0, 0.0];
+                let mut hits = LimitHits::default();
+                let (one, other) = (ga.posed(), other.posed());
+                let d = phys_collision::distance(&one, &other, &pair.hulls, &mut hits);
+                let d = d.expect("the numbers are numbers");
+                let want = f64::from(f32::MAX / 4.0);
+                assert!(
+                    d.status == DistanceStatus::Separated
+                        && within((f64::from(d.distance) - want).abs(), SHARE * want)
+                        && hits == LimitHits::default(),
+                    "{kinds:?}, {want} m apart: {d:?}, {hits:?}"
+                );
+            }
+        }
+    }
+    println!("AT-06-03, bad numbers: {bad_calls} calls refused, {good_calls} good ones answered");
+    assert!(bad_calls > 10_000 && good_calls >= 2 * 2 * 4 * 16 * seeds().len());
 }
 
 fn block(seed: u64, pool: &Pool, number: usize) -> Seen {
@@ -539,10 +774,12 @@ fn at_06_03_what_does_not_converge_says_so() {
     }
     println!("AT-06-03: {all:?}");
     assert_eq!(all.pairs, asked, "pairs are missing");
-    // One counter must not stand in for the other: a cast that gives up in silence is not excused
-    // by a distance that says so.
+    // AT-06-03: "the pairs must contain some that do not converge", by "the engine's own counter".
+    // Casts that reach their limit are printed and not asked for (docs/DECISIONS.md D-058, F1): a
+    // cast that stops by the part of the motion that is left can come through all of these. One that
+    // gives up in silence says "miss", and `check_tangent` refuses that.
     assert!(
-        all.distance_flags > 0 && all.cast_flags + all.tangent_flags > 0,
-        "a search never reached its limit: the pairs are too easy, or it does not say so"
+        all.distance_flags > 0,
+        "the distance search never reached its limit: the pairs are too easy, or it does not say so"
     );
 }

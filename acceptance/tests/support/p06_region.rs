@@ -49,28 +49,66 @@ impl Region {
         area(&self.corners)
     }
 
+    /// The gap between the two faces at a point of the plane.
+    pub fn gap_at(&self, p: [f64; 2]) -> f64 {
+        self.gap + self.slope[0] * p[0] + self.slope[1] * p[1]
+    }
+
+    /// The polygon of those corners at which the gap is at most `most`. (Not the polygon cut off at
+    /// that gap: that one has two more corners, and `region` gives it.)
+    pub fn up_to(&self, most: f64) -> Region {
+        let mut some = self.clone();
+        some.corners.retain(|p| self.gap_at(*p) <= most);
+        some
+    }
+
     /// The largest area that four corners of the polygon can cover if one of them is as deep as any:
     /// a contact without its deepest point does not say how deep it is (AT-06-01, and
     /// `docs/spec/MATH.md` 6.6, which begins with that point). No four points of a convex polygon
     /// cover more than four of its corners. It is the whole polygon if that has four corners or
     /// fewer.
     pub fn best_four(&self) -> f64 {
+        let deep = self.as_deep_as_any();
+        self.best_four_with(|four| four.iter().any(|m| deep[*m]))
+    }
+
+    /// The same where the shape stands on an edge: a side of the polygon from a corner that is as
+    /// deep as any, which rises by less than a tenth of a degree or ends as deep. A right answer may
+    /// keep both ends of it, whatever that costs, or the shape could turn about the one that is
+    /// left (`docs/spec/MATH.md` 6.6). With several such sides, the least that one of them allows.
+    pub fn best_four_on_an_edge(&self) -> f64 {
+        const LIES: f64 = 1.75e-3;
+        let (deep, c, n) = (self.as_deep_as_any(), &self.corners, self.corners.len());
+        let lies = |u: usize, v: usize| {
+            let long = (c[v][0] - c[u][0]).hypot(c[v][1] - c[u][1]);
+            let rise = (self.gap_at(c[v]) - self.gap_at(c[u])).abs();
+            deep[u] && deep[v] || (deep[u] || deep[v]) && rise <= LIES * long + AS_DEEP
+        };
+        (0..n)
+            .map(|k| (k, (k + 1) % n))
+            .filter(|(u, v)| lies(*u, *v))
+            .map(|(u, v)| self.best_four_with(|four| four.contains(&u) && four.contains(&v)))
+            .fold(self.best_four(), f64::min)
+    }
+
+    fn as_deep_as_any(&self) -> Vec<bool> {
+        let gaps: Vec<f64> = self.corners.iter().map(|p| self.gap_at(*p)).collect();
+        let least = gaps.iter().copied().fold(f64::INFINITY, f64::min);
+        gaps.iter().map(|gap| *gap <= least + AS_DEEP).collect()
+    }
+
+    fn best_four_with(&self, may: impl Fn(&[usize; 4]) -> bool) -> f64 {
         let c = &self.corners;
         let n = c.len();
         if n <= 4 {
             return self.area();
         }
-        let gaps: Vec<f64> = c
-            .iter()
-            .map(|p| self.gap + self.slope[0] * p[0] + self.slope[1] * p[1])
-            .collect();
-        let least = gaps.iter().copied().fold(f64::INFINITY, f64::min);
         let mut best: f64 = 0.0;
         for i in 0..n {
             for j in i + 1..n {
                 for k in j + 1..n {
                     for l in k + 1..n {
-                        if [i, j, k, l].iter().any(|m| gaps[*m] <= least + AS_DEEP) {
+                        if may(&[i, j, k, l]) {
                             best = best.max(area(&[c[i], c[j], c[k], c[l]]));
                         }
                     }
@@ -111,6 +149,36 @@ pub fn hull_area(points: &[[f64; 2]]) -> f64 {
         .map(|(u, v)| u[0] * v[1] - v[0] * u[1])
         .sum::<f64>()
         / 2.0
+}
+
+/// How far `p` is outside the convex hull of a few points of the plane; 0 inside it. The hull is
+/// every triangle of them together, and one point or two are a hull too.
+pub fn outside(points: &[[f64; 2]], p: [f64; 2]) -> f64 {
+    let n = points.len();
+    let mut least = f64::INFINITY;
+    for i in 0..n {
+        for j in i..n {
+            let (u, v) = (points[i], points[j]);
+            let e = [v[0] - u[0], v[1] - u[1]];
+            let long = e[0] * e[0] + e[1] * e[1];
+            let along = (p[0] - u[0]) * e[0] + (p[1] - u[1]) * e[1];
+            let t = if long > 0.0 {
+                (along / long).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            least = least.min((p[0] - u[0] - t * e[0]).hypot(p[1] - u[1] - t * e[1]));
+            for w in &points[j..] {
+                let turns = [turn(u, v, p), turn(v, *w, p), turn(*w, u, p)];
+                if turn(u, v, *w) != 0.0
+                    && (turns.iter().all(|t| *t >= 0.0) || turns.iter().all(|t| *t <= 0.0))
+                {
+                    return 0.0;
+                }
+            }
+        }
+    }
+    least
 }
 
 fn face_in_world(p: &Placed, poly: &Poly, face: usize) -> (V3, Vec<V3>) {

@@ -1,5 +1,6 @@
 //! AT-06-05 (gate item G6.5; `docs/spec/ACCEPTANCE.md`, Phase 6): shape casts and closest points,
-//! for every pair of shapes, against the distance oracle.
+//! for every pair of shapes and both orders of the two, against the distance oracle; a cast that
+//! goes nowhere; and a capsule with no cylinder part, which is a sphere.
 //!
 //! The functions are called directly; nothing is stepped.
 
@@ -20,8 +21,17 @@ use phys_collision::{CastStatus, DistanceStatus, LimitHits};
 const EACH: usize = 10_000;
 /// One piece of work.
 const BLOCK: usize = 100;
-/// AT-06-05: "first touch within 1e-3 of the cast length".
+/// AT-06-05: "first touch within 1e-3 of the cast length". The casts are made so that this can be
+/// told; what an answer is held to is the much narrower [`EARLY`].
 const TOUCH: f64 = 1.0e-3;
+/// `docs/spec/MATH.md` 14: a hit is said at most this part of the motion before the first touch, 1 mm
+/// for a cast of 100 m, and never after it. The user's decision (`docs/DECISIONS.md` D-058, F1).
+const EARLY: f64 = 1.0e-5;
+/// The time comes as an `f32`, rounded down: one step of it at 1.
+const STEP: f64 = 1.0 / 8_388_608.0;
+/// What `f64` may be wrong by in the gap of a pair, as a share of its lengths: six digits more than
+/// it has to lose. A gap this small is a touch.
+const ROUNDING: f64 = 1.0e-10;
 /// AT-06-05: "closest points within 1e-4 relative + 2e-5 m".
 const SHARE: f64 = 1.0e-4;
 const LENGTH: f64 = 2.0e-5;
@@ -160,35 +170,95 @@ impl Throw {
         a
     }
 
+    /// Two gaps are the same if they differ by no more than this: the rounding of `f64`, and where
+    /// a hull is in the pair what `f32` did to its corners. A face with more than three of them is
+    /// then no longer flat; the oracle has a plane there, and the engine may have triangles.
+    fn rounding(&self) -> f64 {
+        let ((p, r), (q, s)) = (self.a.ball(), self.b.ball());
+        let mut sum = ROUNDING * (r + s + norm(sub(p, q)) + norm(self.motion));
+        for shape in [&self.a.shape, &self.b.shape] {
+            if shape.kind == Kind::Hull {
+                let corners = shape.points.iter().map(|p| max_abs(v3_of(*p)));
+                sum += 4.0 * ulp32(corners.fold(0.0, f64::max));
+            }
+        }
+        sum
+    }
+
+    /// Whether the first touch is not before `t`, and at most [`EARLY`] after it.
+    ///
+    /// The distance is convex in the time. So if the shapes are apart just before `t` and touch
+    /// [`EARLY`] after it, the first touch lies between the two; that costs two distances. A shape
+    /// can also pass through a corner of the other in less time than that: then the oracle's search
+    /// for the first touch looks at this one part of the motion.
+    fn on_time(&self, t: f64) -> bool {
+        let touch = |t: f64| gap(&self.at(t), &self.b).distance == 0.0;
+        let (rounding, end) = (self.rounding(), (t + EARLY + STEP).min(1.0));
+        let before = t - STEP;
+        if before > 0.0 && touch(before) {
+            // Late. That is right only if the shapes are not deeper in each other than `rounding`
+            // at any time from the first touch on.
+            let (mut free, mut met) = (0.0, before);
+            while met - free > 0.1 * STEP {
+                let middle = 0.5 * (free + met);
+                if touch(middle) {
+                    met = middle;
+                } else {
+                    free = middle;
+                }
+            }
+            return (0..=8).all(|k| {
+                let at = self.at(met + (before - met) * f64::from(k) / 8.0);
+                p06::overlap::overlap(&at, &self.b).is_none_or(|o| o.depth <= rounding)
+            });
+        }
+        if gap(&self.at(end), &self.b).distance <= rounding {
+            return true;
+        }
+        let part = scale(self.motion, end - t);
+        match first_touch(&self.at(t), part, &self.b, rounding) {
+            Touch::At(_) => true,
+            Touch::Never(least) => least <= rounding,
+        }
+    }
+
+    /// How long after `t` the first touch is, as a part of the motion. `None` if the shapes do not
+    /// touch at the end of the time that the rule allows.
+    fn early_by(&self, t: f64) -> Option<f64> {
+        let touch = |after: f64| gap(&self.at(t + after), &self.b).distance == 0.0;
+        let (mut free, mut met) = (0.0, EARLY + STEP);
+        if !touch(met) {
+            return None;
+        }
+        while met - free > 0.1 * STEP {
+            let middle = 0.5 * (free + met);
+            if touch(middle) {
+                met = middle;
+            } else {
+                free = middle;
+            }
+        }
+        Some(met)
+    }
+
     /// The pass rule. `said` is the time of the first touch, or `None` for a miss. Gives `false`
     /// where a miss is too near to judge.
     ///
-    /// The distance is convex in the time. So if the shapes are apart `TOUCH` before the time that
-    /// was said and touch `TOUCH` after it, the oracle's first touch lies between the two, and the
-    /// answer is right; that costs two distances. In every other case the oracle's own search
-    /// decides (`docs/spec/ACCEPTANCE.md` section 1: "the least distance along the cast, then the
-    /// first time the distance is 0").
+    /// Where [`Throw::on_time`] does not settle it, the oracle's own search decides
+    /// (`docs/spec/ACCEPTANCE.md` section 1: "the least distance along the cast, then the first
+    /// time the distance is 0").
     fn judge(&self, said: Option<f64>) -> Result<bool, String> {
-        if let Some(t) = said {
-            let before = t - TOUCH;
-            let apart = before <= 0.0 || gap(&self.at(before), &self.b).distance > 0.0;
-            if apart && gap(&self.at((t + TOUCH).min(1.0)), &self.b).distance == 0.0 {
-                return Ok(true);
-            }
+        if said.is_some_and(|t| self.on_time(t)) {
+            return Ok(true);
         }
+        // A graze that is said to be a hit must at least be said at a time when the gap is small.
+        let near_then = said.is_none_or(|t| gap(&self.at(t), &self.b).distance <= NEAR);
         match (first_touch(&self.a, self.motion, &self.b, NEAR), said) {
-            (Touch::Never(least), _) if least <= NEAR => Ok(false),
+            (Touch::Never(least), _) if least <= NEAR && near_then => Ok(false),
             (Touch::Never(_), None) => Ok(true),
-            (Touch::At(want), Some(t)) if within((t - want).abs(), TOUCH) => Ok(true),
             // The end of a motion that only just reaches the other shape, or a graze that goes in
             // by no more than `NEAR`.
-            (Touch::At(want), None) if self.only_just(want) => Ok(false),
-            // The same graze, said to be a hit, at a time when the gap is that small.
-            (Touch::At(want), Some(t))
-                if gap(&self.at(t), &self.b).distance <= NEAR && self.only_just(want) =>
-            {
-                Ok(false)
-            }
+            (Touch::At(want), _) if near_then && self.only_just(want) => Ok(false),
             (want, said) => Err(format!("the oracle says {want:?}, the answer is {said:?}")),
         }
     }
@@ -219,10 +289,32 @@ struct Tally {
     model_asked: usize,
     model_refused: usize,
     model_jumped_over: usize,
+    /// The hits of the pairs whose kinds come in the other order.
+    hits_turned: usize,
+    /// The most that a hit was said before the first touch, of every tenth cast: as a part of the
+    /// motion, and in metres.
+    early: f64,
+    early_metres: f64,
+    /// The same hits, said a little too late and too early.
+    shifted: usize,
+    shifted_refused: usize,
+}
+
+/// The kinds of a block: every second one takes the two in the other order, so that the moving
+/// shape, and the first of two shapes, is also the later of the two kinds. A function that has one
+/// piece of code for (box, sphere) and another for (sphere, box) can be wrong in one of them.
+fn in_order(kinds: usize, block: usize) -> (Kind, Kind) {
+    let (one, other) = kind_pairs()[kinds];
+    if block.is_multiple_of(2) {
+        (one, other)
+    } else {
+        (other, one)
+    }
 }
 
 fn jobs() -> Vec<(u64, usize, usize)> {
     let blocks = EACH.div_ceil(SEEDS.len() * BLOCK);
+    assert!(blocks.is_multiple_of(2), "half of the blocks are turned");
     let mut all = Vec::new();
     for seed in seeds() {
         for kinds in 0..kind_pairs().len() {
@@ -234,17 +326,24 @@ fn jobs() -> Vec<(u64, usize, usize)> {
 
 // AT-06-05 (G6.5), casts.
 // Catches: a cast that steps in fixed increments and jumps over thin shapes; one that sweeps a
-// box or a ball around the shape; one that stops a visible gap early; a miss that is reported
-// because a search gave up.
+// box or a ball around the shape; one that stops more than a hundred-thousandth of its way early,
+// or late; a miss that is reported because a search gave up; one order of two kinds that is wrong
+// where the other is right.
 // Negative check: N-oracle: a cast with 20 fixed steps goes through the same rule and must be
-// refused, for every pair of kinds, and must have jumped over some shapes.
+// refused, for every pair of kinds, and must have jumped over some shapes. So must the right
+// answers, said a little later or earlier than the rule allows.
 #[test]
 fn at_06_05_casts() {
+    assert_eq!(
+        phys_collision::CAST_LEFT,
+        EARLY,
+        "the engine's number is not the one of MATH.md 14"
+    );
     let jobs = jobs();
     let all = on_all_processors(jobs.len(), |k| {
-        let (seed, kinds, block) = jobs[k];
-        let mut rng = Rng::new(seed, 0x0605 << 32 | (kinds << 16 | block) as u64);
-        let kinds = kind_pairs()[kinds];
+        let (seed, number, block) = jobs[k];
+        let mut rng = Rng::new(seed, 0x0605 << 32 | (number << 16 | block) as u64);
+        let kinds = in_order(number, block);
         let mut tally = Tally::default();
         for index in 0..BLOCK {
             let throw = throw(&mut rng, kinds, index);
@@ -273,13 +372,32 @@ fn at_06_05_casts() {
                 && t > 0.0
             {
                 let n = v3(cast.normal);
-                let late = TOUCH * dot(throw.motion, n).max(0.0);
                 let along = overlap_along(&throw.at(t), &throw.b, n);
-                if !within((norm(n) - 1.0).abs(), 1e-6) || !within(along, late + LENGTH) {
+                if !within((norm(n) - 1.0).abs(), 1e-6) || !within(along, LENGTH) {
                     panic!(
                         "the normal does not part the shapes: {along}, {cast:?}, {}",
                         at()
                     );
+                }
+            }
+            if let Some(t) = said
+                && index.is_multiple_of(10)
+                && t > 0.0
+                && throw.on_time(t)
+                && let Some(early) = throw.early_by(t)
+            {
+                tally.early = tally.early.max(early);
+                tally.early_metres = tally.early_metres.max(early * norm(throw.motion));
+                // N-oracle: the same hit, said a twentieth of what the rule allows too late or too
+                // early, and the time that the rounding is worth.
+                let first = t + early;
+                let closing = dot(throw.motion, v3(cast.normal));
+                let more = 0.05 * EARLY + 2.0 * STEP + 2.0 * throw.rounding() / closing;
+                for wrong in [first + more, first - EARLY - more] {
+                    if closing > 0.0 && wrong > 0.0 && wrong < 1.0 {
+                        tally.shifted += 1;
+                        tally.shifted_refused += usize::from(!throw.on_time(wrong));
+                    }
                 }
             }
             if index.is_multiple_of(10) {
@@ -291,11 +409,19 @@ fn at_06_05_casts() {
                 }
             }
         }
-        (kinds, tally)
+        if !block.is_multiple_of(2) {
+            tally.hits_turned = tally.hits;
+        }
+        (kind_pairs()[number], tally)
     });
     for kinds in kind_pairs() {
         let mut sum = Tally::default();
         for (_, t) in all.iter().filter(|(k, _)| *k == kinds) {
+            sum.hits_turned += t.hits_turned;
+            sum.shifted += t.shifted;
+            sum.shifted_refused += t.shifted_refused;
+            sum.early = sum.early.max(t.early);
+            sum.early_metres = sum.early_metres.max(t.early_metres);
             sum.hits += t.hits;
             sum.misses += t.misses;
             sum.too_near += t.too_near;
@@ -314,10 +440,243 @@ fn at_06_05_casts() {
             sum.hits > count / 3 && sum.misses > count / 10,
             "too few of one sort"
         );
+        assert!(
+            sum.hits_turned > count / 6,
+            "too few hits with the kinds in the other order"
+        );
+        // Where a shape passes through a corner of the other in less time than that, the shifted hit
+        // can still be a right one.
+        assert!(
+            sum.shifted > count / 20 && sum.shifted_refused > sum.shifted * 99 / 100,
+            "{kinds:?}: N-oracle: hits that are said late or early pass: {sum:?}"
+        );
         assert!(sum.too_near < count / 50, "too many casts are not judged");
         assert!(
             sum.model_refused > sum.model_asked / 4 && sum.model_jumped_over > 0,
             "{kinds:?}: N-oracle: 20 fixed steps pass too often"
+        );
+    }
+}
+
+/// The normal of the touch, from the one shape to the other, if it is one direction: the oracle's
+/// overlap a millionth of a metre after `t`, or the line between the centres and axes of round
+/// shapes. `None` where a corner meets a corner, or a face is as good as the one beside it.
+fn one_normal(throw: &Throw, t: f64, n: V3) -> Option<V3> {
+    let (a, b) = (throw.at(t), &throw.b);
+    if (a.shape.poly().is_none() || b.shape.poly().is_none())
+        && let Some(core) = p06::distance::core_distance(&a, b)
+        && core.distance > 1.0e-4
+    {
+        return core.unique.then(|| unit(sub(core.on_b, core.on_a)));
+    }
+    let closing = dot(throw.motion, n);
+    let later = if t > 0.0 && closing > 0.1 * norm(throw.motion) {
+        (gap(&a, b).distance + 1.0e-6) / closing
+    } else if t > 0.0 {
+        return None;
+    } else {
+        0.0
+    };
+    let o = p06::overlap::overlap(&throw.at(t + later), b)?;
+    (o.unique && o.steady > 1.0e-5).then_some(o.normals[0])
+}
+
+// AT-06-06, casts (the user's decision, `docs/DECISIONS.md` D-058, F4): every pair of AT-06-01, moved
+// into each other along a random way; and again with the other shape moving the other way.
+// Catches: a cast that has one piece of code for each order of two kinds, and is wrong in one of
+// them: no hit, a hit too early, a normal that is not turned round.
+// Negative check (N-oracle): a normal that is not turned back must be refused wherever normals are
+// compared, and a time that is a hundredth of the motion off wherever times are.
+#[test]
+fn at_06_06_a_cast_with_the_shapes_swapped() {
+    /// As in `p06_pairs.rs`: the same pairs, from the same numbers.
+    const PAIRS: usize = 30;
+    const NORMAL: f64 = 0.5 * std::f64::consts::PI / 180.0;
+    let mut jobs = Vec::new();
+    for seed in seeds() {
+        for number in 0..kind_pairs().len() {
+            jobs.extend((0..CASES.len()).map(|case| (seed, number, case)));
+        }
+    }
+    let found = on_all_processors(jobs.len(), |k| {
+        let (seed, number, case) = jobs[k];
+        let of = |test: u64| Rng::new(seed, test << 16 | (number as u64) << 8 | case as u64);
+        let (mut pairs, mut rng, kinds) = (of(0x0601), of(0x6606), kind_pairs()[number]);
+        // Hits, misses, those too near to compare, the normals compared, and the times compared to a
+        // hundredth of the motion or better.
+        let mut tally = [0usize; 5];
+        for index in 0..PAIRS {
+            let (a, b) = pair(&mut pairs, kinds, CASES[case], index);
+            let motion = scale(rng.unit_vec(), rng.log_range(0.01, 100.0));
+            let motion = v3_of(v3_to_f32(motion));
+            let back = scale(motion, -rng.range(0.0, 1.0));
+            let a = Placed::new(a.shape.clone(), add(a.pos, back), q4_of(a.rot32));
+            let throw = Throw { a, b, motion };
+            let turned = Throw {
+                a: throw.b.clone(),
+                b: throw.a.clone(),
+                motion: scale(motion, -1.0),
+            };
+            let one = |throw: &Throw| {
+                let mut hits = LimitHits::default();
+                let cast = Pair::new(&throw.a, &throw.b).cast(v3_to_f32(throw.motion), &mut hits);
+                assert!(
+                    cast.status != CastStatus::IterationLimit,
+                    "a limit was reached: {cast:?}"
+                );
+                let hit = cast.status == CastStatus::Hit;
+                (hit.then_some(f64::from(cast.fraction)), v3(cast.normal))
+            };
+            let ((t, n), (u, m)) = (one(&throw), one(&turned));
+            let bad = |what: &str| -> ! {
+                panic!(
+                    "seed {seed:#x}, {kinds:?}, {:?}, pair {index}: {what}: {t:?} {n:?}, swapped \
+                     {u:?} {m:?}\n{motion:?}\n{:?}\n{:?}",
+                    CASES[case], throw.a, throw.b
+                )
+            };
+            // Each is right by itself, or too near to say.
+            let judged = [throw.judge(t), turned.judge(u)];
+            let mut near = false;
+            for one in judged {
+                match one {
+                    Err(wrong) => bad(&wrong),
+                    Ok(told) => near |= !told,
+                }
+            }
+            if near {
+                tally[2] += 1;
+                continue;
+            }
+            let (Some(t), Some(u)) = (t, u) else {
+                if t.is_some() != u.is_some() {
+                    bad("one is a hit and one a miss");
+                }
+                tally[1] += 1;
+                continue;
+            };
+            tally[0] += 1;
+            // Both are at most `EARLY` before the one first touch.
+            let more = throw.rounding() / dot(motion, n).abs().max(1.0e-3 * norm(motion));
+            let far = EARLY + 2.0 * STEP + more;
+            if !within((t - u).abs(), far) {
+                bad("not the same part of the motion");
+            }
+            // N-oracle: a hundredth of the motion is refused, but where a large hull goes a
+            // centimetre and nearly beside the other shape.
+            tally[4] += usize::from(far < 0.01);
+            if let (Some(want), Some(also)) = (
+                one_normal(&throw, t, n),
+                one_normal(&throw, u, scale(m, -1.0)),
+            ) && p06::overlap::angle(want, also) < 0.1 * NORMAL
+            {
+                let opposite = |m: V3| p06::overlap::angle(n, m) <= NORMAL;
+                if !opposite(scale(m, -1.0)) || p06::overlap::angle(n, want) > NORMAL {
+                    bad(&format!(
+                        "not opposite normals, or not the oracle's {want:?}"
+                    ));
+                }
+                assert!(!opposite(m), "N-oracle: a normal that is not turned passes");
+                tally[3] += 1;
+            }
+        }
+        tally
+    });
+    for (number, kinds) in kind_pairs().into_iter().enumerate() {
+        let own = found.iter().zip(&jobs).filter(|(_, job)| job.1 == number);
+        let sum = own.fold([0; 5], |sum, (t, _)| [0, 1, 2, 3, 4].map(|k| sum[k] + t[k]));
+        println!("AT-06-06, casts, {kinds:?}: [hits, misses, too near, normals, times] {sum:?}");
+        let count = jobs.len() / kind_pairs().len() * PAIRS;
+        let [hits, misses, near, normals, times] = sum;
+        assert_eq!(hits + misses + near, count, "casts are missing");
+        assert!(
+            hits * 3 > count && misses * 20 > count && near * 10 < count,
+            "{kinds:?}: too few of one sort: {sum:?} of {count}"
+        );
+        assert!(
+            normals * 2 > hits && times * 20 > hits * 19,
+            "{kinds:?}: too few are compared: {sum:?} of {count}"
+        );
+    }
+}
+
+// AT-06-05 (G6.5), casts that go nowhere, and casts that begin where the shapes overlap
+// (`docs/spec/MATH.md` 14; the user's decision, `docs/DECISIONS.md` D-058, F8).
+// Catches: a motion of length zero that is a hit wherever the other shape is, or that is a division
+// by its length; a cast that begins inside the other shape and misses it, or hits it later.
+// Negative check: N-oracle: "always a hit" and "always a miss" go through the same rule, and it must
+// refuse each of them for every pair of kinds.
+#[test]
+fn at_06_05_a_cast_of_no_length() {
+    /// Pairs of one kind pair, one order and one case, for each seed.
+    const PAIRS: usize = 10;
+    let mut jobs = Vec::new();
+    for seed in seeds() {
+        for number in 0..kind_pairs().len() {
+            jobs.extend([0, 1].map(|order| (seed, number, order)));
+        }
+    }
+    let found = on_all_processors(jobs.len(), |k| {
+        let (seed, number, order) = jobs[k];
+        let mut rng = Rng::new(seed, 0x0605_0002 << 32 | (number << 16 | order) as u64);
+        let kinds = in_order(number, order);
+        // Pairs that overlap and pairs that are apart; those too near a touch are not judged.
+        let mut sorts = [0usize; 3];
+        for (case, index) in CASES.iter().flat_map(|c| (0..PAIRS).map(move |k| (*c, k))) {
+            let (a, b) = pair(&mut rng, kinds, case, index);
+            let engine = Pair::new(&a, &b);
+            let motion = scale(rng.unit_vec(), rng.log_range(0.01, 100.0));
+            let depth = p06::overlap::overlap(&a, &b).map(|o| o.depth);
+            let sort = match depth {
+                Some(depth) if depth > NEAR => 0,
+                None if gap(&a, &b).distance > NEAR => 1,
+                _ => 2,
+            };
+            sorts[sort] += 1;
+            // Zero with both signs, and a real motion.
+            for motion in [[0.0; 3], [-0.0, 0.0, -0.0], v3_to_f32(motion)] {
+                let mut hits = LimitHits::default();
+                let cast = engine.cast(motion, &mut hits);
+                let bad = |what: &str| -> ! {
+                    panic!(
+                        "seed {seed:#x}, {kinds:?}, {case:?}, pair {index}, motion {motion:?}: \
+                         {what}: {cast:?}\n{a:?}\n{b:?}"
+                    )
+                };
+                let still = motion.iter().all(|x| *x == 0.0);
+                if hits != LimitHits::default() {
+                    bad("a limit was reached");
+                }
+                match (sort, cast.status) {
+                    (0, CastStatus::Hit) if cast.fraction == 0.0 => {
+                        // One of the least ways out, as `penetration` gives it.
+                        let (depth, n) = (depth.unwrap_or(0.0), v3(cast.normal));
+                        let along = overlap_along(&a, &b, n);
+                        if !within((norm(n) - 1.0).abs(), 1e-6)
+                            || !within(along - depth, SHARE * depth + LENGTH)
+                        {
+                            bad("the normal is not the way out");
+                        }
+                    }
+                    (0, _) => bad("they overlap at the start, and it is not a hit at 0"),
+                    (1, CastStatus::Miss) => {}
+                    (1, _) if still => bad("they are apart, and nothing moves"),
+                    _ => {}
+                }
+            }
+        }
+        sorts
+    });
+    for (number, kinds) in kind_pairs().into_iter().enumerate() {
+        let own = found.iter().zip(&jobs).filter(|(_, job)| job.1 == number);
+        let sum = own.fold([0; 3], |sum, (sorts, _)| {
+            [0, 1, 2].map(|k| sum[k] + sorts[k])
+        });
+        println!("AT-06-05, no motion, {kinds:?}: [overlapping, apart, not judged] {sum:?}");
+        let count: usize = sum.iter().sum();
+        assert!(
+            sum[0] * 4 > count && sum[1] * 4 > count,
+            "N-oracle, {kinds:?}: \"always a hit\" or \"always a miss\" would pass: {sum:?}"
         );
     }
 }
@@ -331,9 +690,9 @@ fn at_06_05_casts() {
 fn at_06_05_closest_points() {
     let jobs = jobs();
     let all = on_all_processors(jobs.len(), |k| {
-        let (seed, kinds, block) = jobs[k];
-        let mut rng = Rng::new(seed, 0x0605_0001 << 32 | (kinds << 16 | block) as u64);
-        let kinds = kind_pairs()[kinds];
+        let (seed, number, block) = jobs[k];
+        let mut rng = Rng::new(seed, 0x0605_0001 << 32 | (number << 16 | block) as u64);
+        let kinds = in_order(number, block);
         let (mut apart, mut compared, mut refused) = (0, 0, 0);
         for index in 0..BLOCK {
             let (a, b) = if index.is_multiple_of(2) {
@@ -391,7 +750,7 @@ fn at_06_05_closest_points() {
                 refused += usize::from(judge(ball.max(0.0), Some(ends)).is_err());
             }
         }
-        (kinds, [apart, compared, refused])
+        (kind_pairs()[number], [apart, compared, refused])
     });
     for kinds in kind_pairs() {
         let mut sum = [0; 3];
