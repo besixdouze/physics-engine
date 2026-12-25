@@ -344,7 +344,7 @@ leaf is left.
 - **Tree order, node numbers and tree size are not results.** Nothing that the engine gives back
   may depend on them, and nobody may read them as if they said something. Two things show them
   today and say nothing: what a too small buffer of `ray_cast_all` or `overlap` holds after
-  `CapacityExceeded`, and `RollbackSnapshot::size_bytes`.
+  `BufferTooSmall`, and `RollbackSnapshot::size_bytes`.
 - **After a refused step** (`CapacityExceeded` in such a tick) the trees are already cut again and
   stay so. This is not state: no box, pair, answer of a query, hash or image is different. The
   tick number has not moved, so the step after the `reserve` cuts them once more, with the same
