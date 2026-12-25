@@ -2,8 +2,8 @@
 //! the distance of two shapes, how deep they overlap, the contact points between them, and
 //! where a moving shape first touches another.
 //!
-//! **Signatures only** (Phase 6 plan run). Every body is `unimplemented!()`; the build run
-//! writes them.
+//! **Signatures only** (Phase 6 plan run and plan fix run). Every body is `unimplemented!()`;
+//! the build run writes them.
 //!
 //! Every function here is a pure function of its arguments. What it gives does not depend on an
 //! earlier call, so there is nothing to save, to hash or to restore. The counts of
@@ -12,10 +12,18 @@
 //! **Far from the origin.** Both frames are in `f64`, and the arithmetic is done in the frame of
 //! the first shape (`MATH.md` 6.10). Points are given in the frame of the shape they lie on, so
 //! they are small numbers wherever the pair is.
+//!
+//! **What is refused** (`MATH.md` 6.11). Every function looks at its numbers before anything
+//! else. [`PairError::BadInput`] is the answer, and [`LimitHits::bad_input`] goes up by one, if
+//! - a number of a frame, a size, a motion or a margin is NaN or infinite (the frame of a
+//!   rotation of length zero is NaN),
+//! - a size is not one of a shape (`Geometry::sizes_are_valid`), or a margin is below zero,
+//! - the two shapes and the motion reach over more than an `f32` can hold.
+//!
+//! Such a pair is never "apart", never a contact, and never a panic.
 
 use crate::bounds::Frame;
 use crate::hull::HullAsset;
-use crate::query::NoAsset;
 use crate::shape::Geometry;
 use phys_math::Vec3;
 
@@ -25,9 +33,13 @@ pub const MAX_CONTACT_POINTS: usize = 4;
 /// The most rounds of the distance search (`MATH.md` 1 and 6.3).
 pub const GJK_MAX_ITER: u32 = 32;
 
-/// The most rounds of a shape cast; each has one distance search in it (`MATH.md` 1, 10.3
-/// and 14).
+/// The most rounds of a shape cast; each has at most two distance searches in it (`MATH.md` 1,
+/// 10.3 and 14).
 pub const TOI_MAX_ITER: u32 = 20;
+
+/// The largest part of the motion that a cast may still have before it when it reports a hit
+/// (`MATH.md` 14): 1 mm of a cast of 100 m. A hit is never late.
+pub const CAST_LEFT: f64 = 1.0e-5;
 
 /// A shape and where it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,14 +48,30 @@ pub struct Posed {
     pub frame: Frame,
 }
 
-/// How often a search stopped at its limit. Every function here adds to it and never clears
-/// it. A result that such a search gave says so itself, too.
+/// Why a function here has no answer for a pair.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PairError {
+    /// A number that no pair of shapes has: see the head of this file. Counted in
+    /// [`LimitHits::bad_input`]. It is looked for first, so a pair with both faults gives this.
+    BadInput,
+    /// One of the shapes is a hull, and the table has no asset in its slot.
+    NoAsset,
+}
+
+/// What did not go the plain way. Every function here adds to it and never clears it. A result
+/// that a search gave which stopped at its limit says so itself, too.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LimitHits {
     /// Distance searches that stopped at [`GJK_MAX_ITER`], also those inside a contact or a cast.
     pub distance: u64,
     /// Casts that stopped at [`TOI_MAX_ITER`].
     pub cast: u64,
+    /// Pairs whose depth and direction came from the separating axes, because the expanding
+    /// polytope reached its limit or failed its own check (`MATH.md` 6.8). The answer is as
+    /// good; it took longer.
+    pub fallback: u64,
+    /// Calls that were refused with [`PairError::BadInput`].
+    pub bad_input: u64,
 }
 
 /// How a distance search ended (`MATH.md` 6.3).
@@ -93,8 +121,10 @@ pub struct ContactPoint {
     pub on_b: Vec3,
     /// The gap at this point along the normal; negative where the shapes overlap.
     pub separation: f32,
-    /// What made the point (`MATH.md` 6.7): equal numbers in two calls mean the same features of
-    /// the two shapes. It does not depend on the order of the points.
+    /// What made the point (`MATH.md` 6.7): equal numbers in two calls with the same two shapes in
+    /// the same order mean the same features. With the shapes in the other order the numbers may
+    /// be others, but two that are equal in the one order are equal in the other. It does not
+    /// depend on the order of the points.
     pub feature: u32,
 }
 
@@ -125,8 +155,9 @@ pub enum CastStatus {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cast {
     pub status: CastStatus,
-    /// The part of the motion before the first touch, from 0 to 1. 0 if the shapes overlap at the
-    /// start, 1 for a miss.
+    /// The part of the motion before the first touch, from 0 to 1. For a hit the first touch is
+    /// not before it, and at most [`CAST_LEFT`] after it. 0 if the shapes overlap at the start,
+    /// 1 for a miss.
     pub fraction: f32,
     /// At the first touch: unit length, world axes, from the moving shape to the other one.
     pub normal: Vec3,
@@ -135,25 +166,24 @@ pub struct Cast {
 }
 
 /// The distance of two shapes (`MATH.md` 6.3), for closest-point queries and for the sweep.
-/// `NoAsset` if one is a hull and `hulls` has no asset in its slot.
 pub fn distance(
     a: &Posed,
     b: &Posed,
     hulls: &[HullAsset],
     hits: &mut LimitHits,
-) -> Result<Distance, NoAsset> {
+) -> Result<Distance, PairError> {
     let _ = (a, b, hulls, hits);
     unimplemented!()
 }
 
-/// The least depth of two shapes that touch or overlap, over every direction (`MATH.md` 6.4,
-/// without its preference for faces). `None` if they are apart.
+/// The least depth of two shapes that touch or overlap, over every direction (`MATH.md` 6.4 and
+/// 6.8, without the preference for faces). `None` if they are apart.
 pub fn penetration(
     a: &Posed,
     b: &Posed,
     hulls: &[HullAsset],
     hits: &mut LimitHits,
-) -> Result<Option<Penetration>, NoAsset> {
+) -> Result<Option<Penetration>, PairError> {
     let _ = (a, b, hulls, hits);
     unimplemented!()
 }
@@ -166,20 +196,21 @@ pub fn contact(
     margin: f64,
     hulls: &[HullAsset],
     hits: &mut LimitHits,
-) -> Result<Contact, NoAsset> {
+) -> Result<Contact, PairError> {
     let _ = (a, b, margin, hulls, hits);
     unimplemented!()
 }
 
 /// Moves `a` by `motion` (metres, world axes) without turning it, and says where it first touches
-/// `b` (`MATH.md` 14).
+/// `b` (`MATH.md` 14). A motion of length zero is allowed: a hit at 0 if the shapes touch or
+/// overlap, else a miss.
 pub fn cast(
     a: &Posed,
     motion: Vec3,
     b: &Posed,
     hulls: &[HullAsset],
     hits: &mut LimitHits,
-) -> Result<Cast, NoAsset> {
+) -> Result<Cast, PairError> {
     let _ = (a, motion, b, hulls, hits);
     unimplemented!()
 }

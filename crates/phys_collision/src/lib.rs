@@ -39,8 +39,9 @@ pub use hull::{
     HULL_BUILDER_VERSION, HullAsset, HullError, MAX_HULL_CORNERS, MAX_HULL_TRIANGLES, content_hash,
 };
 pub use narrow::{
-    Cast, CastStatus, Contact, ContactPoint, Distance, DistanceStatus, GJK_MAX_ITER, LimitHits,
-    MAX_CONTACT_POINTS, Penetration, Posed, TOI_MAX_ITER, cast, contact, distance, penetration,
+    CAST_LEFT, Cast, CastStatus, Contact, ContactPoint, Distance, DistanceStatus, GJK_MAX_ITER,
+    LimitHits, MAX_CONTACT_POINTS, PairError, Penetration, Posed, TOI_MAX_ITER, cast, contact,
+    distance, penetration,
 };
 pub use query::{Beam, Crossing, NoAsset};
 pub use room::NoMemory;
