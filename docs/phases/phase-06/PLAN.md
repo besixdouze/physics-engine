@@ -9,7 +9,8 @@
   VERIFIED, INFERENCE and UNVERIFIED are for claims about sources (section 17).
 - "The planner's engine" and "the reviewer's engine" are the two throwaways outside the project with which
   the tests were tried (section 15). The first finds depths with separating axes, the second with closest
-  points and EPA. Both follow the rules of D-058 now. "Wrong engine N" is a row of a table in section 15.
+  points and EPA. Both follow the rules of D-058 now, and a third, made from the second, has the exact mix of
+  D-058, point 6. "Wrong engine N" is a row of a table in section 15.
 
 ## 0. What was decided, what a second look must check, and your steps
 
@@ -33,7 +34,7 @@
    again (95%), and the points of a swapped pair where more than one choice is right.
 2. **What the fix run chose where D-058 left it open.** The list is at the end of D-058.
 3. **The oracles** in `acceptance/tests/support/p06_*.rs`. They share no code and no method with the engine.
-   They were tried against cases with known answers and against two engines of two authors.
+   They were tried against cases with known answers and against three engines of two authors.
 4. **The time** (section 6). No engine I know of reaches the budget in this way of working, and I say so
    there.
 5. **`P06-threads.patch` touches the library too** (`registry.rs`): it makes a type a parameter, so that the
@@ -233,8 +234,8 @@ In `crates/phys_collision/src/narrow.rs` (f5b5939, changed by the fix run in f92
   that the shapes do touch there. So it is early by at most 1 mm in a cast of 100 m, and **a reported hit is
   never late**: the fraction is rounded down. The 5 mm of `TOI_TARGET_GAP` make the time of touch of a short
   cast wrong by more than AT-06-05 allows (wrong engine 28); they stay for the sweep of Phase 10.
-- The look ahead has a purpose: near a tangent touch a short step alone proves nothing (wrong engine 136 in
-  section 15).
+- The look ahead has a purpose: a small part that is left does not prove a touch, for example where a corner
+  passes close by a corner (wrong engine 142 in section 15).
 - A cast of length zero is a hit at 0 if the shapes overlap, else a miss. A capsule with half height 0
   behaves exactly like a sphere (D-058, F8; `MATH.md` 14 and 6.1).
 
@@ -406,8 +407,9 @@ after the test review.
 | of it debug tests / release tests | 970 s / 416 s | 766 s / 339 s | 931 s / 274 s |
 
 - Earlier runs on Windows: 23.5, 36:11 and 37:59 minutes. The limit is 60.
-- **What the new tests add:** on this PC with 4 of its 12 processors 187 s in debug and 23 s in release (RUN,
-  with the throwaway); with all 12 about 82 s and 11 s. On GitHub about 3 to 6 minutes for both (INFERENCE).
+- **What the new tests add:** on this PC with 4 of its 12 processors 302 s in debug and 42 s in release (RUN
+  with a trial engine; the plan run's 13 tests took 187 s and 23 s). On GitHub about 6 to 10 minutes for both
+  (INFERENCE).
 - **The change:** the debug and the release tests of a system become two jobs that run at the same time, each
   with 60 minutes. Nothing is left out: **no test, no case count and no tolerance changes.** The longest job
   is then the debug one on Windows, about 18.5 minutes plus the new tests.
@@ -415,10 +417,11 @@ after the test review.
 - RUN: the two Python programs of the workflow on 11 made-up cases, for each of the two patches. NOT RUN: the
   workflow, which only GitHub can.
 - The cost: macOS needs two machines, so "no machine" may come more often.
-- **Until the build run CI is red,** on the 11 new tests that stop at a stub. In today's workflow that ends
-  each job after the debug tests: the release tests, the wasm32 build, the gate's self-test and the native
-  library are skipped, and the job `hashes` is red because the release files are missing (seen in run
-  51657693137). With `P06-ci.patch` the release job runs whatever the debug job does.
+- **Until the build run CI is red,** on the 18 new tests that stop at a stub, and from your lock on also on
+  `at_04_06_query_arguments`. In today's workflow that ends each job after the debug tests: the release
+  tests, the wasm32 build, the gate's self-test and the native library are skipped, and the job `hashes` is
+  red because the release files are missing (seen in run 51657693137). With `P06-ci.patch` the release job
+  runs whatever the debug job does.
 
 ## 9. Finding m-f: the thread test (`P06-threads.patch`)
 
@@ -493,15 +496,15 @@ None. No crate is added, to the engine or to the tests.
 ## 13. Risks
 
 1. **Time** (section 6): the largest. The budget is not shown to be reachable.
-2. **EPA with its fall back is new for this project.** One trial engine has it, and that one is the
-   reviewer's. Its limit, its own check and its counter are the build run's to get right (step 3b).
+2. **EPA with its fall back is new for this project.** It is the reviewer's code in both trial engines that
+   have it. Its limit, its own check and its counter are the build run's to get right (step 3b).
 3. **IDs of exactly aligned equal boxes** (4.6). A stack of cubes is that case. It matters from Phase 8 on,
    and D-058, point 11, says what Phase 8 does about it.
 4. **Contacts judged one by one can be right and a stack still shake.** Nothing in this phase can show that;
    the first stacks are in Phases 8 and 9.
 5. **One machine may use a fused multiply-add.** Then hashes differ between systems. No test on one computer
    sees it (wrong engine 42). The comparison in CI does: 10 of 193 lines differ (RUN).
-6. **Two engines passed the tests, by two authors, and neither is the one that will be built.** See 0.2.
+6. **The tests were passed by engines of two authors, both of them models of the same family.** See 0.2.
 
 ## 14. What is unclear in the specs
 
@@ -536,58 +539,168 @@ one set of points to choose (4,249 pairs, RUN). Elsewhere it compares depth and 
 to the rules of AT-06-01. A cast that misses by less than the target gap is counted and not judged, as the
 text says.
 
-## 15. The proof: one right engine and 42 wrong ones
+## 15. The proof: three right engines and 106 others
 
-RUN in a clone at `D:\dev\phase-06-evidence\plan\` (its README.md says what each file is; the raw result is
-`wrong_result.txt`). The right one passes all 13 tests, debug and release, and both write the same hash file.
-**Of the 42 wrong ones 40 fail.** Numbers in the last column: tests that failed in that file.
+RUN on 2026-12-24 in `D:\dev\phase-06-evidence\fix-1\` (its README.md says what each file is). Every program was
+built from the project's own test files, plus `p04_queries.rs` as `P06-queries.patch` leaves it. Raw results:
+`result-x.txt`, `result-x2.txt`, `result-w.txt`, `out\`. The proof of the plan run, on the tests as they were then, is in
+`D:\dev\phase-06-evidence\plan\`.
+
+### 15.1 The right ones pass
+
+| Engine | How it finds the depth | All 21 tests, and `p04_queries` patched |
+|---|---|---|
+| the planner's | the separating axes for every pair | pass, debug and release |
+| the reviewer's | GJK and EPA for every pair with a polytope, the axes as the counted fall back | pass, debug and release |
+| the mix of D-058, point 6, made from the reviewer's | the axes for two boxes and for a capsule's segment, EPA with a hull | pass, debug and release |
+
+`p06_rebuild` ran on these three, which arrange no tree anew, and on a clone with D-056 built in: pass.
+
+### 15.2 The seven that passed the test review
+
+In the reviewer's engine. Alone, each fails, and what the test says names the fault:
+
+| N | The fault | Failed in | The test says |
+|---|---|---|---|
+| 102 | IDs are array places when the first shape is the later kind | pairs 2, manifolds 1 | (Hull, Box): "IDs come back on other points" |
+| 108 | a cast of zero length is a hit | casts 1 | "they are apart, and nothing moves", and the answer is a hit |
+| 109 | a NaN in the input: panic | limits 1 | the panic itself |
+| 110 | an infinity in the input: "far apart", no flag | limits 1 | "the first shape has a place with inf: distance says Ok" |
+| 123 | a capsule with half height 0 never touches | pairs 1 | the capsule and "the sphere" give different answers |
+| 132 | the casts of 102's order hit a tenth early, normal the wrong way round | pairs 1, casts 3 | "the oracle says At(0.0856), the answer is Some(0.0771)" |
+| 135 | faces that lean by 1 to 5 degrees give one point, the same in both orders | manifolds 1 | "a corner with a gap of 0.0081 is 0.196 outside the points" |
+
+**All seven built in together, with no switch in the program: 8 tests fail in the same four files** (pairs 2,
+manifolds 2, limits 1, casts 3). Six of the seven show in what the tests say. 110 does not: the test of bad
+numbers ends at the panic of 109, before it asks for infinity. Without 109 it does show (15.4, last line).
+
+### 15.3 The plan run's 42, again
+
+In the planner's engine. **40 fail.** The last column counts the tests that failed in each file.
 
 | N | The fault | Failed in |
 |---|---|---|
-| 1 | bounding spheres as shapes | pairs 3, manifolds 3, limits 1, casts 2, determinism 1, alloc 1 |
-| 2 | a hull replaced by its bounding box | pairs 3, manifolds 1, limits 1, casts 2, determinism 1 |
-| 3 | a capsule replaced by its bounding box | pairs 3, limits 1, casts 2, determinism 1 |
-| 4 | world coordinates in `f32` | pairs 1, limits 1, casts 2 |
-| 5 | a face of a hull is only its first triangle | pairs 3, manifolds 2 |
-| 6 | the faces of the second shape forgotten | pairs 3, manifolds 1, limits 1, casts 1, determinism 1 |
-| 7 | no edge-edge axis at all | pairs 3, manifolds 2, limits 1, casts 1, determinism 1 |
-| 8 | one edge of the first shape forgotten | pairs 3, manifolds 1, limits 1, casts 1, determinism 1 |
-| 9 | `PARALLEL_EPS` 1e-6, as `MATH.md` 1 says | pairs 3 |
-| **10** | `GJK_REL_EPS` 1e-6, as `MATH.md` 1 says | **passes.** Not a fault: the answers stay inside every tolerance |
-| 11 | a loose distance search (1e-2) | pairs 3, manifolds 1, limits 1, casts 2, determinism 1 |
+| 1 | bounding spheres as shapes | pairs 4, manifolds 4, limits 1, casts 4, determinism 1, alloc 1, queries 1, p04_queries 1 |
+| 2 | a hull replaced by its bounding box | pairs 3, manifolds 2, limits 1, casts 4, determinism 1, queries 1 |
+| 3 | a capsule replaced by its bounding box | pairs 4, limits 1, casts 4, determinism 1, queries 1 |
+| 4 | world coordinates in `f32` | pairs 1, limits 1, casts 3, queries 1 |
+| 5 | a face of a hull is only its first triangle | pairs 3, manifolds 3 |
+| 6 | the faces of the second shape forgotten | pairs 4, manifolds 2, limits 1, casts 3, determinism 1 |
+| 7 | no edge-edge axis at all | pairs 3, manifolds 2, limits 1, casts 3, determinism 1 |
+| 8 | one edge of the first shape forgotten | pairs 3, manifolds 1, limits 1, casts 3, determinism 1 |
+| 9 | `PARALLEL_EPS` 1e-6, as before D-057 | pairs 3, casts 1 |
+| 10 | `GJK_REL_EPS` 1e-6, as before D-058 | casts 2. It passed before. Its hits are up to 2e-5 of the motion late, and "never late" is a rule now |
+| 11 | a loose distance search (1e-2) | pairs 3, manifolds 1, limits 1, casts 4, determinism 1, queries 1 |
 | 12 | a distance search without a limit | limits 1 |
 | 13 | a search that did not converge says "separated", with no flag and no count | limits 1 |
 | 14 | a flag without a count | limits 1 |
 | 15 | "no contact" at the iteration limit, no flag | limits 1 |
-| 16 | the incident face of `MATH.md` 6.5 to the letter | pairs 3, manifolds 1 |
-| 17 | no face for a normal that leans by less than a degree | pairs 1, manifolds 2 |
-| 18 | one point where four are needed | pairs 1, manifolds 3, alloc 1 |
-| 19 | three points at most | pairs 3, manifolds 1, alloc 1 |
-| 20 | the first four points, not the best | pairs 3, manifolds 1 |
-| 21 | the reduction order of `MATH.md` 6.6 to the letter | manifolds 1 |
-| 22 | the point on B given in the frame of A | pairs 3, manifolds 1 |
-| 23 | a negative gap while the shapes are apart | pairs 3, manifolds 1 |
-| 24 | IDs from the order of the array | manifolds 1 |
-| 25 | a flipped normal | pairs 3, manifolds 1, limits 1 |
-| 26 | IDs that name the reference face, as `MATH.md` 6.7 | manifolds 1 |
-| 27 | a cast that did not converge says "miss", with no flag and no count | limits 1 |
-| 28 | a cast that stops at the 5 mm of `MATH.md` 1 | casts 1 |
-| 29 | a normal not turned back for one swapped pair of kinds | pairs 1, limits 1 |
+| 16 | the incident face of the old `MATH.md` 6.5 | pairs 3, manifolds 1 |
+| 17 | no face for a normal that leans by less than a degree | pairs 1, manifolds 3 |
+| 18 | one point where four are needed | pairs 1, manifolds 4, alloc 1 |
+| 19 | three points at most | pairs 3, manifolds 2, alloc 1 |
+| 20 | the first four points, not the best | pairs 3, manifolds 2 |
+| 21 | the reduction order of the old `MATH.md` 6.6 | manifolds 2 |
+| 22 | the point on B given in the frame of A | pairs 4, manifolds 2 |
+| 23 | a negative gap while the shapes are apart | pairs 3, manifolds 2 |
+| 24 | IDs from the order of the array | pairs 1, manifolds 1 |
+| 25 | a flipped normal | pairs 3, manifolds 2, limits 1 |
+| 26 | IDs that name the reference face, as the old `MATH.md` 6.7 | manifolds 1 |
+| **27** | a cast that did not converge says "miss", with no flag and no count | **passes**, see 15.6 |
+| 28 | a cast that stops at the 5 mm of `TOI_TARGET_GAP` | casts 3 |
+| 29 | a normal not turned back for one swapped pair of kinds | pairs 2, limits 1 |
 | 30 | the depth towards the other shape's middle | pairs 3, limits 1, determinism 1 |
 | 31 | a slop of 1 mm in the depth | pairs 3, limits 1, determinism 1 |
-| 32 | the points not swapped back in a swapped pair | pairs 1 |
-| 33 | the pair margin ignored | pairs 3, manifolds 2, limits 1 |
-| 34 | points beyond the pair margin | pairs 3 |
+| 32 | the points not swapped back in a swapped pair | pairs 3, manifolds 2 |
+| 33 | the pair margin ignored | pairs 3, manifolds 3, limits 2 |
+| 34 | points beyond the pair margin | pairs 3, manifolds 1, limits 1 |
 | 35 | nothing where one core is inside the other | pairs 3, limits 1 |
-| 36 | a cast with 20 fixed steps | limits 1, casts 1, determinism 1 |
+| 36 | a cast with 20 fixed steps | casts 3, determinism 1 |
 | 37 | "no contact" at the iteration limit, with the flag | limits 1 |
-| 38 | the motion of a cast in the frame of the shape | casts 1 |
-| 39 | the incident face not clipped at the sides | pairs 3, manifolds 3 |
+| 38 | the motion of a cast in the frame of the shape | casts 2 |
+| 39 | the incident face not clipped at the sides | pairs 3, manifolds 4 |
 | 40 | a buffer on the heap in every contact | alloc 1 |
-| 41 | a search that starts where the last one ended | determinism 1 |
-| **42** | a fused multiply-add, on this machine only | **passes here.** 10 of 193 lines of its hash file differ, so the comparison in CI is what sees it (NOT RUN there) |
+| 41 | a search that starts where the last one ended | pairs 1, determinism 1 |
+| **42** | a fused multiply-add, on this machine only | **passes here**, see 15.6 |
 
-Not tried: two faults at once; a fault that shows only in some release build of another compiler.
+### 15.4 The review's list, again, and six new ones
+
+In the reviewer's engine. 124 was withdrawn by the review. New here: 136, 137, 138, 141, 142, 143.
+
+| N | The fault | Failed in |
+|---|---|---|
+| 101 | the kinds in the other order are answered as (B, A) | pairs 3, manifolds 2, limits 1, casts 1 |
+| 103 | IDs are array places when the first shape is the earlier kind | pairs 2, manifolds 1 |
+| 104 | a resting box gets four points or two by the last bit of the pose | pairs 1, manifolds 1 |
+| 105 | the normal is off by 2 degrees near 45 degrees | pairs 3, manifolds 2, limits 1 |
+| 106 | only the first 32 corners of a hull are read | pairs 3, manifolds 2, limits 1, casts 4 |
+| 107 | a cast that starts overlapping is a miss | pairs 1, casts 3 |
+| 111 | a lying capsule gets one point when the polytope is A | pairs 2 |
+| 112 | a gap above zero is given as 0 | pairs 3, manifolds 2 |
+| 113 | the point on B is the point on A | pairs 4, manifolds 2 |
+| 114 | every ID is 0 | pairs 1, manifolds 2 |
+| 116 | the counter goes up in every call | limits 2, casts 1 |
+| 117 | the distance search gives up after 6 rounds, and says so | pairs 3, manifolds 3, casts 4, determinism 1, queries 1 |
+| 118 | the normal of a cast is its motion | casts 3 |
+| 119 | a cast that passes within 1 mm is a hit | casts 3 |
+| 120 | a face with more than four corners: only the first four | manifolds 2 |
+| 121 | every thousandth call is one `f32` step off | pairs 4, determinism 1 |
+| 122 | the margin that the caller gives is not read | pairs 3 |
+| 125 | every answer is flagged and counted | limits 2, casts 1, queries 1, p04_queries 1 |
+| 127 | two shapes smaller than 1e-20 m are "far apart" | limits 1 |
+| 130 | an ID does not say whose corner it is | pairs 1, manifolds 1 |
+| 131 | a cast whose moving shape is the later kind never hits | pairs 1, casts 3, determinism 1 |
+| 133, 134 | faces that lean by 0.1 or 1 to 5 degrees give one point | pairs 1, manifolds 1 each; the review called it luck, now the leaning group sees it |
+| **136** | a cast takes a gap below 1e-6 m for a hit without the look ahead | **passes**, see 15.6 |
+| 137 | a cast that gives up says "miss", with no flag and no count (27, in this engine) | limits 1 |
+| 138 | a hit is reported late by `CAST_LEFT` | limits 1, casts 2 |
+| 141 | bad numbers are refused and not counted | limits 1 |
+| 142 | a cast with no look ahead at all | casts 2 |
+| **143** | EPA falls back to the axes and does not count it | **passes**, see 15.6 |
+| 51 | the reduction order of the old `MATH.md` 6.6 | manifolds 3 |
+| 52 | the incident face of the old `MATH.md` 6.5 | manifolds 1 |
+| 53 | the IDs of the old `MATH.md` 6.7 | pairs 1, manifolds 2 |
+| 55 | a cast that stops at 5 mm | casts 3 |
+| 57 | only the very deepest point may stay | manifolds 1 |
+| 58 | no rule for a normal that leans by less than 1 degree | manifolds 2 |
+| 59 | a lying edge may give one end | manifolds 1 |
+| 60, 63, 64 | three other rules for the face of the other shape | manifolds 1, 2, 2 |
+| 62 | variant: faces "lie on each other" below 0.1 degree, not 1 | manifolds 1: 63% cover. It passed before |
+| 65 | variant: a cast with a stricter stop and no look ahead | casts 2: it gives up in ordinary casts. It passed before |
+| **61, 66, 67** | variants: 5 degrees, 5 degrees and 0.1 degree for the angles of 1 degree | **pass**, see 15.6 |
+
+Two and more at once: 104 + 105, 106 + 114, 107 + 108, 109 + 110, 65 + 102 + 108 + 110. **All fail.** A test stops at
+the first fault it meets, so of 109 + 110 only 109 is named; in the last one 110 is what fails `p06_limits`.
+
+### 15.5 Wrong rebuilds and wrong overlaps
+
+`p06_rebuild` against the clone with D-056:
+
+| N | The fault | |
+|---|---|---|
+| 1, 2 | a counter of its own; the same, cleared by a restore | fails: "something else than the tick number changes them" |
+| 3 | refused steps count too | fails, the same |
+| 4 | a counter that a snapshot holds and an image does not | fails: "arranged in other ticks" |
+| 5 | the rebuild makes every box anew | fails: "a box changed" |
+| **6** | the builder breaks ties by node number | **passes**, see 15.6 |
+| 7 | equal distances of a query stay in the order of the tree | fails: `["queries"]` differ |
+| 8 | a measure of how good the trees are starts it | fails, as 1 |
+
+`p06_queries` against five wrong overlaps: the box around the volume; a capsule as a ball; the rotation
+forgotten; hull against capsule left out; the set in the order of the tree. All five fail.
+
+### 15.6 What passes, and why
+
+| N | Why it passes | What catches it |
+|---|---|---|
+| 27 | the planner's cast never reaches its limit in the 1,002,000 pairs of AT-06-03 (`cast_flags` and `tangent_flags` are 0), so the wrong line never runs | the same fault where it does run, 137, fails. The reviewer's cast reaches its limit 99,842 times |
+| 42 | on one machine both runs are fused alike | the comparison of the hash files in CI: 10 of 193 lines differed (RUN in the plan run; NOT RUN in CI) |
+| 136 | a gap of a thousandth of a millimetre is far below what AT-06-05 judges | nothing, and it is harmless. Without that limit it is 142, and fails |
+| **143** | the answer after a fall back is as good, so nobody outside can know that there was one | **no acceptance test.** Step 3b's own unit tests, which make a pair for each way to fall back and read the count. The gate review has to look at them |
+| rebuild 6 | no answer is different, only the arrangement, and nothing may look at that | step 10's own unit test |
+| 61, 66, 67 | not faults: they are the 1 degree that is [PROPOSED] until Phase 8. With 5 degrees and with 0.1 every corner that AT-06-02 asks for is still there | Phase 8 settles the angle |
+
+Not tried: a fault that shows only in some release build of another compiler; the machine code of other systems.
 
 ## 16. What this run did not do
 
@@ -595,8 +708,8 @@ Not tried: two faults at once; a fault that shows only in some release build of 
   they were written to pass the tests, not to be read.
 - The CI workflow, the scenes and `World::debug_contacts` were not tried.
 - Scene B1 does not exist, so the budget rests on a block of bodies that I chose.
-- No engine was tried that has the closed form for two boxes **and** EPA with its counted fall back, as D-058
-  asks. The reviewer's engine has EPA with a fall back, and gives two boxes to EPA too.
+- The closed form with 15 axes for two boxes was not written. The engine with the mix of D-058 works the same
+  axes out from all edges.
 - The text of the source for EPA was not opened (section 17).
 
 ## 17. Sources

@@ -7,9 +7,9 @@ WHY
   A job may take 60 minutes. Windows took 23.5, 36:11 and 37:59 minutes in three runs of Phase 4, and
   25:21 in the last one (run 51597709607 on 1dc09f4, 2026-12-24; Linux 19:39, macOS 21:29). GitHub's
   machines differ by more than a third for nearly the same work. The tests of Phase 6 add, measured on
-  this PC with 4 of its 12 processors, 3 min 7 s in debug and 23 s in release. On a machine of GitHub
-  that may be about 3 to 6 minutes for both together (INFERENCE; NOT RUN there). The limit is not
-  reached in this phase. The phases after it add more.
+  this PC with 4 of its 12 processors, 5 min 2 s in debug and 42 s in release (the tests as the plan fix
+  run leaves them). On a machine of GitHub that may be about 6 to 10 minutes for both together
+  (INFERENCE; NOT RUN there). The limit is not reached in this phase. The phases after it add more.
 
 WHAT IT CHANGES
   .github/workflows/ci.yml
