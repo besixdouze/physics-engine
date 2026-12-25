@@ -460,14 +460,19 @@ from [Gregorius 2015]). With more than four points, of all choices of four take 
 covers the largest area seen along the normal, among those that keep:
 1. a point that is as deep as any, to 0.1 mm;
 2. **both ends of an edge that lies**: if the points that are level with the deepest are on one
-   line, the deepest point and the farthest of those. A point is level if it is higher by at
-   most 0.02 mm plus 0.1 degree times its distance from the deepest. If only one end were kept,
-   the shape could turn about it.
+   line, the two of them that are farthest from each other, among those as deep as any to 0.1 mm;
+   if there are no two such, the deepest point and the farthest level one. A point is level if it
+   is higher by at most 0.02 mm plus 0.1 degree times its distance from the deepest. If only one
+   end were kept, the shape could turn about it. **Two ends nearer than 0.1 mm to each other are
+   one place and no edge.**
 
 Areas that are equal to 1e-9 of their size go to the choice with the lowest IDs. (The first text
 took the points one after another: the deepest, the farthest from it, the largest triangle, the
 most on the other side. That can leave less than 90% of the area where 90% is possible. The
-clause that let the choice stay with one up to 2% smaller is gone: D-058, F6.)
+clause that let the choice stay with one up to 2% smaller is gone: D-058, F6. Rule 2 first said "the
+deepest point and the farthest of those", at any length. With the deepest point in the middle that gave
+up the other end of an edge that lay, and an "edge" of 5 thousandths of a millimetre took two of the
+four points while a corner 26 mm away was given up; RUN, Phase 6 plan fix run, PLAN.md 15.1.)
 
 **6.7 Feature IDs.** Each point's ID is built from what made it, packed with the kind into 32
 bits. **There are three kinds:**
