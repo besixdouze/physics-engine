@@ -198,6 +198,12 @@ that moves a shape updates its broad-phase entry in the same call.
 
 - Stages 1 and 2 only read state and write scratch. That is what makes "refuse the step,
   state unchanged" possible without copying the world first.
+- **One thing stage 1 does write, from the Phase 6 build run on** (D-056, D-058; `MATH.md` 5.3): in a
+  tick whose number is divisible by 10 it first arranges the leaves of the two trees again. The tick
+  number and nothing else starts this. The shape of a tree is not state, and no box changes. A step
+  that is refused in such a tick leaves the trees arranged anew, and the world is what it was: the same
+  hash, image, pairs, boxes and answers. The step after the `reserve` arranges them once more and goes
+  on as if nothing had been refused.
 - Stage 6 refits before it sweeps (changed in the fix run for review finding R3,
   unreviewed). The first text refitted only at stage 8, so the sweep read boxes that were
   a tick old and could miss a shape that had moved more than `AABB_MARGIN`.
@@ -425,8 +431,9 @@ Where the code returns `Unsupported` (`docs/DECISIONS.md` D-038 i and D-039; the
 calls: D-046, finding m6 of the gate review):
 - `step` at tick `u64::MAX` (the tick counter does not wrap);
 - a force, a torque or an impulse on a dynamic body with no mass (section 6);
-- `overlap` with a capsule or a hull as the query volume, until the narrow-phase exists
-  (Phase 6);
+- `overlap` with a capsule or a hull as the query volume, until the Phase 6 build run lifts it with the
+  narrow-phase (D-057 point 4, D-058). Then all four kinds are taken, bad sizes are
+  `InvalidArgument`, and a hull that is not registered is `AssetMissing`, as in `create_shape`;
 - **one case that cannot happen:** a walk through the broad-phase trees that runs out of its
   room, in `step`, `ray_cast`, `ray_cast_all` and `overlap`. No tree is higher than 34 and a
   walk has room for 64 (the reasoning is at the top of `phys_collision`, `tree.rs`). The call
