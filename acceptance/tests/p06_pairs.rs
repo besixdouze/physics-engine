@@ -12,7 +12,7 @@ mod p06;
 use p03::num::*;
 use p03::rng::{Rng, seeds};
 use p06::distance::{core_distance, gap, gap_skipping_nothing};
-use p06::engine::{Pair, points, v3};
+use p06::engine::{Pair, Table, points, v3};
 use p06::judge::{
     Answer, Limits, Touching, Truth, balls, boxes_in_world_f32, depth_is_right, judge, truth,
 };
@@ -20,7 +20,7 @@ use p06::on_all_processors;
 use p06::overlap::{angle, overlap};
 use p06::region::{face_along, faces_against, region};
 use p06::shapes::*;
-use phys_collision::{LimitHits, SPECULATIVE_MARGIN};
+use phys_collision::{CastStatus, LimitHits, SPECULATIVE_MARGIN};
 
 /// AT-06-01: "distance and depth within 1e-4 relative + 2e-5 m". Reason: `f32` against `f64` at
 /// these sizes.
@@ -348,6 +348,79 @@ fn at_06_01_every_pair_against_the_oracle() {
     }
 }
 
+// AT-06-01, a special case: a capsule whose cylinder has no length is the sphere of its radius
+// (`docs/spec/MATH.md` 6.1; the user's decision, `docs/DECISIONS.md` D-058, F8). The two get the same
+// pose, so every bit of the four answers must be the same, for each kind of the other shape and both
+// orders. What the sphere's answers are is held to the oracles above.
+// Catches: a division by the length of the axis; a capsule of that kind that touches nothing; two
+// points at one place.
+// Negative check (N-oracle): the same capsule with a cylinder of a hundredth of its radius goes
+// through the same rule, and it must be refused most of the time.
+#[test]
+fn at_06_01_a_capsule_with_no_cylinder_is_a_sphere() {
+    /// Pairs of one kind, one order and one case, for each seed.
+    const PAIRS: usize = 10;
+    let mut jobs = Vec::new();
+    for seed in seeds() {
+        for kind in 0..KINDS.len() {
+            jobs.extend([false, true].map(|turned| (seed, kind, turned)));
+        }
+    }
+    let found = on_all_processors(jobs.len(), |k| {
+        let (seed, kind, turned) = jobs[k];
+        let mut rng = Rng::new(
+            seed,
+            0x0601_0008 << 32 | (kind << 1 | usize::from(turned)) as u64,
+        );
+        let (mut touching, mut hits_of_casts, mut refused) = (0, 0, 0);
+        for (case, index) in CASES.iter().flat_map(|c| (0..PAIRS).map(move |k| (*c, k))) {
+            let (ball, other) = pair(&mut rng, (Kind::Sphere, KINDS[kind]), case, index);
+            let radius = ball.radius();
+            let capsule = |half: f64| Placed {
+                shape: Shape::capsule(half, radius),
+                ..ball.clone()
+            };
+            let margin = margin_of(index);
+            let motion = v3_to_f32(scale(rng.unit_vec(), rng.log_range(0.01, 100.0)));
+            let all = |round: &Placed| {
+                let engine = if turned {
+                    Pair::new(&other, round)
+                } else {
+                    Pair::new(round, &other)
+                };
+                let mut hits = LimitHits::default();
+                (
+                    engine.distance(&mut hits),
+                    engine.penetration(&mut hits),
+                    engine.contact(margin, &mut hits),
+                    engine.cast(motion, &mut hits),
+                    hits,
+                )
+            };
+            let (want, got) = (all(&ball), all(&capsule(0.0)));
+            assert!(
+                want == got,
+                "seed {seed:#x}, {:?}, {case:?}, pair {index}, the round one is {}: the sphere\n\
+                 {want:?}\nthe capsule\n{got:?}\n{ball:?}\n{other:?}",
+                KINDS[kind],
+                if turned { "second" } else { "first" }
+            );
+            touching += usize::from(want.2.count > 0);
+            hits_of_casts += usize::from(want.3.status == CastStatus::Hit);
+            refused += usize::from(want != all(&capsule(0.01 * radius)));
+        }
+        (touching, hits_of_casts, refused)
+    });
+    let each = CASES.len() * PAIRS;
+    println!("AT-06-01, capsules with no cylinder: of {each}: [touch, hit, refused] {found:?}");
+    for (touching, hits_of_casts, refused) in found {
+        assert!(
+            touching * 3 > each && hits_of_casts * 6 > each && refused * 10 > each * 9,
+            "N-oracle: {touching} touch, {hits_of_casts} casts hit, {refused} of {each} refused"
+        );
+    }
+}
+
 // AT-06-04 (G6.4). The same pairs, moved away from the origin.
 // Catches: contact arithmetic in world coordinates, which loses the small digits far out.
 // Negative check (N-oracle): the least depth of two boxes from `f32` world coordinates is held to
@@ -665,4 +738,136 @@ fn at_06_06_swapped_and_moved_together() {
     let unturned: usize = compared.iter().map(|c| c.1).sum();
     println!("AT-06-06: {sets} pairs whose points were compared one by one, {unturned} unturned");
     assert!(sets > jobs.len() * EACH / 10 && unturned > jobs.len() * EACH / 10);
+}
+
+/// The places at which the points of a pair are looked at in both orders: where the pair is, and as
+/// often again after a slide and a turn about the contact normal.
+const LOOKS: usize = 8;
+
+/// What the IDs of the points of two shapes are in the one order and in the other.
+#[derive(Default)]
+struct Names {
+    /// The points found at one place in both orders: the ID in (A, B) and that in (B, A).
+    both: Vec<(u32, u32)>,
+    /// The same with the points of (B, A) numbered by their place in the array.
+    by_place: Vec<(u32, u32)>,
+}
+
+impl Names {
+    /// How many of the points have an ID that also stands for another place: of all that share an
+    /// ID in one of the two orders, all but the most common pair.
+    fn wrong(pairs: &[(u32, u32)]) -> usize {
+        let times = |p: &(u32, u32)| pairs.iter().filter(|q| *q == p).count();
+        let most = |p: &&(u32, u32)| {
+            let rivals = pairs.iter().filter(|q| (q.0 == p.0) != (q.1 == p.1));
+            rivals.map(times).max().is_some_and(|n| n >= times(p))
+        };
+        pairs.iter().filter(most).count()
+    }
+}
+
+// AT-06-06, the IDs (the user's decision, `docs/DECISIONS.md` D-058, F4). An ID is a name: what it is
+// may differ between (A, B) and (B, A), but two points that have one name in the one order have one
+// name in the other too. So over several places of the same two shapes, each name of the one order
+// goes with one name of the other. A solver that finds last tick's impulse by the ID depends on it.
+// Catches: IDs that are names in one order of two kinds and numbers of an array in the other.
+// Negative check (N-oracle): the engine's own points, but in (B, A) numbered by their place in the
+// array, go through the same rule, and it must refuse them for every pair of two polytopes.
+#[test]
+fn at_06_06_ids_name_the_same_places_in_both_orders() {
+    /// The share of points whose name may go with two. Reason: where a corner lies on an edge to
+    /// the last bit, the point there is the corner in the one order and the crossing in the other.
+    const MAY_DIFFER: f64 = 0.02;
+    let jobs = jobs();
+    let found = on_all_processors(jobs.len(), |k| {
+        let kinds = kind_pairs()[jobs[k].1];
+        let mut rng = generator(jobs[k], 0x0616);
+        // Points looked at, found in both orders, named two ways, and the same numbered by place.
+        let mut tally = [0usize; 4];
+        for (index, (a, b)) in pairs_of(jobs[k]).into_iter().enumerate() {
+            let margin = margin_of(index);
+            let table = Table::new([&a.shape, &b.shape].into_iter());
+            let ask = |a: &Placed, b: &Placed| {
+                let mut hits = LimitHits::default();
+                let contact = table.pair(a, b).contact(margin, &mut hits);
+                (v3(contact.normal), points(&contact, a, b))
+            };
+            let n = ask(&a, &b).0;
+            let least = a.ball().1.min(b.ball().1);
+            let mut names = Names::default();
+            for look in 0..LOOKS {
+                let b = if look == 0 {
+                    b.clone()
+                } else {
+                    let slide = scale(cross(n, rng.unit_vec()), 0.3 * least * rng.unit());
+                    let turn = qexp(scale(n, rng.range(-0.5, 0.5)));
+                    let rot = qmul(turn, q4_of(b.rot32));
+                    let to = Placed::new(b.shape.clone(), add(b.pos, slide), rot);
+                    // As deep as before, along the normal.
+                    let deeper = overlap_along(&a, &to, n) - overlap_along(&a, &b, n);
+                    Placed::new(to.shape, add(to.pos, scale(n, deeper)), rot)
+                };
+                let ((_, one), (_, other)) = (ask(&a, &b), ask(&b, &a));
+                for all in [&one, &other] {
+                    for (i, p) in all.iter().enumerate() {
+                        let twice = all[..i].iter().any(|q| q.feature == p.feature);
+                        assert!(!twice, "{kinds:?}: two points with one ID: {all:?}");
+                    }
+                }
+                tally[0] += one.len();
+                for p in &one {
+                    // The point of the other order at the same place, if there is one and no
+                    // second one near it.
+                    let far = |q: &p06::engine::Point| {
+                        norm(sub(q.on_b, p.on_a)).max(norm(sub(q.on_a, p.on_b)))
+                    };
+                    let mut near: Vec<(f64, usize)> =
+                        other.iter().map(far).zip(0..other.len()).collect();
+                    near.sort_by(|x, y| x.0.total_cmp(&y.0));
+                    let [first, rest @ ..] = &near[..] else {
+                        continue;
+                    };
+                    let alone = |q: &p06::engine::Point| norm(sub(q.on_a, p.on_a)) > 10.0 * POINT;
+                    if first.0 <= POINT
+                        && rest.first().is_none_or(|second| second.0 > 10.0 * POINT)
+                        && one.iter().filter(|q| !alone(q)).count() == 1
+                    {
+                        names.both.push((p.feature, other[first.1].feature));
+                        names.by_place.push((p.feature, first.1 as u32));
+                    }
+                }
+            }
+            tally[1] += names.both.len();
+            tally[2] += Names::wrong(&names.both);
+            tally[3] += Names::wrong(&names.by_place);
+        }
+        tally
+    });
+    for (number, kinds) in kind_pairs().into_iter().enumerate() {
+        let own = found.iter().zip(&jobs).filter(|(_, job)| job.1 == number);
+        let [looked, matched, wrong, by_place] =
+            own.fold([0; 4], |sum, (t, _)| [0, 1, 2, 3].map(|k| sum[k] + t[k]));
+        println!(
+            "AT-06-06, IDs, {kinds:?}: {looked} points, {matched} at one place in both orders, \
+             {wrong} with a name that goes with two; numbered by place: {by_place}"
+        );
+        let share = |n: usize| n as f64 / matched as f64;
+        assert!(
+            matched * 10 > looked * 7 && matched > 1_000,
+            "{kinds:?}: too few points are at one place in both orders: {matched} of {looked}"
+        );
+        assert!(
+            share(wrong) <= MAY_DIFFER,
+            "{kinds:?}: the IDs of (A, B) and (B, A) do not name the same places: {wrong} of \
+             {matched}"
+        );
+        // A capsule has two points at most, and the place of each is the end it is at.
+        let polytopes = [Kind::Box, Kind::Hull];
+        if polytopes.contains(&kinds.0) && polytopes.contains(&kinds.1) {
+            assert!(
+                share(by_place) > 2.0 * MAY_DIFFER,
+                "{kinds:?}: N-oracle: IDs by the place in the array pass: {by_place} of {matched}"
+            );
+        }
+    }
 }

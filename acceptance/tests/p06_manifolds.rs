@@ -1,6 +1,6 @@
 //! AT-06-02 (gate item G6.2; `docs/spec/ACCEPTANCE.md`, Phase 6): the contact points of boxes and
-//! hulls that lie face on face, edge on face and edge on edge, and whether a point keeps its ID
-//! when the pair moves a little.
+//! hulls that lie face on face, edge on face and edge on edge, and of faces that lean against each
+//! other; and whether a point keeps its ID when the pair moves a little.
 //!
 //! The functions are called directly; nothing is stepped.
 
@@ -15,7 +15,7 @@ use p06::distance::{gap as distance, segments, surface};
 use p06::engine::{Pair, Point, points, v3};
 use p06::on_all_processors;
 use p06::overlap::{angle, overlap};
-use p06::region::{hull_area, region, to_surface};
+use p06::region::{Region, hull_area, outside, region, to_surface};
 use p06::shapes::*;
 use phys_collision::{LimitHits, SPECULATIVE_MARGIN};
 
@@ -46,10 +46,13 @@ const FACE_LENGTH: f64 = 1.0e-4;
 /// Pairs for each seed, each pair of kinds and each way of lying.
 const EACH: usize = 1_000;
 
-const KIND_PAIRS: [(Kind, Kind); 3] = [
+/// Both orders of a box and a hull: a function that has one piece of code for each can be right in
+/// one of them only.
+const KIND_PAIRS: [(Kind, Kind); 4] = [
     (Kind::Box, Kind::Box),
     (Kind::Box, Kind::Hull),
     (Kind::Hull, Kind::Hull),
+    (Kind::Hull, Kind::Box),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -610,6 +613,287 @@ fn at_06_02_the_points_cover_the_contact() {
         assert!(
             *judged * 10 >= EACH * 7,
             "too many regions are too thin: {judged} of {EACH}"
+        );
+    }
+}
+
+/// The angle between the faces, in degrees: from where the pairs that lie flat end to where
+/// nobody would call it a face on a face. The user's decision (`docs/DECISIONS.md` D-058, F5).
+const LEANS: [f64; 2] = [0.06, 10.0];
+/// `docs/spec/MATH.md` 6.5: the points are the corners inside the margin. The test leaves this
+/// much, in metres, to what "inside" is.
+const AT_THE_MARGIN: f64 = 1.0e-4;
+
+/// A small shape that stands on a large one with a face that leans.
+struct Leaning {
+    large: Placed,
+    small: Placed,
+    /// In degrees.
+    lean: f64,
+    /// Where the two faces are over each other, whatever the gap, in the plane of the large one's.
+    whole: Region,
+    /// Out of the large shape's face.
+    up: V3,
+}
+
+/// One try. The face of the large shape is the only good answer for the direction: it reaches so far
+/// beyond the small one that the direction of the leaning face is clearly worse.
+fn leaning(rng: &mut Rng, kinds: (Kind, Kind), index: usize) -> Option<Leaning> {
+    let lean = Draw::new(rng, index).log_range(LEANS[0], LEANS[1]);
+    let size = rng.log_range(0.5, LARGEST);
+    let large = shape_of(rng, kinds.0, size, Form::Plain);
+    let half_as = rng.log_range(0.1, (size / 3.0).min(1.0));
+    let small = shape_of(rng, kinds.1, half_as, Form::Plain);
+    let (place, turn) = (scale(rng.unit_vec(), rng.range(0.0, 2.0)), rng.quat());
+    let large = Placed::new(large, place, turn);
+    let (pl, ps) = (large.shape.poly()?.clone(), small.poly()?.clone());
+    let any = |rng: &mut Rng, n: usize| rng.int(0, n as i64 - 1) as usize;
+    let (fl, fs) = (any(rng, pl.faces.len()), any(rng, ps.faces.len()));
+    if !alone(&pl, fl) {
+        return None;
+    }
+    let up = mat_vec(large.rot, pl.faces[fl].normal);
+    let flat = lay(rng, ps.faces[fs].normal, scale(up, -1.0));
+    // About one of its own sides, so that it stands on an edge, or about any line of the plane, so
+    // that it stands on a corner.
+    let axis = if rng.int(0, 2) == 0 {
+        let corners = &ps.faces[fs].corners;
+        let k = any(rng, corners.len());
+        let side = sub(
+            ps.corners[corners[(k + 1) % corners.len()]],
+            ps.corners[corners[k]],
+        );
+        qrot(qnormalize(flat), unit(side))
+    } else {
+        unit(cross(up, rng.unit_vec()))
+    };
+    let sign = [1.0, -1.0][any(rng, 2)];
+    let rot = qmul(qexp(scale(axis, sign * lean.to_radians())), flat);
+    let gap = rng.range(-2.0e-3, 2.0e-3);
+    let (on_l, on_s) = (inside(rng, &pl, fl), inside(rng, &ps, fs));
+    let first = put(&small, rot, on_s, large.to_world(on_l), up, gap);
+    let now = -overlap_along(&large, &first, up);
+    let small = Placed::new(small, add(first.pos, scale(up, gap - now)), rot);
+    // The leaning face looks more at the large one than any other face of its shape, by 5 degrees,
+    // and it holds the lowest corner. Of the edges there, the flattest is one of its own: beside a
+    // face that leans by 10 degrees a hull can have an edge that lies, and stand on that.
+    let ps = small.shape.poly()?;
+    let to = |k: usize| angle(mat_vec(small.rot, ps.faces[k].normal), scale(up, -1.0));
+    let others = (0..ps.faces.len()).filter(|k| *k != fs).map(to);
+    if others.fold(f64::INFINITY, f64::min) < to(fs) + 5.0f64.to_radians() {
+        return None;
+    }
+    let at: Vec<V3> = ps.corners.iter().map(|c| small.to_world(*c)).collect();
+    let low = (0..at.len()).min_by(|i, j| dot(at[*i], up).total_cmp(&dot(at[*j], up)))?;
+    let own = &ps.faces[fs].corners;
+    let rise = |own_ones: bool| {
+        let edges = ps.edges.iter().filter(|e| e.contains(&low));
+        edges
+            .filter(|e| e.iter().all(|k| own.contains(k)) == own_ones)
+            .map(|[u, v]| (dot(sub(at[*v], at[*u]), up) / norm(sub(at[*v], at[*u]))).abs())
+            .fold(f64::INFINITY, f64::min)
+    };
+    if !own.contains(&low) || rise(true) + 1.0e-3 > rise(false) {
+        return None;
+    }
+    // The way out is square to the large face, and nothing else is: near the border of that face two
+    // edges that cross can be as good, a fraction of a degree beside it.
+    let ways = match overlap(&large, &small) {
+        Some(o) => o.normals,
+        None => {
+            let near = distance(&large, &small);
+            vec![unit(sub(near.on_b, near.on_a))]
+        }
+    };
+    let only_one = ways.iter().all(|n| angle(*n, up) <= 1.0e-5);
+    if !only_one || !lie_so(&large, &small, up, gap, [Some(fl), None]) {
+        return None;
+    }
+    // Seen along the normal, over any gap. The lowest corner is over the face.
+    let whole = region((&large, fl), (&small, fs), 1.0e3)?;
+    let least = whole.corners.iter().map(|c| whole.gap_at(*c));
+    if (least.fold(f64::INFINITY, f64::min) - gap).abs() > 1.0e-5 {
+        return None;
+    }
+    Some(Leaning {
+        large,
+        small,
+        lean,
+        whole,
+        up,
+    })
+}
+
+/// The corners of the two faces' common part that must be inside the hull of the points, and whether
+/// four points can do that.
+struct Wanted {
+    corners: Region,
+    possible: bool,
+}
+
+impl Leaning {
+    fn wanted(&self) -> Wanted {
+        let inside = |more: f64| self.whole.up_to(SPECULATIVE_MARGIN + more);
+        Wanted {
+            corners: inside(-AT_THE_MARGIN),
+            // With a fifth corner so near the margin that it may count, four points are a choice.
+            possible: inside(AT_THE_MARGIN).corners.len() <= 4,
+        }
+    }
+
+    /// The pass rule. `points`: on the large shape, on the small one, and the gap.
+    fn judge(&self, points: &[(V3, V3, f64)]) -> Result<(), String> {
+        for (on_l, on_s, separation) in points {
+            let off = to_surface(&self.large, *on_l).max(to_surface(&self.small, *on_s));
+            let across = norm(sub(sub(*on_s, *on_l), scale(self.up, *separation)));
+            if !within(off, POINT) || !within(across, POINT) {
+                return Err(format!(
+                    "a point is {off} from a surface, or its two places {across} from opposite"
+                ));
+            }
+        }
+        let flat: Vec<[f64; 2]> = points.iter().map(|p| self.whole.flat(p.0)).collect();
+        let corners = &self.whole.corners;
+        let gaps = corners.iter().map(|c| self.whole.gap_at(*c));
+        let least = gaps.fold(f64::INFINITY, f64::min);
+        // The deepest corner; one that is as deep to 0.1 mm will do.
+        let there = corners.iter().any(|c| {
+            self.whole.gap_at(*c) <= least + POINT
+                && flat
+                    .iter()
+                    .any(|p| (p[0] - c[0]).hypot(p[1] - c[1]) <= POINT)
+        });
+        if !there {
+            return Err("the deepest corner is not there".into());
+        }
+        let wanted = self.wanted();
+        if wanted.possible {
+            for c in &wanted.corners.corners {
+                let off = outside(&flat, *c);
+                if !within(off, POINT) {
+                    return Err(format!(
+                        "a corner with a gap of {} is {off} outside the points",
+                        self.whole.gap_at(*c)
+                    ));
+                }
+            }
+        } else {
+            // As for the flat ones: of the most that four corners can cover. If the shape stands on
+            // an edge, both ends of it are among the four.
+            let most = wanted.corners.best_four_on_an_edge();
+            let share = hull_area(&flat);
+            if share < COVER * most {
+                return Err(format!("the points cover {share}, four corners {most}"));
+            }
+        }
+        Ok(())
+    }
+}
+
+// AT-06-02 (G6.2), faces that lean (the user's decision, `docs/DECISIONS.md` D-058, F5).
+// Catches: a face that counts only if it is parallel to a fraction of a degree: a box that tips over
+// its edge then stands on one point, which slides along the edge from tick to tick; points that
+// leave out a corner that will touch within the tick; the deepest corner given up for a wide spread.
+// Negative check (N-oracle): the engine's own points, but only the deepest, and then all but the
+// highest, go through the same rule. It must refuse the first wherever two corners are asked for,
+// and the second wherever the highest is one of them and four points can hold all.
+#[test]
+fn at_06_02_leaning_faces_keep_their_corners() {
+    /// The limits of the four groups of leans that are counted, in degrees.
+    const GROUPS: [f64; 5] = [0.06, 0.2, 1.0, 5.0, 10.1];
+    let mut jobs = Vec::new();
+    for seed in seeds() {
+        jobs.extend((0..KIND_PAIRS.len()).map(|kinds| (seed, kinds)));
+    }
+    let found = on_all_processors(jobs.len(), |k| {
+        let (seed, kinds) = (jobs[k].0, KIND_PAIRS[jobs[k].1]);
+        let mut rng = generator((seed, jobs[k].1, 0), 4);
+        let mut groups = [0usize; 4];
+        // Pairs by the number of corners asked for (five: more than four points can hold), and the
+        // two models: asked, refused.
+        let (mut by_corners, mut models) = ([0usize; 6], [[0usize; 2]; 2]);
+        for index in 0..EACH {
+            // The large one is the first shape and the second in turns.
+            let first = index.is_multiple_of(2);
+            let own_kinds = if first { kinds } else { (kinds.1, kinds.0) };
+            let l = (0..10_000)
+                .find_map(|_| leaning(&mut rng, own_kinds, index))
+                .unwrap_or_else(|| panic!("the generator finds no leaning pair {kinds:?}"));
+            let (a, b) = if first {
+                (&l.large, &l.small)
+            } else {
+                (&l.small, &l.large)
+            };
+            let at = || {
+                format!(
+                    "seed {seed:#x}, {kinds:?}, pair {index}, leaning by {} degrees\n{a:?}\n{b:?}",
+                    l.lean
+                )
+            };
+            let (normal, points) = ask(a, b);
+            let towards = if first { l.up } else { scale(l.up, -1.0) };
+            assert!(
+                angle(normal, towards) < 1.0e-3,
+                "the normal is {normal:?}, {} from the face's: {}",
+                angle(normal, towards),
+                at()
+            );
+            let mut points: Vec<(V3, V3, f64)> = points
+                .iter()
+                .map(|p| {
+                    let (on_l, on_s) = if first {
+                        (p.on_a, p.on_b)
+                    } else {
+                        (p.on_b, p.on_a)
+                    };
+                    (on_l, on_s, p.separation)
+                })
+                .collect();
+            if let Err(wrong) = l.judge(&points) {
+                let place = |c: &[f64; 2]| (*c, l.whole.gap_at(*c));
+                let corners: Vec<_> = l.whole.corners.iter().map(place).collect();
+                let points: Vec<_> = points.iter().map(|p| (l.whole.flat(p.0), p.2)).collect();
+                panic!(
+                    "{wrong}: in the plane, with their gaps, the points {points:?}, the corners \
+                     {corners:?}; {}",
+                    at()
+                );
+            }
+            let wanted = l.wanted();
+            let count = wanted.corners.corners.len();
+            by_corners[if wanted.possible { count } else { 5 }] += 1;
+            groups[(1..4).find(|g| l.lean < GROUPS[*g]).unwrap_or(4) - 1] += 1;
+
+            points.sort_by(|p, q| p.2.total_cmp(&q.2));
+            if count >= 2 {
+                models[0][0] += 1;
+                models[0][1] += usize::from(l.judge(&points[..1]).is_err());
+            }
+            let highest = points[points.len() - 1].2;
+            if wanted.possible && count == points.len() && highest < SPECULATIVE_MARGIN - 2.0e-4 {
+                models[1][0] += 1;
+                models[1][1] += usize::from(l.judge(&points[..count - 1]).is_err());
+            }
+        }
+        (groups, by_corners, models)
+    });
+    for (k, (groups, by_corners, models)) in found.iter().enumerate() {
+        println!(
+            "AT-06-02, seed {:#x}, {:?} leaning: {groups:?} pairs by their lean, {by_corners:?} by \
+             the corners asked for; only the deepest, and all but the highest: [asked, refused] \
+             {models:?}",
+            jobs[k].0, KIND_PAIRS[jobs[k].1]
+        );
+        assert_eq!(groups.iter().sum::<usize>(), EACH, "pairs are missing");
+        assert!(
+            groups.iter().all(|n| *n * 10 > EACH) && by_corners[2..].iter().all(|n| *n > 0),
+            "too few of one sort: {groups:?}, {by_corners:?}"
+        );
+        assert!(
+            models
+                .iter()
+                .all(|m| m[0] * 4 > EACH && m[1] * 100 >= m[0] * 99),
+            "N-oracle: too few points pass: {models:?}"
         );
     }
 }
