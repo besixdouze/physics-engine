@@ -1,9 +1,12 @@
 # Status
 
-- Current phase: 6 (narrow-phase for convex shapes). **The plan run is done (2026-12-24)**, on your
-  order, **D-055**, by Claude Opus 5.6. Its report is `docs/phases/phase-06/NOTES.md`, the plan
-  `docs/phases/phase-06/PLAN.md`. **Next: the test review** by Claude Fable 5.2. Phase 5 is approved
-  and tagged `phase-05-approved` (commit 735e41d).
+- Current phase: 6 (narrow-phase for convex shapes). **The plan fix run is at work (2026-12-24)**, by
+  Claude Opus 5.6, on the test review `docs/phases/phase-06/P06-test-REVIEW.md` (Claude Fable 5.2: FAIL,
+  two blockers, fourteen findings) and your order, **D-058**. If this line still stands, the run was
+  cut off: `git log` shows the items that are done. Phase 5 is approved and tagged
+  `phase-05-approved` (commit 735e41d).
+- Before it: Phase 6 **plan run** (2026-12-24), on your order, **D-055**, by Claude Opus 5.6. What
+  follows is as that run left it.
   - **Yours to decide, in one table in PLAN.md section 0.1:** D-056 (build the broad-phase trees again
     every 10 ticks) and D-057, five points, first the 90% cover of AT-06-02, which no engine with four
     points can always reach.
@@ -120,7 +123,8 @@
     reviewer's throwaway engine, finished, passes all 77 acceptance tests in debug and in release,
     none ignored, and all 9 Unity tests. The reviewer's 20 wrong versions that can be built all
     fail, and so do 22 new ones: 30 wrong libraries in debug and in release, 13 wrong C# layers
-    in Unity (PLAN.md 17.1). The raw output is in `D:\dev\phase-05-evidence\plan-fix-2\`.
+    in Unity (PLAN.md 17.1). The raw output was in `D:\dev\phase-05-evidence\plan-fix-2\`
+    (**deleted**, no longer needed: D-058, point 9).
   - **The gate with `P05-gate-config.patch`, RUN in two clones:** it starts the Unity tests and
     counts them; with the project's stubs, as a plan run, a failing Unity run is a warning and the
     verdict is RED on the modified locked files and the 19 locked p05 tests; with 33 ways to leave
@@ -1150,9 +1154,9 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | K20 | **A math module made of `std` calls fails no test on one computer** (second test review, finding m3; BLOCKED B6 of the plan fix run 3; accepted by you on 2026-12-10, D-037). On one computer a platform's `sin` is a correct function within AT-03-03's 2 ulp; what is wrong with it is that another platform's library may give other bits. RUN in the plan fix runs 3 and 4: the reviewer's fake with the nine `f32` std calls passes all 31 tests in debug and in release, and so does the reviewer's own engine, whose math module is `f64` std calls rounded to `f32`. **The guards are the lint and the CI comparison** (your words: "the lint and the cross-platform CI comparison (P03-ci.patch, applied when AT-03-09 first passes)"). RUN: Clippy with the gate's lint list names each of the fake's nine calls. Until the CI patch is applied, the lint alone stands between the engine and `std` math; and the CI job compares Windows, Linux and macOS, not wasm32 (K18) | D-036 ("What could not be shown"); D-037, point 1; PLAN.md, R15; BC-40 and BC-44 | **Phase 3 build run:** the lint runs in every gate check; the CI comparison starts when you apply `P03-ci.patch`. **Phase 17** for wasm32 (K18). A test on one computer would need correctly rounded results (a change of AT-03-03's tolerance and of scope) and is not planned. **Build run, 2026-12-11: the module is the `msun` port and calls no `std` math; the lint passes; you applied the CI patch (commit 2105d83); the comparison passed on its first run (48838042546): Windows, Linux and macOS, debug and release, identical** |
 | K21 | **A dynamic body with no shape has no mass. It falls under gravity, and a force, a torque or an impulse on it returns the error `Unsupported` and changes nothing** (your decision of 2026-12-13, D-039, after the gate review's finding M3; until then the call returned `Ok`). Density is stored on each shape and mass is derived from the shapes (D-033), so a body without a shape has nothing to derive it from. **Your remark of 2026-12-11: "in Unity a Rigidbody with no collider still responds to forces with its set mass, so this may need an explicit mass in a later phase."** A Unity developer who makes a Rigidbody first and adds colliders later, or uses one with no collider at all (a joint anchor), gets an error from `AddForce` until then. **An explicit mass is planned** (your decision of 2026-12-13): a mass that the host sets on a body, with or without shapes, like Unity's `Rigidbody.mass`. It is not built | D-039; D-038 b; `ARCHITECTURE.md` 6; `MATH.md` 2.4; unit test `phys_world` `world::tests::a_push_on_a_dynamic_body_with_no_mass_is_refused_and_stores_nothing` | **Phase 5 [PROPOSED by the fix run; `ROADMAP.md` names no phase for it; yours to confirm or move].** Why Phase 5: it has the first C interface, and an explicit mass is new state in the image and the hash (`SNAPSHOT.md` 4, a new image format version) and a change of D-033, cheaper before that interface is fixed. It must exist before the Unity package (Phase 11) and before a body with no collider is used as a joint anchor (Phase 12). The Phase 5 plan run writes its rule (a mass with the centre and inertia from the shapes, or all three set) and its locked test; the item is under "Reminders by phase". **Planned, 2026-12-16: the rule is in `docs/phases/phase-05/PLAN.md` section 6 (D-048, points 1 to 3, accepted), the tests are in `p05_mass.rs`. The Phase 5 build run builds it** **Closed: built, and approved with Phase 5 (2026-12-24)** |
 | K22 | **The locked thread test passes or fails by the clock and by the number of processors** (finding m-f of the second Phase 5 gate review). `at_05_02_busy_only_from_the_same_world` fails on the right code in 39 runs of 76 with one or two processors, and never sees the fault it is for there; with three it does not see the rarer half of it. With three or more it never failed on the right code (0 of 138, and 18 of 18 in CI) | `docs/phases/phase-05/P05-gate-REVIEW-2.md` 4.3; D-055, point 1 (minor) | **Phase 6** (D-055): `docs/phases/phase-06/P06-threads.patch`, for you to apply after the test review; open until then |
-| K23 | **`phys_world_create` can answer `CapacityExceeded` although a place is free,** while another create, also one that is then refused, holds the last of the 64 (m-a). Nothing is lost; the next try succeeds | the review, section 2, trial 3; `docs/spec/FFI.md` 5; both READMEs | **Phase 11 [PROPOSED; yours to confirm]**, the plan that fixes the C interface for others |
-| K24 | **What no locked test of Phase 5 catches** (m-e): the asleep bit and `retired_slots` in the C layer, and a used-up place that is opened again (unit tests only, and those are not locked); the panic guards of `phys_world_create` and `phys_world_destroy` (nothing). And `at_05_02_two_calls_at_once` hangs instead of failing if every refused call says `InvalidHandle` | the review, sections 4.1 and 4.2 | **Phase 11 [PROPOSED; yours to confirm]** for the asleep bit, when the interface gets a call that puts a body to sleep, and for the hang; the rest stays a limit |
-| K25 | **`python -P` does not keep `PYTHONPATH` out** (m-c): a folder named in that variable can still replace a module for `run_tests.py` in the gate. `python -I` would close it. Your outside gate, started from your own terminal, is not touched by it unless your own environment sets the variable | the review, section 5 | **Open: yours.** The change is in two locked files, `gate.json` and the guard's one allowed text, with the self-test. Not made and not in a patch, because no order asks for it |
+| K23 | **`phys_world_create` can answer `CapacityExceeded` although a place is free,** while another create, also one that is then refused, holds the last of the 64 (m-a). Nothing is lost; the next try succeeds | the review, section 2, trial 3; `docs/spec/FFI.md` 5; both READMEs | **Phase 11** (your decision of 2026-12-24, D-058), the plan that fixes the C interface for others |
+| K24 | **What no locked test of Phase 5 catches** (m-e): the asleep bit and `retired_slots` in the C layer, and a used-up place that is opened again (unit tests only, and those are not locked); the panic guards of `phys_world_create` and `phys_world_destroy` (nothing). And `at_05_02_two_calls_at_once` hangs instead of failing if every refused call says `InvalidHandle` | the review, sections 4.1 and 4.2 | **Phase 11** (your decision of 2026-12-24, D-058) for the asleep bit, when the interface gets a call that puts a body to sleep, and for the hang; the rest stays a limit |
+| K25 | **`python -P` does not keep `PYTHONPATH` out** (m-c): a folder named in that variable can still replace a module for `run_tests.py` in the gate. `python -I` would close it. Your outside gate, started from your own terminal, is not touched by it unless your own environment sets the variable | the review, section 5 | **Stays a known limit** (your decision of 2026-12-24, D-058). The change would be in two locked files, `gate.json` and the guard's one allowed text, with the self-test |
 
 ## Reminders by phase
 
@@ -1235,9 +1239,10 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     The reviewer's throwaway engine, whose math module is made of `f64` std calls,
     passes all 31 tests.
   - **The tests have run against one engine: the reviewer's throwaway one**, in a
-    scratch folder (plan fix runs 3 and 4). It is at
-    `D:\dev\phase-03-evidence\review-2\clone` and is not part of the project. The copy
-    with the run 3's 17 fakes is at `D:\dev\phase-03-evidence\fix-3`. The copy of the
+    scratch folder (plan fix runs 3 and 4). It was at
+    `D:\dev\phase-03-evidence\review-2\clone` and is not part of the project; the copy
+    with the run 3's 17 fakes was at `D:\dev\phase-03-evidence\fix-3`. **Both folders are
+    deleted** (no longer needed: D-058, point 9), and so is the evidence of Phase 4. The copy of the
     run 4, with the math module updated to the rule of D-037 and nine more fakes, is
     in that session's scratch folder
     (`C:\Users\Andrew\AppData\Local\Temp\claude\s\432038390161\scratchpad\base`) and is
