@@ -70,6 +70,14 @@ impl<'a> Core<'a> {
         }
     }
 
+    /// The farthest corners along `d` and against it.
+    fn ends(&self, d: V3) -> [u8; 2] {
+        match self {
+            Core::Hull(asset) => asset.ends(d),
+            _ => [self.support(d), self.support(negated(d))],
+        }
+    }
+
     /// The faces and edges of a box or a hull.
     pub(super) fn faces(&self) -> Option<&'a Faces> {
         match self {
@@ -118,9 +126,7 @@ pub(super) struct Between {
 }
 
 impl Between {
-    /// The origins are subtracted before anything is turned, so two shapes far from the origin of
-    /// the world are the same small numbers as two near it.
-    fn new(a: &Frame, b: &Frame) -> Between {
+    fn new(a: &Frame, b: &Frame, shift: V3) -> Between {
         let (r, s) = (&a.rows, &b.rows);
         let product =
             |i: usize, j: usize| r[0][i] * s[0][j] + r[1][i] * s[1][j] + r[2][i] * s[2][j];
@@ -130,7 +136,7 @@ impl Between {
                 [product(1, 0), product(1, 1), product(1, 2)],
                 [product(2, 0), product(2, 1), product(2, 2)],
             ],
-            shift: a.turn_back(sub(b.origin, a.origin)),
+            shift,
         }
     }
 
@@ -162,7 +168,19 @@ impl Between {
     }
 }
 
-/// Two shapes that can be worked on: their numbers are numbers, and their assets are there.
+/// Two shapes that can be worked on: their numbers are numbers, and their assets are there. How they are
+/// turned to each other is not worked out yet: most pairs of the broad-phase are done before that.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Checked<'a> {
+    frames: [&'a Frame; 2],
+    a: Convex<'a>,
+    b: Convex<'a>,
+    shift: V3,
+    /// As in [`Pair`].
+    pub(super) size: f64,
+}
+
+/// Two shapes, everything in the frame of the first.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Pair<'a> {
     pub(super) a: Convex<'a>,
@@ -181,31 +199,36 @@ pub(super) struct Difference {
     pub(super) b: u8,
 }
 
-impl<'a> Pair<'a> {
+impl<'a> Checked<'a> {
     /// Looks at the numbers first and at the assets second (`MATH.md` 6.11). `way` is the length of
     /// the motion of a cast.
+    #[inline]
     pub(super) fn new(
-        a: &Posed,
-        b: &Posed,
+        a: &'a Posed,
+        b: &'a Posed,
         way: f64,
         hulls: &'a [HullAsset],
         hits: &mut LimitHits,
-    ) -> Result<Pair<'a>, PairError> {
+    ) -> Result<Checked<'a>, PairError> {
         if !(has_numbers(a) && has_numbers(b)) {
             return Err(refused(hits));
         }
         let (first, second) = (convex(a, hulls), convex(b, hulls));
         let reach = |c: &Option<Convex>| c.map_or(0.0, |c| c.reach);
-        let between = Between::new(&a.frame, &b.frame);
-        let size = length(between.shift) + reach(&first) + reach(&second);
+        // The origins are subtracted before anything is turned, so two shapes far from the origin of the
+        // world are the same small numbers as two near it.
+        let shift = a.frame.turn_back(sub(b.frame.origin, a.frame.origin));
+        let size = length(shift) + reach(&first) + reach(&second);
         if way.is_nan() || size + way > f64::from(f32::MAX) {
             return Err(refused(hits));
         }
+        let frames = [&a.frame, &b.frame];
         match (first, second) {
-            (Some(a), Some(b)) => Ok(Pair {
+            (Some(a), Some(b)) => Ok(Checked {
+                frames,
                 a,
                 b,
-                between,
+                shift,
                 size,
             }),
             _ => Err(PairError::NoAsset),
@@ -219,12 +242,42 @@ impl<'a> Pair<'a> {
         self.size - 2.0 * (self.a.reach + self.b.reach)
     }
 
+    #[inline]
+    pub(super) fn pair(&self) -> Pair<'a> {
+        Pair {
+            a: self.a,
+            b: self.b,
+            between: Between::new(self.frames[0], self.frames[1], self.shift),
+            size: self.size,
+        }
+    }
+}
+
+impl<'a> Pair<'a> {
+    /// As [`Checked::new`].
+    pub(super) fn new(
+        a: &'a Posed,
+        b: &'a Posed,
+        way: f64,
+        hulls: &'a [HullAsset],
+        hits: &mut LimitHits,
+    ) -> Result<Pair<'a>, PairError> {
+        Checked::new(a, b, way, hulls, hits).map(|checked| checked.pair())
+    }
+
     /// The corner of `A - B` that is farthest along `d`.
     #[inline]
     pub(super) fn support(&self, d: V3) -> Difference {
         let a = self.a.core.support(d);
         let b = self.b.core.support(negated(self.between.turn_back(d)));
         self.difference(a, b)
+    }
+
+    /// The corners of `A - B` that are farthest along `d` and against it.
+    pub(super) fn ends(&self, d: V3) -> [Difference; 2] {
+        let a = self.a.core.ends(d);
+        let b = self.b.core.ends(negated(self.between.turn_back(d)));
+        [self.difference(a[0], b[0]), self.difference(a[1], b[1])]
     }
 
     /// How far B has to go along the unit vector `n` until no point of its core is before one of A's.

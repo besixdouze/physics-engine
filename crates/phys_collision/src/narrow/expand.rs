@@ -23,8 +23,8 @@
 
 use super::axes::Axis;
 use super::pair::{Difference, Pair, TOUCH};
-use crate::farthest::{LANES, least as least_of};
-use crate::vector::{AXES, V3, ZERO, cross, dot, larger, length, negated, square_to, sub, unit};
+use crate::vector::{AXES, V3, ZERO, cross, dot, larger, length, square_to, sub, unit};
+use core::hint::select_unpredictable;
 
 /// The most corners that join the first four.
 const EPA_MAX_ITER: usize = 96;
@@ -51,10 +51,7 @@ const FEW_FACES: usize = faces_over(FEW_POINTS);
 
 /// Euler's formula for triangles. Each new corner adds two.
 const fn faces_over(points: usize) -> usize {
-    let faces = 2 * points - 4;
-    // The nearest face is looked for in whole groups.
-    assert!(faces.is_multiple_of(LANES));
-    faces
+    2 * points - 4
 }
 
 /// Why there is no answer.
@@ -83,8 +80,7 @@ struct Polytope<const POINTS: usize, const FACES: usize> {
     points: [Difference; POINTS],
     point_count: usize,
     faces: [Face; FACES],
-    /// The plane of a face is `normal . x = offset`. Below zero: the origin is outside. Infinite where
-    /// there is no face.
+    /// The plane of a face is `normal . x = offset`. Below zero: the origin is outside.
     offsets: [f64; FACES],
     face_count: usize,
     size: f64,
@@ -120,8 +116,7 @@ fn grow<const POINTS: usize, const FACES: usize>(
     // has less than the least depth there is, so this is never too little.
     let mut least: Option<Axis> = None;
     for _ in 0..EPA_MAX_ITER {
-        // Of several the lowest number.
-        let nearest = least_of(&polytope.offsets, polytope.face_count);
+        let nearest = polytope.nearest();
         let (normal, offset) = (polytope.faces[nearest].normal, polytope.offsets[nearest]);
         let corner = pair.support(normal);
         let depth = dot(corner.w, normal);
@@ -162,7 +157,7 @@ fn tetrahedron(pair: &Pair) -> Option<[Difference; 4]> {
     let flat = FLAT * pair.size;
     let mut widest = (0.0, None);
     for axis in AXES {
-        let ends = [pair.support(axis), pair.support(negated(axis))];
+        let ends = pair.ends(axis);
         let width = dot(axis, sub(ends[0].w, ends[1].w));
         if width > widest.0 {
             widest = (width, Some(ends));
@@ -175,8 +170,7 @@ fn tetrahedron(pair: &Pair) -> Option<[Difference; 4]> {
     let side = square_to(line)?;
     let other = cross(line, side);
     let mut farthest = (flat, None);
-    for d in [side, negated(side), other, negated(other)] {
-        let corner = pair.support(d);
+    for corner in [side, other].into_iter().flat_map(|d| pair.ends(d)) {
         let far = length(cross(line, sub(corner.w, p.w)));
         if far > farthest.0 {
             farthest = (far, Some(corner));
@@ -184,7 +178,7 @@ fn tetrahedron(pair: &Pair) -> Option<[Difference; 4]> {
     }
     let r = farthest.1?;
     let up = unit(cross(sub(q.w, p.w), sub(r.w, p.w)))?;
-    let [above, below] = [up, negated(up)].map(|d| pair.support(d));
+    let [above, below] = pair.ends(up);
     let height = |c: &Difference| dot(up, sub(c.w, p.w));
     let s = if height(&above) >= -height(&below) {
         above
@@ -218,7 +212,7 @@ impl<const POINTS: usize, const FACES: usize> Polytope<POINTS, FACES> {
             points: [nowhere; POINTS],
             point_count: 4,
             faces: [blank; FACES],
-            offsets: [f64::INFINITY; FACES],
+            offsets: [0.0; FACES],
             face_count: 4,
             size,
         };
@@ -256,6 +250,17 @@ impl<const POINTS: usize, const FACES: usize> Polytope<POINTS, FACES> {
             let way = sub(p.w, corner.w);
             p.a == corner.a && p.b == corner.b || dot(way, way) <= near * near
         })
+    }
+
+    /// The face with the least offset; of several the lowest number.
+    fn nearest(&self) -> usize {
+        let (mut nearest, mut least) = (0, f64::INFINITY);
+        for (index, offset) in self.offsets[..self.face_count].iter().enumerate() {
+            let nearer = *offset < least;
+            least = if nearer { *offset } else { least };
+            nearest = select_unpredictable(nearer, index, nearest);
+        }
+        nearest
     }
 
     /// The least height of the triangle.

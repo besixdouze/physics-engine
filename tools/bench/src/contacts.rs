@@ -36,6 +36,8 @@ const KINDS: [&str; 4] = ["sphere", "box", "capsule", "hull"];
 /// A block as the file has it, at its first frame.
 struct Block {
     bodies: Vec<Posed>,
+    /// What their frames are made of.
+    poses: Vec<(Vec3, Quat)>,
     pairs: Vec<[u32; 2]>,
     hulls: Vec<HullAsset>,
 }
@@ -114,25 +116,25 @@ impl Block {
         if pairs.iter().flatten().any(|body| *body >= bodies) {
             return Err("a pair of a body that is not there".into());
         }
-        let bodies = shape_of
-            .iter()
-            .map(|shape| {
-                let position = file.vec3()?;
-                let rotation = Quat {
-                    x: file.float()?,
-                    y: file.float()?,
-                    z: file.float()?,
-                    w: file.float()?,
-                };
-                let geometry = kinds.get(*shape as usize).ok_or("no such shape")?;
-                Ok(Posed {
-                    geometry: *geometry,
-                    frame: Frame::new(position, rotation),
-                })
-            })
-            .collect::<Result<_, String>>()?;
+        let (mut bodies, mut poses) = (Vec::new(), Vec::new());
+        for shape in shape_of {
+            let position = file.vec3()?;
+            let rotation = Quat {
+                x: file.float()?,
+                y: file.float()?,
+                z: file.float()?,
+                w: file.float()?,
+            };
+            let geometry = kinds.get(shape as usize).ok_or("no such shape")?;
+            bodies.push(Posed {
+                geometry: *geometry,
+                frame: Frame::new(position, rotation),
+            });
+            poses.push((position, rotation));
+        }
         Ok(Block {
             bodies,
+            poses,
             pairs,
             hulls,
         })
@@ -158,7 +160,7 @@ impl Block {
         self.bodies[body as usize].geometry.kind_code() as usize
     }
 
-    /// Times passes over these pairs, and writes one line for each run and one for all.
+    /// Times passes over these pairs.
     fn time(&self, report: &mut Report, name: &str, bodies: usize, pairs: &[[u32; 2]]) {
         let (mut touching, mut points, mut hits) = (0u32, 0u32, LimitHits::default());
         for pair in pairs {
@@ -166,54 +168,73 @@ impl Block {
             touching += u32::from(found.count > 0);
             points += found.count;
         }
-        let fallbacks = hits.fallback;
-        let mut line = |run: String, sorted: &[u64], median: u64, spread: String| {
-            let each = |nanos: u64| nanos as f64 / 1000.0 / pairs.len().max(1) as f64;
-            let least = sorted[0];
-            let (worst, p99) = (sorted[sorted.len() - 1], percentile(sorted, 99));
-            report.line(format!(
-                "contacts,{name},{bodies},{},{touching},{points},{fallbacks},{run},{},{median},{p99},\
-                 {least},{worst},{spread},{:.4},{:.4}",
-                pairs.len(),
-                sorted.len(),
-                each(median),
-                each(least),
-            ));
-        };
-        let (mut all, mut medians) = (Vec::new(), Vec::new());
-        for run in 1..=RUNS {
-            let mut samples: Vec<u64> = (0..WARM_UP + PASSES)
-                .map(|_| self.pass(pairs))
-                .skip(WARM_UP)
-                .collect();
-            samples.sort_unstable();
-            let median = percentile(&samples, 50);
-            line(run.to_string(), &samples, median, ",".into());
-            medians.push(median);
-            all.extend(samples);
-        }
-        medians.sort_unstable();
-        all.sort_unstable();
-        let spread = format!("{},{}", medians[0], medians[RUNS - 1]);
-        let median = percentile(&medians, 50);
-        line(format!("median-of-{RUNS}"), &all, median, spread);
+        let head = format!(
+            "{name},{bodies},{},{touching},{points},{}",
+            pairs.len(),
+            hits.fallback
+        );
+        write_rows(report, &head, pairs.len(), || {
+            let mut hits = LimitHits::default();
+            let start = Instant::now();
+            for pair in black_box(pairs) {
+                black_box(self.contact(*pair, &mut hits));
+            }
+            nanos_since(start)
+        });
     }
 
-    /// The nanoseconds of one pass.
-    fn pass(&self, pairs: &[[u32; 2]]) -> u64 {
-        let mut hits = LimitHits::default();
-        let start = Instant::now();
-        for pair in black_box(pairs) {
-            black_box(self.contact(*pair, &mut hits));
-        }
-        nanos_since(start)
+    /// Times what is done once for each body and not for each pair: its frame, from position and rotation.
+    fn time_frames(&self, report: &mut Report) {
+        let head = format!("frames,{},,,,", self.poses.len());
+        write_rows(report, &head, self.poses.len(), || {
+            let start = Instant::now();
+            for (position, rotation) in black_box(&self.poses) {
+                black_box(Frame::new(*position, *rotation));
+            }
+            nanos_since(start)
+        });
     }
+}
+
+/// Calls `pass`, which gives its nanoseconds, and writes one line for each run and one for all. `count` is
+/// the number of things in one pass.
+fn write_rows(report: &mut Report, head: &str, count: usize, pass: impl Fn() -> u64) {
+    let mut line = |run: String, sorted: &[u64], median: u64, spread: String| {
+        let each = |nanos: u64| nanos as f64 / 1000.0 / count.max(1) as f64;
+        let least = sorted[0];
+        let (worst, p99) = (sorted[sorted.len() - 1], percentile(sorted, 99));
+        report.line(format!(
+            "contacts,{head},{run},{},{median},{p99},{least},{worst},{spread},{:.4},{:.4}",
+            sorted.len(),
+            each(median),
+            each(least),
+        ));
+    };
+    let (mut all, mut medians) = (Vec::new(), Vec::new());
+    for run in 1..=RUNS {
+        let mut samples: Vec<u64> = (0..WARM_UP + PASSES)
+            .map(|_| pass())
+            .skip(WARM_UP)
+            .collect();
+        samples.sort_unstable();
+        let median = percentile(&samples, 50);
+        line(run.to_string(), &samples, median, ",".into());
+        medians.push(median);
+        all.extend(samples);
+    }
+    medians.sort_unstable();
+    all.sort_unstable();
+    let spread = format!("{},{}", medians[0], medians[RUNS - 1]);
+    let median = percentile(&medians, 50);
+    line(format!("median-of-{RUNS}"), &all, median, spread);
 }
 
 pub fn bench(report: &mut Report, folder: &Path) -> Result<(), String> {
     report.line(
         "# contacts: one pass is one call of phys_collision::contact, with the margin of 2 cm, for \
-         every pair of the row, one after the other; frames are made before the clock starts",
+         every pair of the row, one after the other; frames are made before the clock starts. The row \
+         'frames' says what making them costs: there one pass is one frame for each of the 1,000 \
+         bodies, and the times per pair are per body",
     );
     report.line(
         "# contacts: 'touching' are the pairs that get a point, and '<name>-touching' is a pass over \
@@ -242,6 +263,7 @@ pub fn bench(report: &mut Report, folder: &Path) -> Result<(), String> {
         );
     }
     let mixed = Block::open(folder, "mixed")?;
+    mixed.time_frames(report);
     for sides in PARTS {
         let count = sides.iter().product();
         mixed.time(report, "mixed-part", count, &mixed.corner(sides));

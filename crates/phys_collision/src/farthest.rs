@@ -7,82 +7,69 @@
 //! the answer is the same where it cannot: no sum depends on how the corners are grouped.
 
 use crate::hull::MAX_HULL_CORNERS;
-use crate::vector::{V3, wide};
+use crate::vector::{V3, larger, smaller, wide};
 use phys_math::Vec3;
 
 /// How many numbers are looked at together.
-pub(crate) const LANES: usize = 4;
+const LANES: usize = 4;
 
-/// The largest of a list of numbers, and where it is.
-struct Largest {
-    /// The best of each lane, and its place. The places are `f64` too, so that they are chosen with the
-    /// numbers.
-    most: [f64; LANES],
-    which: [f64; LANES],
-    /// The places of the next group.
-    places: [f64; LANES],
-}
+/// One number of each lane is left in the end, and the least or the largest of them is that of all.
+type Lanes = [f64; LANES];
 
-impl Largest {
-    #[inline]
-    fn new() -> Largest {
-        Largest {
-            most: [f64::NEG_INFINITY; LANES],
-            which: [0.0; LANES],
-            places: [0.0, 1.0, 2.0, 3.0],
-        }
-    }
+const LEAST: Lanes = [f64::INFINITY; LANES];
+const LARGEST: Lanes = [f64::NEG_INFINITY; LANES];
 
-    #[inline]
-    fn take(&mut self, group: [f64; LANES]) {
-        for (lane, number) in group.into_iter().enumerate() {
-            let better = number > self.most[lane];
-            self.most[lane] = if better { number } else { self.most[lane] };
-            self.which[lane] = if better {
-                self.places[lane]
-            } else {
-                self.which[lane]
-            };
-            self.places[lane] += LANES as f64;
-        }
-    }
-
-    /// Of several the first.
-    #[inline]
-    fn place(&self) -> usize {
-        let (most, which) = (&self.most, &self.which);
-        let mut best = 0;
-        for lane in 1..LANES {
-            if most[lane] > most[best] || most[lane] == most[best] && which[lane] < which[best] {
-                best = lane;
-            }
-        }
-        which[best] as usize
-    }
-}
-
-/// Where the least of these numbers is; of several the first. Looked at are the first `count` and those
-/// behind them up to the next whole group, which must not be less than any. The list has room for whole
-/// groups.
 #[inline]
-pub(crate) fn least(numbers: &[f64], count: usize) -> usize {
-    let mut largest = Largest::new();
-    let (groups, _) = numbers.as_chunks::<LANES>();
-    for group in &groups[..count.div_ceil(LANES)] {
-        largest.take(group.map(|number| -number));
+fn keep_least(least: &mut Lanes, group: &Lanes) {
+    for (least, x) in least.iter_mut().zip(group) {
+        *least = smaller(*least, *x);
     }
-    largest.place()
+}
+
+#[inline]
+fn keep_largest(largest: &mut Lanes, group: &Lanes) {
+    for (largest, x) in largest.iter_mut().zip(group) {
+        *largest = larger(*largest, *x);
+    }
+}
+
+/// Where a number is for the first time. It is there.
+#[inline]
+fn first_place(groups: &[Lanes], number: f64) -> usize {
+    for (k, group) in groups.iter().enumerate() {
+        let mut found = 0u32;
+        for (lane, x) in group.iter().enumerate() {
+            found |= u32::from(*x == number) << lane;
+        }
+        if found != 0 {
+            return k * LANES + found.trailing_zeros() as usize;
+        }
+    }
+    0
 }
 
 /// Four corners: their first coordinates, their second and their third.
-type Group = [[f64; LANES]; 3];
+type Group = [Lanes; 3];
+
+/// The most groups of a hull.
+const GROUPS: usize = MAX_HULL_CORNERS / LANES;
+
+/// How far each of the four is along `d`.
+#[inline]
+fn along([x, y, z]: &Group, d: V3) -> Lanes {
+    let mut far = [0.0; LANES];
+    for (lane, far) in far.iter_mut().enumerate() {
+        *far = x[lane] * d[0] + y[lane] * d[1] + z[lane] * d[2];
+    }
+    far
+}
 
 /// The corners of a hull once more, for this one question.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Corners {
     /// The places behind the last corner hold the first one again, so that they never win: of equal ones
     /// the lowest number does.
-    groups: [Group; MAX_HULL_CORNERS / LANES],
+    groups: [Group; GROUPS],
     /// The groups with a corner in them.
     count: u8,
 }
@@ -91,7 +78,7 @@ impl Corners {
     /// Of at least one corner and at most [`MAX_HULL_CORNERS`].
     pub(crate) fn new(corners: &[Vec3]) -> Corners {
         let mut all = Corners {
-            groups: [wide(corners[0]).map(|x| [x; LANES]); MAX_HULL_CORNERS / LANES],
+            groups: [wide(corners[0]).map(|x| [x; LANES]); GROUPS],
             count: corners.len().div_ceil(LANES) as u8,
         };
         for (k, corner) in corners.iter().enumerate() {
@@ -106,28 +93,47 @@ impl Corners {
     /// The number of the farthest corner; of several the lowest.
     #[inline]
     pub(crate) fn farthest(&self, d: V3) -> u8 {
-        let mut largest = Largest::new();
-        for [x, y, z] in &self.groups[..usize::from(self.count)] {
-            let mut far = [0.0; LANES];
-            for (lane, far) in far.iter_mut().enumerate() {
-                *far = x[lane] * d[0] + y[lane] * d[1] + z[lane] * d[2];
-            }
-            largest.take(far);
+        let mut far = [[0.0; LANES]; GROUPS];
+        let mut largest = LARGEST;
+        for (far, group) in far.iter_mut().zip(self.groups()) {
+            *far = along(group, d);
+            keep_largest(&mut largest, far);
         }
-        largest.place() as u8
+        let largest = largest.into_iter().fold(f64::NEG_INFINITY, larger);
+        first_place(&far[..self.groups().len()], largest) as u8
+    }
+
+    /// The farthest corners along `d` and the other way.
+    pub(crate) fn ends(&self, d: V3) -> [u8; 2] {
+        let mut far = [[0.0; LANES]; GROUPS];
+        let (mut largest, mut least) = (LARGEST, LEAST);
+        for (far, group) in far.iter_mut().zip(self.groups()) {
+            *far = along(group, d);
+            keep_largest(&mut largest, far);
+            keep_least(&mut least, far);
+        }
+        let largest = largest.into_iter().fold(f64::NEG_INFINITY, larger);
+        let least = least.into_iter().fold(f64::INFINITY, smaller);
+        let far = &far[..self.groups().len()];
+        [largest, least].map(|x| first_place(far, x) as u8)
     }
 
     /// The corners that are at least as high along `d`, as bits. The bits behind the last corner say
     /// nothing.
     pub(crate) fn as_high_as(&self, d: V3, height: f64) -> u64 {
         let mut bits = 0;
-        for (k, [x, y, z]) in self.groups[..usize::from(self.count)].iter().enumerate() {
-            for lane in 0..LANES {
-                let far = x[lane] * d[0] + y[lane] * d[1] + z[lane] * d[2];
+        for (k, group) in self.groups().iter().enumerate() {
+            for (lane, far) in along(group, d).into_iter().enumerate() {
                 bits |= u64::from(far >= height) << (k * LANES + lane);
             }
         }
         bits
+    }
+
+    /// The groups with a corner in them.
+    #[inline]
+    fn groups(&self) -> &[Group] {
+        &self.groups[..usize::from(self.count)]
     }
 }
 
@@ -172,6 +178,8 @@ mod tests {
                 let as_far = |p: &&Vec3| dot(wide(**p), d) == best.0;
                 ties += usize::from(corners.iter().filter(as_far).count() > 1);
                 assert_eq!(usize::from(all.farthest(d)), best.1, "case {case}, {d:?}");
+                let ends = [d, negated(d)].map(|d| all.farthest(d));
+                assert_eq!(all.ends(d), ends, "case {case}, {d:?}");
                 // From the height of any of them on.
                 let height = dot(wide(corners[rng.below(corners.len())]), d);
                 let bits = all.as_high_as(d, height);
@@ -182,25 +190,5 @@ mod tests {
             }
         }
         assert!(ties > 5_000, "{ties}");
-    }
-
-    #[test]
-    fn the_least_number_is_the_first_of_the_least() {
-        let mut rng = Rng(932);
-        for _ in 0..20_000 {
-            let count = 1 + rng.below(20);
-            let mut numbers = [f64::INFINITY; 20];
-            for number in &mut numbers[..count] {
-                // Few different ones, so that many are equal; and both zeros.
-                *number = [-1.5, -0.0, 0.0, 2.0, 1e-9, rng.range(-1.0, 1.0)][rng.below(6)];
-            }
-            let mut best = 0;
-            for k in 1..count {
-                if numbers[k] < numbers[best] {
-                    best = k;
-                }
-            }
-            assert_eq!(least(&numbers, count), best, "{:?}", &numbers[..count]);
-        }
     }
 }

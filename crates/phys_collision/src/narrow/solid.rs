@@ -4,7 +4,7 @@
 
 use super::LimitHits;
 use super::axes::Axis;
-use super::clip::{Made, Outline, Point, Polygon, SLACK, TIPS, V2, between, far2};
+use super::clip::{MANY, Made, Outline, Point, Polygon, SLACK, TIPS, V2, between, far2};
 use super::closest::Closest;
 use super::cores::{Cores, cores_within};
 use super::features::{Level, facing_face, leaning_face, nearest};
@@ -18,10 +18,6 @@ use crate::vector::{V3, along, cross, dot, length, negated, scaled, square_to, s
 /// length in metres [PROPOSED] (`MATH.md` 6.4). So a box at rest does not change between the two.
 const FACE_SHARE: f64 = 0.05;
 const FACE_LENGTH: f64 = 1.0e-4;
-
-/// The most corners two faces can have together: each at most 62 of 64, and so both at most
-/// `2 * 62`, and [`TIPS`] more.
-const MANY: usize = 128;
 
 /// Enough for two boxes, and for most hulls. A small buffer is quicker to make than to use.
 const FEW: usize = 16;
@@ -439,19 +435,22 @@ fn name<const N: usize>(made: Made, reference: &Seen<N>, incident: &Seen<N>, by_
     }
 }
 
+/// The number in its shape of corner `k` of a face as it is seen: a face of B is seen from behind.
+fn index_of(sides: &[u8], of_a: bool, k: usize) -> u8 {
+    sides[if of_a { k } else { sides.len() - 1 - k }]
+}
+
 /// A face as it is seen along the contact normal.
 struct Seen<'a, const N: usize> {
     shape: &'a Convex<'a>,
     /// Its corners, counter-clockwise if the shape is A. A face of B is seen from behind.
     sides: &'a [u8],
     of_a: bool,
-    /// The two directions of the plane and the normal, in the frame of the shape, and where the
-    /// origin of the shape is along them.
-    axes: [V3; 3],
-    origin: V3,
     /// The height of the face over a place: a number, and how much each of the two directions adds.
     plane: V3,
+    /// Where its corners are along the two directions, and how high each is along the normal.
     outline: Outline<N>,
+    heights: [f64; N],
 }
 
 impl<'a, const N: usize> Seen<'a, N> {
@@ -463,6 +462,7 @@ impl<'a, const N: usize> Seen<'a, N> {
         face: usize,
         faces: &'a Faces,
     ) -> Seen<'a, N> {
+        // The three in the frame of the shape, and where its origin is along them.
         let (shape, own, origin) = if of_a {
             (&pair.a, axes, [0.0; 3])
         } else {
@@ -479,33 +479,29 @@ impl<'a, const N: usize> Seen<'a, N> {
         let parts = own.map(|axis| dot(normal, axis));
         let reach = shape.core.face_reach(face) + dot(parts, origin);
         let plane = [reach / parts[2], -parts[0] / parts[2], -parts[1] / parts[2]];
-        let mut seen = Seen {
-            shape,
-            sides,
-            of_a,
-            axes: own,
-            origin,
-            plane,
-            outline: Outline::new(core::iter::empty()),
-        };
-        seen.outline = Outline::new((0..sides.len()).map(|k| {
-            let corner = seen.corner(k as u8);
+        let mut heights = [0.0; N];
+        let corners = heights.iter_mut().enumerate().take(sides.len());
+        let outline = Outline::new(corners.map(|(k, height)| {
+            let corner = shape.core.corner(index_of(sides, of_a, k));
+            *height = dot(corner, own[2]) + origin[2];
             [
                 dot(corner, own[0]) + origin[0],
                 dot(corner, own[1]) + origin[1],
             ]
         }));
-        seen
+        Seen {
+            shape,
+            sides,
+            of_a,
+            plane,
+            outline,
+            heights,
+        }
     }
 
     /// The number of a corner of the outline in its shape.
     fn index(&self, k: u8) -> u8 {
-        let k = usize::from(k);
-        self.sides[if self.of_a {
-            k
-        } else {
-            self.sides.len() - 1 - k
-        }]
+        index_of(self.sides, self.of_a, k.into())
     }
 
     fn next(&self, k: u8) -> u8 {
@@ -522,7 +518,7 @@ impl<'a, const N: usize> Seen<'a, N> {
     }
 
     fn height_of(&self, k: u8) -> f64 {
-        dot(self.corner(k), self.axes[2]) + self.origin[2]
+        self.heights[usize::from(k)]
     }
 
     fn height_at(&self, at: V2) -> f64 {

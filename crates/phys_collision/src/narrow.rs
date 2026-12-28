@@ -56,7 +56,7 @@ use cast::{first_touch, rounded_down};
 use closest::{Ended, closest};
 use cores::{Cores, cores};
 use manifold::Manifold;
-use pair::{Pair, TOUCH, refused};
+use pair::{Checked, Pair, TOUCH, refused};
 use phys_math::Vec3;
 use round::round_contact;
 use solid::solid_contact;
@@ -291,14 +291,15 @@ pub fn contact(
     if !(margin.is_finite() && margin >= 0.0) {
         return Err(refused(hits));
     }
-    let pair = Pair::new(a, b, 0.0, hulls, hits)?;
+    let checked = Checked::new(a, b, 0.0, hulls, hits)?;
     let before = hits.distance;
     // Most pairs that the broad-phase finds are farther apart than the margin. One direction that proves
     // it is enough, and the line between the two origins with a ball around each shape is the first.
-    let beyond = margin + SURE * pair.size;
-    let found = if pair.between_the_balls() > beyond {
+    let beyond = margin + SURE * checked.size;
+    let found = if checked.between_the_balls() > beyond {
         Manifold::new(ZERO)
     } else {
+        let pair = checked.pair();
         manifold(&pair, margin, beyond + pair.a.radius + pair.b.radius, hits)
     };
     let mut points = [ContactPoint {

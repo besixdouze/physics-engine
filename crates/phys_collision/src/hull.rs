@@ -186,6 +186,11 @@ impl HullAsset {
         self.searched.farthest(d)
     }
 
+    /// The same for a direction and the one against it.
+    pub(crate) fn ends(&self, d: V3) -> [u8; 2] {
+        self.searched.ends(d)
+    }
+
     /// The corners that are at least as high along a direction, as bits: corner `k` is bit `k`.
     pub(crate) fn corners_from(&self, d: V3, height: f64) -> u64 {
         self.searched.as_high_as(d, height)

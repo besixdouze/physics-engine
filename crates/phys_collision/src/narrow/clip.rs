@@ -37,6 +37,10 @@ const SHORT: f64 = 1.0e-9;
 /// The most corners of a face that can be tips.
 pub(super) const TIPS: usize = 3;
 
+/// The most corners two faces can have together: each at most 62 of 64, and so both at most
+/// `2 * 62`, and [`TIPS`] more.
+pub(super) const MANY: usize = 128;
+
 /// A line that bounds a face: outwards, at length 1, and how far the face reaches that way.
 #[derive(Clone, Copy, Debug)]
 struct Bound {

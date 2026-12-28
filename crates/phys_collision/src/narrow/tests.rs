@@ -247,8 +247,10 @@ fn leaving_early_changes_no_contact() {
         }
         if want.spots().is_empty() {
             assert_eq!(got.normal, Vec3::ZERO, "{}", at());
+            let checked =
+                Checked::new(&two.a, &two.b, 0.0, &two.hulls, &mut hits).expect("numbers");
             without += 1;
-            by_the_balls += usize::from(there.between_the_balls() > margin);
+            by_the_balls += usize::from(checked.between_the_balls() > margin);
         } else {
             assert_eq!(
                 got.normal,

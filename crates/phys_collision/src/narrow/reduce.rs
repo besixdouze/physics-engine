@@ -9,7 +9,7 @@
 //! for each diagonal the best corner on each side is looked for on its own, and that is all choices.
 
 use super::MAX_CONTACT_POINTS;
-use super::clip::{Made, V2, far2};
+use super::clip::{MANY, Made, V2, far2};
 use crate::vector::larger;
 
 /// A point is as deep as any if the deepest is not deeper by more than this, in metres.
@@ -70,7 +70,7 @@ impl Chosen {
 }
 
 /// The points to keep; all of them if there are no more than a contact holds. The points are the corners
-/// of a convex polygon, in order.
+/// of a convex polygon, in order, and at most [`MANY`].
 pub(super) fn reduce(points: &[Candidate]) -> Chosen {
     let count = points.len();
     if count <= MAX_CONTACT_POINTS {
@@ -221,30 +221,35 @@ struct Side {
     deep: f64,
 }
 
+impl Side {
+    const NONE: Side = Side {
+        any: f64::NEG_INFINITY,
+        deep: f64::NEG_INFINITY,
+    };
+
+    #[inline]
+    fn take(&mut self, [p, q]: [V2; 2], corners: &[Candidate], deep: f64) {
+        for corner in corners {
+            let area = triangle(p, q, corner.at);
+            self.any = larger(self.any, area);
+            if corner.gap <= deep {
+                self.deep = larger(self.deep, area);
+            }
+        }
+    }
+}
+
 /// With at least one whose gap is not above `deep`. `None` if there is no area.
 fn with_a_deep_one(points: &[Candidate], deep: f64) -> Option<Chosen> {
     let count = points.len();
     let is_deep = |k: usize| points[k].gap <= deep;
-    let side = |i: usize, k: usize, corners: &mut dyn Iterator<Item = usize>| {
-        let (p, q) = (points[i].at, points[k].at);
-        let mut side = Side {
-            any: f64::NEG_INFINITY,
-            deep: f64::NEG_INFINITY,
-        };
-        for j in corners {
-            let area = triangle(p, q, points[j].at);
-            side.any = larger(side.any, area);
-            if is_deep(j) {
-                side.deep = larger(side.deep, area);
-            }
-        }
-        side
-    };
     let sides = |i: usize, k: usize| {
-        (
-            side(i, k, &mut (i + 1..k)),
-            side(i, k, &mut (k + 1..count).chain(0..i)),
-        )
+        let ends = [points[i].at, points[k].at];
+        let (mut one, mut other) = (Side::NONE, Side::NONE);
+        one.take(ends, &points[i + 1..k], deep);
+        other.take(ends, &points[k + 1..], deep);
+        other.take(ends, &points[..i], deep);
+        (one, other)
     };
     let area = |i: usize, k: usize, (one, other): (Side, Side)| {
         if is_deep(i) || is_deep(k) {
@@ -253,11 +258,14 @@ fn with_a_deep_one(points: &[Candidate], deep: f64) -> Option<Chosen> {
             larger(one.deep + other.any, one.any + other.deep)
         }
     };
-    let diagonals = || (0..count).flat_map(|i| (i + 2..count).map(move |k| (i, k)));
-    let mut most = 0.0;
-    for (i, k) in diagonals() {
-        most = larger(most, area(i, k, sides(i, k)));
+    // The largest area over the diagonals from each corner, so that only few are looked at twice.
+    let mut most_from = [0.0; MANY];
+    for (i, most) in most_from.iter_mut().enumerate().take(count) {
+        for k in i + 2..count {
+            *most = larger(*most, area(i, k, sides(i, k)));
+        }
     }
+    let most = most_from.iter().fold(0.0, |most, area| larger(most, *area));
     if most <= no_area(points) {
         return None;
     }
@@ -266,7 +274,8 @@ fn with_a_deep_one(points: &[Candidate], deep: f64) -> Option<Chosen> {
         enough: most * (1.0 - EQUAL),
         chosen: None,
     };
-    for (i, k) in diagonals() {
+    let from = (0..count).filter(|i| most_from[*i] >= most * (1.0 - EQUAL));
+    for (i, k) in from.flat_map(|i| (i + 2..count).map(move |k| (i, k))) {
         let both = sides(i, k);
         if area(i, k, both) < best.enough {
             continue;
