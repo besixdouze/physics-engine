@@ -23,7 +23,7 @@ three speed limits hold, nothing panics and nothing takes memory on 10,000,000 i
 
 **M1 stands in the way.** The search for the closest points has one way out that has no proof,
 and the engine then says `Separated` or `Hit` as if it had one. No flag, no counter. Seen in 6
-contacts of 2,000,000 (normals 1 to 30 degrees off) and in 9 + 3 casts of 560,000 (normals up to
+contacts of 2,000,000 (normals 0.9 to 30 degrees off) and in 9 + 3 casts of 560,000 (normals up to
 66 degrees off, three hits late). All of them are outside what the tests cover: sizes of 10,000
 to 1 and more, or needles and plates thinner than 1 to 100. Gate item G6.3 asks that what does
 not converge is found, `MATH.md` 6.9 promises it without a condition, and `README.md` says "A
@@ -52,7 +52,7 @@ here.
 | E4 save, restore and replay cover new state | **MET** | No state was added. `at_06_07_saved_around_a_rebuild`; section 6: three worlds, 60 saves and restores each around rebuilds, contacts and overlaps compared too: no difference |
 | E5 hashes on every CI platform, missing ones listed | **MET** | CI on the lock commit: `p06-hashes: 6 files, 193 lines each, identical line by line`; wasm32 is listed as not run |
 | E6 no heap in the step | **MET** | `e6_the_narrow_phase_allocates_nothing` passes. My counting allocator: 0 in 40,000,000 calls (section 7). No step calls the four functions yet |
-| E7 benchmarks with machine, command, raw output | **MET** | BENCHMARKS.md 13 has them. Measured again: within 6% (section 9) |
+| E7 benchmarks with machine, command, raw output | **MET** | BENCHMARKS.md 13 has them. Measured again: the least times within 2%, the medians 4% to 8% lower (section 9) |
 | E8 known limits written, README true | **NOT MET** | M1 is written nowhere. Four sentences of README.md are out of date since D-061 (m1) |
 | E9 gate review by another model says PASS | **NOT MET** | this file says FAIL |
 | E10 you opened the scenes | NOT RUN | yours. I looked at pictures of S8 to S12 and at the window (section 10) |
@@ -67,7 +67,7 @@ None.
 ### Major
 
 **M1. The search for the closest points can stop without its proof and still say "apart".**
-(F1 in the earlier parts of this file.) RUN.
+(F1 in the earlier parts of this file.)
 
 - Where: `crates/phys_collision/src/narrow/closest.rs`, `search`. When the next simplex is not
   nearer than the last one (`dot(next.nearest, next.nearest) >= square`), the loop ends with
@@ -155,13 +155,15 @@ None.
   - Limits that are measured here and written nowhere: (a) a shape of 0.2 mm thrown 100 m ends
     at the limit of 20 rounds in 3 casts of 1,000, and says so (section 2); (b) with sizes of
     10,000 to 1 a right direction is not enough: an `f32` normal is good to 6e-8 and the search
-    to 1e-6 rad, which is 0.1 mm at 100 m, so in 88 contacts and 87 casts the small shape is out
-    by 0.1% to 2% of its size though the direction is right (section 2); (c) K29, next point.
+    to 1e-6 rad, which is 0.1 mm at 100 m, so in 83 contacts and 87 casts the small shape is out
+    by more than 0.1% of its size (the contacts by 2% at most) though the overlap is under 4e-6
+    of the large one (section 2); (c) K29, next point.
   - `STATUS.md`, K29: equal boxes "can change the names of their points". Measured (section 5):
     never while the pose moves by 1e-7 m or less from tick to tick; in 2% of the ticks at 3e-7;
     in 88% at 1e-6. And an eight-sided face on its equal puts a point at another corner in half
     of the ticks, which the "nearest old point" of D-058, point 11, does not mend.
-  - `ARCHITECTURE.md`, step table, row 2: "a point with no match is new, with no impulses".
+  - `ARCHITECTURE.md`, step table, row 2: "a point with no match is new, with no impulses and
+    no flag".
     `MATH.md` 6.7 says: it "takes the impulse of the nearest old point of that pair (D-058,
     point 11)". One of the two is out of date.
   - `docs/phases/phase-06/P06-blocked.patch`, which D-061 names, is not in the repository. Its
@@ -171,8 +173,9 @@ None.
   rows such as 1e300, 84,353 of 2,500,000 such inputs gave `Separated` with the distance `inf`,
   a contact with one point and a normal of `inf`, or a cast with `IterationLimit` and `NaN`,
   where `MATH.md` 6.11 says "never a contact" (`fuzz.txt`). The world makes every frame with
-  `Frame::new` and cannot reach this. Smallest repair: make the two fields private (the tests of
-  the crate write `frame.origin`, so they need a setter), or refuse rows that are no rotation.
+  `Frame::new` and cannot reach this. Smallest repair: refuse rows that are no rotation, or close
+  the two fields to the crate (no locked test touches them; `phys_world/src/broadphase.rs` uses
+  them in two places and needs a reader then).
 - **m3. The world drops the counters.** `World::debug_contacts` and `World::overlap` make a
   `LimitHits` of their own and drop it. A contact still carries `limit_hit`, and an overlap whose
   search hit the limit keeps the shape in the set, so nothing is left out. But the host cannot
@@ -212,7 +215,7 @@ easier for the engine.**
   with 64 new seeds (`capsule-counts.txt`, 2,048 jobs): in the jobs of a sphere against a sphere
   107 of 120 are refused, with every seed. The old floor needed 109. So the old test could not
   pass with any right engine: the build's BLOCKED 1 was right.
-- **Is it easier now? No.** Before, 12 pairs of 120 could pass unrefused whatever they were.
+- **Is it easier now? No.** Before, 11 pairs of 120 could pass unrefused whatever they were.
   Now none may whose truth differs: in all 2,048 jobs no pair that the oracle tells apart had
   equal bits. It asks a little more than AT-06-01 does (the engine must tell a difference of 5
   `f32` steps, where AT-06-01 allows 2e-5 m), and the engine does.
@@ -231,14 +234,17 @@ easier for the engine.**
   goes on from `t` in steps of a quarter of `STEP` (3e-8 of the motion) until the oracle's own gap
   is 0, at most to `t + EARLY + STEP`, halves 40 times, and takes the direction just before the
   touch. If it finds no touch, the old rule stands.
-- That the old rule was wrong, not the engine: in my own casts the direction of the closest
-  points turns by 20 degrees in the last millionth of the motion where a needle passes an edge
-  (`onecast 0x7e57ca57 13 3970`: 21.1 degrees at 1e-5 before the touch, 19.6 at 1e-6, 0.15 at the
-  touch). The build's BLOCKED 2 was right. With the repair: 0 failures in 64 new seeds.
+- That the old rule was wrong, not the engine: the direction of the closest points can turn
+  fast just before a touch. In my own casts, where a hull meets a needle
+  (`onecast 0x7e57ca57 13 3970`), it is 21.1 degrees from the direction of the touch at 1e-5 of
+  the motion before it, 19.6 degrees at 1e-6 and under 0.02 at 1e-8. For a round pair the test's
+  own comment gives the size: next to an axis 0.2 mm away, some micrometres turn the line by a
+  degree. The build's BLOCKED 2 was right. With the repair: 0 failures in 64 new seeds.
 - **Can the search step over the touch?** INFERENCE, by arithmetic: only a touch that lasts less
   than 3e-8 of the motion, at most 3 micrometres of the way at 100 m. Two round shapes whose
-  radii sum to R are in touch over a way of 2 sqrt(2 R d) when the graze is d deep. The function
-  is only asked where R is over 0.1 mm, so the graze would have to be shallower than 1.1e-8 m.
+  radii sum to R are in touch over a way of 2 sqrt(2 R d) when the graze is d deep. This part of
+  the function is only used where the cores are more than 0.1 mm apart (`core.distance > 1.0e-4`),
+  so the graze would have to be shallower than 1.1e-8 m.
   `judge` leaves out every cast that goes in by less than 2e-5 m. So no judged cast can be
   stepped over. If one were, the old rule would be used, which failed right engines and passed
   no wrong one.
@@ -248,8 +254,8 @@ easier for the engine.**
      time cannot pull the oracle's normal to the engine's.
   2. A pair is not compared where the oracle's normals from the two orders differ by more than
      0.05 degrees or the direction is not one direction. At least half of the hits must be
-     compared; measured with seed 7001: 81% to 100% for each two kinds (least: box and capsule,
-     945 of 1,164).
+     compared; measured in a run with the fixed seeds and seed 7001: 81% to 100% for each two
+     kinds (least: box and capsule, 945 of 1,164 hits; sphere and sphere, 1,210 of 1,210).
   3. For two polytopes (unchanged) no normal is asked if the engine's own normal has less than
      a tenth of the motion along it.
   What 2 and 3 leave out is held by `at_06_05_casts`, which asks of **every** hit that a plane
@@ -360,7 +366,7 @@ The rows in bold are M1: 3 late and 9 wrong normals.
 own, the truth by hand): a shape of 2 cm to 0.5 m over a box of 5 m moves 0.01 mm to 1 cm down
 at a slant. 200,000 casts, 129,090 judged: 0 false misses, 0 false hits, none late (5 by under
 1e-15 m, the rounding of the check), none early by more than one `f32` step, 0 at the limit,
-normals exact.
+no normal more than 0.5 degrees off (the worst prints as 0.0000).
 
 ## 3. Seeds (item 3)
 
@@ -424,11 +430,13 @@ too (7001, 7002, 7003, 11400714819323198485; `faults-run-seeds.txt`). **Each one
   notice: half a step of an `f32`, 3 micrometres in 100 m.
 - **o09** passes the locked tests and my oracle. A game would notice rarely: the fall back is
   taken 20 times in a million hard pairs, and then an edge contact would get a face normal.
-- **o22** passes the locked tests and my oracle. A game would not notice in Phase 6; a warm start
-  that walks two sorted lists (ARCHITECTURE.md) would lose impulses.
+- **o22** passes the locked tests and my oracle. A game would not notice in Phase 6. From Phase 8
+  on the order of the points is the order of the solver's rows (INFERENCE), so it has to be one
+  fixed rule by then.
 
-My oracle's short run saw o03, o04, o05, o06, o07 and o11, and not o09, o10, o16, o22, o23,
-which the tests caught: the two are not the same net.
+My oracle's short run saw o03, o04, o05, o06, o07, o11 and o17, and not o09, o10, o16, o19, o20,
+o22 and o23, which the tests caught: the two are not the same net. It saw the first fault of
+item 1 too (D-060 undone: 2,120 of 20,000 casts with a normal more than 0.5 degrees off).
 
 ## 5. What Phase 8 will need (item 5)
 
@@ -478,7 +486,9 @@ from the exact one (m and rad):
    to 1e-7 m of movement a tick no name changes. A stack that is not yet at rest moves more
    (1 mm/s is 1.7e-5 m a tick), and an `f32` position 10 m from the origin has steps of 1e-6 m.
    Then nine ticks of ten have other names though the points are where they were. A warm start
-   by name alone would start from zero then. For boxes the places stay (under 5 micrometres at
+   by name alone would start from zero then. It needs both: the two nearer to exact alignment
+   than they move in a tick. A box 1 mm beside the exact place keeps every name with noise of
+   0.1 mm. My noise is a new random pose in each step, which is harder than a slow drift. For boxes the places stay (under 5 micrometres at
    noise 1e-6), so the rule that is already decided, "the nearest old point of that pair"
    (D-058, point 11), finds every point again. Phase 8 has to build that rule, not only the
    match by name that ARCHITECTURE.md describes (m1).
@@ -521,7 +531,7 @@ from the exact one (m and rad):
 
   The first world twice in release and once in debug: the same file, byte for byte. **Nothing I
   could measure depends on the order of the trees.** Fault o20 (no rebuild at all) is caught by
-  the locked test, which counts the rebuilds.
+  the locked test `at_06_07_saved_around_a_rebuild`.
 - A world of 1,500 bodies in the same room answered `CapacityExceeded { kind: Pairs, needed:
   79361 }`: my world was too dense for the room of 65,536 pairs. A named refusal, as it should be.
 
@@ -575,8 +585,8 @@ from the exact one (m and rad):
 `cargo run --release --locked -q -p phys_bench -- contacts --blocks <folder> --out <file>`,
 three sittings (`speed-1.csv`, `speed-2.csv`, `speed-3.csv`), on this PC (Ryzen 5 5600X, one
 thread), nothing else of mine running. The block files were written anew with
-`tools/comparison/contacts/blocks.py` and are the same as the build's, byte for byte (4 of 16
-compared). Median of the three sittings, and in brackets the least time of all passes, as in
+`tools/comparison/contacts/blocks.py` and are the same as the build's copies in
+`tools/comparison/target/blocks`, byte for byte (16 of 16). Median of the three sittings, and in brackets the least time of all passes, as in
 BENCHMARKS.md 13:
 
 | Limit of D-061 (least time) | Measured now | BENCHMARKS.md 13 |
@@ -585,7 +595,7 @@ BENCHMARKS.md 13:
 | a pair of boxes that touch: 1.0 microseconds | **0.85 (0.83)** | 0.92 (0.83) |
 | a pair of 64-corner hulls that touch: 7 microseconds | **5.40 (5.31)** | 5.65 (5.38) |
 
-All three limits hold. The least times are within 2% of the build's, the medians 6% to 8% lower
+All three limits hold. The least times are within 2% of the build's, the medians 4% to 8% lower
 (a quieter PC). The numbers of BENCHMARKS.md 13 are true. Section 12 of BENCHMARKS.md (steps
 of 10,000 boxes) was NOT RUN by me.
 
@@ -602,8 +612,8 @@ of 10,000 boxes) was NOT RUN by me.
 | S12 Casts along an arrow | 150 | The pale copy stands at the thin wall, the normal points back along the arrow, "81 of 81 casts meet something", the white balls before the wall make a straight line without a gap |
 
 **The window:** started once (`sandbox_desktop.exe`, title "Physics sandbox", 1440 x 860). It
-opens and shows S1 running. F8, F9, F10, F11 and F12 each opened S8, S9, S10, S11 and S12
-(`pictures/window-F8.png` to `window-F12.png`). I sent the keys to that window as key messages
+opens (`pictures/window-start.png`). F8, F9, F10, F11 and F12 each opened S8, S9, S10, S11 and
+S12 (`pictures/window-F8.png` to `window-F12.png`). I sent the keys to that window as key messages
 from a script; I did not press them on a keyboard, and I saw still pictures, not motion.
 
 ## 11. Are the documents true? (item 11)
@@ -659,7 +669,7 @@ Lock code: 74591cdeb2cd
 
 | Job | Result |
 |---|---|
-| `checks` on ubuntu-latest, debug and release | success, success |
+| `checks` on ubuntu-latest, debug and release (each debug job also builds for wasm32 and uploads the hash files) | success, success |
 | `checks` on windows-latest, debug and release | success, success |
 | `checks` on macos-latest, debug and release | success, success. The debug job got no machine at first and was started again by the workflow's own rerun (run 52382107246) |
 | every system got a machine | success |
@@ -683,8 +693,10 @@ Lock code: 74591cdeb2cd
 - Triangles: there are none yet. The thinnest shapes I had are hulls of 0.1 mm.
 - The four functions from several threads at once. They are pure functions of their inputs, by
   reading.
-- Whether every one of the 83 + 87 pairs of the limit in m1 has a right direction: I looked at
-  the worst of each list.
+- Whether every one of the 83 contacts and 87 casts of the limit in m1 has a right direction. I
+  looked at the worst contacts of the lists. The casts are put there by the size of the overlap
+  alone (under 4e-6 of the large shape), which a direction off by a few millionths of a radian
+  explains; I did not look at each.
 
 ## 14. Slips of this run
 
@@ -697,8 +709,8 @@ Lock code: 74591cdeb2cd
    went on, as the rule for a refusal by one's own slip says.
 3. **A wrong measure of my own, pushed in the second part of this file.** My oracle took the
    engine's `f32` normal as it is. Its length is 1 give or take 6e-8, and my check measured the
-   centres with that length and the radii without. With a ball of 50 m that is 3e-6 m, more than
-   the 0.1% of a 1 mm shape that the check allowed. It also counted a right direction on a
+   centres with that length and the radii without. With a ball of 48 m that is over a micrometre,
+   more than the 0.1% of a 1 mm shape that the check allowed. It also counted a right direction on a
    100 m shape as wrong. So "189 contacts and 149 casts" was too many. The measure now uses the
    unit normal, an angle to the true direction (with `atan2`, not `acos`), and a second limit
    by the size of the large shape. Both runs were done again; the numbers above are the new
@@ -707,7 +719,10 @@ Lock code: 74591cdeb2cd
 4. A first version of my own resting test called the engine wrong where a shape sunk 1 mm into
    a plate of 1 mm has its short way out through the other side. The engine was right; the test
    was repaired before any number of it was written here.
-5. NOTES.md belongs to the build run and is not rewritten by a review. This file is the report
+5. The fault runs of sections 1 and 4 were made before slip 3 was found. What they say of the
+   tests is not touched by it. What they say of my oracle is used only as "saw it" or "did not
+   see it", against the run without a fault under the same measure.
+6. NOTES.md belongs to the build run and is not rewritten by a review. This file is the report
    of this run, and its slips are here.
 
 My scratch files outside the project (the oracle, the scripts, the clone) were written and
@@ -718,16 +733,34 @@ edited with shell and Python. Project files only with the Edit and Write tools.
 - **The rank of M1.** It is rare and outside what the tests cover. I rank it major because it is
   silent and because of what Phase 7 brings. You may rank it otherwise.
 - That all six contacts of M1 are this way out. One was shown by a debug print; the other five
-  have a distance that no proven end can have (3% to 2,180% too large), which is a sign and not a
-  print.
-- Whether the right repair of M1 costs time on the pairs of a box and a hull, where 65% of the
-  mixed block's time goes.
+  have a distance that no proven end can have (0.3% to 2,180% too large), which is a sign and
+  not a print.
+- Whether the right repair of M1 costs time. I did not build it.
 - How much a real stack moves from tick to tick while it settles: that decides how much of
   section 5, point 1, a game will see.
 
 ## 16. End of this run
 
-- Gate check at the end: see the last lines of this section in the last commit.
+`python tools/gate/gate.py check --phase 6 --type gate`, alone, Unity closed, on commit `729c2f0`
+(engine code and tests as in the lock commit; this file was still being corrected in the work
+tree while it ran, and nothing else):
+
+```
+  running format: cargo fmt --all --check
+  running clippy: cargo clippy --workspace --all-targets --locked -- -D warnings
+  running workspace-tests: cargo test --workspace --exclude phys_acceptance --locked --no-fail-fast
+  running acceptance-debug: cargo test -p phys_acceptance --locked --no-fail-fast
+  running acceptance-release: cargo test -p phys_acceptance --release --locked --no-fail-fast
+  running unity-tests: python -P integrations/unity/run_tests.py
+  running core-metadata: cargo metadata --format-version 1 --no-deps
+
+VERDICT: GREEN
+  [warn] 47 code markers to read (see the marker list)
+Lock code: 74591cdeb2cd
+```
+
+- The check was not run again on the last commit, which differs from `729c2f0` in this file and
+  in the head of `docs/STATUS.md` alone.
 - CI of the last commit: reported to you in the closing message; it cannot be in the commit
   that it runs on.
 
@@ -736,14 +769,14 @@ edited with shell and Python. Project files only with the Edit and Write tools.
 For choosing who builds Phase 7.
 
 - **Serious faults: one** (M1), in about 6,500 lines of `narrow/` (its unit tests included), and
-  it needs shapes outside the tests to show. No fake geometry, no clamps, no hidden fallback, no test touched:
-  I looked for each. Both tests that the build called wrong were wrong, and it stopped and said
+  it needs shapes outside the tests to show. I found no fake geometry, no clamp, no hidden fall
+  back and no touched test. Both tests that the build called wrong were wrong, and it stopped and said
   so instead of bending the engine or the test. It reported OVER BUDGET itself. Every number of
   its notes that I measured again is true.
 - **The code is clear.** Each file says in its head what it does, where it comes from and how
   it ends. Names are plain, constants have a reason next to them, and the unit tests (287) hold
-  things the locked tests do not (three of my faults were caught only by them). I could find the
-  cause of M1 in an afternoon because the three endings of the search are named.
+  things the locked tests do not (three of my faults were caught only by them). The cause of M1
+  was quick to find because the endings of the search have names.
 - **Where it was weaker.** The search got an ending without a proof under the name of the
   proven one: that is the one slip in the design, and every caller trusts the name. Its hard
   pairs stop where AT-06-01 stops, at 1,000 to 1 and at needles of 1 to 50, also in the unit test

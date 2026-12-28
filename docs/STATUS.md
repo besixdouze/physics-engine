@@ -9,7 +9,7 @@
   is `docs/phases/phase-06/P06-gate-REVIEW.md`. **Verdict: FAIL, no blocker, one major finding.** No engine
   code, no test and no locked file was changed. Lock code 74591cdeb2cd, 112 files, 107 tests.
   - **M1, major:** the search for the closest points can stop without its proof and still say "apart"
-    (`narrow/closest.rs`). No flag, no counter. 6 contacts of 2,000,000 with a normal 1 to 30 degrees off (sizes
+    (`narrow/closest.rs`). No flag, no counter. 6 contacts of 2,000,000 with a normal 0.9 to 30 degrees off (sizes
     of 10,000 to 1 and more); 9 casts of 560,000 with a normal that does not part the shapes, up to 66 degrees
     off (needles and plates thinner than 1 to 100, or shapes under 1 mm); 3 casts late. None in the sizes
     that the tests draw. Gate item G6.3 and `MATH.md` 6.9 ask that such an ending says so.
@@ -18,7 +18,8 @@
     neither is easier; 11 of 18 new faults fail a locked test, 3 more a unit test, 4 pass (named in the file);
     debug and release give the same bits; save and restore around rebuilds change nothing; 10,000,000 inputs
     of any bits: no panic, no heap; the three limits of D-061 hold (2.18 ms, 0.83 and 5.31 microseconds by the
-    least time); gate check `--phase 6 --type build` GREEN; CI green on three systems with equal Phase 6 hashes.
+    least time); gate check `--phase 6 --type build` GREEN on the lock commit and `--type gate` GREEN at the
+    end of the run; CI green on three systems with equal Phase 6 hashes.
   - **For Phase 8** (section 5 of the file): equal shapes exactly on each other change the names of their points
     in 9 ticks of 10 once the pose moves by 1e-6 m a tick (K29 is too mild); a face with more than four corners
     on its equal also moves a point to another corner in half of the ticks.
