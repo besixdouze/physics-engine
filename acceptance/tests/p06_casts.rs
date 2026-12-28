@@ -11,7 +11,7 @@ mod p06;
 
 use p03::num::*;
 use p03::rng::{Rng, SEEDS, seeds};
-use p06::distance::{Touch, first_touch, gap};
+use p06::distance::{Touch, core_distance, first_touch, gap};
 use p06::engine::{Pair, v3};
 use p06::on_all_processors;
 use p06::shapes::*;
@@ -460,13 +460,35 @@ fn at_06_05_casts() {
 
 /// The normal of the touch, from the one shape to the other, if it is one direction: the oracle's
 /// overlap a millionth of a metre after `t`, or the line between the centres and axes of round
-/// shapes. `None` where a corner meets a corner, or a face is as good as the one beside it.
+/// shapes at the touch. `None` where a corner meets a corner, or a face is as good as the one beside it.
 fn one_normal(throw: &Throw, t: f64, n: V3) -> Option<V3> {
     let (a, b) = (throw.at(t), &throw.b);
     if (a.shape.poly().is_none() || b.shape.poly().is_none())
-        && let Some(core) = p06::distance::core_distance(&a, b)
+        && let Some(core) = core_distance(&a, b)
         && core.distance > 1.0e-4
     {
+        // `t` is an `f32` that was rounded down, so it is some micrometres before the touch. Next to an
+        // axis 0.2 mm away that turns this line by a degree. The steps are small because a thin shape can
+        // be through the other one in less than `EARLY`.
+        let touch = |t: f64| gap(&throw.at(t), b).distance == 0.0;
+        let (mut free, mut met) = (t, t);
+        while met < t + EARLY + STEP && !touch(met) {
+            free = met;
+            met += 0.25 * STEP;
+        }
+        let core = if met > t && touch(met) {
+            for _ in 0..40 {
+                let middle = 0.5 * (free + met);
+                if touch(middle) {
+                    met = middle;
+                } else {
+                    free = middle;
+                }
+            }
+            core_distance(&throw.at(free), b)?
+        } else {
+            core
+        };
         return core.unique.then(|| unit(sub(core.on_b, core.on_a)));
     }
     let closing = dot(throw.motion, n);

@@ -355,7 +355,9 @@ fn at_06_01_every_pair_against_the_oracle() {
 // Catches: a division by the length of the axis; a capsule of that kind that touches nothing; two
 // points at one place.
 // Negative check (N-oracle): the same capsule with a cylinder of a hundredth of its radius goes
-// through the same rule, and it must be refused most of the time.
+// through the same rule. It must be refused every time that the oracle's own distance or depth of the
+// two is another one, and that is so for most pairs. (Where a sphere touches the side of the capsule, or
+// two centres are one place, the longer one rightly has the same answer.)
 #[test]
 fn at_06_01_a_capsule_with_no_cylinder_is_a_sphere() {
     /// Pairs of one kind, one order and one case, for each seed.
@@ -372,7 +374,7 @@ fn at_06_01_a_capsule_with_no_cylinder_is_a_sphere() {
             seed,
             0x0601_0008 << 32 | (kind << 1 | usize::from(turned)) as u64,
         );
-        let (mut touching, mut hits_of_casts, mut refused) = (0, 0, 0);
+        let (mut touching, mut hits_of_casts, mut refused, mut told_apart) = (0, 0, 0, 0);
         for (case, index) in CASES.iter().flat_map(|c| (0..PAIRS).map(move |k| (*c, k))) {
             let (ball, other) = pair(&mut rng, (Kind::Sphere, KINDS[kind]), case, index);
             let radius = ball.radius();
@@ -407,16 +409,36 @@ fn at_06_01_a_capsule_with_no_cylinder_is_a_sphere() {
             );
             touching += usize::from(want.2.count > 0);
             hits_of_casts += usize::from(want.3.status == CastStatus::Hit);
-            refused += usize::from(want != all(&capsule(0.01 * radius)));
+            let long = capsule(0.01 * radius);
+            let is_refused = want != all(&long);
+            refused += usize::from(is_refused);
+            // The gap, or the depth below zero. The answers are `f32`, so a difference of a few of its
+            // steps need not show in them.
+            let [short, longer] = [&ball, &long].map(|round| match truth(round, &other) {
+                Truth::Apart(gap) => gap,
+                Truth::Overlapping { depth, .. } => -depth,
+            });
+            if (short - longer).abs() > 4.0 * ulp32(short) {
+                told_apart += 1;
+                assert!(
+                    is_refused,
+                    "N-oracle: seed {seed:#x}, {:?}, {case:?}, pair {index}: a longer capsule passes, \
+                     but the oracle says {short} and {longer}\n{ball:?}\n{other:?}",
+                    KINDS[kind]
+                );
+            }
         }
-        (touching, hits_of_casts, refused)
+        (touching, hits_of_casts, refused, told_apart)
     });
     let each = CASES.len() * PAIRS;
-    println!("AT-06-01, capsules with no cylinder: of {each}: [touch, hit, refused] {found:?}");
-    for (touching, hits_of_casts, refused) in found {
+    println!(
+        "AT-06-01, capsules with no cylinder: of {each}: [touch, hit, refused, told apart] {found:?}"
+    );
+    for (touching, hits_of_casts, refused, told_apart) in found {
         assert!(
-            touching * 3 > each && hits_of_casts * 6 > each && refused * 10 > each * 9,
-            "N-oracle: {touching} touch, {hits_of_casts} casts hit, {refused} of {each} refused"
+            touching * 3 > each && hits_of_casts * 6 > each && told_apart * 4 > each * 3,
+            "N-oracle: {touching} touch, {hits_of_casts} casts hit, {refused} of {each} refused, \
+             {told_apart} told apart by the oracle"
         );
     }
 }

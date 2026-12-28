@@ -95,7 +95,8 @@ jobs:
       # The tests of AT-03-09 wrote one file each in the test step above
       # (at_03_09_same_hashes_run_against_run in acceptance/tests/p03_determinism.rs, and
       # at_03_09_same_hashes_run_against_run_on_the_scenes_of_phase_4 in p04_determinism.rs,
-      # ..._of_phase_5 in p05_determinism.rs: the last through the C interface).
+      # ..._of_phase_5 in p05_determinism.rs, through the C interface, and ..._on_the_pairs_of_phase_6
+      # in p06_determinism.rs, which hashes what the narrow-phase returns).
       # The step runs after a failure too, and fails if there is no file at all. One that is
       # missing among others is found by the job `hashes`.
       - name: Upload the state hashes
@@ -107,6 +108,7 @@ jobs:
             target/tmp/p03-hashes-*.txt
             target/tmp/p04-hashes-*.txt
             target/tmp/p05-hashes-*.txt
+            target/tmp/p06-hashes-*.txt
           if-no-files-found: error
 
       - name: Build for wasm32
@@ -285,7 +287,7 @@ jobs:
           SYSTEMS = ["windows-x86_64", "linux-x86_64", "macos-aarch64"]
           BUILDS = ["debug", "release"]
           # One family of files for each phase whose scenes are hashed (docs/ROADMAP.md E5).
-          FAMILIES = ["p03-hashes", "p04-hashes", "p05-hashes"]
+          FAMILIES = ["p03-hashes", "p04-hashes", "p05-hashes", "p06-hashes"]
           # AT-03-09 names four platforms. This workflow builds wasm32 and has no test runner for it.
           NOT_RUN = ["wasm32, debug and release: built by the checks job, never run (no test runner in CI)"]
           # Systems and builds that got no machine in this try, such as macos-aarch64-debug.
