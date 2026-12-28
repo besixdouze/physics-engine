@@ -28,7 +28,7 @@ pub struct Capacities {
 /// default shape capacity.
 ///
 /// `World::new` takes all room at once. For these numbers it is 3,047,424 bytes for the
-/// body and shape arrays and 3,178,456 bytes for the broad-phase, about 6.2 MB together (a
+/// body and shape arrays and 3,637,208 bytes for the broad-phase, about 6.7 MB together (a
 /// unit test of `world.rs` holds both numbers).
 impl Default for Capacities {
     fn default() -> Self {

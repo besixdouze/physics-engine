@@ -27,6 +27,11 @@ use phys_math::{Aabb, Quat, Vec3, WideAabb};
 #[cfg(test)]
 mod tests;
 
+/// The trees are arranged anew in every tick whose number this divides (`MATH.md` 5.3; D-056 has
+/// what ten costs and gives). The tick number and nothing else starts it, so there is no counter
+/// that a restore could bring out of step.
+const ARRANGE_EVERY: u64 = 10;
+
 /// One candidate pair of a step: two shapes of different bodies with `a.index() <
 /// b.index()` (`MATH.md` 5.3). Its key is `(a.index() << 32) | b.index()`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,7 +243,14 @@ impl World {
     /// Stage 1 (`ARCHITECTURE.md` 5): finds every candidate pair and sorts the keys. It
     /// reads state and writes scratch only. If there are more pairs than room, it goes on
     /// counting, and the step is refused with the exact number needed (section 8).
+    ///
+    /// In every tick that [`ARRANGE_EVERY`] divides it first arranges the trees anew. They are not
+    /// state, so this is no exception to "writes scratch only": a step that is refused after it
+    /// leaves a world in which nothing that can be asked is different.
     pub(crate) fn find_pairs(&mut self) -> Result<(), PhysError> {
+        if self.tick.is_multiple_of(ARRANGE_EVERY) {
+            self.arrange_trees();
+        }
         let seconds = f64::from(self.substep) * f64::from(self.config.substeps);
         let hulls = self.assets.hulls();
         let (shapes, hot, cold) = (&self.shapes[..], &self.hot[..], &self.cold[..]);
@@ -441,22 +453,29 @@ impl World {
         }
     }
 
-    /// Builds both trees again from the state, in ascending shape index, each shape with
-    /// the box that is used (the top of this file).
+    /// Cuts the leaves of both trees in halves again (`MATH.md` 5.3, D-056). No box changes.
+    fn arrange_trees(&mut self) {
+        let (shapes, hot) = (&self.shapes[..], &self.hot[..]);
+        self.broad.trees.arrange(|shape| {
+            let body = shapes[shape as usize].body;
+            group_of(hot[body as usize].body_type())
+        });
+    }
+
+    /// Builds both trees again from the state, each shape with the box that is used (the top of
+    /// this file), arranged as a step arranges them.
     pub(crate) fn build_trees(&mut self) {
         let hulls = self.assets.hulls();
-        self.broad.trees.clear();
-        for (slot, record) in self.shapes.iter().enumerate() {
+        let (shapes, hot, cold) = (&self.shapes[..], &self.hot[..], &self.cold[..]);
+        self.broad.trees.build(shapes.len(), |slot| {
+            let record = &shapes[slot as usize];
             let body = record.body as usize;
-            let (Some(hot), true) = (self.hot.get(body), record.in_use) else {
-                continue;
-            };
+            let hot = hot.get(body).filter(|_| record.in_use)?;
             let pose = (hot.position, hot.orientation);
-            let needed = reach(record, &self.cold[body], pose, hulls);
-            let group = group_of(hot.body_type());
+            let needed = reach(record, &cold[body], pose, hulls);
             let used = refitted(record.aabb, &needed);
-            self.broad.trees.insert(group, slot as u32, used);
-        }
+            Some((group_of(hot.body_type()), used))
+        });
     }
 
     /// The room [`World::save_trees`] needs in a snapshot's trees. It changes nothing they
@@ -581,8 +600,9 @@ impl World {
         count as u32
     }
 
-    /// Builds the broad-phase trees again from the stored boxes, in ascending shape index.
-    /// It changes no result: the trees' shape is not state (`MATH.md` 5.3; AT-04-02).
+    /// Builds the broad-phase trees again from the stored boxes. It changes no result: the trees'
+    /// shape is not state (`MATH.md` 5.3; AT-04-02). A step arranges the trees anew by itself, in
+    /// every tenth tick, so no host has to call this to keep them good.
     pub fn rebuild_broadphase(&mut self) -> Result<(), PhysError> {
         self.usable()?;
         self.build_trees();

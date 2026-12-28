@@ -1302,15 +1302,16 @@ mod tests {
     fn the_default_capacities_take_the_room_their_comment_says() {
         // The two numbers in `config.rs`: the five state arrays of `World::new` (2,654,208
         // bytes in Phase 3, D-038; a shape record has 24 bytes more since it holds its
-        // box), and the room of the broad-phase. A record that grows changes these numbers,
-        // and then that text.
+        // box), and the room of the broad-phase (3,178,456 bytes in Phase 4; since Phase 6 the
+        // trees have room to arrange their leaves: a number and a box of six, 28 bytes, for each
+        // of 16,384 shapes). A record that grows changes these numbers, and then that text.
         let capacities = Capacities::default();
         let body = size_of::<BodyHot>() + size_of::<BodyCold>() + size_of::<u32>();
         let shape = size_of::<ShapeRecord>() + size_of::<u32>();
         let bytes = capacities.bodies as usize * body + capacities.shapes as usize * shape;
         assert_eq!(bytes, 3_047_424);
         let world = World::new(&WorldConfig::default()).expect("a world");
-        assert_eq!(world.broad.room_bytes(), 3_178_456);
+        assert_eq!(world.broad.room_bytes(), 3_178_456 + 16_384 * 28);
     }
 
     #[test]

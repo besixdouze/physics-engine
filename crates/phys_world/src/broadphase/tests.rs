@@ -946,6 +946,97 @@ fn a_restore_copies_the_trees_that_were_saved() {
     assert!(unlike_a_rebuild > 8, "{unlike_a_rebuild} of 16");
 }
 
+/// The trees of a world, node for node, without the links from the shapes. That list is as long as
+/// the highest slot that was ever in a tree, which a world from an image does not know.
+fn nodes(world: &World) -> String {
+    let all = trees(world);
+    let (nodes, _) = all.split_once(", leaf_of").expect("the name of the field");
+    nodes.to_string()
+}
+
+#[test]
+fn a_world_from_an_image_has_the_same_trees_after_the_next_tick_that_arranges_them() {
+    // `MATH.md` 5.3, D-058 point 1. No result shows the arrangement of a tree, and none may; so
+    // only this test sees that nothing but the tick number starts it and nothing but the shapes
+    // and their boxes go into it. Many shapes stand on one place, so that centres are equal: there a
+    // builder that breaks ties by node number gives the two worlds different trees.
+    let (mut other_before, mut looks) = (0, 0);
+    for seed in 60..72u64 {
+        let mut random = Random(seed);
+        let mut world = world_with(20_000);
+        let mut bodies: Vec<BodyHandle> = (0..30)
+            .map(|_| add_body(&mut world, &mut random, 3.0))
+            .collect();
+        for k in 0..20u32 {
+            let body_type = [BodyType::Static, BodyType::Kinematic][k as usize % 2];
+            let position = v((k / 7) as f32, 0.0, 0.0);
+            let desc = BodyDesc {
+                body_type,
+                position,
+                ..BodyDesc::default()
+            };
+            let body = world.create_body(&desc).expect("room");
+            world
+                .create_shape(body, &ShapeDesc::default())
+                .expect("room");
+        }
+        let first = 1 + random.below(18);
+        while world.tick() < first {
+            world.step().expect("a tick");
+            random_command(&mut world, &mut random, &mut bodies);
+        }
+        let mut loaded = {
+            let mut table = AssetTable::new(2).expect("a table");
+            table.register_hull(HULL, &hull_points()).expect("a hull");
+            let capacities = world.config().capacities;
+            World::read_image(&image(&world), &table, &capacities).expect("its image")
+        };
+        let mut arranged = false;
+        while world.tick() < first + 25 {
+            looks += u32::from(!arranged);
+            other_before += u32::from(!arranged && nodes(&loaded) != nodes(&world));
+            arranged |= world.tick().is_multiple_of(ARRANGE_EVERY);
+            assert_eq!(world.step(), loaded.step());
+            if arranged {
+                assert_eq!(nodes(&loaded), nodes(&world), "tick {}", world.tick());
+            }
+            // The same commands for both.
+            let (at, list) = (random.0, bodies.clone());
+            random_command(&mut world, &mut random, &mut bodies);
+            let (mut again, mut list) = (Random(at), list);
+            random_command(&mut loaded, &mut again, &mut list);
+            if arranged {
+                assert_eq!(nodes(&loaded), nodes(&world), "tick {}", world.tick());
+            }
+        }
+        assert!(arranged);
+        assert_eq!(loaded.state_hash(), world.state_hash());
+    }
+    // The two are other trees before that, or this test would show nothing.
+    assert!(other_before * 10 > looks * 9, "{other_before} of {looks}");
+}
+
+#[test]
+fn the_trees_are_arranged_in_every_tenth_tick_and_in_no_other() {
+    let mut random = Random(5);
+    let mut world = world_with(20_000);
+    for _ in 0..40 {
+        add_body(&mut world, &mut random, 4.0);
+    }
+    for _ in 0..35 {
+        let (tick, before, held) = (world.tick(), trees(&world), boxes(&world));
+        world.find_pairs().expect("room");
+        assert_eq!(boxes(&world), held, "a box changed");
+        let expected = tick % 10 == 0;
+        assert_eq!(trees(&world) != before, expected, "tick {tick}");
+        // A second look for pairs in the same tick, as after a refused step, changes nothing more.
+        let once = trees(&world);
+        world.find_pairs().expect("room");
+        assert_eq!(trees(&world), once);
+        world.step().expect("a tick");
+    }
+}
+
 const KINDS: [CapacityKind; 4] = [
     CapacityKind::Bodies,
     CapacityKind::Shapes,

@@ -1,0 +1,45 @@
+# phys_bench step
+# arguments: step --out docs/benchmarks/raw/p06-2026-12-28-step-before-trees.csv --note "cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)" --note "memory: 34262806528 bytes" --note "os: Microsoft Windows 11 Home Single Language 10.0.26300, power plan High performance" --note "rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file" --note "commit a077ea5, working tree clean when the program was built; before the trees are arranged anew (D-056)" --note "command: phys_bench.exe of cargo build --release --locked -p phys_bench, then: phys_bench step --out docs/benchmarks/raw/p06-2026-12-28-step-before-trees.csv, with these notes"
+# os: windows, arch: x86_64
+# build: release
+# RUSTFLAGS in the environment of this run: (not set)
+# threads: 1 (the engine has no threads yet)
+# image format version 3, determinism version 3, engine version 3 (read from the header of an image this run wrote)
+# note (as given on the command line): cpu: AMD Ryzen 5 5600X 6-Core Processor (6 cores, 12 logical)
+# note (as given on the command line): memory: 34262806528 bytes
+# note (as given on the command line): os: Microsoft Windows 11 Home Single Language 10.0.26300, power plan High performance
+# note (as given on the command line): rustc 1.100.1 (20ddd0171 2026-11-25), cargo release profile with its defaults, no RUSTFLAGS, no cargo config file
+# note (as given on the command line): commit a077ea5, working tree clean when the program was built; before the trees are arranged anew (D-056)
+# note (as given on the command line): command: phys_bench.exe of cargo build --release --locked -p phys_bench, then: phys_bench step --out docs/benchmarks/raw/p06-2026-12-28-step-before-trees.csv, with these notes
+# every timing: 100 calls that are not timed, then 1000 samples timed one by one, 5 runs. median_ns and p99_ns are nearest-rank values of one run's samples
+# the row with run = median-of-5: median_ns is the median of the 5 medians, min_median_ns and max_median_ns are their spread, p99_ns is the median of the 5 p99, worst_ns is the worst sample of all runs
+bench,case,size,run,samples,median_ns,p99_ns,worst_ns,min_median_ns,max_median_ns,per_item_ns,over_16_7_ms,awake_min,awake_max,refused,bytes
+# step: one sample is one World::step() of a world of `size` dynamic bodies in free flight: a sphere, a box, a capsule and a hull in turn, every fifth with a second shape, every third with damping; 60 Hz, 4 substeps, gravity on
+# step: before every tick, outside the timing, every tenth body gets a force off its centre and a torque
+# step: nothing collides yet and nothing falls asleep. awake_min and awake_max are the fewest and the most bodies that a timed tick simulated. refused counts the timed steps that returned an error; their time is in the samples
+# step: the scene is the one of the Phase 3 results; since Phase 4 the step also finds the candidate pairs and keeps the boxes
+# step: per_item_ns is the median over (bodies x substeps)
+step,World::step,100,1,1000,98800,182500,258800,,,247.000,0,100,100,0,
+step,World::step,100,2,1000,99100,148400,362600,,,247.750,0,100,100,0,
+step,World::step,100,3,1000,97800,145900,192900,,,244.500,0,100,100,0,
+step,World::step,100,4,1000,98400,160000,256100,,,246.000,0,100,100,0,
+step,World::step,100,5,1000,97300,145500,195100,,,243.250,0,100,100,0,
+step,World::step,100,median-of-5,5000,98400,148400,362600,97300,99100,246.000,0,100,100,0,
+step,World::step,200,1,1000,234600,339200,504600,,,293.250,0,200,200,0,
+step,World::step,200,2,1000,235400,353200,428200,,,294.250,0,200,200,0,
+step,World::step,200,3,1000,236400,346200,446700,,,295.500,0,200,200,0,
+step,World::step,200,4,1000,236700,351000,614000,,,295.875,0,200,200,0,
+step,World::step,200,5,1000,233500,339200,418100,,,291.875,0,200,200,0,
+step,World::step,200,median-of-5,5000,235400,346200,614000,233500,236700,294.250,0,200,200,0,
+step,World::step,500,1,1000,840700,1056800,1379200,,,420.350,0,500,500,0,
+step,World::step,500,2,1000,849100,1081400,1181800,,,424.550,0,500,500,0,
+step,World::step,500,3,1000,853700,1074100,1367900,,,426.850,0,500,500,0,
+step,World::step,500,4,1000,861600,1109300,1533500,,,430.800,0,500,500,0,
+step,World::step,500,5,1000,851100,1067300,1312400,,,425.550,0,500,500,0,
+step,World::step,500,median-of-5,5000,851100,1074100,1533500,840700,861600,425.550,0,500,500,0,
+step,World::step,1000,1,1000,1981000,2876400,7281600,,,495.250,0,1000,1000,0,
+step,World::step,1000,2,1000,1986300,2459400,2610900,,,496.575,0,1000,1000,0,
+step,World::step,1000,3,1000,1971500,2328200,2694300,,,492.875,0,1000,1000,0,
+step,World::step,1000,4,1000,1976900,2859300,5140500,,,494.225,0,1000,1000,0,
+step,World::step,1000,5,1000,1984200,2578900,2908700,,,496.050,0,1000,1000,0,
+step,World::step,1000,median-of-5,5000,1981000,2578900,7281600,1971500,1986300,495.250,0,1000,1000,0,
