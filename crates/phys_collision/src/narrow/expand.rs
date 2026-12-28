@@ -1,0 +1,570 @@
+//! The expanding polytope (EPA; `docs/spec/MATH.md` 6.8): the least depth of two polytopes that
+//! overlap, and its direction.
+//!
+//! The cores overlap where the origin is inside the convex body `A - B`, and the least depth is the
+//! distance from the origin to the nearest face of that body. The method keeps a polytope of corners
+//! of `A - B`, so it is inside it. It takes the face whose plane is nearest to the origin and asks for
+//! the corner of `A - B` that is farthest out along its normal. If there is none beyond the plane, the
+//! face is a face of `A - B`, and no other one is nearer. Else the corner joins the polytope.
+//!
+//! **Source:** the documentation of the class `EPAPenetrationDepth` of Jolt Physics (VERIFIED, opened
+//! on 2026-12-27): with a new corner "remove all faces that are facing the new point and create new
+//! triangles to fill up the hole". It names G. van den Bergen, "Proximity Queries and Penetration
+//! Depth Computation on 3D Game Objects", GDC 2001, as the origin and says that this step departs from
+//! it. The text of 2001 could not be opened: UNVERIFIED. Written here from the mathematics; no code
+//! was taken.
+//!
+//! **What differs here.** The offset of a face from the origin has a sign, so the first tetrahedron
+//! need not have the origin in it: a face with the origin outside has the least offset, and the
+//! polytope grows that way first. So it does not need what the distance search ended with.
+//!
+//! **How it ends.** With an answer that was measured again on the two shapes, or with a [`Failed`].
+//! Then the caller takes the separating axes, and counts it.
+
+use super::axes::Axis;
+use super::pair::{Difference, Pair, TOUCH};
+use crate::vector::{AXES, V3, ZERO, cross, dot, length, negated, square_to, sub, unit};
+
+/// The most corners that join the first four.
+const EPA_MAX_ITER: usize = 96;
+
+/// The search ends where the next corner is beyond the plane by no more than this share of the size.
+const EPA_REL_EPS: f64 = 1.0e-11;
+
+/// The depth measured again has to be the depth of the face, to this share of the size.
+const EPA_CHECK: f64 = 1.0e-9;
+
+/// A triangle whose height is less than this share of the size has no normal worth the name.
+const FLAT: f64 = 1.0e-10;
+
+const MAX_POINTS: usize = 4 + EPA_MAX_ITER;
+
+/// Euler's formula for triangles. Each new corner adds two.
+const MAX_FACES: usize = 2 * MAX_POINTS - 4;
+
+/// Why there is no answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Failed {
+    /// `A - B` is so flat that no four corners make a tetrahedron.
+    NoTetrahedron,
+    /// [`EPA_MAX_ITER`] corners did not do.
+    AtTheLimit,
+    /// The depth measured again is another one, or the surface is no longer closed: a plane was made
+    /// of rounding.
+    Check,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Face {
+    /// Counter-clockwise, seen from outside.
+    corners: [u8; 3],
+    /// The face across the side from corner `k` to the next one.
+    beside: [u8; 3],
+    /// Outward, unit length.
+    normal: V3,
+    /// The plane is `normal . x = offset`. Below zero: the origin is outside.
+    offset: f64,
+}
+
+struct Polytope {
+    points: [Difference; MAX_POINTS],
+    point_count: usize,
+    faces: [Face; MAX_FACES],
+    face_count: usize,
+    size: f64,
+}
+
+/// A side of the hole that a new corner makes: its two corners, and the face behind it.
+#[derive(Clone, Copy)]
+struct Side {
+    to: u8,
+    behind: u8,
+}
+
+const NONE: u8 = u8::MAX;
+
+/// The least depth of the cores of a pair, or why it could not be found this way. Nothing is
+/// allocated.
+pub(super) fn expand(pair: &Pair) -> Result<Axis, Failed> {
+    let mut polytope = Polytope::tetrahedron(pair).ok_or(Failed::NoTetrahedron)?;
+    for _ in 0..EPA_MAX_ITER {
+        let nearest = polytope.nearest();
+        let Face { normal, offset, .. } = polytope.faces[nearest];
+        let corner = pair.support(normal);
+        let depth = dot(corner.w, normal);
+        // A corner that the polytope has already cannot be beyond a face of it. Where it is, the
+        // plane of the face is made of rounding, and asking again would give the same.
+        if depth - offset <= EPA_REL_EPS * pair.size || polytope.has(&corner) {
+            return if (depth - offset).abs() <= EPA_CHECK * pair.size {
+                Ok(Axis { normal, depth })
+            } else {
+                Err(Failed::Check)
+            };
+        }
+        polytope.take_in(nearest, corner).ok_or(Failed::Check)?;
+    }
+    Err(Failed::AtTheLimit)
+}
+
+impl Polytope {
+    /// Four corners of `A - B`: the two ends of the axis on which it is widest, the one farthest from
+    /// the line through them, and the one farthest from the plane through these three. `None` if it
+    /// has no such four.
+    fn tetrahedron(pair: &Pair) -> Option<Polytope> {
+        let flat = FLAT * pair.size;
+        let mut widest = (0.0, None);
+        for axis in AXES {
+            let ends = [pair.support(axis), pair.support(negated(axis))];
+            let width = dot(axis, sub(ends[0].w, ends[1].w));
+            if width > widest.0 {
+                widest = (width, Some(ends));
+            }
+        }
+        let [p, q] = widest.1?;
+        let line = unit(sub(q.w, p.w))?;
+        // Two directions square to the line and to each other, both ways. A corner is at most 45
+        // degrees off one of them, so none is farther than 1.5 times the farthest of these four.
+        let side = square_to(line)?;
+        let other = cross(line, side);
+        let mut farthest = (flat, None);
+        for d in [side, negated(side), other, negated(other)] {
+            let corner = pair.support(d);
+            let far = length(cross(line, sub(corner.w, p.w)));
+            if far > farthest.0 {
+                farthest = (far, Some(corner));
+            }
+        }
+        let r = farthest.1?;
+        let up = unit(cross(sub(q.w, p.w), sub(r.w, p.w)))?;
+        let [above, below] = [up, negated(up)].map(|d| pair.support(d));
+        let height = |c: &Difference| dot(up, sub(c.w, p.w));
+        let s = if height(&above) >= -height(&below) {
+            above
+        } else {
+            below
+        };
+        if height(&s).abs() <= flat {
+            return None;
+        }
+        // Outwards: `p q r` counter-clockwise from the side where `s` is not.
+        let (q, r) = if height(&s) > 0.0 { (r, q) } else { (q, r) };
+        let blank = Face {
+            corners: [0; 3],
+            beside: [0; 3],
+            normal: ZERO,
+            offset: 0.0,
+        };
+        let mut polytope = Polytope {
+            points: [p; MAX_POINTS],
+            point_count: 4,
+            faces: [blank; MAX_FACES],
+            face_count: 4,
+            size: pair.size,
+        };
+        polytope.points[1..4].copy_from_slice(&[q, r, s]);
+        for (index, (corners, beside)) in [
+            ([0, 1, 2], [1, 2, 3]),
+            ([1, 0, 3], [0, 3, 2]),
+            ([2, 1, 3], [0, 1, 3]),
+            ([0, 2, 3], [0, 2, 1]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            polytope.faces[index] = polytope.face(corners, beside)?;
+        }
+        Some(polytope)
+    }
+
+    fn face(&self, corners: [u8; 3], beside: [u8; 3]) -> Option<Face> {
+        let [a, b, c] = corners.map(|k| self.points[usize::from(k)].w);
+        let normal = unit(cross(sub(b, a), sub(c, a)))?;
+        Some(Face {
+            corners,
+            beside,
+            normal,
+            offset: dot(normal, a),
+        })
+    }
+
+    fn has(&self, corner: &Difference) -> bool {
+        let near = TOUCH * self.size;
+        self.points[..self.point_count]
+            .iter()
+            .any(|p| p.a == corner.a && p.b == corner.b || length(sub(p.w, corner.w)) <= near)
+    }
+
+    /// The face with the least offset; of several the lowest number.
+    fn nearest(&self) -> usize {
+        let mut nearest = 0;
+        for (index, face) in self.faces[..self.face_count].iter().enumerate() {
+            if face.offset < self.faces[nearest].offset {
+                nearest = index;
+            }
+        }
+        nearest
+    }
+
+    /// Takes a corner in that is beyond face `from`: the faces that it sees go, and the hole is
+    /// closed with faces to it. `None` if the hole has no simple rim.
+    fn take_in(&mut self, from: usize, corner: Difference) -> Option<()> {
+        // The faces it sees, from neighbour to neighbour.
+        let mut seen = [false; MAX_FACES];
+        let mut list = [0u8; MAX_FACES];
+        seen[from] = true;
+        list[0] = from as u8;
+        let mut count = 1;
+        let mut next = 0;
+        while next < count {
+            let face = self.faces[usize::from(list[next])];
+            next += 1;
+            for (k, behind) in face.beside.into_iter().enumerate() {
+                let index = usize::from(behind);
+                if seen[index] {
+                    continue;
+                }
+                let there = &self.faces[index];
+                let sees = dot(there.normal, corner.w) - there.offset > TOUCH * self.size;
+                // A side that points at the corner makes no triangle with it. The face behind it has
+                // the corner in its plane then, so it goes too, and its other sides are taken.
+                let ends = [face.corners[k], face.corners[(k + 1) % 3]];
+                if sees || self.points_at(ends, corner.w) {
+                    seen[index] = true;
+                    list[count] = behind;
+                    count += 1;
+                }
+            }
+        }
+        // The rim of the hole: from each corner on it to the next.
+        let mut rim = [Side {
+            to: NONE,
+            behind: NONE,
+        }; MAX_POINTS];
+        let (mut sides, mut start) = (0, 0);
+        for &index in &list[..count] {
+            let face = self.faces[usize::from(index)];
+            for (k, behind) in face.beside.into_iter().enumerate() {
+                if seen[usize::from(behind)] {
+                    continue;
+                }
+                let side = &mut rim[usize::from(face.corners[k])];
+                if side.to != NONE {
+                    return None;
+                }
+                *side = Side {
+                    to: face.corners[(k + 1) % 3],
+                    behind,
+                };
+                start = face.corners[k];
+                sides += 1;
+            }
+        }
+        // One round of the rim has two sides more than the hole had triangles.
+        if sides != count + 2 || self.point_count == MAX_POINTS {
+            return None;
+        }
+        let added = self.point_count as u8;
+        self.points[self.point_count] = corner;
+        self.point_count += 1;
+        // The new faces take the numbers of the old ones, and the two next ones.
+        let first_free = self.face_count;
+        let number = |k: usize| {
+            if k < count {
+                list[k]
+            } else {
+                (first_free + k - count) as u8
+            }
+        };
+        self.face_count += 2;
+        let mut at = start;
+        for k in 0..sides {
+            let Side { to, behind } = rim[usize::from(at)];
+            if to == NONE || (to == start) != (k + 1 == sides) {
+                return None;
+            }
+            let after = number((k + 1) % sides);
+            let before = number((k + sides - 1) % sides);
+            let own = number(k);
+            self.faces[usize::from(own)] = self.face([at, to, added], [behind, after, before])?;
+            let there = &mut self.faces[usize::from(behind)];
+            let side = there.corners.iter().position(|c| *c == to)?;
+            there.beside[side] = own;
+            at = to;
+        }
+        Some(())
+    }
+
+    /// Whether the line through two corners goes by a point so near that the three make no triangle.
+    fn points_at(&self, ends: [u8; 2], point: V3) -> bool {
+        let [p, q] = ends.map(|k| self.points[usize::from(k)].w);
+        let way = sub(q, p);
+        length(cross(way, sub(point, p))) <= FLAT * self.size * length(way)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bounds::Frame;
+    use crate::hull::HullAsset;
+    use crate::narrow::axes::polytopes;
+    use crate::narrow::closest::{Ended, closest};
+    use crate::narrow::oracle::{least_overlap, pair};
+    use crate::narrow::{LimitHits, Posed, penetration};
+    use crate::shape::Geometry;
+    use crate::testing::{Rng, Two};
+    use crate::vector::{add, larger, scaled, smaller, wide};
+    use phys_math::{Quat, Vec3};
+
+    /// What makes a pair hard for the expanding polytope.
+    const HARD: [&str; 7] = [
+        "plain",
+        "side by side",
+        "needles and plates",
+        "a thousand to one",
+        "at one place",
+        "just touching",
+        "side by side, turned by next to nothing",
+    ];
+
+    /// Two polytopes that overlap, or touch to rounding.
+    fn hard_pair(rng: &mut Rng, kinds: [usize; 2], hard: usize) -> Two {
+        let sizes = match hard {
+            3 => [rng.size(0.005, 0.05), rng.size(0.5, 5.0)],
+            _ => [rng.size(0.05, 5.0), rng.size(0.05, 5.0)],
+        };
+        let sizes = if rng.below(2) == 0 {
+            sizes
+        } else {
+            [sizes[1], sizes[0]]
+        };
+        let thin = [0.5, 0.5, 0.02, 0.5, 0.2, 0.3, 0.5][hard];
+        let mut two = rng.two(kinds, sizes, thin, ZERO);
+        let small = smaller(sizes[0], sizes[1]);
+        if hard == 1 || hard == 4 && rng.below(2) == 0 {
+            two.b.frame.rows = two.a.frame.rows;
+        }
+        if hard == 6 {
+            let turn = rng.size(1e-16, 1e-4);
+            let [x, y, z] = rng.unit().map(|x| (x * turn) as f32);
+            two.a.frame = Frame::new(Vec3::ZERO, Quat::IDENTITY);
+            two.b.frame = Frame::new(Vec3::ZERO, Quat { x, y, z, w: 1.0 });
+            if kinds == [3, 3] && rng.below(2) == 0 {
+                two.b.geometry = two.a.geometry;
+            }
+        }
+        let way = match hard {
+            4 => ZERO,
+            _ => {
+                // Out along a direction, and back in by the depth.
+                let faces = pair(&two).a.core.faces().expect("a polytope").normals();
+                let n = if hard == 1 || hard == 6 || rng.below(2) == 0 {
+                    faces[rng.below(faces.len())]
+                } else {
+                    rng.unit()
+                };
+                let depth = match hard {
+                    5 => rng.range(0.0, 1e-7),
+                    _ => small * rng.size(1e-6, 1.0),
+                };
+                let side = scaled(cross(n, rng.unit()), small * rng.range(0.0, 0.2));
+                add(scaled(n, pair(&two).overlap(n) - depth), side)
+            }
+        };
+        two.b.frame.origin = two.a.frame.turn(way);
+        two
+    }
+
+    /// 10,000 pairs that overlap, of these two kinds: the depth is that of every separating axis. In
+    /// four parts side by side, each with its own seed: the axes of 64 corners take their time.
+    fn against_the_separating_axes(kinds: [usize; 2], seed: u64) {
+        let failed: usize = std::thread::scope(|scope| {
+            let parts = [0, 1, 2, 3].map(|part| {
+                scope.spawn(move || part_against_the_separating_axes(kinds, 10 * seed + part))
+            });
+            parts
+                .map(|part| part.join().expect("no panic"))
+                .iter()
+                .sum()
+        });
+        // The fall back is for the pairs that nobody builds. It is not the way for these.
+        assert!(failed <= 10, "{failed} without an answer");
+    }
+
+    /// 2,500 of them. Gives the number that had no answer.
+    fn part_against_the_separating_axes(kinds: [usize; 2], seed: u64) -> usize {
+        let mut rng = Rng(seed);
+        let (mut overlapping, mut case) = (0, 0);
+        let mut failed = [0; HARD.len()];
+        let mut worst = [0.0, 0.0];
+        while overlapping < 2_500 {
+            case += 1;
+            let hard = case % HARD.len();
+            let two = hard_pair(&mut rng, kinds, hard);
+            let pair = pair(&two);
+            // The axes take long, and most of the time only say that this pair is apart.
+            if closest(&pair, &mut LimitHits::default()).ended == Ended::Apart {
+                continue;
+            }
+            let faces = [&pair.a.core, &pair.b.core].map(|c| c.faces().expect("a polytope"));
+            let want = polytopes(&pair, faces[0], faces[1]).least().depth;
+            overlapping += 1;
+            match expand(&pair) {
+                Ok(Axis { normal, depth }) => {
+                    let at = format!("case {case}, {}: {depth}, not {want}", HARD[hard]);
+                    // Never more than the least one; and less by what the flat faces of `faces.rs`
+                    // lost of the corners.
+                    let off = (depth - want) / pair.size;
+                    assert!(-1e-6 < off && off < 2.0 * EPA_REL_EPS, "{at}\n{pair:?}");
+                    assert!((length(normal) - 1.0).abs() < 1e-14, "{at}");
+                    let again = pair.overlap(normal);
+                    assert!((again - depth).abs() <= 1e-14 * pair.size, "{at}, {again}");
+                    worst = [smaller(worst[0], off), larger(worst[1], off)];
+                }
+                Err(_) => failed[hard] += 1,
+            }
+        }
+        println!("{kinds:?}: off by {worst:?} of the size; no answer: {HARD:?} {failed:?}");
+        failed.iter().sum()
+    }
+
+    #[test]
+    fn two_hulls_against_the_separating_axes() {
+        against_the_separating_axes([3, 3], 631);
+    }
+
+    #[test]
+    fn a_box_and_a_hull_against_the_separating_axes() {
+        against_the_separating_axes([2, 3], 632);
+    }
+
+    #[test]
+    fn a_hull_and_a_box_against_the_separating_axes() {
+        against_the_separating_axes([3, 2], 633);
+    }
+
+    /// Two hulls that are placed exactly.
+    fn exactly(corners: [&[[f32; 3]]; 2], turn: [f32; 4], origin: V3) -> Two {
+        let frame = |[x, y, z, w]: [f32; 4], origin: V3| {
+            let mut frame = Frame::new(Vec3::ZERO, Quat { x, y, z, w });
+            frame.origin = origin;
+            frame
+        };
+        let hulls = corners.map(|corners| {
+            let points: Vec<Vec3> = corners
+                .iter()
+                .map(|p| Vec3::new(p[0], p[1], p[2]))
+                .collect();
+            HullAsset::build(&points).expect("a hull")
+        });
+        let posed = |slot: u32, frame: Frame| Posed {
+            geometry: Geometry::Hull { slot },
+            frame,
+        };
+        Two {
+            a: posed(0, frame([0.0, 0.0, 0.0, 1.0], ZERO)),
+            b: posed(1, frame(turn, origin)),
+            hulls: hulls.into(),
+        }
+    }
+
+    /// The pair fails here in this way; the caller gets the answer all the same, and one more in the
+    /// count, from `penetration` and nothing else changed.
+    fn falls_back(two: &Two, why: Failed, depth: f64, room: f64) {
+        assert_eq!(expand(&pair(two)), Err(why));
+        let before = LimitHits {
+            distance: 3,
+            cast: 5,
+            fallback: 7,
+            bad_input: 11,
+        };
+        let mut hits = before;
+        let found = penetration(&two.a, &two.b, &two.hulls, &mut hits);
+        let found = found
+            .expect("the numbers are numbers")
+            .expect("they overlap");
+        let want = LimitHits {
+            fallback: 8,
+            ..before
+        };
+        assert_eq!(hits, want, "{why:?}");
+        assert!(!found.limit_hit, "the answer is not worse");
+        assert!(
+            (f64::from(found.depth) - depth).abs() <= room,
+            "{why:?}: {found:?}, not {depth}"
+        );
+        // The first shape is not turned, so its axes are those of the world.
+        let along = pair(two).overlap(wide(found.normal));
+        assert!(
+            (along - depth).abs() <= room,
+            "{why:?}: {along} along {found:?}"
+        );
+    }
+
+    /// Two plates of 2 by 2 metres, 2e-12 thick, the one turned on the other and higher by a quarter
+    /// of that. The way out is up: by the two halves less the height, 1.5e-12.
+    #[test]
+    fn no_tetrahedron_falls_back_and_is_counted() {
+        let t = 1.0e-12f32;
+        let plate: Vec<[f32; 3]> = (0..8)
+            .map(|k| {
+                let side = |bit: i32| if k >> bit & 1 == 1 { 1.0 } else { -1.0 };
+                [side(0), side(1) * t, side(2)]
+            })
+            .collect();
+        let half = f64::from(t);
+        let two = exactly(
+            [&plate, &plate],
+            [0.0, 0.3, 0.0, 1.0],
+            [0.1, 0.5 * half, 0.2],
+        );
+        falls_back(&two, Failed::NoTetrahedron, 1.5 * half, 1e-6 * half);
+        let mut hits = LimitHits::default();
+        let found = penetration(&two.a, &two.b, &two.hulls, &mut hits);
+        let found = found.expect("numbers").expect("they overlap");
+        assert_eq!(found.normal, Vec3::new(0.0, 1.0, 0.0));
+    }
+
+    /// Two balls of 64 corners with one centre: some hundred faces of `A - B` are nearly equally far
+    /// out, and each has to be looked at.
+    #[test]
+    fn the_limit_falls_back_and_is_counted() {
+        let ball: Vec<[f32; 3]> = (0..64)
+            .map(|k| {
+                let y = 1.0 - (2.0 * f64::from(k) + 1.0) / 64.0;
+                let (sin, cos) = phys_math::det::sin_cos(2.4 * k as f32);
+                let r = (1.0 - y * y).sqrt();
+                [r * f64::from(cos), y, r * f64::from(sin)].map(|x| x as f32)
+            })
+            .collect();
+        let two = exactly([&ball, &ball], [0.3, -0.5, 0.2, 0.7], ZERO);
+        let depth = least_overlap(&pair(&two));
+        falls_back(&two, Failed::AtTheLimit, depth, 1e-6);
+    }
+
+    /// A body and its copy, turned by 2e-11: their edges are parallel but for rounding, and `A - B` has
+    /// slivers that are too thin for a plane. Found by trying a million such pairs of bodies with their
+    /// corners on a grid, turned by 1e-5 to 1e-16. Of these 6 in 10,000 fail.
+    #[test]
+    fn a_failed_check_falls_back_and_is_counted() {
+        let body = [
+            [0.75, -0.75, -0.75],
+            [-0.25, -0.75, 0.75],
+            [-0.75, 0.75, 0.75],
+            [-0.75, -0.75, -0.75],
+            [-0.75, 0.75, -0.75],
+            [0.75, 0.75, 0.75],
+        ];
+        let two = exactly(
+            [&body, &body],
+            [-3.8689794e-12, 2.700179e-12, 8.8170304e-12, 1.0],
+            [
+                0.07209415066453484,
+                0.06357805199527736,
+                0.02024101164785109,
+            ],
+        );
+        let depth = least_overlap(&pair(&two));
+        falls_back(&two, Failed::Check, depth, 1e-6);
+    }
+}

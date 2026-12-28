@@ -255,53 +255,11 @@ fn half_length(core: &Core) -> Option<f64> {
 mod tests {
     use super::*;
     use crate::hull::HullAsset;
-    use crate::narrow::LimitHits;
+    use crate::narrow::oracle::{least_overlap, pair};
     use crate::shape::Geometry;
     use crate::testing::{KINDS, Rng, Two};
     use crate::vector::{add, along, larger, length, unit};
     use phys_math::Vec3;
-
-    fn pair(two: &Two) -> Pair<'_> {
-        Pair::new(&two.a, &two.b, 0.0, &two.hulls, &mut LimitHits::default()).expect("a pair")
-    }
-
-    /// The edges of a core, as vectors in the axes of A.
-    fn edges(core: &Core, turned: impl Fn(V3) -> V3) -> Vec<V3> {
-        match core {
-            Core::Point => Vec::new(),
-            Core::Segment(half) => vec![turned([0.0, *half, 0.0])],
-            _ => {
-                let ends = core.faces().expect("a polytope").edges().iter();
-                ends.map(|e| turned(sub(core.corner(e.ends[1]), core.corner(e.ends[0]))))
-                    .collect()
-            }
-        }
-    }
-
-    /// Every axis there is, with nothing pruned, each with every corner of both.
-    fn brute(pair: &Pair) -> f64 {
-        let mut least = f64::INFINITY;
-        let mut try_one = |n: V3| least = smaller(least, pair.overlap(n));
-        if let Some(faces) = pair.a.core.faces() {
-            faces.normals().iter().for_each(|n| try_one(*n));
-        }
-        if let Some(faces) = pair.b.core.faces() {
-            let turned = |n: &V3| negated(pair.between.turn(*n));
-            faces.normals().iter().for_each(|n| try_one(turned(n)));
-        }
-        let of_b = edges(&pair.b.core, |v| pair.between.turn(v));
-        for e in edges(&pair.a.core, |v| v) {
-            for f in &of_b {
-                let across = cross(e, *f);
-                if length(across) > 1e-6 * length(e) * length(*f) {
-                    let n = unit(across).expect("a direction");
-                    try_one(n);
-                    try_one(negated(n));
-                }
-            }
-        }
-        least
-    }
 
     /// Two shapes with their centres near each other, or with a small overlap or gap.
     fn placed(rng: &mut Rng, kinds: [usize; 2], case: usize) -> Two {
@@ -333,7 +291,7 @@ mod tests {
         }
         // Where the cores are apart, one of the faces of `A - B` shows it, and an axis that is none
         // of these faces may show a wider gap. Two boxes try all of them.
-        let least = brute(pair);
+        let least = least_overlap(pair);
         let two_boxes = matches!((&pair.a.core, &pair.b.core), (Core::Box(_), Core::Box(_)));
         if least > 0.0 || two_boxes {
             if (found.depth - least).abs() > room {

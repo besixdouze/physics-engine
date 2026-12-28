@@ -338,12 +338,9 @@ fn search(pair: &Pair) -> Closest {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{KINDS, Rng, Two};
+    use crate::narrow::oracle::pair;
+    use crate::testing::{KINDS, Rng};
     use crate::vector::{add, larger, smaller, unit};
-
-    fn pair(two: &Two) -> Pair<'_> {
-        Pair::new(&two.a, &two.b, 0.0, &two.hulls, &mut LimitHits::default()).expect("a pair")
-    }
 
     /// How far a point is outside a core, at the most.
     fn outside(core: &Core, p: V3) -> f64 {

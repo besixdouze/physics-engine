@@ -3,7 +3,10 @@
 //! where a moving shape first touches another.
 //!
 //! - `pair.rs`: two shapes in the frame of the first, and what is refused;
-//! - `closest.rs`: the closest points.
+//! - `closest.rs`: the closest points;
+//! - `axes.rs` and `expand.rs`: the least depth, by the separating axes and by the expanding
+//!   polytope;
+//! - `cores.rs`: which of these answers for which pair.
 //!
 //! Every function here is a pure function of its arguments. What it gives does not depend on an
 //! earlier call, so there is nothing to save, to hash or to restore. The counts of
@@ -24,6 +27,10 @@
 
 mod axes;
 mod closest;
+mod cores;
+mod expand;
+#[cfg(test)]
+mod oracle;
 mod pair;
 #[cfg(test)]
 mod tests;
@@ -31,8 +38,10 @@ mod tests;
 use crate::bounds::Frame;
 use crate::hull::HullAsset;
 use crate::shape::Geometry;
-use crate::vector::{along, narrow, scaled};
+use crate::vector::{along, larger, narrow, scaled};
+use axes::Axis;
 use closest::{Ended, closest};
+use cores::{Cores, cores};
 use pair::{Pair, TOUCH};
 use phys_math::Vec3;
 
@@ -225,8 +234,27 @@ pub fn penetration(
     hulls: &[HullAsset],
     hits: &mut LimitHits,
 ) -> Result<Option<Penetration>, PairError> {
-    let _ = (a, b, hulls, hits);
-    unimplemented!()
+    let pair = Pair::new(a, b, 0.0, hulls, hits)?;
+    let before = hits.distance;
+    let radii = pair.a.radius + pair.b.radius;
+    let (depth, normal) = match cores(&pair, hits) {
+        Cores::Apart(found) => (
+            radii - found.distance,
+            scaled(found.from_b, -1.0 / found.distance),
+        ),
+        Cores::Meet(axes) => {
+            let Axis { normal, depth } = axes.least();
+            (radii + larger(depth, 0.0), normal)
+        }
+    };
+    if depth < -TOUCH * pair.size {
+        return Ok(None);
+    }
+    Ok(Some(Penetration {
+        depth: larger(depth, 0.0) as f32,
+        normal: narrow(a.frame.turn(normal)),
+        limit_hit: hits.distance > before,
+    }))
 }
 
 /// The contact points of two shapes that are closer than `margin` metres (`MATH.md` 6.1 to 6.9

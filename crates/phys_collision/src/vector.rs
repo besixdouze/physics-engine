@@ -90,6 +90,19 @@ pub(crate) fn largest_part(v: V3) -> f64 {
     larger(larger(v[0].abs(), v[1].abs()), v[2].abs())
 }
 
+/// A unit vector square to `v`, or `None` for one of length zero.
+pub(crate) fn square_to(v: V3) -> Option<V3> {
+    let [x, y, z] = v.map(f64::abs);
+    let least = if x <= y && x <= z {
+        0
+    } else if y <= z {
+        1
+    } else {
+        2
+    };
+    unit(cross(v, AXES[least]))
+}
+
 /// The vector at length 1, or `None` for one of length zero (or of a length that `f64` rounds to
 /// zero): it has no direction.
 #[inline]

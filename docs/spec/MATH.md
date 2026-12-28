@@ -502,11 +502,15 @@ point 11); the Phase 8 plan says how near, and what breaks a tie: see the remind
 **6.8 EPA** (D-058, which replaces D-012: "SAT on 64-vertex hulls being too slow in Phase 6
 profiles" was its own reason to change). For two polytopes that overlap, one of them a hull, the
 expanding polytope algorithm gives the depth and the direction. Source: G. van den Bergen,
-"Proximity Queries and Penetration Depth Computation on 3D Game Objects", GDC 2001:
-**UNVERIFIED**, its text could not be opened in this run; the build run opens it before it writes
-the code. What follows is what the reviewer's engine does (RUN), and [PROPOSED]:
-1. Start with a tetrahedron of corners of `A - B`: the two ends of the axis on which it is widest,
-   the corner farthest from that line, the corner farthest from that plane.
+"Proximity Queries and Penetration Depth Computation on 3D Game Objects", GDC 2001: still
+**UNVERIFIED**. The build run tried the one copy that a search finds, and the site sent an empty page.
+**The source that was opened** is the documentation of the class `EPAPenetrationDepth` of Jolt Physics
+(VERIFIED, 2026-12-27; jrouwe.github.io/JoltPhysics): a new corner removes all faces that face it, and new
+triangles fill the hole. It names the text of 2001 as the origin and says that this step departs from it
+(there, triangles are split at each side). The method, as `narrow/expand.rs` has it:
+1. Start with a tetrahedron of corners of `A - B`: the two ends of the axis on which it is widest, of
+   the corners farthest out in four directions square to that line the one farthest from it, and the
+   corner farthest from that plane. The origin need not be inside: the offset of a face has a sign.
 2. Each round takes the face whose plane is nearest to the origin, ties to the lowest face number,
    and asks 6.2 for the corner of `A - B` farthest along its normal.
 3. If that corner is beyond the plane by no more than 1e-11 of the size of the pair, the face
