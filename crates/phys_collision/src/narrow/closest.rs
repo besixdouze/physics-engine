@@ -81,7 +81,7 @@ fn round(pair: &Pair) -> Closest {
     };
     let (half_a, half_b) = (half(&pair.a.core), half(&pair.b.core));
     let theirs = column(&pair.between.rows, 1);
-    let (s, t) = segments(pair.between.shift, theirs, half_a, half_b);
+    let (s, t) = segments(AXES[1], theirs, pair.between.shift, half_a, half_b);
     let on_a = [0.0, s, 0.0];
     let at_b = along(pair.between.shift, theirs, t);
     let from_b = sub(on_a, at_b);
@@ -97,19 +97,20 @@ fn column(rows: &[V3; 3], k: usize) -> V3 {
     [rows[0][k], rows[1][k], rows[2][k]]
 }
 
-/// Where on the two axes the closest points are: one axis along Y around the origin, the other along
-/// the unit vector `theirs` around `center`, each half as long as said (0 for a point).
+/// Where on two segments the closest points are: the one along the unit vector `own` around the
+/// origin, the other along the unit vector `theirs` around `center`, each half as long as said (0
+/// for a point). Both numbers count from the middle of their segment.
 ///
 /// Between two lines `s` and `t` come from the cross product and not from `1 - (u . v)^2`, which for
-/// nearly parallel axes is the difference of two nearly equal numbers. Then each is made the foot of
-/// the other on its own axis, which also handles the ends. (C. Ericson, "Real-Time Collision
+/// nearly parallel lines is the difference of two nearly equal numbers. Then each is made the foot of
+/// the other on its own line, which also handles the ends. (C. Ericson, "Real-Time Collision
 /// Detection", 2005, 5.1.9, describes the same quantities.)
-pub(super) fn segments(center: V3, theirs: V3, half_a: f64, half_b: f64) -> (f64, f64) {
-    let own = AXES[1];
+pub(super) fn segments(own: V3, theirs: V3, center: V3, half_a: f64, half_b: f64) -> (f64, f64) {
     let across = cross(own, theirs);
     let sine2 = dot(across, across);
-    let foot_a = |t: f64| within(center[1] + t * theirs[1], -half_a, half_a);
-    let foot_b = |s: f64| within(s * theirs[1] - dot(center, theirs), -half_b, half_b);
+    let cosine = dot(own, theirs);
+    let foot_a = |t: f64| within(dot(center, own) + t * cosine, -half_a, half_a);
+    let foot_b = |s: f64| within(s * cosine - dot(center, theirs), -half_b, half_b);
     let start = if sine2 > 0.0 {
         within(dot(cross(center, theirs), across) / sine2, -half_a, half_a)
     } else {
@@ -477,7 +478,7 @@ mod tests {
             let halves = [rng.range(0.0, 2.0), rng.range(0.0, 2.0)];
             let halves = halves.map(|h| if rng.below(8) == 0 { 0.0 } else { h });
             let far = |s: f64, t: f64| length(sub([0.0, s, 0.0], along(center, theirs, t)));
-            let (s, t) = segments(center, theirs, halves[0], halves[1]);
+            let (s, t) = segments(AXES[1], theirs, center, halves[0], halves[1]);
             assert!(s.abs() <= halves[0] && t.abs() <= halves[1]);
             let found = far(s, t);
             let place = |k: i32, half: f64| half * f64::from(k) / 20.0;

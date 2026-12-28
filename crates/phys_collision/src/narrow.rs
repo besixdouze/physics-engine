@@ -6,7 +6,9 @@
 //! - `closest.rs`: the closest points;
 //! - `axes.rs` and `expand.rs`: the least depth, by the separating axes and by the expanding
 //!   polytope;
-//! - `cores.rs`: which of these answers for which pair.
+//! - `cores.rs`: which of these answers for which pair;
+//! - `round.rs`: the contact points of a sphere or a capsule with any shape; `features.rs` finds the
+//!   faces and edges they lie on, `manifold.rs` holds the points.
 //!
 //! Every function here is a pure function of its arguments. What it gives does not depend on an
 //! earlier call, so there is nothing to save, to hash or to restore. The counts of
@@ -29,9 +31,12 @@ mod axes;
 mod closest;
 mod cores;
 mod expand;
+mod features;
+mod manifold;
 #[cfg(test)]
 mod oracle;
 mod pair;
+mod round;
 #[cfg(test)]
 mod tests;
 
@@ -42,8 +47,9 @@ use crate::vector::{along, larger, narrow, scaled};
 use axes::Axis;
 use closest::{Ended, closest};
 use cores::{Cores, cores};
-use pair::{Pair, TOUCH};
+use pair::{Pair, TOUCH, refused};
 use phys_math::Vec3;
+use round::round_contact;
 
 /// The most points a contact has (`MATH.md` 6.6).
 pub const MAX_CONTACT_POINTS: usize = 4;
@@ -266,8 +272,36 @@ pub fn contact(
     hulls: &[HullAsset],
     hits: &mut LimitHits,
 ) -> Result<Contact, PairError> {
-    let _ = (a, b, margin, hulls, hits);
-    unimplemented!()
+    if !(margin.is_finite() && margin >= 0.0) {
+        return Err(refused(hits));
+    }
+    let pair = Pair::new(a, b, 0.0, hulls, hits)?;
+    let before = hits.distance;
+    let found = if pair.a.core.faces().is_some() && pair.b.core.faces().is_some() {
+        unimplemented!()
+    } else {
+        round_contact(&pair, margin, hits)
+    };
+    let mut points = [ContactPoint {
+        on_a: Vec3::ZERO,
+        on_b: Vec3::ZERO,
+        separation: 0.0,
+        feature: 0,
+    }; MAX_CONTACT_POINTS];
+    for (point, spot) in points.iter_mut().zip(found.spots()) {
+        *point = ContactPoint {
+            on_a: narrow(spot.on_a),
+            on_b: narrow(spot.on_b),
+            separation: spot.gap as f32,
+            feature: spot.id,
+        };
+    }
+    Ok(Contact {
+        normal: narrow(a.frame.turn(found.normal)),
+        points,
+        count: found.spots().len() as u32,
+        limit_hit: hits.distance > before,
+    })
 }
 
 /// Moves `a` by `motion` (metres, world axes) without turning it, and says where it first touches

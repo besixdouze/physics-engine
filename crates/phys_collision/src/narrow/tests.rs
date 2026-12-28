@@ -106,11 +106,12 @@ fn the_depth_is_the_shortest_way_out() {
 }
 
 #[test]
-fn the_distance_of_a_capsule_with_no_cylinder_is_that_of_the_sphere() {
+fn a_capsule_with_no_cylinder_is_the_sphere() {
     let mut rng = Rng(602);
     for case in 0..2_000 {
         let two = rng.two([0, case % 4], [1.0, 0.7], 0.3, ZERO);
-        let b = moved(&two, rng.unit().map(|x| x * 3.0));
+        let far = rng.range(0.0, 3.0);
+        let b = moved(&two, rng.unit().map(|x| x * far));
         let Geometry::Sphere { radius } = two.a.geometry else {
             panic!("the first is a sphere")
         };
@@ -126,7 +127,12 @@ fn the_distance_of_a_capsule_with_no_cylinder_is_that_of_the_sphere() {
                 let ask = |a: &Posed| {
                     let mut hits = LimitHits::default();
                     let (a, b) = if swap { (&b, a) } else { (a, &b) };
-                    (distance(a, b, &two.hulls, &mut hits), hits)
+                    (
+                        distance(a, b, &two.hulls, &mut hits),
+                        penetration(a, b, &two.hulls, &mut hits),
+                        contact(a, b, 0.3, &two.hulls, &mut hits),
+                        hits,
+                    )
                 };
                 assert_eq!(ask(&capsule), ask(&two.a));
             }

@@ -82,7 +82,7 @@ fn polytope_depth(pair: &Pair, hits: &mut LimitHits) -> Axis {
 
 /// Two points at one place, or two axes that cross: the way out is square to both. Their cores have
 /// no thickness, so the depth is 0.
-fn crossing(pair: &Pair) -> Axis {
+pub(super) fn crossing(pair: &Pair) -> Axis {
     let theirs = pair.between.turn(AXES[1]);
     let normal = match (&pair.a.core, &pair.b.core) {
         (Core::Segment(_), Core::Segment(_)) => {

@@ -398,6 +398,11 @@ by a thousandth gave points 0.6 mm apart in the two orders, and AT-06-06 allows 
 plan fix run, PLAN.md 15.1). "Side by side" needs axes that lean by less than 0.05 against each other
 [PROPOSED]; else the closest pair is the only point. Without a limit on the lean, two axes at 40 degrees
 that share almost no stretch gave two points 14 mm apart, one of them 5 mm outside (RUN, the same).
+**And one of the two points must be as deep as the pair**, to 0.01 mm. Two axes that cross each other at 2
+degrees lean by less than the limit, but the capsules are deepest in the middle and their ends are beside
+each other and higher. There the closest pair is the only point (Phase 6 build run). The same holds for a
+capsule on the face of a box or hull, with 1e-6 of the size of the pair on top for the rounded planes.
+Two ends nearer than 0.1 mm to each other, seen along the normal, are one place.
 
 **6.2 Support function.** `support(d)` = the vertex with the largest `d . v`; ties go to
 the lowest vertex index. Box: sign pattern of `d`. Hull: a scan (at most 64 vertices
@@ -481,8 +486,10 @@ bits. **There are three kinds:**
 3. the crossing of an edge of A with an edge of B (the two edges, each by its two corners).
 
 The ID does not say which face was the reference face: when the other shape becomes the
-reference, nothing has moved and no ID may change. Sphere and capsule pairs use fixed IDs, one
-for each end. An ID is a function of the two shapes and poses alone: no counter, nothing kept.
+reference, nothing has moved and no ID may change. Sphere and capsule pairs use fixed IDs: one
+for each end of the stretch, towards the lower and the upper end of the capsule (of two capsules, of the
+first), and one for a single point that is no end. An ID is a function of the two shapes and poses alone:
+no counter, nothing kept.
 - Where the polygon goes from one side of the reference face to another that is not next to it, the
   sides between them are shorter than rounding. The point is then the corner of that face
   nearest to it. It is not a kind of its own (D-058, F7).
