@@ -64,6 +64,11 @@ impl Manifold {
         &self.spots[..self.count]
     }
 
+    /// In the order of their names, so that the order says nothing about how they were found.
+    pub(super) fn sort(&mut self) {
+        self.spots[..self.count].sort_unstable_by_key(|spot| spot.id);
+    }
+
     /// The gap of the deepest point; infinite if there is none.
     pub(super) fn least_gap(&self) -> f64 {
         let gaps = self.spots().iter().map(|spot| spot.gap);

@@ -18,6 +18,20 @@
 | 3a the separating axes | done: `narrow/axes.rs`. In the crate: 4,000 pairs of boxes, 2,000 with nearly parallel long edges and 2,400 with hulls or round cores, each against every axis with nothing pruned, and against 200 random directions (no direction overlaps less). fedb901 |
 | 3b EPA, its limit, its check and the counted fall back; `penetration` | done: `narrow/expand.rs`, `narrow/cores.rs`. Source: the documentation of Jolt Physics (opened); the text of 2001 could not be opened. EPA against the separating axes: 10,000 overlapping pairs of each of (hull, hull), (box, hull), (hull, box), in seven groups, six of them hard: never more than 1e-11 of the size above the axes, at most 2.2e-8 below them (the flat faces of the axes are rounded), and **no fall back in these 30,000**. One pair for each of the three ways to fall back, with the answer and the count. In a scratch clone without the line that counts, exactly these three tests fail. 4d603f4 |
 | 4 `contact` with a sphere or a capsule | done: `narrow/round.rs`. In the crate: 18,000 pairs of the nine kinds, every point on both surfaces and opposite its partner, the deepest as deep as the pair, and the same points in both orders; capsules that lie, stand, lean, hang over an edge and cross, by hand. `at_06_01_a_capsule_with_no_cylinder_is_a_sphere` also calls `cast`, so it cannot pass before step 7 (PLAN.md has it in this step); the crate's own test holds the other three functions to it. **c5628ed is this step, but its message is that of step 3b**: my message file was not written anew. History is not rewritten, so it stays; my script now refuses such a message |
+| 5 `contact` for boxes and hulls, and 6 the reduction to four | done, in one commit: the contact of two faces is not to be had without its reduction. `narrow/solid.rs`, `narrow/clip.rs`, `narrow/reduce.rs`. All of `p06_manifolds` passes, and all of `p06_pairs` but the capsule with no cylinder, which calls `cast` (step 7); in debug and release, and with eight other seeds in release (4190384, 629598, 734327, 2305262, 11 to 14; those ran before the last two repairs below, all seeds run again at the end). In the crate, ten tests: 24,000 pairs laid on each other by a face, an edge, two edges or anyhow, every point on both surfaces, and what the points span the same in both orders; 4,926 pairs of faces against every corner of what they share, found the plain way; boxes by hand, with their names; the polygon of two faces with up to 62 corners each against slices; the choice of four against every choice of four, 6,000 times |
+
+What went wrong in steps 5 and 6 on the way, because each is easy to do again:
+1. "Is this where the shapes meet" was asked of the four points that were kept, not of the whole polygon. The
+   four may leave out the deepest corner for one that is as deep to 0.1 mm. 3 of 4,926 pairs of
+   faces in my own test then had one point, and six groups of pairs in
+   `at_06_02_leaning_faces_keep_their_corners` stopped at such a pair.
+2. "On one line" for the edge rule was a distance of 0.1 mm. `MATH.md` 6.6 did not say what it is. Now the
+   level points are an edge unless one beside the line lies in one plane with it, to the 1 degree of 6.5.
+   My first repair, a larger distance, rested on a wrong guess and changed nothing; it is gone.
+3. Two equal boxes flush on each other had the names of B or of A by which face was the reference.
+4. The least-leaning face of a hull may not reach the other shape. Then the face of the other shape is asked.
+
+`MATH.md` 6.5, 6.6 and 6.7 say 2, 3 and 4 now. No number was added: 2 uses `FACE_LEAN`, and 3 the 1e-6 m.
 
 ## Refused commands
 

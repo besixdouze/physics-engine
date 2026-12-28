@@ -48,6 +48,10 @@ pub(super) struct Closest {
     /// In the frame of B.
     pub(super) on_b: V3,
     pub(super) rounds: u32,
+    /// The corners of the two cores that the points are made of, as pairs; `corner_count` of them.
+    /// None for a closed form.
+    pub(super) corners: [[u8; 2]; 4],
+    pub(super) corner_count: u8,
 }
 
 impl Closest {
@@ -59,6 +63,8 @@ impl Closest {
             on_a,
             on_b,
             rounds,
+            corners: [[0; 2]; 4],
+            corner_count: 0,
         }
     }
 }
@@ -333,7 +339,11 @@ fn search(pair: &Pair) -> Closest {
         simplex = next;
     };
     let (on_a, on_b) = simplex.points(pair);
-    Closest::new(ended, simplex.nearest, on_a, on_b, rounds)
+    Closest {
+        corners: simplex.corners.map(|c| [c.a, c.b]),
+        corner_count: simplex.count as u8,
+        ..Closest::new(ended, simplex.nearest, on_a, on_b, rounds)
+    }
 }
 
 #[cfg(test)]

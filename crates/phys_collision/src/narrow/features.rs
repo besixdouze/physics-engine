@@ -5,6 +5,7 @@
 use super::closest::segments;
 use super::pair::Core;
 use crate::faces::Faces;
+use crate::hull::MAX_HULL_CORNERS;
 use crate::vector::{V3, along, dot, larger, length, scaled, smaller, sub, unit};
 
 /// `FACE_LEAN` of `MATH.md` 1: a face counts as the one that a contact normal belongs to if it leans
@@ -37,6 +38,47 @@ pub(super) fn leaning_face(faces: &Faces, out: V3) -> Option<(usize, f64)> {
         }
     }
     best
+}
+
+/// The face that lies at the other shape (the incident face of `MATH.md` 6.5): from the corner that is
+/// farthest along `out` the edge that falls least, and of the two faces at that edge the one that looks
+/// more that way. The face that looks most that way of all can be one that does not touch. Ties go to
+/// the lower number.
+pub(super) fn facing_face(core: &Core, faces: &Faces, out: V3) -> usize {
+    let mut heights = [0.0; MAX_HULL_CORNERS];
+    for (k, height) in heights
+        .iter_mut()
+        .enumerate()
+        .take(usize::from(core.corner_count()))
+    {
+        *height = dot(core.corner(k as u8), out);
+    }
+    let height = |k: u8| heights[usize::from(k)];
+    // A corner in the middle of a flat face is on no edge, and is not the one.
+    let mut top = (f64::NEG_INFINITY, 0);
+    for edge in faces.edges() {
+        for end in edge.ends {
+            if height(end) > top.0 || height(end) == top.0 && end < top.1 {
+                top = (height(end), end);
+            }
+        }
+    }
+    let mut best = (f64::INFINITY, 0);
+    for edge in faces.edges() {
+        let [p, q] = edge.ends;
+        if p != top.1 && q != top.1 {
+            continue;
+        }
+        let long = length(sub(core.corner(p), core.corner(q)));
+        let fall = (height(p) - height(q)).abs() / long;
+        if fall < best.0 {
+            let [f, g] = edge.faces.map(usize::from);
+            let looks = |f: usize| dot(faces.normals()[f], out);
+            let (low, high) = if f < g { (f, g) } else { (g, f) };
+            best = (fall, if looks(high) > looks(low) { high } else { low });
+        }
+    }
+    best.1
 }
 
 /// The height along `out` from which on an edge is level.

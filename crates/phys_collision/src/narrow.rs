@@ -7,8 +7,10 @@
 //! - `axes.rs` and `expand.rs`: the least depth, by the separating axes and by the expanding
 //!   polytope;
 //! - `cores.rs`: which of these answers for which pair;
-//! - `round.rs`: the contact points of a sphere or a capsule with any shape; `features.rs` finds the
-//!   faces and edges they lie on, `manifold.rs` holds the points.
+//! - `round.rs`: the contact points of a sphere or a capsule with any shape;
+//! - `solid.rs`: those of two boxes or hulls. `clip.rs` finds the polygon that two faces share, and
+//!   `reduce.rs` takes four of its corners;
+//! - `features.rs` finds the faces and edges that a normal belongs to, `manifold.rs` holds the points.
 //!
 //! Every function here is a pure function of its arguments. What it gives does not depend on an
 //! earlier call, so there is nothing to save, to hash or to restore. The counts of
@@ -28,6 +30,7 @@
 //! Such a pair is never "apart", never a contact, and never a panic.
 
 mod axes;
+mod clip;
 mod closest;
 mod cores;
 mod expand;
@@ -36,7 +39,9 @@ mod manifold;
 #[cfg(test)]
 mod oracle;
 mod pair;
+mod reduce;
 mod round;
+mod solid;
 #[cfg(test)]
 mod tests;
 
@@ -50,6 +55,7 @@ use cores::{Cores, cores};
 use pair::{Pair, TOUCH, refused};
 use phys_math::Vec3;
 use round::round_contact;
+use solid::solid_contact;
 
 /// The most points a contact has (`MATH.md` 6.6).
 pub const MAX_CONTACT_POINTS: usize = 4;
@@ -277,10 +283,9 @@ pub fn contact(
     }
     let pair = Pair::new(a, b, 0.0, hulls, hits)?;
     let before = hits.distance;
-    let found = if pair.a.core.faces().is_some() && pair.b.core.faces().is_some() {
-        unimplemented!()
-    } else {
-        round_contact(&pair, margin, hits)
+    let found = match (pair.a.core.faces(), pair.b.core.faces()) {
+        (Some(of_a), Some(of_b)) => solid_contact(&pair, [of_a, of_b], margin, hits),
+        _ => round_contact(&pair, margin, hits),
     };
     let mut points = [ContactPoint {
         on_a: Vec3::ZERO,

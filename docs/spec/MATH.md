@@ -447,7 +447,11 @@ comparison for EPA. Rules:
   face normal but leans less than `FACE_LEAN` from one, that face is taken all the same, of
   several the one that leans least. Without this a box that leans by 0.05 degree stands on one
   point. **The 1 degree is [PROPOSED], to be settled in Phase 8** (D-058, F5), when there are
-  stacks to try it on.
+  stacks to try it on. If what this face shares with the incident face is not as deep as the pair, the
+  shapes meet somewhere else, and the face of the **other** shape that leans less than `FACE_LEAN` is
+  asked. A hull can have several faces that lean less than that, and the one that leans least may not
+  reach the other shape: such a pair had one point in the one order and four in the other (Phase 6
+  build run). If neither face is where they meet, the contact is the one closest or deepest point.
 - **Incident face:** from the corner of the other shape that is lowest along the normal take the
   edge that rises least; of the two faces at that edge the one whose normal is most against the
   contact normal. (The text said "the face of the other shape most against it". On a hull that
@@ -469,7 +473,12 @@ covers the largest area seen along the normal, among those that keep:
    if there are no two such, the deepest point and the farthest level one. A point is level if it
    is higher by at most 0.02 mm plus 0.1 degree times its distance from the deepest. If only one
    end were kept, the shape could turn about it. **Two ends nearer than 0.1 mm to each other are
-   one place and no edge.**
+   one place and no edge.** **When level points are on one line:** the line goes through
+   the deepest and the farthest level one. A level point more than 0.1 mm beside it makes them a face,
+   but only if it lies in one plane with the line, to `FACE_LEAN` (6.5). A distance alone does not tell
+   the two apart: 98 mm from the deepest point a level one may be 0.19 mm higher, and up the side of the
+   shape that can be a millimetre beside the edge. With the 0.1 mm alone such a corner, cut off next to
+   the end of an edge, made the edge a face, and its other end was given up (Phase 6 build run).
 
 Areas that are equal to 1e-9 of their size go to the choice with the lowest IDs. (The first text
 took the points one after another: the deepest, the farthest from it, the largest triangle, the
@@ -494,6 +503,10 @@ no counter, nothing kept.
   sides between them are shorter than rounding. The point is then the corner of that face
   nearest to it. It is not a kind of its own (D-058, F7).
 - Two points with one ID are at one place, to rounding. They are one point.
+- **Where a corner of A and a corner of B are at one place, to 1e-6 m, the point is the corner of A**; and
+  a crossing that is at a corner is that corner. Two equal boxes flush on each other have four such
+  places. Named by the face that was cut, all four IDs would change with the reference face, and in a
+  stack at rest that can change from tick to tick while nothing moves (Phase 6 build run).
 - With the shapes given in the other order the numbers may differ, but they name the same places:
   what has one ID in the one order has one ID in the other (AT-06-06; D-058, F4). Up to 2% of the
   points may break this.
