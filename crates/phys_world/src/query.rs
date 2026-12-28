@@ -12,7 +12,10 @@ use crate::body::{BodyHandle, ShapeHandle, ShapeKind, is_unit_within_tolerance};
 use crate::error::PhysError;
 use crate::world::World;
 use core::cmp::Ordering;
-use phys_collision::{Beam, Frame, Geometry, Group, NoAsset, Visit};
+use phys_collision::{
+    Beam, DistanceStatus, Frame, Geometry, Group, LimitHits, NO_ASSET_SLOT, NoAsset, PairError,
+    Posed, Visit, distance,
+};
 use phys_dynamics::BodyType;
 use phys_math::{Aabb, Quat, Vec3};
 
@@ -162,8 +165,16 @@ fn narrow(v: [f64; 3]) -> Vec3 {
 
 /// The solid an overlap is asked for.
 enum Volume {
-    Ball { center: [f64; 3], radius: f64 },
-    Box { at: Frame, half: [f64; 3] },
+    Ball {
+        center: [f64; 3],
+        radius: f64,
+    },
+    Box {
+        at: Frame,
+        half: [f64; 3],
+    },
+    /// A capsule or a hull: asked with the distance search of the narrow-phase (`MATH.md` 14).
+    Solid(Posed),
 }
 
 /// A walk of a volume through a tree.
@@ -174,7 +185,10 @@ struct VolumeWalk<'a, F> {
     /// A box around the volume.
     around: Aabb,
     found: F,
-    failed: Option<NoAsset>,
+    /// A shape had no asset.
+    no_asset: bool,
+    /// The volume and a shape together are larger than an `f32` can say.
+    too_large: bool,
 }
 
 impl<F: FnMut(ShapeHandle)> Visit for VolumeWalk<'_, F> {
@@ -187,15 +201,29 @@ impl<F: FnMut(ShapeHandle)> Visit for VolumeWalk<'_, F> {
             return;
         };
         let hulls = self.world.assets.hulls();
-        let (shape, frame) = (found.geometry, &found.frame);
+        let (shape, frame) = (found.geometry, found.frame);
+        let no_asset = |_: NoAsset| PairError::NoAsset;
         let answer = match &self.volume {
-            Volume::Ball { center, radius } => shape.meets_ball(frame, *center, *radius, hulls),
-            Volume::Box { at, half } => shape.meets_box(frame, at, *half, hulls),
+            Volume::Ball { center, radius } => shape
+                .meets_ball(&frame, *center, *radius, hulls)
+                .map_err(no_asset),
+            Volume::Box { at, half } => shape.meets_box(&frame, at, *half, hulls).map_err(no_asset),
+            Volume::Solid(solid) => {
+                let other = Posed {
+                    geometry: shape,
+                    frame,
+                };
+                // A search that stopped at its limit does not know whether they touch. Then the shape is
+                // in the set: what is not known is not left out in silence.
+                distance(solid, &other, hulls, &mut LimitHits::default())
+                    .map(|answer| answer.status != DistanceStatus::Separated)
+            }
         };
         match answer {
             Ok(true) => (self.found)(found.shape),
             Ok(false) => {}
-            Err(why) => self.failed = Some(why),
+            Err(PairError::NoAsset) => self.no_asset = true,
+            Err(PairError::BadInput) => self.too_large = true,
         }
     }
 }
@@ -304,9 +332,11 @@ impl World {
     /// test is against the real shapes, never against their boxes. If `out` is too small:
     /// `BufferTooSmall` with the count, and what is in `out` then must not be used.
     ///
-    /// Phase 4 takes a sphere and a box. A capsule and a hull are `Unsupported` until the
-    /// narrow-phase exists (Phase 6). A size that is not a shape's, a position that is not
-    /// finite or a rotation whose length is not within 1e-3 of 1 is `InvalidArgument`.
+    /// All four kinds are taken (`MATH.md` 14). A capsule with half height 0 is a sphere, here too.
+    /// A size that is not a shape's, a position that is not finite or a rotation whose length is
+    /// not within 1e-3 of 1 is `InvalidArgument`, and so is a capsule or a hull that is so large that
+    /// it and a shape near it reach over more than an `f32` holds. A hull that is not registered is
+    /// `AssetMissing`; of a call with both faults the bad number is reported, as in `create_shape`.
     pub fn overlap(
         &self,
         shape: &ShapeKind,
@@ -319,9 +349,21 @@ impl World {
         let geometry = match *shape {
             ShapeKind::Sphere { radius } => Geometry::Sphere { radius },
             ShapeKind::Box { half_extents } => Geometry::Box { half_extents },
-            ShapeKind::Capsule { .. } | ShapeKind::Hull { .. } => {
-                return Err(PhysError::Unsupported);
-            }
+            // The set of the sphere, to the last shape: so it is asked as one.
+            ShapeKind::Capsule {
+                half_height: 0.0,
+                radius,
+            } => Geometry::Sphere { radius },
+            ShapeKind::Capsule {
+                half_height,
+                radius,
+            } => Geometry::Capsule {
+                half_height,
+                radius,
+            },
+            ShapeKind::Hull { asset } => Geometry::Hull {
+                slot: self.assets.find(asset).unwrap_or(NO_ASSET_SLOT),
+            },
         };
         let valid = geometry.sizes_are_valid()
             && position.is_finite()
@@ -330,20 +372,24 @@ impl World {
             return Err(PhysError::InvalidArgument);
         }
         let at = Frame::new(position, rotation);
-        // A sphere or a box has a box without any asset.
+        // Only a hull without its asset has no box.
         let around = geometry
-            .tight_box(&at, &[])
-            .ok_or(PhysError::Unsupported)?
+            .tight_box(&at, self.assets.hulls())
+            .ok_or(PhysError::AssetMissing)?
             .outward();
         let volume = match geometry {
+            Geometry::Sphere { radius } => Volume::Ball {
+                center: at.origin,
+                radius: f64::from(radius),
+            },
             Geometry::Box { half_extents: h } => Volume::Box {
                 at,
                 half: [f64::from(h.x), f64::from(h.y), f64::from(h.z)],
             },
-            _ => Volume::Ball {
-                center: at.origin,
-                radius: f64::from(geometry.size().x),
-            },
+            Geometry::Capsule { .. } | Geometry::Hull { .. } => Volume::Solid(Posed {
+                geometry,
+                frame: at,
+            }),
         };
         let mut count = 0;
         let mut walk = VolumeWalk {
@@ -352,11 +398,15 @@ impl World {
             volume,
             around,
             found: |handle| note(out, &mut count, handle),
-            failed: None,
+            no_asset: false,
+            too_large: false,
         };
         self.walk_for(filter, &mut walk)?;
-        if walk.failed.is_some() {
+        if walk.no_asset {
             return Err(PhysError::AssetMissing);
+        }
+        if walk.too_large {
+            return Err(PhysError::InvalidArgument);
         }
         filled(out, count)?.sort_unstable_by_key(|handle| handle.index());
         Ok(count as u32)

@@ -663,7 +663,8 @@ mod tests {
             let axis = [[0.0, -half, 0.0], [0.0, half, 0.0]];
             let off = |t: f64| {
                 let q = along(p, n, t);
-                nearest([q, q], axis).distance - radius
+                let found = nearest([q, q], axis);
+                length(sub(found.on_first, found.on_second)) - radius
             };
             if let Some(t) = leaves(half, radius, p, n) {
                 assert!(off(t).abs() < 1e-7, "{half} {radius} {p:?} {n:?}: {t}");

@@ -121,12 +121,13 @@ And from phase 4 (reviewed by a second reviewer, approved on 2026-12-16):
   **Limit:** a pair says "may touch". Nothing looks at whether the two shapes do, and
   nothing pushes them apart.
 - **Queries.** `ray_cast` (the nearest hit), `ray_cast_all` (every hit, sorted) and `overlap`
-  (every shape that a sphere or a box touches) test the real shapes: spheres, boxes, capsules
-  and convex hulls. Compared with a test of every shape in double precision
-  (`at_04_03_rays_equal_brute_force`, `at_04_03_overlaps_equal_brute_force`). A wrong
-  argument is an error and not an empty answer (`at_04_06_query_arguments`). **Limits:** a
-  ray that starts inside a shape hits it at distance 0; a capsule or a hull as the volume of
-  an `overlap` is refused (`Unsupported`).
+  (every shape that a volume touches) test the real shapes: spheres, boxes, capsules
+  and convex hulls. The volume of an `overlap` is any of the four too; capsules and hulls
+  since phase 6. Compared with a test of every shape in double precision
+  (`at_04_03_rays_equal_brute_force`, `at_04_03_overlaps_equal_brute_force`,
+  `at_04_03_overlaps_of_capsules_and_hulls_equal_brute_force`). A wrong
+  argument is an error and not an empty answer (`at_04_06_query_arguments`). **Limit:** a
+  ray that starts inside a shape hits it at distance 0.
 - **Full means an error, never a lost body or pair.** At the limit for bodies or shapes the
   create call fails; at the limit for pairs the step is refused, the world does not change,
   and the error has the number that is needed. `reserve` raises a limit between two steps

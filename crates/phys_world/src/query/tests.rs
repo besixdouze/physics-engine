@@ -167,7 +167,8 @@ fn looked_at(world: &World, filter: &QueryFilter) -> Vec<u32> {
 fn the_trees_leave_no_hit_out() {
     // Every query against every shape it looks at, with no tree, over a moving world.
     let mut random = Random(3);
-    let (mut hits, mut found, mut several) = (0, 0, 0);
+    // `found`: with balls and boxes, and with capsules and hulls.
+    let (mut hits, mut found, mut several) = (0, [0; 2], 0);
     for _ in 0..6 {
         let (mut world, mut bodies) = crowd(&mut random);
         for _ in 0..10 {
@@ -221,9 +222,25 @@ fn the_trees_leave_no_hit_out() {
                 let (volume, rotation) = (random.vec(4.0), random.rotation());
                 let size = random.vec(1.0);
                 let half = v(size.x.abs() + 0.1, size.y.abs() + 0.1, size.z.abs() + 0.1);
-                for kind in [
-                    ShapeKind::Sphere { radius: half.x },
-                    ShapeKind::Box { half_extents: half },
+                let hull = Geometry::Hull {
+                    slot: world.assets.find(HULL).expect("registered"),
+                };
+                let (half_height, radius) = (half.y, 0.5 * half.x);
+                let capsule = Geometry::Capsule {
+                    half_height,
+                    radius,
+                };
+                for (kind, solid) in [
+                    (ShapeKind::Sphere { radius: half.x }, None),
+                    (ShapeKind::Box { half_extents: half }, None),
+                    (
+                        ShapeKind::Capsule {
+                            half_height,
+                            radius,
+                        },
+                        Some(capsule),
+                    ),
+                    (ShapeKind::Hull { asset: HULL }, Some(hull)),
                 ] {
                     let placed = Frame::new(volume, rotation);
                     let want: Vec<u32> = slots
@@ -232,6 +249,21 @@ fn the_trees_leave_no_hit_out() {
                         .filter(|slot| {
                             let record = &world.shapes[*slot as usize];
                             let (frame, hulls) = (world.shape_frame(record), world.assets.hulls());
+                            if let Some(geometry) = solid {
+                                let volume = Posed {
+                                    geometry,
+                                    frame: placed,
+                                };
+                                let shape = Posed {
+                                    geometry: record.geometry,
+                                    frame,
+                                };
+                                let mut limits = LimitHits::default();
+                                let answer = distance(&volume, &shape, hulls, &mut limits);
+                                assert_eq!(limits, LimitHits::default());
+                                return answer.expect("a pair").status
+                                    == DistanceStatus::Overlapping;
+                            }
                             match kind {
                                 ShapeKind::Sphere { radius } => record.geometry.meets_ball(
                                     &frame,
@@ -254,15 +286,15 @@ fn the_trees_leave_no_hit_out() {
                         .overlap(&kind, volume, rotation, &filter, &mut out)
                         .expect("enough room") as usize;
                     let got: Vec<u32> = out[..count].iter().map(|h| h.index()).collect();
-                    assert_eq!(got, want);
-                    found += count;
+                    assert_eq!(got, want, "{kind:?}");
+                    found[usize::from(solid.is_some())] += count;
                 }
             }
         }
     }
     assert!(
-        hits > 2000 && found > 1000 && several > 200,
-        "{hits} {found} {several}"
+        hits > 2000 && found.iter().all(|n| *n > 1000) && several > 200,
+        "{hits} {found:?} {several}"
     );
 }
 
@@ -448,18 +480,43 @@ fn arguments_that_are_no_query_are_refused() {
         overlap(&world, ball, Vec3::ZERO, long),
         Err(PhysError::InvalidArgument)
     );
-    for kind in [
-        ShapeKind::Capsule {
-            half_height: 1.0,
-            radius: 0.5,
-        },
-        ShapeKind::Hull { asset: HULL },
-    ] {
-        assert_eq!(
-            overlap(&world, kind, Vec3::ZERO, unit),
-            Err(PhysError::Unsupported)
-        );
+    // A capsule and a hull are taken like the other two (Phase 6), and refused for the same faults.
+    let rod = |half_height: f32, radius: f32| ShapeKind::Capsule {
+        half_height,
+        radius,
+    };
+    let hull = ShapeKind::Hull { asset: HULL };
+    let unknown = ShapeKind::Hull { asset: HULL + 1 };
+    for kind in [rod(1.0, 0.5), rod(0.0, 0.5), rod(-0.0, 0.5), hull] {
+        assert_eq!(overlap(&world, kind, Vec3::ZERO, unit), Ok(0));
     }
+    let mut bad = vec![rod(1.0, 0.0), rod(0.0, 0.0), rod(0.0, -1.0), rod(-1.0, 1.0)];
+    for number in [f32::NAN, f32::INFINITY] {
+        bad.extend([rod(number, 1.0), rod(1.0, number), rod(0.0, number)]);
+    }
+    for kind in bad {
+        let answer = overlap(&world, kind, Vec3::ZERO, unit);
+        assert_eq!(answer, Err(PhysError::InvalidArgument), "{kind:?}");
+    }
+    for kind in [rod(1.0, 0.5), rod(0.0, 0.5), hull, unknown] {
+        for (place, turn) in [(v(0.0, f32::NAN, 0.0), unit), (Vec3::ZERO, long)] {
+            let answer = overlap(&world, kind, place, turn);
+            assert_eq!(answer, Err(PhysError::InvalidArgument), "{kind:?}");
+        }
+    }
+    assert_eq!(
+        overlap(&world, unknown, Vec3::ZERO, unit),
+        Err(PhysError::AssetMissing)
+    );
+    // So large that no `f32` holds how far the pair reaches: an answer, not an empty set.
+    let body = world.create_body(&BodyDesc::default()).expect("room");
+    world
+        .create_shape(body, &ShapeDesc::default())
+        .expect("room");
+    assert_eq!(
+        overlap(&world, rod(f32::MAX, f32::MAX), Vec3::ZERO, unit),
+        Err(PhysError::InvalidArgument)
+    );
 
     world.poisoned = true;
     assert_eq!(world.ray_cast(&good, &all), Err(PhysError::WorldPoisoned));
@@ -528,8 +585,15 @@ fn a_hull_without_its_asset_is_an_error_and_not_a_miss() {
     };
     assert_eq!(world.ray_cast(&ray, &all), Err(PhysError::AssetMissing));
     let ball = ShapeKind::Sphere { radius: 1.0 };
-    assert_eq!(
-        world.overlap(&ball, Vec3::ZERO, Quat::IDENTITY, &all, &mut []),
-        Err(PhysError::AssetMissing)
-    );
+    let capsule = ShapeKind::Capsule {
+        half_height: 1.0,
+        radius: 0.5,
+    };
+    for volume in [ball, capsule, ShapeKind::Hull { asset: HULL }] {
+        assert_eq!(
+            world.overlap(&volume, Vec3::ZERO, Quat::IDENTITY, &all, &mut []),
+            Err(PhysError::AssetMissing),
+            "{volume:?}"
+        );
+    }
 }

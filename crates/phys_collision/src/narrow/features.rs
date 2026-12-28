@@ -107,7 +107,6 @@ pub(super) fn level(core: &Core, out: V3, reach: f64) -> f64 {
 /// Two segments at their closest.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Nearest {
-    pub(super) distance: f64,
     pub(super) on_first: V3,
     pub(super) on_second: V3,
 }
@@ -122,10 +121,8 @@ pub(super) fn nearest(first: [V3; 2], second: [V3; 2]) -> Nearest {
     let along_u = unit(u).unwrap_or([0.0, 1.0, 0.0]);
     let along_v = unit(v).unwrap_or([0.0, 1.0, 0.0]);
     let (s, t) = segments(along_u, along_v, sub(n, m), length(u), length(v));
-    let (on_first, on_second) = (along(m, along_u, s), along(n, along_v, t));
     Nearest {
-        distance: length(sub(on_first, on_second)),
-        on_first,
-        on_second,
+        on_first: along(m, along_u, s),
+        on_second: along(n, along_v, t),
     }
 }

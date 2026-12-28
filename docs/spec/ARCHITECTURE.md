@@ -392,8 +392,10 @@ world.debug_contacts() / debug_islands() / debug_joint_errors() / counters()    
     ray. The normal of a hit is the shape's outward surface normal at the hit point; a ray
     that starts inside a shape hits it at t = 0 with the normal against the ray (D-043,
     points 2 and 4; a host layer may show its users another behaviour). An overlap query
-    takes a sphere or a box; a capsule or a hull as the query volume is `Unsupported` until
-    Phase 6. `shape_cast` and `closest_point` come later.
+    takes all four kinds of volume, since Phase 6 a capsule and a hull too (D-057 point 4;
+    `MATH.md` 14): bad sizes are `InvalidArgument`, a hull that is not registered is
+    `AssetMissing`; as in `create_shape`, a bad number is reported before a missing asset.
+    `shape_cast` and `closest_point` come later.
   - The shapes of a disabled body are in no pair and no query finds them. A sleeping body
     is found like an awake one.
   - `World::reserve`, `capacity`, `in_use`, `rebuild_broadphase`, `debug_pairs`,
@@ -432,10 +434,6 @@ Where the code returns `Unsupported` (`docs/DECISIONS.md` D-038 i and D-039; the
 calls: D-046, finding m6 of the gate review):
 - `step` at tick `u64::MAX` (the tick counter does not wrap);
 - a force, a torque or an impulse on a dynamic body with no mass (section 6);
-- `overlap` with a capsule or a hull as the query volume, until the Phase 6 build run lifts it with the
-  narrow-phase (D-057 point 4, D-058). Then all four kinds are taken, bad sizes are
-  `InvalidArgument`, and a hull that is not registered is `AssetMissing`; as in `create_shape`, a
-  bad number is reported before a missing asset;
 - **one case that cannot happen:** a walk through the broad-phase trees that runs out of its
   room, in `step`, `ray_cast`, `ray_cast_all` and `overlap`. No tree is higher than 34 and a
   walk has room for 64 (the reasoning is at the top of `phys_collision`, `tree.rs`). The call
