@@ -488,7 +488,11 @@ for each end. An ID is a function of the two shapes and poses alone: no counter,
   nearest to it. It is not a kind of its own (D-058, F7).
 - Two points with one ID are at one place, to rounding. They are one point.
 - With the shapes given in the other order the numbers may differ, but they name the same places:
-  what has one ID in the one order has one ID in the other (AT-06-06; D-058, F4).
+  what has one ID in the one order has one ID in the other (AT-06-06; D-058, F4). Up to 2% of the
+  points may break this.
+- **The engine always passes the shape with the lower shape index first** (D-059, point 2):
+  `debug_contacts` does so now, and the step from Phase 8 on. The order of a pair therefore never changes
+  between ticks, whichever body moved or was found first, and those 2% never reach the warm start.
 
 A point with the same pair key and the same ID next tick inherits its impulses (warm
 start). A point whose ID is not found takes the impulse of the nearest old point of that pair (D-058,

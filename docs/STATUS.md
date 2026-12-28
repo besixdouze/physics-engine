@@ -1,7 +1,13 @@
 # Status
 
+**A commit hash in these documents that git does not know is an old one:** commit messages were rewritten on
+2026-12-26. [COMMIT-MAP.md](COMMIT-MAP.md) has the new hash of each.
+
 - Current phase: 6 (narrow-phase for convex shapes). Phase 5 is approved and tagged `phase-05-approved`
   (commit 735e41d).
+- **Running: the Phase 6 build run** (since 2026-12-27), on your order, **D-059**. The four patches are applied
+  and the tests are locked: lock code 403c793d7a6f, 112 files, 107 tests. PLAN.md section 2 has its steps;
+  each finished one is a commit.
 - **Last run: Phase 6 plan fix run (2026-12-24 and 25)**, by Claude Opus 5.6, on the test review
   `docs/phases/phase-06/P06-test-REVIEW.md` (Claude Fable 5.2: FAIL, two blockers, fourteen findings) and your
   order, **D-058**. Its report is `docs/phases/phase-06/NOTES.md`. All ten items are done.
@@ -1008,6 +1014,10 @@
   - What still writes through the shell, because nothing else can do it (my reading,
     not your words): the build tools under `target/`, the formatter as above, `git add`,
     `git commit` and `git push`, and files in the scratch folder outside the project.
+  - **Commit messages** (your rule of 2026-12-27; D-059, point 6): "Commit messages never contain
+    Co-Authored-By, "Generated with", a session link or any other mention of Claude or Anthropic." The
+    model that did a run is named in that phase's `NOTES.md` instead. "Before every push, check that no
+    new commit message has such a line."
 - **Rules that came out of the runs so far** (they are not in CLAUDE.md):
   - If the guard blocks anything, the run stops and reports (D-024 for sub-agents; your
     orders of 2026-12-08 for the run itself). A block that your order asks for, as a test,

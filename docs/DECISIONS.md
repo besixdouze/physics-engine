@@ -5025,6 +5025,33 @@ is about the lab, not the engine.**
      side (axes that lean by less than 0.05) and where their two points lie (6.1), and where the distance
      search takes its direction from (6.3).
 
+### D-059: the choices of D-058 are accepted; the lower shape index comes first; commit messages (2026-12-27)
+- Phase: 6 (build run). The user's order for this run.
+- Decision (the user's):
+  1. **The list a to k at the end of D-058: yes to all.** The [PROPOSED] numbers in d, h and k stay
+     [PROPOSED] until Phase 8 has tried them on stacks.
+  2. **To h: the engine always passes the shape with the lower shape index first,** in `debug_contacts` now
+     and in the step from Phase 8. So the order of a pair never changes between ticks, and the 2% of h
+     never reaches warm starting. `MATH.md` 6.7 has the rule, and a test holds it.
+  3. **To i: the unit tests of step 3b are required:** EPA against the separating axes on at least 10,000
+     pairs of each kind with a hull, hard cases included; one pair for each of the three ways to fall
+     back, each with the answer checked and `LimitHits::fallback` up by exactly one.
+  4. The second look at the tests is done; the tests are locked (lock code 403c793d7a6f, 112 files, 107
+     tests).
+  5. **The budget is decided after this run, on its numbers.** OVER BUDGET is not a failure and no reason
+     to stop.
+  6. **A commit message never contains a co-author line, "Generated with", a session link or any other
+     mention of the tool or the company that made it.** The model that did a run is named in that phase's
+     NOTES.md instead. On 2026-12-26 the user removed such lines from all old commits; `docs/COMMIT-MAP.md`
+     has the old and the new hash of each.
+- Options considered: to 2, IDs that are the same in both orders for every pair. Two hulls whose edges
+  cross at nearly one place can still name them in two ways, so 2% would become less and not zero.
+- Why: the user's order. To 2: the shape indices of a pair do not change while both shapes live, so this
+  takes the question away and costs nothing.
+- Evidence: the order; for h, PLAN.md section 15.
+- What would make us change it: to 1, the scenes of Phase 8.
+- Approved by user: **yes (2026-12-27), by the order itself.**
+
 ---
 
 ## Questions to post to developers of co-op games
