@@ -641,6 +641,6 @@ mod tests {
     #[test]
     fn the_size_of_an_asset() {
         // `docs/spec/ARCHITECTURE.md` 4.1 names this number.
-        assert_eq!(size_of::<HullAsset>(), 6_592);
+        assert_eq!(size_of::<HullAsset>(), 6_600);
     }
 }

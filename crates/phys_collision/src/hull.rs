@@ -32,7 +32,7 @@
 //! the vertices of a game's collision mesh and slow for a hundred thousand points; the
 //! builder runs when an asset is registered, never in the step.
 //!
-//! Memory: the asset has a fixed size (6,592 bytes) and is not on the heap. The builder's working lists
+//! Memory: the asset has a fixed size (6,600 bytes) and is not on the heap. The builder's working lists
 //! are: two numbers for each point, and the faces of the surface so far. All of it is asked
 //! for through [`crate::room`], so a system without memory gets [`HullError::NoMemory`] and
 //! not the end of the process.
