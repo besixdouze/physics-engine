@@ -10,7 +10,8 @@
 //! - `round.rs`: the contact points of a sphere or a capsule with any shape;
 //! - `solid.rs`: those of two boxes or hulls. `clip.rs` finds the polygon that two faces share, and
 //!   `reduce.rs` takes four of its corners;
-//! - `features.rs` finds the faces and edges that a normal belongs to, `manifold.rs` holds the points.
+//! - `features.rs` finds the faces and edges that a normal belongs to, `manifold.rs` holds the points;
+//! - `cast.rs`: the first touch of a moving shape.
 //!
 //! Every function here is a pure function of its arguments. What it gives does not depend on an
 //! earlier call, so there is nothing to save, to hash or to restore. The counts of
@@ -30,6 +31,7 @@
 //! Such a pair is never "apart", never a contact, and never a panic.
 
 mod axes;
+mod cast;
 mod clip;
 mod closest;
 mod cores;
@@ -48,8 +50,9 @@ mod tests;
 use crate::bounds::Frame;
 use crate::hull::HullAsset;
 use crate::shape::Geometry;
-use crate::vector::{along, larger, narrow, scaled};
+use crate::vector::{along, larger, length, narrow, scaled, wide};
 use axes::Axis;
+use cast::{first_touch, rounded_down};
 use closest::{Ended, closest};
 use cores::{Cores, cores};
 use pair::{Pair, TOUCH, refused};
@@ -189,7 +192,8 @@ pub struct Cast {
     /// not before it, and at most [`CAST_LEFT`] after it. 0 if the shapes overlap at the start,
     /// 1 for a miss.
     pub fraction: f32,
-    /// At the first touch: unit length, world axes, from the moving shape to the other one.
+    /// At the first touch: unit length, world axes, from the moving shape to the other one. For a cast
+    /// that stopped at its limit, the direction between the two where it stopped; zero for a miss.
     pub normal: Vec3,
     /// Rounds used, at most [`TOI_MAX_ITER`].
     pub iterations: u32,
@@ -319,6 +323,17 @@ pub fn cast(
     hulls: &[HullAsset],
     hits: &mut LimitHits,
 ) -> Result<Cast, PairError> {
-    let _ = (a, motion, b, hulls, hits);
-    unimplemented!()
+    let way = wide(motion);
+    let pair = Pair::new(a, b, length(way), hulls, hits)?;
+    let found = first_touch(&pair, a.frame.turn_back(way), hits);
+    Ok(Cast {
+        status: found.status,
+        fraction: rounded_down(found.part),
+        normal: if found.status == CastStatus::Miss {
+            Vec3::ZERO
+        } else {
+            narrow(a.frame.turn(found.normal))
+        },
+        iterations: found.rounds,
+    })
 }

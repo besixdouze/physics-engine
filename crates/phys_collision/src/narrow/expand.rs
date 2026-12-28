@@ -23,7 +23,7 @@
 
 use super::axes::Axis;
 use super::pair::{Difference, Pair, TOUCH};
-use crate::vector::{AXES, V3, ZERO, cross, dot, length, negated, square_to, sub, unit};
+use crate::vector::{AXES, V3, ZERO, cross, dot, larger, length, negated, square_to, sub, unit};
 
 /// The most corners that join the first four.
 const EPA_MAX_ITER: usize = 96;
@@ -31,8 +31,11 @@ const EPA_MAX_ITER: usize = 96;
 /// The search ends where the next corner is beyond the plane by no more than this share of the size.
 const EPA_REL_EPS: f64 = 1.0e-11;
 
-/// The depth measured again has to be the depth of the face, to this share of the size.
-const EPA_CHECK: f64 = 1.0e-9;
+/// The depth measured on the two shapes has to be the depth of the face, to this share of the size, or
+/// the face has to be thinner than that. Rounding tips the plane of a face the more the thinner it is, so
+/// it can do no more than some 5e-8 to both of them at once. Where a surface was broken both were at
+/// least 2e-4, in 660,000 hard pairs (NOTES.md of Phase 6). And an `f32` of that size has steps of 1.2e-7.
+const EPA_CHECK: f64 = 1.0e-7;
 
 /// A triangle whose height is less than this share of the size has no normal worth the name.
 const FLAT: f64 = 1.0e-10;
@@ -49,8 +52,8 @@ pub(super) enum Failed {
     NoTetrahedron,
     /// [`EPA_MAX_ITER`] corners did not do.
     AtTheLimit,
-    /// The depth measured again is another one, or the surface is no longer closed: a plane was made
-    /// of rounding.
+    /// The depth measured on the shapes is another one than that of the face, or the surface is no longer
+    /// closed: a plane was made of rounding.
     Check,
 }
 
@@ -87,21 +90,35 @@ const NONE: u8 = u8::MAX;
 /// allocated.
 pub(super) fn expand(pair: &Pair) -> Result<Axis, Failed> {
     let mut polytope = Polytope::tetrahedron(pair).ok_or(Failed::NoTetrahedron)?;
+    // Of all directions so far the one with the least depth, measured on the two shapes. No direction
+    // has less than the least depth there is, so this is never too little.
+    let mut least: Option<Axis> = None;
     for _ in 0..EPA_MAX_ITER {
         let nearest = polytope.nearest();
         let Face { normal, offset, .. } = polytope.faces[nearest];
         let corner = pair.support(normal);
         let depth = dot(corner.w, normal);
-        // A corner that the polytope has already cannot be beyond a face of it. Where it is, the
-        // plane of the face is made of rounding, and asking again would give the same.
-        if depth - offset <= EPA_REL_EPS * pair.size || polytope.has(&corner) {
-            return if (depth - offset).abs() <= EPA_CHECK * pair.size {
-                Ok(Axis { normal, depth })
-            } else {
-                Err(Failed::Check)
-            };
+        let best = match least {
+            Some(before) if before.depth < depth => before,
+            _ => Axis { normal, depth },
+        };
+        // And the origin is at least as deep in the polytope as its nearest face is far away.
+        if best.depth - offset <= EPA_REL_EPS * pair.size {
+            return Ok(best);
         }
-        polytope.take_in(nearest, corner).ok_or(Failed::Check)?;
+        least = Some(best);
+        if !polytope.has(&corner) {
+            polytope.take_in(nearest, corner).ok_or(Failed::Check)?;
+            continue;
+        }
+        // A corner that the polytope has already cannot be beyond a face of it. The plane of this face
+        // is made of rounding. If the face is a sliver, that does not matter: the faces beside it are as
+        // near as it is, to its thickness, and it can be passed over. Else the surface is broken.
+        let room = EPA_CHECK * pair.size;
+        if depth - offset > room && polytope.thickness(nearest) > room {
+            return Err(Failed::Check);
+        }
+        polytope.faces[nearest].offset = depth;
     }
     Err(Failed::AtTheLimit)
 }
@@ -192,6 +209,18 @@ impl Polytope {
         self.points[..self.point_count]
             .iter()
             .any(|p| p.a == corner.a && p.b == corner.b || length(sub(p.w, corner.w)) <= near)
+    }
+
+    /// The least height of the triangle.
+    fn thickness(&self, face: usize) -> f64 {
+        let [a, b, c] = self.faces[face]
+            .corners
+            .map(|k| self.points[usize::from(k)].w);
+        let longest = larger(
+            length(sub(b, a)),
+            larger(length(sub(c, b)), length(sub(a, c))),
+        );
+        length(cross(sub(b, a), sub(c, a))) / longest
     }
 
     /// The face with the least offset; of several the lowest number.
@@ -313,7 +342,7 @@ mod tests {
     use crate::narrow::{LimitHits, Posed, penetration};
     use crate::shape::Geometry;
     use crate::testing::{Rng, Two};
-    use crate::vector::{add, larger, scaled, smaller, wide};
+    use crate::vector::{add, scaled, smaller, wide};
     use phys_math::{Quat, Vec3};
 
     /// What makes a pair hard for the expanding polytope.
@@ -540,6 +569,53 @@ mod tests {
         let two = exactly([&ball, &ball], [0.3, -0.5, 0.2, 0.7], ZERO);
         let depth = least_overlap(&pair(&two));
         falls_back(&two, Failed::AtTheLimit, depth, 1e-6);
+    }
+
+    /// A small plate at an edge of a large box, two of their edges parallel to rounding: on the way there
+    /// is a sliver whose plane is 2e-9 of the size too near. It is passed over, and the depth is that of the
+    /// face beside it. The search gave up here and fell back (seed 1 of `p06_casts`, Phase 6 build run).
+    #[test]
+    fn a_sliver_is_passed_over() {
+        let half = [
+            [-0.007307847, 0.010834411, 0.0076526925],
+            [0.0054471893, 0.00048821478, -0.0141224135],
+            [-0.0025967387, 0.010555345, 0.0105448775],
+            [0.010158298, 0.00020914846, -0.0112302285f32],
+        ];
+        let corners: Vec<Vec3> = half
+            .iter()
+            .flat_map(|p| [1.0, -1.0].map(|s| Vec3::new(s * p[0], s * p[1], s * p[2])))
+            .collect();
+        let place = |[px, py, pz]: [f32; 3], [x, y, z, w]: [f32; 4]| {
+            Frame::new(Vec3::new(px, py, pz), Quat { x, y, z, w })
+        };
+        let two = Two {
+            a: Posed {
+                geometry: Geometry::Hull { slot: 0 },
+                frame: place(
+                    [0.48823333, 0.050512098, -0.86447376],
+                    [-0.73228854, -0.63353115, 0.09105623, 0.23259512],
+                ),
+            },
+            b: Posed {
+                geometry: Geometry::Box {
+                    half_extents: Vec3::new(2.5, 0.88235027, 0.84111905),
+                },
+                frame: place(
+                    [-0.21413285, -0.74093837, -0.13963789],
+                    [0.7347172, 0.14365645, 0.6589264, 0.07327721],
+                ),
+            },
+            hulls: vec![HullAsset::build(&corners).expect("a hull")],
+        };
+        let pair = pair(&two);
+        let found = expand(&pair).expect("an answer");
+        let want = least_overlap(&pair);
+        let off = (found.depth - want) / pair.size;
+        assert!(
+            off.abs() < 2.0 * EPA_REL_EPS,
+            "{off}: {found:?}, not {want}"
+        );
     }
 
     /// A body and its copy, turned by 2e-11: their edges are parallel but for rounding, and `A - B` has

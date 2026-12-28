@@ -391,6 +391,42 @@ fn the_points_are_on_both_surfaces_and_span_the_same_in_both_orders() {
     assert!(face[4] > 1_000 && edge[2] > 300 && across[1] > 1_000);
 }
 
+/// Boxes so thin that the edge at the back of a thin side is as good as level with the one in front. It is
+/// nearer to the other shape's edge, and it is not the way out.
+#[test]
+fn the_edges_of_a_sliver_are_the_ones_in_front() {
+    let mut rng = Rng(653);
+    let mut across = 0;
+    for case in 0..60_000 {
+        let sizes = [0, 1].map(|_| rng.size(0.1, 10.0));
+        let mut two = rng.two([2, 2], sizes, 1.0, ZERO);
+        for shape in [&mut two.a, &mut two.b] {
+            // Thin one way, or two ways.
+            let long = rng.size(0.1, 10.0);
+            let thin = long * rng.size(1e-6, 1e-4);
+            let other = [thin, long][rng.below(2)];
+            let mut half = [long, other, thin].map(|x| x as f32);
+            half.rotate_left(rng.below(3));
+            let [x, y, z] = half;
+            let half_extents = Vec3::new(x, y, z);
+            shape.geometry = Geometry::Box { half_extents };
+        }
+        let far = rng.range(0.0, 0.7) * (pair(&two).a.reach + pair(&two).b.reach);
+        two.b.frame.origin = scaled(rng.unit(), far);
+        let (found, gap) = ask(&two, 0.02);
+        if gap > 0.0 {
+            continue;
+        }
+        across += usize::from(found.count == 1 && found.points[0].feature >= CROSSING);
+        let room = 1e-5 + 1e-4 + 0.05 * larger(-gap, 0.0);
+        if let Err(wrong) = contact_is_right(&two, 0.02, gap, &found, (room, 1e-6)) {
+            panic!("case {case}: {wrong}\n{found:?}\n{two:?}");
+        }
+    }
+    println!("{across} pairs whose edges cross");
+    assert!(across > 3_000, "{across}");
+}
+
 /// Box A at the origin and box B, both with their half extents; and the contact as names, places on
 /// A and gaps.
 fn boxes(

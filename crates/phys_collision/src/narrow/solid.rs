@@ -4,7 +4,7 @@
 
 use super::LimitHits;
 use super::axes::Axis;
-use super::clip::{Made, Outline, Polygon, SLACK, V2, between, far2};
+use super::clip::{Made, Outline, Point, Polygon, SLACK, TIPS, V2, between, far2};
 use super::closest::Closest;
 use super::cores::{Cores, cores};
 use super::features::{facing_face, leaning_face, level, nearest};
@@ -12,7 +12,7 @@ use super::manifold::{Manifold, Spot, deepest_room};
 use super::pair::{Convex, Core, Pair};
 use super::reduce::{Candidate, reduce};
 use crate::faces::Faces;
-use crate::vector::{V3, along, cross, dot, negated, scaled, square_to, sub};
+use crate::vector::{V3, along, cross, dot, length, negated, scaled, square_to, sub, within};
 
 /// A face is taken unless a pair of edges is better by more than this share of the depth and this
 /// length in metres [PROPOSED] (`MATH.md` 6.4). So a box at rest does not change between the two.
@@ -20,11 +20,15 @@ const FACE_SHARE: f64 = 0.05;
 const FACE_LENGTH: f64 = 1.0e-4;
 
 /// The most corners two faces can have together: each at most 62 of 64, and so both at most
-/// `2 * 62`.
+/// `2 * 62`, and [`TIPS`] more.
 const MANY: usize = 128;
 
 /// Enough for two boxes, and for most hulls. A small buffer is quicker to make than to use.
 const FEW: usize = 16;
+
+/// Two edges that a move by the depth lays on each other to this share of the size of the pair are the way
+/// out, and nothing else is looked at.
+const EXACT: f64 = 1.0e-9;
 
 /// The two faces, as numbers.
 #[derive(Clone, Copy, Debug)]
@@ -181,7 +185,7 @@ impl Solids<'_> {
     /// four that are kept may leave out the deepest one for another that is nearly as deep.
     fn between_faces(&self, normal: V3, faced: Faced, margin: f64, deep: f64) -> Option<Manifold> {
         let count = self.faces[0].sides(faced.a).len() + self.faces[1].sides(faced.b).len();
-        if count <= FEW {
+        if count + TIPS <= FEW {
             self.shared::<FEW>(normal, faced, margin, deep)
         } else {
             self.shared::<MANY>(normal, faced, margin, deep)
@@ -204,6 +208,9 @@ impl Solids<'_> {
         } else {
             (&seen_b, &seen_a)
         };
+        if reference.outline.is_one_place() || incident.outline.is_one_place() {
+            return None;
+        }
         let polygon = Polygon::new(&reference.outline, &incident.outline);
 
         let mut candidates = [Candidate {
@@ -213,9 +220,13 @@ impl Solids<'_> {
             made: Made::Incident(0),
         }; N];
         let mut count = 0;
-        for (at, made) in polygon.points(&reference.outline, &incident.outline, faced.by_a) {
+        for point in polygon.points(&reference.outline, &incident.outline, faced.by_a) {
+            let Point { at, made, .. } = point;
             let (on_reference, on_incident) = match made {
-                Made::Reference(k) => (reference.height_of(k), incident.height_at(at)),
+                Made::Reference(k) => (
+                    reference.height_of(k),
+                    incident.height_at(point.on_incident),
+                ),
                 Made::Incident(k) => (reference.height_at(at), incident.height_of(k)),
                 Made::Crossing {
                     incident: i,
@@ -297,8 +308,9 @@ impl Solids<'_> {
         }
     }
 
-    /// Where the two edges that are the way out cross: the closest points of the two edges that are
-    /// the outermost along the normal.
+    /// Where the two edges that are the way out cross: of the edges that are outermost along the normal
+    /// the two that a move by the depth lays on each other, at their closest points. Where there are none,
+    /// a corner.
     fn edges_across(&self, normal: V3, depth: f64) -> Spot {
         let Pair { a, b, between, .. } = self.pair;
         let into_a = negated(between.turn_back(normal));
@@ -316,35 +328,52 @@ impl Solids<'_> {
                 if dot(ends_a[0], normal) < highest || dot(ends_a[1], normal) < highest {
                     continue;
                 }
+                // From the edge of A to that of B it is the depth, against the normal. The nearest two are
+                // not always the ones: on a side that is very thin the edge at the back is level too, and
+                // it is nearer.
                 let near = nearest(ends_a, placed);
-                if best
-                    .as_ref()
-                    .is_none_or(|(least, _)| near.distance < *least)
-                {
+                let off = length(along(sub(near.on_second, near.on_first), normal, depth));
+                if best.as_ref().is_none_or(|(least, _)| off < *least) {
                     let spot = Spot {
                         on_a: near.on_first,
                         on_b: between.turn_back(sub(near.on_second, between.shift)),
                         gap: -depth,
                         id: crossing_of(edge_a.ends, edge_b.ends),
                     };
-                    best = Some((near.distance, spot));
+                    best = Some((off, spot));
                 }
             }
         }
-        let room = deepest_room(self.pair.size);
-        if let Some((distance, spot)) = best
-            && (distance - depth).abs() <= room
+        if let Some((off, spot)) = best
+            && off <= EXACT * self.pair.size
         {
             return spot;
         }
-        // No two edges are the way out: a corner in a face that is not flat enough to be one.
-        let corner = b.core.support(into_a);
-        let on_b = b.core.corner(corner);
-        Spot {
-            on_a: along(between.place(on_b), normal, depth),
-            on_b,
-            gap: -depth,
-            id: corner_of_b(corner),
+        // No two edges are the way out. Then it is a corner, of a shape so small or so thin that its face
+        // is no polygon, and the point is opposite it on the other shape.
+        let (corner_a, corner_b) = (a.core.support(normal), b.core.support(into_a));
+        let (in_a, in_b) = (a.core.corner(corner_a), b.core.corner(corner_b));
+        let above_b = along(between.place(in_b), normal, depth);
+        let below_a = between.turn_back(sub(along(in_a, normal, -depth), between.shift));
+        let of_corners = [
+            (above_b, in_b, corner_of_b(corner_b)),
+            (in_a, below_a, corner_of_a(corner_a)),
+        ];
+        let off_a = a.core.off_the_surface(above_b);
+        let off_b = b.core.off_the_surface(below_a);
+        let (off, (on_a, on_b, id)) = if off_a <= off_b {
+            (off_a, of_corners[0])
+        } else {
+            (off_b, of_corners[1])
+        };
+        match best {
+            Some((least, spot)) if least <= off => spot,
+            _ => Spot {
+                on_a,
+                on_b,
+                gap: -depth,
+                id,
+            },
         }
     }
 }
@@ -500,7 +529,7 @@ impl<'a, const N: usize> Seen<'a, N> {
         self.plane[0] + self.plane[1] * at[0] + self.plane[2] * at[1]
     }
 
-    /// How far along a side a place of it is.
+    /// How far along a side a place of it is. One next to an end of the side is that end.
     fn part(&self, side: u8, at: V2) -> f64 {
         let corners = self.outline.corners();
         let (p, q) = (
@@ -508,7 +537,8 @@ impl<'a, const N: usize> Seen<'a, N> {
             corners[usize::from(self.next(side))],
         );
         let along = [q[0] - p[0], q[1] - p[1]];
-        ((at[0] - p[0]) * along[0] + (at[1] - p[1]) * along[1]) / far2(p, q)
+        let part = ((at[0] - p[0]) * along[0] + (at[1] - p[1]) * along[1]) / far2(p, q);
+        within(part, 0.0, 1.0)
     }
 
     fn height_on(&self, side: u8, at: V2) -> f64 {

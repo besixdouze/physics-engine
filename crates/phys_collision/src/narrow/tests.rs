@@ -1,8 +1,9 @@
 //! Unit tests of what goes in and out of the narrow-phase. The methods inside have their own, each in
 //! its file.
 
+use super::oracle::{contact_is_right, pair};
 use super::*;
-use crate::testing::{Rng, Two};
+use crate::testing::{Rng, Two, cube};
 use crate::vector::{V3, ZERO};
 use phys_math::Quat;
 
@@ -50,6 +51,24 @@ fn numbers_that_are_none_are_refused_and_counted_once() {
         let most = f64::from(f32::MAX);
         assert_eq!(ask(&two.a, &moved(&two, [0.0, 0.9 * most, 0.0])).1, 0);
         assert_eq!(ask(&two.a, &moved(&two, [most, most, 0.0])), refused);
+
+        // A motion of a cast, and with it the reach: 0.9 of the most, and 0.2 more.
+        let throw = |x: f32| {
+            let mut hits = LimitHits::default();
+            let beyond = moved(&two, [0.0, 0.9 * most, 0.0]);
+            let said = cast(
+                &two.a,
+                Vec3::new(x, 0.0, 0.0),
+                &beyond,
+                &two.hulls,
+                &mut hits,
+            );
+            (said.map(|_| ()), hits.bad_input)
+        };
+        assert_eq!(throw(1.0), (Ok(()), 0));
+        for x in [f32::NAN, f32::INFINITY, 0.2 * f32::MAX] {
+            assert_eq!(throw(x), refused, "{x}");
+        }
 
         // The numbers come before the asset.
         let geometry = Geometry::Hull { slot: 1_000 };
@@ -105,13 +124,96 @@ fn the_depth_is_the_shortest_way_out() {
     assert!(overlapping > 1_200, "{overlapping}");
 }
 
+/// A shape whose sizes have nothing to do with each other: up to a million times as long as thick, and
+/// one in eight with a size that is nothing next to a rounding of the others.
+fn out_of_proportion(rng: &mut Rng, kind: usize, hulls: &mut Vec<HullAsset>) -> Geometry {
+    let long = rng.size(1e-3, 10.0);
+    let mut size = || match rng.below(16) {
+        0 => rng.size(1e-44, 1e-20) as f32,
+        1..=5 => (long * rng.size(1e-6, 1e-2)) as f32,
+        _ => long as f32,
+    };
+    let half = Vec3::new(size(), size(), size());
+    match kind {
+        0 => Geometry::Sphere { radius: half.x },
+        1 => Geometry::Capsule {
+            half_height: half.x,
+            radius: half.y,
+        },
+        2 => Geometry::Box { half_extents: half },
+        _ => {
+            let corners: Vec<Vec3> = cube()
+                .iter()
+                .map(|p| {
+                    let [x, y, z] = p.map(|x| x as f32);
+                    Vec3::new(x * half.x, y * half.y, z * half.z)
+                })
+                .collect();
+            hulls.push(HullAsset::build(&corners).expect("a hull"));
+            Geometry::Hull {
+                slot: hulls.len() as u32 - 1,
+            }
+        }
+    }
+}
+
+/// Of what nobody would build on purpose the points are on both shapes all the same.
+#[test]
+fn the_points_of_shapes_out_of_all_proportion_are_on_them() {
+    let mut rng = Rng(604);
+    let mut counts = [[0usize; 5]; 16];
+    for case in 0..16 * 5_000 {
+        let kinds = [case % 4, case / 4 % 4];
+        let mut two = rng.two([0, 0], [1.0, 1.0], 1.0, ZERO);
+        two.a.geometry = out_of_proportion(&mut rng, kinds[0], &mut two.hulls);
+        two.b.geometry = out_of_proportion(&mut rng, kinds[1], &mut two.hulls);
+        let way = rng.unit();
+        let there = pair(&two);
+        let far = if rng.below(2) == 0 {
+            rng.range(0.0, 0.7) * (there.a.reach + there.b.reach)
+        } else {
+            there.overlap(way) + there.a.radius + there.b.radius + rng.range(-0.01, 0.04)
+        };
+        two.b.frame.origin = two.a.frame.turn(scaled(way, far));
+
+        let mut hits = LimitHits::default();
+        let (a, b, hulls) = (&two.a, &two.b, &two.hulls);
+        let gap = match penetration(a, b, hulls, &mut hits).expect("numbers") {
+            Some(found) => -f64::from(found.depth),
+            None => {
+                let found = distance(a, b, hulls, &mut hits);
+                found.expect("numbers").distance.into()
+            }
+        };
+        let margin = 0.02;
+        let found = contact(a, b, margin, hulls, &mut hits).expect("numbers");
+        assert_eq!((hits.distance, found.limit_hit), (0, false), "{two:?}");
+        // What the preference for a face may cost (`MATH.md` 6.4), and what a face may be off by: a
+        // millionth of a metre at its sides (6.5), and the rounding of a hull's corners.
+        let room = 1.1e-4 + 0.05 * larger(-gap, 0.0);
+        let flat = 1e-6 + 1e-6 * pair(&two).size;
+        if let Err(wrong) = contact_is_right(&two, margin, gap, &found, (room, flat)) {
+            panic!("case {case}, {kinds:?}: {wrong}\n{found:?}\n{two:?}");
+        }
+        counts[case % 16][found.count as usize] += 1;
+    }
+    println!("contacts by kinds and number of points: {counts:?}");
+    for count in counts {
+        let contacts: usize = count[1..].iter().sum();
+        assert!(count[0] > 500 && contacts > 1_500, "{count:?}");
+    }
+}
+
 #[test]
 fn a_capsule_with_no_cylinder_is_the_sphere() {
     let mut rng = Rng(602);
     for case in 0..2_000 {
         let two = rng.two([0, case % 4], [1.0, 0.7], 0.3, ZERO);
         let far = rng.range(0.0, 3.0);
-        let b = moved(&two, rng.unit().map(|x| x * far));
+        let way = rng.unit().map(|x| x * far);
+        let b = moved(&two, way);
+        // Towards the other one, or past it.
+        let motion = narrow(crate::vector::add(way, rng.unit()));
         let Geometry::Sphere { radius } = two.a.geometry else {
             panic!("the first is a sphere")
         };
@@ -131,6 +233,7 @@ fn a_capsule_with_no_cylinder_is_the_sphere() {
                         distance(a, b, &two.hulls, &mut hits),
                         penetration(a, b, &two.hulls, &mut hits),
                         contact(a, b, 0.3, &two.hulls, &mut hits),
+                        cast(a, motion, b, &two.hulls, &mut hits),
                         hits,
                     )
                 };

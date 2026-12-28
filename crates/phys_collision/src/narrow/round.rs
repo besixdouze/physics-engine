@@ -10,23 +10,23 @@
 //! closest pair is the only point.
 
 use super::LimitHits;
+use super::clip::Outline;
 use super::closest::{Closest, Ended, closest};
 use super::cores::{Cores, cores, crossing};
-use super::features::{leaning_face, level, nearest, over_face};
+use super::features::{leaning_face, level, nearest};
 use super::manifold::{LOWER_END, Manifold, SINGLE, Spot, UPPER_END, deepest_room};
 use super::pair::{Convex, Core, Pair};
 use crate::faces::Faces;
-use crate::vector::{AXES, V3, along, cross, dot, larger, length, negated, scaled, sub, unit};
+use crate::hull::MAX_HULL_CORNERS;
+use crate::vector::{
+    AXES, V3, along, cross, dot, larger, length, negated, scaled, square_to, sub, unit,
+};
 
 /// The sine of the angle between two axes that are side by side, at the most [PROPOSED].
 const SIDE_BY_SIDE: f64 = 0.05;
 
 /// Two points that are nearer to each other than this, in metres, are one place.
 const ONE_PLACE: f64 = 1.0e-4;
-
-/// A part of a capsule outside the side of a face by less than this, in metres, is over the face
-/// (`MATH.md` 6.5).
-const OVER: f64 = 1.0e-6;
 
 /// The contact of a pair of which at least one is a sphere or a capsule.
 pub(super) fn round_contact(pair: &Pair, margin: f64, hits: &mut LimitHits) -> Manifold {
@@ -271,8 +271,14 @@ impl<'a> Lying<'a> {
             return;
         };
         let core = &self.solid.core;
-        let Some((from, to)) = over_face(core, self.faces.sides(face), ways.out, self.axis, OVER)
-        else {
+        let Some(u) = square_to(ways.out) else {
+            return;
+        };
+        let v = cross(ways.out, u);
+        let seen = |p: V3| [dot(p, u), dot(p, v)];
+        let corners = self.faces.sides(face).iter().map(|k| seen(core.corner(*k)));
+        let outline: Outline<MAX_HULL_CORNERS> = Outline::new(corners);
+        let Some((from, to)) = outline.part_over(self.axis.map(seen)) else {
             return;
         };
         let plane = self.faces.normals()[face];
@@ -320,11 +326,7 @@ impl<'a> Lying<'a> {
             };
             (part, on_solid)
         } else {
-            self.nearest_edge(ways.out, -core_gap).unwrap_or_else(|| {
-                let [low, high] = self.axis.map(|p| dot(p, ways.out));
-                let part = if high < low { 1.0 } else { 0.0 };
-                (part, along(self.on_axis(part).0, ways.out, -core_gap))
-            })
+            self.under_the_surface(ways.out, -core_gap)
         };
         // An end of the axis has the name of the end. A sphere has one point.
         let id = if self.half == 0.0 || part > 1e-6 && part < 1.0 - 1e-6 {
@@ -343,31 +345,38 @@ impl<'a> Lying<'a> {
         )
     }
 
-    /// Where the axis is under an edge of the solid that is the way out: the place on the axis, and the
-    /// one on the edge. `None` if no edge is as far away as the way out is long.
-    fn nearest_edge(&self, out: V3, depth: f64) -> Option<(f64, V3)> {
-        if self.half == 0.0 {
-            return None;
-        }
+    /// Where the axis cuts in, and a move by `depth` along `out` lays it on the surface of the solid: the
+    /// place on the axis, and the one on the surface. It is an end of the axis under a face, or where the
+    /// axis is under an edge: whichever fits best.
+    fn under_the_surface(&self, out: V3, depth: f64) -> (f64, V3) {
         let core = &self.solid.core;
+        let mut best = (0.0, along(self.axis[0], out, depth));
+        let mut least = core.off_the_surface(best.1);
+        if self.half == 0.0 {
+            return best;
+        }
+        let other = (1.0, along(self.axis[1], out, depth));
+        let off = core.off_the_surface(other.1);
+        if off < least {
+            (best, least) = (other, off);
+        }
         let level = level(core, out, self.solid.reach);
-        let mut best = None;
-        let mut least = f64::INFINITY;
+        let whole = sub(self.axis[1], self.axis[0]);
         for edge in self.faces.edges() {
             let ends = edge.ends.map(|k| core.corner(k));
             if dot(ends[0], out) < level || dot(ends[1], out) < level {
                 continue;
             }
+            // Not the nearest edge: on a side that is very thin the one at the back is level too, and
+            // nearer.
             let near = nearest(ends, self.axis);
-            if near.distance < least {
-                least = near.distance;
-                best = Some(near);
+            let off = length(along(sub(near.on_second, near.on_first), out, depth));
+            if off < least {
+                let part = dot(sub(near.on_second, self.axis[0]), whole) / dot(whole, whole);
+                (best, least) = ((part, near.on_first), off);
             }
         }
-        let near = best.filter(|n| (n.distance - depth).abs() <= deepest_room(self.pair.size))?;
-        let whole = sub(self.axis[1], self.axis[0]);
-        let part = dot(sub(near.on_second, self.axis[0]), whole) / dot(whole, whole);
-        Some((part, near.on_first))
+        best
     }
 }
 

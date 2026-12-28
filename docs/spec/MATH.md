@@ -441,6 +441,11 @@ comparison for EPA. Rules:
   the preference. Ties between equal axes go to the lower feature index.
 - With a hull, edge pairs that cannot be a contact are pruned with the Gauss-map test of
   [Gregorius 2013] (VERIFIED, opened in Phase 6; [Gregorius 2015] only refers to it).
+- **The point of an edge contact** is where the two edges cross that a move by the depth along the normal
+  lays on each other. They are not always the two that are nearest to each other: of a very thin side the
+  edge at the back is level too, and nearer, and the point was up to metres off the shape (Phase 6 build
+  run). If no two edges fit, a corner meets a face that is too thin to have a polygon, and the point is
+  that corner.
 
 **6.5 Face clipping** ([Gregorius 2015], VERIFIED in Phase 0 and again in Phase 6).
 - **Reference face:** the face whose normal is the contact normal. If the contact normal is not a
@@ -455,9 +460,18 @@ comparison for EPA. Rules:
 - **Incident face:** from the corner of the other shape that is lowest along the normal take the
   edge that rises least; of the two faces at that edge the one whose normal is most against the
   contact normal. (The text said "the face of the other shape most against it". On a hull that
-  can be a face that does not touch; Phase 6 plan run.)
+  can be a face that does not touch; Phase 6 plan run.) How much an edge rises is asked along the edge,
+  not as the difference of two heights: on a plate thinner than rounding that difference is nothing.
 - Clip the incident polygon by the reference face's side planes. A corner that is outside a side
-  by less than 1e-6 m counts as inside.
+  by less than 1e-6 m counts as inside. For the cut it is taken in to the nearest place on the edge; the
+  point stays where the corner is. **Everything is cut at one line for each side.** An engine that asks at
+  a line 1e-6 m farther out and cuts at the side itself makes points metres away, because two lines that
+  are nearly parallel cross far from both (Phase 6 build run). So a point can be up to 1e-6 m beside a
+  face, and never more. Its gap is taken where it is on both faces: a face can be steep.
+- A corner of the reference face that is sharper than 60 degrees has a cutting line of its own, square to
+  its middle direction. At the tip of a sliver the two sides alone leave open what is far beyond it.
+- A face that is one place, all corners within 1e-6 m, has no polygon. The contact is then the closest or
+  deepest point.
 - **The contact of two faces that lean against each other is the corners inside the margin**
   (D-058, F5): every corner of the clipped polygon whose gap along the normal is not above the
   pair margin (10.1: `SPECULATIVE_MARGIN`, more for a moving kinematic body). A corner above it
@@ -501,7 +515,9 @@ first), and one for a single point that is no end. An ID is a function of the tw
 no counter, nothing kept.
 - Where the polygon goes from one side of the reference face to another that is not next to it, the
   sides between them are shorter than rounding. The point is then the corner of that face
-  nearest to it. It is not a kind of its own (D-058, F7).
+  within 1e-6 m of it. It is not a kind of its own (D-058, F7). If no corner is that near, the two sides
+  are in one line to rounding, and there is no point: nothing is lost without it. (The text said "the
+  corner nearest to it", at any distance. That moved a point by up to 8 cm; Phase 6 build run.)
 - Two points with one ID are at one place, to rounding. They are one point.
 - **Where a corner of A and a corner of B are at one place, to 1e-6 m, the point is the corner of A**; and
   a crossing that is at a corner is that corner. Two equal boxes flush on each other have four such
@@ -536,12 +552,20 @@ triangles fill the hole. It names the text of 2001 as the origin and says that t
 3. If that corner is beyond the plane by no more than 1e-11 of the size of the pair, the face
    is a face of `A - B`. Its normal is the direction, its distance the depth.
 4. Else the faces that the new corner sees are taken away and the hole is closed with faces to the
-   new corner. A face whose plane is made of rounding is not asked twice.
+   new corner.
+5. If the polytope has that corner already, the plane of the face is made of rounding: no corner can be
+   beyond a true one. A sliver is then passed over. The faces beside it are as near to the origin as it
+   is, to its thickness, so the answer is no worse by more than that. The search ends when the least depth
+   that was **measured** in any round is not above the nearest face by more than 1e-11 of the size.
 
 **Limits:** `EPA_MAX_ITER` rounds, and buffers of a fixed size on the stack.
-**Its own check:** the depth along the direction found is measured again from the two shapes, by 6.2,
-and must be the depth that was reported, to 1e-9 of the size. A depth along any direction is never
-less than the least one, so a wrong direction cannot pass as a smaller depth.
+**Its own check:** every depth is measured on the two shapes, by 6.2, and never read off a face. A depth
+along any direction is never less than the least one, so a wrong direction cannot pass as a smaller depth.
+A face whose plane is off by more than 1e-7 of the size, and that is thicker than that, is no sliver: the
+surface is broken, and the check fails. Rounding can do some 5e-8 to both at once (INFERENCE); where a
+surface was broken both were at least 2e-4, in 660,000 hard pairs (RUN, Phase 6 build run). The first
+text gave up at 1e-9. That fell back for slivers that did no harm, and the separating axes with the merged
+faces of a hull are themselves only good to 4e-7.
 **The fall back:** if a limit is reached, the check fails, or no tetrahedron can be made (a hull that is
 thinner than rounding), the pair goes through 6.4, with every axis. The answer is as good and
 slower. `LimitHits::fallback` goes up by one each time. **No state is kept between ticks:** the search
@@ -1840,6 +1864,10 @@ is the part of the motion that is done. With `d(t)` and the direction `n` from G
   do not touch. It is never a miss that nobody proved.
 - **A cast that begins where the shapes touch or overlap**, whatever the motion, is a hit at 0. Its
   normal is the direction of `penetration` (6.4, 6.8).
+- **The normal of a hit** is the direction `n` of the last round: that at `t` before it is rounded to an
+  `f32`. The rounding is up to 6e-8 of the motion, 4 micrometres for 77 m, and beside a capsule of 0.2 mm
+  that turns the line between the closest points by 0.7 degrees. The direction before the rounding is the
+  one nearer to the touch.
 - **A cast of length zero** is a hit at 0 if the shapes touch or overlap, else a miss (D-058, F8). Nothing
   is divided by the length.
 - Each round has at most two distance searches.

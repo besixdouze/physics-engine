@@ -19,8 +19,9 @@
 //!    farthest out. So no corner is outside any plane.
 //!
 //! A hull that is thinner than these tolerances can lose its narrow sides that way, and then its
-//! faces are no closed surface. That is looked for ([`Faces::is_closed`]), and such a hull keeps
-//! its triangles as its faces.
+//! faces are no closed surface. That is looked for ([`Faces::is_closed`]), and such a hull is
+//! gathered once more, now without the triangles that look another way than the face. If that is no
+//! closed surface either, because rounding has bent the narrow sides, it keeps its triangles.
 
 use crate::hull::{MAX_HULL_CORNERS, MAX_HULL_TRIANGLES};
 use crate::vector::{AXES, V3, ZERO, add, cross, dot, larger, length, sub, unit, wide};
@@ -160,11 +161,14 @@ impl Faces {
     pub(crate) fn of_hull(corners: &[Vec3], triangles: &[[u8; 3]]) -> Faces {
         let surface = Triangles::new(corners, triangles);
         let mut face_of = [NONE; MAX_HULL_TRIANGLES];
-        let count = surface.gather(&mut face_of);
-        if let Some(faces) = surface.outline(&face_of, count)
-            && faces.is_closed()
-        {
-            return faces;
+        for one_way in [false, true] {
+            face_of = [NONE; MAX_HULL_TRIANGLES];
+            let count = surface.gather(&mut face_of, one_way);
+            if let Some(faces) = surface.outline(&face_of, count)
+                && faces.is_closed()
+            {
+                return faces;
+            }
         }
         for (index, face) in face_of.iter_mut().enumerate().take(triangles.len()) {
             *face = index as u8;
@@ -227,6 +231,12 @@ impl Plane {
     }
 }
 
+/// Whether two normals of any length are 60 degrees apart or more.
+fn looks_away(a: V3, b: V3) -> bool {
+    let along = dot(a, b);
+    along <= 0.0 || along * along < 0.25 * dot(a, a) * dot(b, b)
+}
+
 impl<'a> Triangles<'a> {
     fn new(corners: &'a [Vec3], triangles: &'a [[u8; 3]]) -> Triangles<'a> {
         let mut normals = [ZERO; MAX_HULL_TRIANGLES];
@@ -262,8 +272,9 @@ impl<'a> Triangles<'a> {
         }
     }
 
-    /// Puts every triangle into a face and gives the number of faces (rules 1 to 3).
-    fn gather(&self, face_of: &mut [u8; MAX_HULL_TRIANGLES]) -> usize {
+    /// Puts every triangle into a face and gives the number of faces (rules 1 to 3). `one_way`: a
+    /// triangle that looks another way than the face does not join it.
+    fn gather(&self, face_of: &mut [u8; MAX_HULL_TRIANGLES], one_way: bool) -> usize {
         let mut count = 0;
         loop {
             let mut first: Option<(f64, usize)> = None;
@@ -283,7 +294,10 @@ impl<'a> Triangles<'a> {
             while grown {
                 grown = false;
                 for index in 0..self.triangles.len() {
-                    if face_of[index] == NONE && self.joins(index, count as u8, face_of, &plane) {
+                    if face_of[index] == NONE
+                        && !(one_way && looks_away(self.normals[index], plane.normal))
+                        && self.joins(index, count as u8, face_of, &plane)
+                    {
                         face_of[index] = count as u8;
                         plane.normal = add(plane.normal, self.normals[index]);
                         grown = true;
@@ -589,7 +603,29 @@ mod tests {
         assert!(slivers > 100, "no point was off its edge: {slivers}");
     }
 
-    /// A plate that is thinner than the tolerance: the faces would be one, so it keeps triangles.
+    /// Its flat sides are exact here, so each is one face, however thin the plate is. A side in two
+    /// pieces has the contact points of one of them only.
+    #[test]
+    fn a_plate_thinner_than_the_tolerance_has_its_sides_whole() {
+        for thin in [
+            4.0e-42, 1.0e-30, 1.0e-20, 1.0e-12, 1.0e-9, 1.0e-8, 1.0e-7, 1.0e-6, 1.0e-3,
+        ] {
+            for sides in [3, 4, 5, 8, 20, 32] {
+                let points: Vec<Vec3> = prism(sides, 1.0)
+                    .iter()
+                    .map(|p| Vec3::new(0.3 * p[0] as f32, (p[1] * thin) as f32, p[2] as f32))
+                    .collect();
+                let faces = check_hull(&points, 2.0 * FLAT_FACE);
+                let flat = |sign: f64| {
+                    let count = faces.normals().iter().filter(|n| n[1] * sign > 0.9);
+                    count.count()
+                };
+                assert_eq!((flat(1.0), flat(-1.0)), (1, 1), "{thin}, {sides} sides");
+            }
+        }
+    }
+
+    /// A plate that is thinner than the tolerance: its narrow sides can be bent by rounding.
     #[test]
     fn a_hull_thinner_than_rounding_keeps_a_closed_surface() {
         let mut rng = Rng(604);

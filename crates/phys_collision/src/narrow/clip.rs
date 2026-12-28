@@ -13,10 +13,58 @@
 //! **Every point knows what made it:** a corner of the one face, a corner of the other, or a side of the
 //! one across a side of the other. The place of a point is worked out from that and not from the points
 //! of the round before, so it does not depend on the order of the cuts.
+//!
+//! **A corner that is outside by next to nothing is inside** ([`SLACK`]). It is taken in to the edge of the
+//! face, and then everything is cut at one line for each side. It would not do to let a side keep what is
+//! outside it by that much: two lines that are parted by a millionth of a metre meet metres away if they
+//! are nearly parallel, and there would be points at the tip of a thin face where neither shape is.
+
+use crate::vector::{larger, smaller, within};
 
 /// A corner that is outside a side by less than this, in metres, counts as inside. Points that are
 /// nearer to each other than this are one.
 pub(super) const SLACK: f64 = 1.0e-6;
+
+/// How far rounding puts a place beside its line, in metres and as a share of the way to the line: at the
+/// most a thousandth of this.
+const ROUNDING: f64 = 1.0e-12;
+const ROUNDING_SHARE: f64 = 1.0e-13;
+
+/// The direction of a side shorter than this, in metres, can be nothing but rounding. As many of them as
+/// a face can have are together shorter than [`SLACK`].
+const SHORT: f64 = 1.0e-9;
+
+/// The most corners of a face that can be tips.
+pub(super) const TIPS: usize = 3;
+
+/// A line that bounds a face: outwards, at length 1, and how far the face reaches that way.
+#[derive(Clone, Copy, Debug)]
+struct Bound {
+    out: V2,
+    reach: f64,
+    of: Of,
+}
+
+impl Bound {
+    /// How far a place is outside; below zero inside.
+    #[inline]
+    fn beyond(&self, at: V2) -> f64 {
+        dot2(at, self.out) - self.reach
+    }
+
+    /// The same, but a place on the line that rounding has put outside is inside.
+    #[inline]
+    fn outside(&self, at: V2) -> f64 {
+        self.beyond(at) - (ROUNDING + ROUNDING_SHARE * self.reach.abs())
+    }
+}
+
+/// What a bound belongs to: a side, or a corner that is a tip.
+#[derive(Clone, Copy, Debug)]
+enum Of {
+    Side(u8),
+    Tip(u8),
+}
 
 pub(super) type V2 = [f64; 2];
 
@@ -67,17 +115,63 @@ impl<const N: usize> Outline<N> {
         if k + 1 == self.count { 0 } else { k + 1 }
     }
 
-    /// The line through a side: outwards, at length 1, and how far the face reaches that way. That is
-    /// through the corner that is farthest out and not through the two of the side: two sides that are
-    /// nearly in line can lean to each other the wrong way by rounding, and one would cut into the
-    /// other. `None` for a side that has no length.
-    fn side(&self, k: usize) -> Option<(V2, f64)> {
+    /// Whether the whole face is one place. Such a face has no polygon with another one.
+    pub(super) fn is_one_place(&self) -> bool {
+        let first = self.corners[0];
+        self.corners()
+            .iter()
+            .all(|corner| far2(first, *corner) <= SLACK * SLACK)
+    }
+
+    /// The lines that bound the face: first those of the sides, then those at sharp corners. For a face
+    /// that is not one place these leave nothing open.
+    fn bounds(&self) -> impl Iterator<Item = Bound> {
+        let sides = (0..self.count).filter_map(|k| self.side(k));
+        let tips = (0..self.count).filter_map(|k| self.tip(k));
+        sides.chain(tips)
+    }
+
+    /// The way along side `k` and the square of its length, or `None` for a side too short to have one.
+    fn way(&self, k: usize) -> Option<(V2, f64)> {
         let (p, q) = (self.corners[k], self.corners[self.next(k)]);
-        let length = far2(p, q).sqrt();
-        if length <= 0.0 {
+        let way = [q[0] - p[0], q[1] - p[1]];
+        let long2 = dot2(way, way);
+        (long2 > SHORT * SHORT).then_some((way, long2))
+    }
+
+    fn side(&self, k: usize) -> Option<Bound> {
+        let (way, long2) = self.way(k)?;
+        let long = long2.sqrt();
+        Some(self.bound([way[1] / long, -way[0] / long], Of::Side(k as u8)))
+    }
+
+    /// Where two sides meet at less than 60 degrees, a place that rounding leaves inside both can be far
+    /// from the face: the thinner the tip, the farther; and a face can be thin enough to be a line. So a
+    /// tip has a line of its own, square to its middle direction. `k` is the corner at which the second of
+    /// the two sides starts. The turns of a face add up to a full one, so it has at most three tips.
+    fn tip(&self, k: usize) -> Option<Bound> {
+        let (from_here, long2) = self.way(k)?;
+        let mut before = k;
+        let (to_here, other2) = loop {
+            before = if before == 0 { self.count } else { before } - 1;
+            // At the latest, this is side `k` again.
+            if let Some(way) = self.way(before) {
+                break way;
+            }
+        };
+        let turn = dot2(to_here, from_here);
+        if turn >= 0.0 || turn * turn < 0.25 * long2 * other2 {
             return None;
         }
-        let out = [(q[1] - p[1]) / length, (p[0] - q[0]) / length];
+        let (long, other) = (long2.sqrt(), other2.sqrt());
+        let out = [0, 1].map(|i| to_here[i] / other - from_here[i] / long);
+        let length = dot2(out, out).sqrt();
+        Some(self.bound([out[0] / length, out[1] / length], Of::Tip(k as u8)))
+    }
+
+    /// Through the corner that is farthest out, not through the two of a side: two sides that are nearly
+    /// in line can lean to each other the wrong way by rounding, and one would cut into the other.
+    fn bound(&self, out: V2, of: Of) -> Bound {
         let mut reach = f64::NEG_INFINITY;
         for corner in self.corners() {
             let far = dot2(*corner, out);
@@ -85,7 +179,90 @@ impl<const N: usize> Outline<N> {
                 reach = far;
             }
         }
-        Some((out, reach))
+        Bound { out, reach, of }
+    }
+
+    /// Where a segment crosses a side of the face, as a part of the way from its first end to its second.
+    /// `None` if it crosses the line of the side somewhere else, or if the bound is that of a tip.
+    fn crossed_at(&self, bound: &Bound, [p, q]: [V2; 2]) -> Option<f64> {
+        let Of::Side(k) = bound.of else {
+            return None;
+        };
+        let (at_p, at_q) = (bound.beyond(p), bound.beyond(q));
+        if at_p * at_q > 0.0 || at_p == at_q {
+            return None;
+        }
+        let part = at_p / (at_p - at_q);
+        let k = usize::from(k);
+        let (start, end) = (self.corners[k], self.corners[self.next(k)]);
+        // Along the side: from its start to its end.
+        let along = [-bound.out[1], bound.out[0]];
+        let place = dot2(between(p, q, part), along);
+        let room = SLACK;
+        (place >= dot2(start, along) - room && place <= dot2(end, along) + room).then_some(part)
+    }
+
+    /// Places, of which those outside the face by less than [`SLACK`] are moved to the nearest place on
+    /// its edge.
+    fn taken_in<const M: usize>(&self, places: [V2; M]) -> [V2; M] {
+        let mut most = [f64::NEG_INFINITY; M];
+        for bound in self.bounds() {
+            for (most, place) in most.iter_mut().zip(&places) {
+                *most = larger(*most, bound.beyond(*place));
+            }
+        }
+        let mut taken_in = places;
+        for (place, most) in taken_in.iter_mut().zip(most) {
+            if most > 0.0 && most <= SLACK {
+                *place = self.nearest_on_the_edge(*place);
+            }
+        }
+        taken_in
+    }
+
+    fn nearest_on_the_edge(&self, at: V2) -> V2 {
+        let (mut best, mut least) = (at, f64::INFINITY);
+        for k in 0..self.count {
+            let Some((way, long2)) = self.way(k) else {
+                continue;
+            };
+            let start = self.corners[k];
+            let part = dot2([at[0] - start[0], at[1] - start[1]], way) / long2;
+            let place = between(start, self.corners[self.next(k)], within(part, 0.0, 1.0));
+            let far = far2(place, at);
+            if far < least {
+                (best, least) = (place, far);
+            }
+        }
+        best
+    }
+
+    /// The part of a segment that is over the face: from where to where, as parts of the way from its
+    /// first end to its second. `None` if no part is.
+    pub(super) fn part_over(&self, segment: [V2; 2]) -> Option<(f64, f64)> {
+        if self.is_one_place() {
+            return None;
+        }
+        let taken_in = self.taken_in::<2>(segment);
+        let (mut from, mut to) = (0.0, 1.0);
+        for bound in self.bounds() {
+            let [at_p, at_q] = taken_in.map(|end| bound.outside(end));
+            if at_p > 0.0 && at_q > 0.0 {
+                return None;
+            }
+            if at_p <= 0.0 && at_q <= 0.0 {
+                continue;
+            }
+            let part = self
+                .crossed_at(&bound, segment)
+                .unwrap_or(at_p / (at_p - at_q));
+            if at_q > 0.0 {
+                to = smaller(to, part);
+            } else {
+                from = larger(from, part);
+            }
+        }
+        (from <= to).then_some((from, to))
     }
 }
 
@@ -100,18 +277,33 @@ pub(super) enum Made {
     Crossing { incident: u8, reference: u8 },
 }
 
+/// A corner of the polygon as others see it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Point {
+    pub(super) at: V2,
+    pub(super) made: Made,
+    /// The same place, or one within [`SLACK`] of it that is on the incident face. That face can be
+    /// steep, and a millionth of a metre beside it its plane is somewhere else.
+    pub(super) on_incident: V2,
+}
+
 /// The line that a side of the polygon lies on.
 #[derive(Clone, Copy, Debug)]
 enum Line {
-    Reference(u8),
+    /// Of a side of the reference face, or across a tip of it.
+    Reference,
+    /// Of this side of the incident face.
     Incident(u8),
 }
 
 #[derive(Clone, Copy, Debug)]
 struct Vertex {
+    /// In the polygon that is cut, which has the corners next to an edge of the reference face on it.
     at: V2,
-    /// `None` where two sides of the reference face meet that are not next to each other. A later cut
-    /// takes such a corner away, unless the sides between the two are shorter than rounding.
+    /// Where the point is: the corner itself, or the crossing of the two sides themselves.
+    place: V2,
+    /// `None` where two sides of the reference face meet and there is no corner of it. A later cut takes
+    /// such a place away; or the two are in one line, to rounding, and nothing is lost without it.
     made: Option<Made>,
     /// The side that starts here.
     line: Line,
@@ -125,26 +317,30 @@ pub(super) struct Polygon<const N: usize> {
 }
 
 impl<const N: usize> Polygon<N> {
-    /// `N` is at least the number of corners of both faces together: each side of the reference face
-    /// adds one corner at the most.
+    /// `N` is at least the number of corners of both faces together, and [`TIPS`] more: each side and
+    /// each tip of the reference face adds one corner at the most. Neither face is one place.
     pub(super) fn new(reference: &Outline<N>, incident: &Outline<N>) -> Polygon<N> {
         let mut polygon = Polygon {
             vertices: [Vertex {
                 at: [0.0; 2],
+                place: [0.0; 2],
                 made: None,
                 line: Line::Incident(0),
             }; N],
             count: incident.count,
         };
+        // A place that is no corner is inside, and what becomes of it is not looked at.
+        let taken_in = reference.taken_in::<N>(incident.corners);
         for (k, corner) in incident.corners().iter().enumerate() {
             polygon.vertices[k] = Vertex {
-                at: *corner,
+                at: taken_in[k],
+                place: *corner,
                 made: Some(Made::Incident(k as u8)),
                 line: Line::Incident(k as u8),
             };
         }
-        for k in 0..reference.count {
-            polygon.cut(reference, incident, k);
+        for bound in reference.bounds() {
+            polygon.cut(reference, incident, bound);
         }
         polygon
     }
@@ -161,7 +357,7 @@ impl<const N: usize> Polygon<N> {
         reference: &Outline<N>,
         incident: &Outline<N>,
         reference_is_first: bool,
-    ) -> impl Iterator<Item = (V2, Made)> {
+    ) -> impl Iterator<Item = Point> {
         let of_reference = move |at: V2| {
             let (k, far) = nearest_corner(reference, at);
             (far <= SLACK * SLACK).then_some((reference.corners[k], Made::Reference(k as u8)))
@@ -170,20 +366,24 @@ impl<const N: usize> Polygon<N> {
             let (k, far) = nearest_corner(incident, at);
             (far <= SLACK * SLACK).then_some((incident.corners[k], Made::Incident(k as u8)))
         };
-        self.vertices().iter().map(move |vertex| {
-            let at = vertex.at;
+        self.vertices().iter().filter_map(move |vertex| {
+            let at = vertex.place;
             let corner = if reference_is_first {
                 of_reference(at).or_else(|| of_incident(at))
             } else {
                 of_incident(at).or_else(|| of_reference(at))
             };
-            corner
-                .or(vertex.made.map(|made| (at, made)))
-                .unwrap_or_else(|| {
-                    // The corner of the face that is nearest (`MATH.md` 6.7).
-                    let (k, _) = nearest_corner(reference, at);
-                    (reference.corners[k], Made::Reference(k as u8))
-                })
+            let (at, made) = corner.or(vertex.made.map(|made| (at, made)))?;
+            // A corner of the reference face is not always over the incident one, but what stood here is.
+            let on_incident = match vertex.made {
+                Some(Made::Incident(_) | Made::Crossing { .. }) => vertex.place,
+                _ => vertex.at,
+            };
+            Some(Point {
+                at,
+                made,
+                on_incident,
+            })
         })
     }
 
@@ -191,21 +391,18 @@ impl<const N: usize> Polygon<N> {
         &self.vertices[..self.count]
     }
 
-    /// Takes away what is outside side `k` of the reference face.
+    /// Takes away what is outside one bound of the reference face.
     ///
     /// A convex polygon leaves a line once and comes back once. This one is convex to rounding only, so
     /// the piece that goes is the one around the corner that is farthest outside, from where the
     /// polygon leaves to where it comes back. What else is outside is so by rounding, and stays. So
     /// there is never more than one new corner, and the buffer is always large enough.
-    fn cut(&mut self, reference: &Outline<N>, incident: &Outline<N>, k: usize) {
-        let Some((out, reach)) = reference.side(k) else {
-            return;
-        };
+    fn cut(&mut self, reference: &Outline<N>, incident: &Outline<N>, bound: Bound) {
         let count = self.count;
         let mut outside = [0.0; N];
-        let (mut most, mut farthest) = (SLACK, None);
+        let (mut most, mut farthest) = (0.0, None);
         for (far, vertex) in outside.iter_mut().zip(self.vertices()) {
-            *far = dot2(vertex.at, out) - reach;
+            *far = bound.outside(vertex.at);
         }
         for (index, far) in outside.iter().enumerate().take(count) {
             if *far > most {
@@ -220,7 +417,7 @@ impl<const N: usize> Polygon<N> {
         let before = |v: usize| if v == 0 { count - 1 } else { v - 1 };
         // The first corner inside behind it, and the last one before it.
         let mut back = after(farthest);
-        while back != farthest && outside[back] > SLACK {
+        while back != farthest && outside[back] > 0.0 {
             back = after(back);
         }
         if back == farthest {
@@ -228,69 +425,55 @@ impl<const N: usize> Polygon<N> {
             return;
         }
         let mut leaves = before(farthest);
-        while outside[leaves] > SLACK {
+        while outside[leaves] > 0.0 {
             leaves = before(leaves);
         }
 
-        // Where the side from the one corner to the other crosses the line.
-        let crossing = |line: Line, from: &Vertex, to: &Vertex, far: [f64; 2]| match line {
-            Line::Incident(side) => {
-                // From the two corners of the whole side of the face, whatever was cut off already.
-                let p = incident.corners[usize::from(side)];
-                let q = incident.corners[incident.next(usize::from(side))];
-                let (at_p, at_q) = (dot2(p, out) - reach, dot2(q, out) - reach);
-                let t = at_p / (at_p - at_q);
-                let at = if t > 0.0 && t < 1.0 {
-                    between(p, q, t)
-                } else {
-                    // Only by rounding.
-                    between(from.at, to.at, far[0] / (far[0] - far[1]))
-                };
-                Vertex {
-                    at,
-                    made: Some(Made::Crossing {
+        // Where the side of the polygon that starts at `v` crosses the line.
+        let crossing = |v: usize| {
+            let (from, to) = (&self.vertices[v], &self.vertices[after(v)]);
+            let part = outside[v] / (outside[v] - outside[after(v)]);
+            let at = between(from.at, to.at, part);
+            let corner = |k: usize| (reference.corners[k], Some(Made::Reference(k as u8)));
+            let (place, made) = match (from.line, bound.of) {
+                // What gets as far as a tip is there hardly wider than the slack.
+                (_, Of::Tip(k)) => corner(usize::from(k)),
+                (Line::Incident(side), Of::Side(k)) => {
+                    // From the two corners of the whole side of the face, whatever was cut off already.
+                    let p = incident.corners[usize::from(side)];
+                    let q = incident.corners[incident.next(usize::from(side))];
+                    let place = match reference.crossed_at(&bound, [p, q]) {
+                        Some(part) => between(p, q, part),
+                        None => at,
+                    };
+                    let made = Made::Crossing {
                         incident: side,
-                        reference: k as u8,
-                    }),
-                    line,
+                        reference: k,
+                    };
+                    (place, Some(made))
                 }
-            }
-            Line::Reference(other) => {
-                let other = usize::from(other);
-                let corner = if reference.next(other) == k {
-                    Some(k)
-                } else if reference.next(k) == other {
-                    Some(other)
-                } else {
-                    None
-                };
-                let (at, made) = match corner {
-                    Some(corner) => (
-                        reference.corners[corner],
-                        Some(Made::Reference(corner as u8)),
-                    ),
-                    None => {
-                        let t = far[0] / (far[0] - far[1]);
-                        (between(from.at, to.at, t), None)
+                (Line::Reference, Of::Side(_)) => {
+                    let (k, far) = nearest_corner(reference, at);
+                    if far <= SLACK * SLACK {
+                        corner(k)
+                    } else {
+                        (at, None)
                     }
-                };
-                Vertex { at, made, line }
+                }
+            };
+            let line = from.line;
+            Vertex {
+                at,
+                place,
+                made,
+                line,
             }
         };
-        // A corner that is on the line is itself where the polygon leaves, or comes back.
-        let exit = (outside[leaves] < 0.0).then(|| {
-            let (from, to) = (&self.vertices[leaves], &self.vertices[after(leaves)]);
-            let far = [outside[leaves], outside[after(leaves)]];
-            Vertex {
-                line: Line::Reference(k as u8),
-                ..crossing(from.line, from, to, far)
-            }
-        });
-        let entry = (outside[back] < 0.0).then(|| {
-            let (from, to) = (&self.vertices[before(back)], &self.vertices[back]);
-            let far = [outside[before(back)], outside[back]];
-            crossing(from.line, from, to, far)
-        });
+        let exit = Vertex {
+            line: Line::Reference,
+            ..crossing(leaves)
+        };
+        let entry = crossing(before(back));
 
         // From where it is inside again to where it leaves, then along the side of the reference.
         let old = self.vertices;
@@ -304,14 +487,9 @@ impl<const N: usize> Polygon<N> {
             }
             from = after(from);
         }
-        if exit.is_none() {
-            self.vertices[new - 1].line = Line::Reference(k as u8);
-        }
-        for vertex in [exit, entry].into_iter().flatten() {
-            self.vertices[new] = vertex;
-            new += 1;
-        }
-        self.count = new;
+        self.vertices[new] = exit;
+        self.vertices[new + 1] = entry;
+        self.count = new + 2;
     }
 }
 
@@ -450,17 +628,17 @@ mod tests {
                 polygon(&mut rng, counts[1], middle, sizes, regular)
             };
             let [first, second] = [&a, &b].map(|c| Outline::<ROOM>::new(c.iter().copied()));
-            let points: Vec<(V2, Made)> = Polygon::new(&first, &second)
+            let points: Vec<Point> = Polygon::new(&first, &second)
                 .points(&first, &second, true)
                 .collect();
             let at = || format!("case {case}: {a:?}\n{b:?}\n{points:?}");
-            for (p, _) in &points {
+            for Point { at: p, .. } in &points {
                 // A corner that is outside by up to the slack stays; two sides that lean to each
                 // other by little can meet farther outside, and then the corner is as far.
                 let off = larger(outside(&a, *p), outside(&b, *p));
                 assert!(off <= 2.0 * SLACK, "{p:?} is {off} outside, {}", at());
             }
-            let places: Vec<V2> = points.iter().map(|(p, _)| *p).collect();
+            let places: Vec<V2> = points.iter().map(|p| p.at).collect();
             let (got, want) = (area(&places), shared_area(&a, &b));
             let small = size * (1e-3 * size + 8.0 * SLACK);
             assert!((got - want).abs() < small, "{got}, not {want}: {}", at());
@@ -474,6 +652,87 @@ mod tests {
         );
     }
 
+    /// How far a place is from a face, not from the lines of its sides.
+    fn from_face(corners: &[V2], at: V2) -> f64 {
+        // Inside only if it is so for every side; for a face without a width no place is.
+        if outside(corners, at) <= 0.0 {
+            return 0.0;
+        }
+        let next = corners.iter().cycle().skip(1);
+        let far = corners
+            .iter()
+            .zip(next)
+            .fold(f64::INFINITY, |least, (p, q)| {
+                let long2 = far2(*p, *q);
+                let way = [q[0] - p[0], q[1] - p[1]];
+                let on = if long2 > 0.0 {
+                    dot2([at[0] - p[0], at[1] - p[1]], way) / long2
+                } else {
+                    0.0
+                };
+                let foot = between(*p, *q, smaller(larger(on, 0.0), 1.0));
+                smaller(least, far2(foot, at))
+            });
+        far.sqrt()
+    }
+
+    #[test]
+    fn nothing_is_beyond_the_tip_of_a_thin_face() {
+        let mut rng = Rng(672);
+        let (mut of_two, mut of_segment) = (0, 0);
+        for case in 0..40_000 {
+            let size = rng.size(0.02, 5.0);
+            // From a face to a line, and to a line with nothing at all beside it.
+            let thin = [rng.size(1e-9, 1e-2), rng.size(1e-30, 1e-9)][rng.below(2)];
+            let count = 3 + rng.below(6);
+            let a = polygon(
+                &mut rng,
+                count,
+                [0.0; 2],
+                [size, size * thin],
+                case % 2 == 0,
+            );
+            // Turned, or the sides are along the axes and round nothing.
+            let [cos, sin] = turn(rng.range(0.0, core::f64::consts::TAU));
+            let turned = |p: &V2| [cos * p[0] - sin * p[1], sin * p[0] + cos * p[1]];
+            let a: Vec<V2> = if case % 4 < 2 {
+                a
+            } else {
+                a.iter().map(turned).collect()
+            };
+            let middle = [0, 1].map(|_| size * rng.range(-1.0, 1.0));
+            let count = 3 + rng.below(6);
+            let b = polygon(&mut rng, count, middle, [size; 2], false);
+
+            let [thin, other] = [&a, &b].map(|c| Outline::<ROOM>::new(c.iter().copied()));
+            if thin.is_one_place() || other.is_one_place() {
+                continue;
+            }
+            for (reference, incident) in [(&thin, &other), (&other, &thin)] {
+                let polygon = Polygon::new(reference, incident);
+                for point in polygon.points(reference, incident, true) {
+                    of_two += 1;
+                    let off = larger(from_face(&a, point.at), from_face(&b, point.at));
+                    let at = || format!("case {case}: {point:?}, {off}\n{a:?}\n{b:?}\n{polygon:?}");
+                    assert!(off <= 4.0 * SLACK, "{}", at());
+                    let beside = far2(point.at, point.on_incident).sqrt();
+                    assert!(beside <= 4.0 * SLACK, "{beside}, {}", at());
+                }
+            }
+            let segment = [b[0], b[1]];
+            if let Some((from, to)) = thin.part_over(segment) {
+                of_segment += 1;
+                for part in [from, to] {
+                    let p = between(segment[0], segment[1], part);
+                    let off = from_face(&a, p);
+                    assert!(off <= 4.0 * SLACK, "case {case}: {off}\n{a:?}\n{segment:?}");
+                }
+            }
+        }
+        println!("{of_two} points of two faces, {of_segment} segments over a face");
+        assert!(of_two > 20_000 && of_segment > 2_000);
+    }
+
     #[test]
     fn two_faces_with_the_most_corners_fit() {
         // Two regular polygons with 62 sides, turned by half a side: 124 crossings.
@@ -482,7 +741,7 @@ mod tests {
         };
         let [a, b] = [0.0, 0.5].map(|start| Outline::<ROOM>::new(ring(start)));
         let polygon = Polygon::new(&a, &b);
-        let made: Vec<Made> = polygon.points(&a, &b, true).map(|(_, made)| made).collect();
+        let made: Vec<Made> = polygon.points(&a, &b, true).map(|p| p.made).collect();
         assert_eq!(made.len(), 2 * MOST_CORNERS);
         let crosses = |made: &Made| matches!(made, Made::Crossing { .. });
         assert!(made.iter().all(crosses), "{made:?}");

@@ -6,7 +6,7 @@ use super::closest::segments;
 use super::pair::Core;
 use crate::faces::Faces;
 use crate::hull::MAX_HULL_CORNERS;
-use crate::vector::{V3, along, dot, larger, length, scaled, smaller, sub, unit};
+use crate::vector::{V3, along, dot, length, scaled, sub, unit};
 
 /// `FACE_LEAN` of `MATH.md` 1: a face counts as the one that a contact normal belongs to if it leans
 /// from it by less than one degree [PROPOSED, to be settled in Phase 8]. Here as the square of the
@@ -17,6 +17,10 @@ const FACE_LEAN: f64 = 3.046_096_872_2e-4;
 /// An edge is level if its ends are as high as the highest corner to this share of the size of its
 /// shape. That is above what the flat faces of a hull lost by being flat (`faces.rs`).
 const LEVEL: f64 = 1.0e-5;
+
+/// An edge that rises by more than this share of its length leads to a higher corner. That is far above
+/// rounding, so every such step goes up, and there is a last one.
+const RISES: f64 = 1.0e-9;
 
 /// The square of how far a face leans from a direction, as [`FACE_LEAN`] counts it.
 #[inline]
@@ -63,22 +67,36 @@ pub(super) fn facing_face(core: &Core, faces: &Faces, out: V3) -> usize {
             }
         }
     }
-    let mut best = (f64::INFINITY, 0);
-    for edge in faces.edges() {
-        let [p, q] = edge.ends;
-        if p != top.1 && q != top.1 {
-            continue;
+    let mut top = top.1;
+    'at_the_top: loop {
+        let mut best = (f64::INFINITY, 0);
+        for edge in faces.edges() {
+            let other = match edge.ends {
+                [p, q] if p == top => q,
+                [p, q] if q == top => p,
+                _ => continue,
+            };
+            // Along the edge, and not from the two heights: on an edge that is very short beside the
+            // shape the difference of these is rounding.
+            let way = sub(core.corner(other), core.corner(top));
+            let rise = dot(way, out) / length(way);
+            // So the two sides of a plate can be equally high, and the corner on the wrong one.
+            if rise > RISES {
+                top = other;
+                continue 'at_the_top;
+            }
+            if rise.abs() < best.0 {
+                let [f, g] = edge.faces.map(usize::from);
+                let looks = |f: usize| dot(faces.normals()[f], out);
+                let (low, high) = if f < g { (f, g) } else { (g, f) };
+                best = (
+                    rise.abs(),
+                    if looks(high) > looks(low) { high } else { low },
+                );
+            }
         }
-        let long = length(sub(core.corner(p), core.corner(q)));
-        let fall = (height(p) - height(q)).abs() / long;
-        if fall < best.0 {
-            let [f, g] = edge.faces.map(usize::from);
-            let looks = |f: usize| dot(faces.normals()[f], out);
-            let (low, high) = if f < g { (f, g) } else { (g, f) };
-            best = (fall, if looks(high) > looks(low) { high } else { low });
-        }
+        return best.1;
     }
-    best.1
 }
 
 /// The height along `out` from which on an edge is level.
@@ -110,40 +128,4 @@ pub(super) fn nearest(first: [V3; 2], second: [V3; 2]) -> Nearest {
         on_first,
         on_second,
     }
-}
-
-/// The part of a segment that is over a face, seen along `out`: from where to where, as parts of the
-/// way from its first end to its second. `None` if no part is. An end that is outside a side by less
-/// than `slack` counts as inside.
-pub(super) fn over_face(
-    core: &Core,
-    corners: &[u8],
-    out: V3,
-    [p, q]: [V3; 2],
-    slack: f64,
-) -> Option<(f64, f64)> {
-    let (mut from, mut to) = (0.0, 1.0);
-    for (k, corner) in corners.iter().enumerate() {
-        let start = core.corner(*corner);
-        let end = core.corner(corners[(k + 1) % corners.len()]);
-        // Outwards from the face, square to its side and to `out`. A side with no length seen along
-        // `out` bounds nothing.
-        let Some(side) = unit(crate::vector::cross(sub(end, start), out)) else {
-            continue;
-        };
-        // Through the corner that is farthest out. Two sides that are nearly in line can lean to each
-        // other the wrong way by rounding, and one through its own corners would cut off the others.
-        let reach = corners.iter().fold(f64::NEG_INFINITY, |most, c| {
-            larger(most, dot(core.corner(*c), side))
-        });
-        let (at_p, at_q) = (dot(p, side) - reach, dot(q, side) - reach);
-        match (at_p <= slack, at_q <= slack) {
-            (true, true) => {}
-            (false, false) => return None,
-            // An end that is on the side is where the segment leaves.
-            (true, false) => to = smaller(to, larger(-at_p, 0.0) / (at_q - at_p)),
-            (false, true) => from = larger(from, 1.0 - larger(-at_q, 0.0) / (at_p - at_q)),
-        }
-    }
-    (from <= to).then_some((from, to))
 }

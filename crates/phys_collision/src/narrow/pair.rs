@@ -9,7 +9,7 @@ use crate::bounds::Frame;
 use crate::faces::{BOX_FACES, Faces};
 use crate::hull::HullAsset;
 use crate::shape::Geometry;
-use crate::vector::{V3, ZERO, add, dot, length, negated, sub, wide};
+use crate::vector::{V3, ZERO, add, dot, larger, length, negated, sub, wide};
 
 /// Two shapes closer than this share of the size of the pair touch. `f64` keeps some 1e-16 of it,
 /// and the searches here lose less than a thousand times that.
@@ -96,6 +96,17 @@ impl<'a> Core<'a> {
             Core::Box(half) => half[face / 2],
             Core::Hull(asset) => asset.reaches()[face],
         }
+    }
+
+    /// How far a place is from the nearest plane of the faces of a box or a hull. For a place inside
+    /// that is its distance from the surface.
+    pub(super) fn off_the_surface(&self, place: V3) -> f64 {
+        let normals = self.faces().map_or(&[][..], Faces::normals);
+        let mut most = f64::NEG_INFINITY;
+        for (face, normal) in normals.iter().enumerate() {
+            most = larger(most, dot(*normal, place) - self.face_reach(face));
+        }
+        most.abs()
     }
 }
 

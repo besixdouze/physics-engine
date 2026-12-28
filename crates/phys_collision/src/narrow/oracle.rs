@@ -44,8 +44,8 @@ pub(super) fn contact_is_right(
     let pair = pair(two);
     let normal = two.a.frame.turn_back(wide(contact.normal));
     let points = &contact.points[..contact.count as usize];
-    // `f32` in the answer.
-    let small = 4e-7 * pair.size;
+    // `f32` in the answer: a share of the size, and near zero steps of 1.4e-45.
+    let small = 4e-7 * pair.size + 6e-45;
     if (length(normal) - 1.0).abs() > 2e-7 {
         return Err("the normal has not length 1".into());
     }
