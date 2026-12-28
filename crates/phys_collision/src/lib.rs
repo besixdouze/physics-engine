@@ -10,15 +10,14 @@
 //! a motion ([`Frame`], [`Motion`]); [`BoxTrees`], the dynamic trees of boxes that find
 //! what is near what; and the tests of one shape against a ray, a ball and a box
 //! ([`Beam`], [`Geometry::ray_hit`], [`Geometry::meets_ball`], [`Geometry::meets_box`]).
-//! **Nothing here collides yet**: contacts are Phases 6 and 7.
 //!
 //! Since Phase 5 (`docs/phases/phase-05/PLAN.md` section 7): what takes memory here asks for
 //! it and can be refused ([`NoMemory`], [`HullError::NoMemory`]): the room of the trees and
 //! the working lists of the hull builder. A system without memory gets an answer.
 //!
-//! For Phase 6 (`docs/phases/phase-06/PLAN.md`): the signatures of the narrow-phase
-//! ([`distance`], [`penetration`], [`contact`], [`cast`]). Their bodies are `unimplemented!()`
-//! until the build run.
+//! Since Phase 6 (`docs/phases/phase-06/PLAN.md`): the narrow-phase for every pair of these
+//! shapes ([`distance`], [`penetration`], [`contact`], [`cast`]). It says where two shapes touch.
+//! **Nothing pushes them apart yet**: no step uses a contact before the solver of Phase 8.
 //!
 //! Core crate: it forbids `unsafe` code, and the `clippy.toml` next to its `Cargo.toml` is an
 //! unchanged copy of `tools/gate/core-clippy.toml`. The gate checks both.
@@ -28,6 +27,7 @@
 mod bounds;
 pub mod exact;
 mod faces;
+mod farthest;
 mod hull;
 mod narrow;
 mod query;

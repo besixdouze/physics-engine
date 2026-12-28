@@ -10,20 +10,24 @@
 //! Usage:
 //!
 //! ```text
-//! cargo run --release -p phys_bench -- <mode> [--out <file>] [--note <text>]...
+//! cargo run --release -p phys_bench -- <mode> [--blocks <folder>] [--out <file>] [--note <text>]...
 //! ```
 //!
 //! Modes: `det`, `products`, `integrate`, `step`, `hash`, `snapshots`, from Phase 4
-//! `pairs`, `refit`, `queries`, and from Phase 5 `ffi`: a step and a reading of every body
-//! through the C interface against the Rust calls.
+//! `pairs`, `refit`, `queries`, from Phase 5 `ffi`: a step and a reading of every body
+//! through the C interface against the Rust calls, and from Phase 6 `contacts` (`contacts.rs`),
+//! the only one that needs `--blocks`.
 //!
 //! Output: text lines on standard output, and the same lines in `<file>` with `--out`. A
-//! line that starts with `#` is a note. The others are CSV with the columns of [`COLUMNS`].
+//! line that starts with `#` is a note. The others are CSV with the columns of [`COLUMNS`],
+//! those of `contacts` with columns of its own.
 //! A `--note` is copied into the notes as it is given: it is how the machine, the compiler
 //! and the commit get into the file (`BENCHMARKS.md`, rule 2).
 //!
 //! The clock is `std::time::Instant`. This tool is not a core crate; the engine itself has
 //! no clock.
+
+mod contacts;
 
 use phys_dynamics::{BodyCold, BodyHot, BodyType, integrate};
 use phys_ffi::convert::{self, Convention};
@@ -87,7 +91,8 @@ a longer computation can cost more than per_item_ns";
 
 const USAGE: &str = "usage: phys_bench \
 <det|products|integrate|step|hash|snapshots|pairs|refit|queries|ffi> \
-[--out <file>] [--note <text>]...";
+[--out <file>] [--note <text>]..., or: phys_bench contacts --blocks <folder that \
+tools/comparison/contacts/blocks.py has written> [--out <file>] [--note <text>]...";
 
 // ---- Seeded inputs --------------------------------------------------------------------------
 
@@ -2067,22 +2072,36 @@ fn usage() -> ! {
     std::process::exit(2)
 }
 
-/// The mode, the output file and the notes.
-fn arguments() -> (String, Option<String>, Vec<String>) {
-    let (mut mode, mut out, mut notes) = (None, None, Vec::new());
+/// The mode, the folder of the blocks, the output file and the notes.
+struct Arguments {
+    mode: String,
+    blocks: Option<String>,
+    out: Option<String>,
+    notes: Vec<String>,
+}
+
+fn arguments() -> Arguments {
+    let (mut mode, mut blocks, mut out, mut notes) = (None, None, None, Vec::new());
     let mut rest = std::env::args().skip(1);
     while let Some(argument) = rest.next() {
         match argument.as_str() {
+            "--blocks" => blocks = Some(rest.next().unwrap_or_else(|| usage())),
             "--out" => out = Some(rest.next().unwrap_or_else(|| usage())),
             "--note" => notes.push(rest.next().unwrap_or_else(|| usage())),
             _ if mode.is_none() => mode = Some(argument),
             _ => usage(),
         }
     }
-    (mode.unwrap_or_else(|| usage()), out, notes)
+    Arguments {
+        mode: mode.unwrap_or_else(|| usage()),
+        blocks,
+        out,
+        notes,
+    }
 }
 
-fn header(report: &mut Report, mode: &str, notes: &[String]) {
+/// What every file starts with, whatever the mode.
+fn about_this_run(report: &mut Report, mode: &str, notes: &[String]) {
     let arguments: Vec<String> = std::env::args()
         .skip(1)
         .map(|argument| {
@@ -2119,6 +2138,10 @@ fn header(report: &mut Report, mode: &str, notes: &[String]) {
     for note in notes {
         report.line(format!("# note (as given on the command line): {note}"));
     }
+}
+
+/// How the modes with the columns of [`COLUMNS`] time, and those columns.
+fn header(report: &mut Report) {
     report.line(format!(
         "# every timing: {WARM_UP} calls that are not timed, then {SAMPLES} samples timed one \
          by one, {RUNS} runs. median_ns and p99_ns are nearest-rank values of one run's samples"
@@ -2132,23 +2155,42 @@ fn header(report: &mut Report, mode: &str, notes: &[String]) {
 }
 
 fn main() {
-    let (mode, out, notes) = arguments();
-    let bench: fn(&mut Report) = match mode.as_str() {
-        "det" => bench_det,
-        "products" => bench_products,
-        "integrate" => bench_integrate,
-        "step" => bench_step,
-        "hash" => bench_hash,
-        "snapshots" => bench_snapshots,
-        "pairs" => bench_pairs,
-        "refit" => bench_refit,
-        "queries" => bench_queries,
-        "ffi" => bench_ffi,
+    let Arguments {
+        mode,
+        blocks,
+        out,
+        notes,
+    } = arguments();
+    let bench: Option<fn(&mut Report)> = match mode.as_str() {
+        "det" => Some(bench_det),
+        "products" => Some(bench_products),
+        "integrate" => Some(bench_integrate),
+        "step" => Some(bench_step),
+        "hash" => Some(bench_hash),
+        "snapshots" => Some(bench_snapshots),
+        "pairs" => Some(bench_pairs),
+        "refit" => Some(bench_refit),
+        "queries" => Some(bench_queries),
+        "ffi" => Some(bench_ffi),
+        "contacts" => None,
         _ => usage(),
     };
     let mut report = Report { lines: Vec::new() };
-    header(&mut report, &mode, &notes);
-    bench(&mut report);
+    match (bench, blocks) {
+        (Some(bench), None) => {
+            about_this_run(&mut report, &mode, &notes);
+            header(&mut report);
+            bench(&mut report);
+        }
+        (None, Some(folder)) => {
+            about_this_run(&mut report, &mode, &notes);
+            if let Err(why) = contacts::bench(&mut report, std::path::Path::new(&folder)) {
+                eprintln!("{why}");
+                std::process::exit(1);
+            }
+        }
+        _ => usage(),
+    }
     if let Some(path) = out {
         let path = std::path::PathBuf::from(path);
         let mut text = report.lines.join("\n");

@@ -676,7 +676,8 @@ mod tests {
 
     #[test]
     fn the_size_of_an_asset() {
-        // `docs/spec/ARCHITECTURE.md` 4.1 names this number.
-        assert_eq!(size_of::<HullAsset>(), 6_608);
+        // `docs/spec/ARCHITECTURE.md` 4.1 names this number. Of it, 16 groups of four corners with 96 bytes
+        // each and their count, 8 bytes with what it is filled up by, are for the farthest corner.
+        assert_eq!(size_of::<HullAsset>(), 6_608 + 16 * 96 + 8);
     }
 }

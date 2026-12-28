@@ -5,7 +5,7 @@ use super::pair::{Convex, Core, Pair};
 use super::{Contact, LimitHits};
 use crate::testing::Two;
 use crate::vector::{
-    V3, cross, dot, larger, length, negated, scaled, smaller, sub, unit, wide, within,
+    V3, ZERO, cross, dot, larger, length, negated, scaled, smaller, sub, unit, wide, within,
 };
 
 pub(super) fn pair(two: &Two) -> Pair<'_> {
@@ -46,11 +46,19 @@ pub(super) fn contact_is_right(
     let points = &contact.points[..contact.count as usize];
     // `f32` in the answer: a share of the size, and near zero steps of 1.4e-45.
     let small = 4e-7 * pair.size + 6e-45;
-    if (length(normal) - 1.0).abs() > 2e-7 {
-        return Err("the normal has not length 1".into());
-    }
     if points.is_empty() != (gap > margin) && (gap - margin).abs() > small {
         return Err(format!("{} points at a gap of {gap}", points.len()));
+    }
+    // A contact without points has no direction (`MATH.md` 6.3).
+    if points.is_empty() {
+        return if normal == ZERO {
+            Ok(())
+        } else {
+            Err("a normal without a point".into())
+        };
+    }
+    if (length(normal) - 1.0).abs() > 2e-7 {
+        return Err("the normal has not length 1".into());
     }
     let mut deepest = f64::INFINITY;
     for (k, point) in points.iter().enumerate() {
@@ -77,7 +85,7 @@ pub(super) fn contact_is_right(
         }
         deepest = smaller(deepest, separation);
     }
-    if !points.is_empty() && (deepest - gap).abs() > small + flat + room {
+    if (deepest - gap).abs() > small + flat + room {
         return Err(format!(
             "the deepest point is at {deepest}, the pair at {gap}"
         ));

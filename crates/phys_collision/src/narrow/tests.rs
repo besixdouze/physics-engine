@@ -204,6 +204,66 @@ fn the_points_of_shapes_out_of_all_proportion_are_on_them() {
     }
 }
 
+/// `contact` leaves as soon as one direction proves that the gap is larger than the margin. What it gives
+/// is, bit for bit, what the search gives that is never allowed to leave; and where it leaves, that search
+/// has no point either.
+#[test]
+fn leaving_early_changes_no_contact() {
+    let mut rng = Rng(605);
+    let mut with_points = [0; 16];
+    let (mut by_the_balls, mut without) = (0, 0);
+    for case in 0..16 * 4_000 {
+        let kinds = [case % 4, case / 4 % 4];
+        let thin = [0.3, 0.02][rng.below(2)];
+        let mut two = rng.two(kinds, [1.0, 0.6], thin, ZERO);
+        let way = rng.unit();
+        let margin = [0.02, 0.0, rng.range(0.0, 0.2)][rng.below(3)];
+        let apart = match rng.below(4) {
+            // At the margin, to a rounding or to a little more.
+            0 => margin + rng.range(-1.0, 1.0) * [1e-15, 1e-9, 1e-7, 1e-3][rng.below(4)],
+            1 => margin * rng.range(0.0, 1.0),
+            2 => -rng.range(0.0, 0.3),
+            _ => rng.range(0.0, 1.5),
+        };
+        let there = pair(&two);
+        let far = there.overlap(way) + there.a.radius + there.b.radius + apart;
+        two.b = moved(&two, two.a.frame.turn(scaled(way, far)));
+
+        let mut hits = LimitHits::default();
+        let got = contact(&two.a, &two.b, margin, &two.hulls, &mut hits).expect("numbers");
+        let mut all_the_way = LimitHits::default();
+        let there = pair(&two);
+        let want = manifold(&there, margin, f64::INFINITY, &mut all_the_way);
+        let at = || format!("case {case}, {kinds:?}, margin {margin}: {got:?}\n{want:?}\n{two:?}");
+        assert_eq!((hits, got.limit_hit), (all_the_way, false), "{}", at());
+        assert_eq!(got.count as usize, want.spots().len(), "{}", at());
+        for (point, spot) in got.points.iter().zip(want.spots()) {
+            let bits = |p: Vec3| [p.x, p.y, p.z].map(f32::to_bits);
+            assert_eq!(bits(point.on_a), bits(narrow(spot.on_a)), "{}", at());
+            assert_eq!(bits(point.on_b), bits(narrow(spot.on_b)), "{}", at());
+            let gap = spot.gap as f32;
+            assert_eq!(point.separation.to_bits(), gap.to_bits(), "{}", at());
+            assert_eq!(point.feature, spot.id, "{}", at());
+        }
+        if want.spots().is_empty() {
+            assert_eq!(got.normal, Vec3::ZERO, "{}", at());
+            without += 1;
+            by_the_balls += usize::from(there.between_the_balls() > margin);
+        } else {
+            assert_eq!(
+                got.normal,
+                narrow(two.a.frame.turn(want.normal)),
+                "{}",
+                at()
+            );
+            with_points[case % 16] += 1;
+        }
+    }
+    println!("{with_points:?} with points; {without} without, {by_the_balls} of them by the balls");
+    assert!(with_points.iter().all(|count| *count > 500));
+    assert!(without > 40_000 && by_the_balls > 10_000);
+}
+
 #[test]
 fn a_capsule_with_no_cylinder_is_the_sphere() {
     let mut rng = Rng(602);

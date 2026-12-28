@@ -5,8 +5,7 @@
 use super::closest::segments;
 use super::pair::Core;
 use crate::faces::Faces;
-use crate::hull::MAX_HULL_CORNERS;
-use crate::vector::{V3, along, dot, length, scaled, sub, unit};
+use crate::vector::{V3, along, dot, larger, length, scaled, sub, unit};
 
 /// `FACE_LEAN` of `MATH.md` 1: a face counts as the one that a contact normal belongs to if it leans
 /// from it by less than one degree [PROPOSED, to be settled in Phase 8]. Here as the square of the
@@ -29,9 +28,36 @@ pub(super) fn lean(normal: V3, direction: V3) -> f64 {
     dot(off, off)
 }
 
+/// Two parts of a direction that differ by less than this share are not told apart by [`box_face`].
+const CLEAR: f64 = 1.0e-9;
+
+/// The face of a box that looks most along `out`, from the axis on which `out` is longest. `None` if it is
+/// as long on two of them, to rounding.
+fn box_face(out: V3) -> Option<usize> {
+    let long = out.map(f64::abs);
+    let mut axis = 0;
+    for k in 1..3 {
+        if long[k] > long[axis] {
+            axis = k;
+        }
+    }
+    let next = larger(long[(axis + 1) % 3], long[(axis + 2) % 3]);
+    (next < long[axis] * (1.0 - CLEAR)).then_some(2 * axis + usize::from(out[axis] < 0.0))
+}
+
 /// The face whose normal leans least from `out`, and by how much; `None` if every face leans by
 /// `FACE_LEAN` or more. Ties go to the lower number.
-pub(super) fn leaning_face(faces: &Faces, out: V3) -> Option<(usize, f64)> {
+pub(super) fn leaning_face(core: &Core, faces: &Faces, out: V3) -> Option<(usize, f64)> {
+    if let Core::Box(_) = core {
+        // Of a direction that is as long on two axes no face leans by so little.
+        let face = box_face(out)?;
+        let lean = lean(faces.normals()[face], out);
+        return (lean < FACE_LEAN).then_some((face, lean));
+    }
+    leaning_of_all(faces, out)
+}
+
+fn leaning_of_all(faces: &Faces, out: V3) -> Option<(usize, f64)> {
     let mut best: Option<(usize, f64)> = None;
     let mut least = FACE_LEAN;
     for (f, normal) in faces.normals().iter().enumerate() {
@@ -44,30 +70,42 @@ pub(super) fn leaning_face(faces: &Faces, out: V3) -> Option<(usize, f64)> {
     best
 }
 
+/// The highest corner along `out` that is on an edge; of several the one with the lowest index. A corner
+/// in the middle of a flat face is on none.
+fn top_of_the_edges(core: &Core, faces: &Faces, out: V3) -> u8 {
+    let top = core.support(out);
+    if faces.edges().iter().any(|edge| edge.ends.contains(&top)) {
+        return top;
+    }
+    let mut best = (f64::NEG_INFINITY, 0);
+    for edge in faces.edges() {
+        for end in edge.ends {
+            let height = dot(core.corner(end), out);
+            if height > best.0 || height == best.0 && end < best.1 {
+                best = (height, end);
+            }
+        }
+    }
+    best.1
+}
+
 /// The face that lies at the other shape (the incident face of `MATH.md` 6.5): from the corner that is
 /// farthest along `out` the edge that falls least, and of the two faces at that edge the one that looks
 /// more that way. The face that looks most that way of all can be one that does not touch. Ties go to
 /// the lower number.
 pub(super) fn facing_face(core: &Core, faces: &Faces, out: V3) -> usize {
-    let mut heights = [0.0; MAX_HULL_CORNERS];
-    for (k, height) in heights
-        .iter_mut()
-        .enumerate()
-        .take(usize::from(core.corner_count()))
+    // On a box the edge that falls least is along another axis than the longest of `out`, and so one of
+    // its two faces is the one that looks most that way.
+    if let Core::Box(_) = core
+        && let Some(face) = box_face(out)
     {
-        *height = dot(core.corner(k as u8), out);
+        return face;
     }
-    let height = |k: u8| heights[usize::from(k)];
-    // A corner in the middle of a flat face is on no edge, and is not the one.
-    let mut top = (f64::NEG_INFINITY, 0);
-    for edge in faces.edges() {
-        for end in edge.ends {
-            if height(end) > top.0 || height(end) == top.0 && end < top.1 {
-                top = (height(end), end);
-            }
-        }
-    }
-    let mut top = top.1;
+    facing_by_the_edges(core, faces, out)
+}
+
+fn facing_by_the_edges(core: &Core, faces: &Faces, out: V3) -> usize {
+    let mut top = top_of_the_edges(core, faces, out);
     'at_the_top: loop {
         let mut best = (f64::INFINITY, 0);
         for edge in faces.edges() {
@@ -99,9 +137,26 @@ pub(super) fn facing_face(core: &Core, faces: &Faces, out: V3) -> usize {
     }
 }
 
-/// The height along `out` from which on an edge is level.
-pub(super) fn level(core: &Core, out: V3, reach: f64) -> f64 {
-    dot(core.corner(core.support(out)), out) - LEVEL * reach
+/// The corners of a shape that are as high along a direction as the highest one, as bits.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Level(u64);
+
+impl Level {
+    /// `reach` is the size of the shape.
+    pub(super) fn new(core: &Core, out: V3, reach: f64) -> Level {
+        let height = dot(core.corner(core.support(out)), out) - LEVEL * reach;
+        if let Core::Hull(asset) = core {
+            return Level(asset.corners_from(out, height));
+        }
+        let high = |k: u8| u64::from(dot(core.corner(k), out) >= height) << k;
+        Level((0..core.corner_count()).map(high).sum())
+    }
+
+    /// Whether an edge is level.
+    #[inline]
+    pub(super) fn holds(&self, ends: [u8; 2]) -> bool {
+        self.0 >> ends[0] & self.0 >> ends[1] & 1 == 1
+    }
 }
 
 /// Two segments at their closest.
@@ -124,5 +179,100 @@ pub(super) fn nearest(first: [V3; 2], second: [V3; 2]) -> Nearest {
     Nearest {
         on_first: along(m, along_u, s),
         on_second: along(n, along_v, t),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::faces::BOX_FACES;
+    use crate::hull::HullAsset;
+    use crate::testing::{Rng, cube};
+    use phys_math::Vec3;
+
+    /// The short way for a box gives what the long way for every shape gives, also for a direction with
+    /// two or three parts as long as each other, with nothing in some of them, and near one normal.
+    #[test]
+    fn a_box_has_the_faces_that_asking_all_of_them_gives() {
+        let mut rng = Rng(941);
+        let (mut leaning, mut unclear) = (0, 0);
+        for case in 0..400_000 {
+            let long = rng.size(1e-3, 10.0);
+            let mut half = [0; 3].map(|_| long * rng.size(1e-6, 1.0));
+            if case % 50 == 0 {
+                half[rng.below(3)] = rng.size(1e-44, 1e-20);
+            }
+            let core = Core::Box(half);
+            let mut out = rng.unit();
+            for k in 0..3 {
+                match rng.below(8) {
+                    0 => out[k] = 0.0,
+                    1 => out[k] *= rng.size(1e-20, 1e-3),
+                    2 => {
+                        let as_long =
+                            out[(k + 1) % 3] * [1.0, 1.0 + rng.range(-1e-8, 1e-8)][rng.below(2)];
+                        out[k] = [as_long, -as_long][rng.below(2)];
+                    }
+                    _ => {}
+                }
+            }
+            let Some(out) = unit(out) else { continue };
+            let at = || format!("case {case}: {half:?}, {out:?}");
+            let lean = leaning_face(&core, &BOX_FACES, out);
+            assert_eq!(lean, leaning_of_all(&BOX_FACES, out), "{}", at());
+            leaning += usize::from(lean.is_some());
+            let face = facing_face(&core, &BOX_FACES, out);
+            assert_eq!(
+                face,
+                facing_by_the_edges(&core, &BOX_FACES, out),
+                "{}",
+                at()
+            );
+            unclear += usize::from(box_face(out).is_none());
+        }
+        assert!(leaning > 5_000 && unclear > 5_000, "{leaning}, {unclear}");
+    }
+
+    /// A corner that stands out of a flat side by less than the face is flat is on no edge, and the
+    /// highest one of the others is taken. Level are the corners that are as high as the highest.
+    #[test]
+    fn the_top_is_the_highest_corner_that_is_on_an_edge() {
+        let mut rng = Rng(942);
+        let mut on_none = 0;
+        for case in 0..2_000 {
+            let mut points = if case % 2 == 0 { cube() } else { Vec::new() };
+            if case % 2 == 0 {
+                points.push([rng.range(-0.5, 0.5), 1.0 + 2e-7, rng.range(-0.5, 0.5)]);
+            } else {
+                points.extend((0..5 + rng.below(50)).map(|_| rng.unit()));
+            }
+            let as_it_is = |p: &V3| Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32);
+            let corners: Vec<Vec3> = points.iter().map(as_it_is).collect();
+            let asset = HullAsset::build(&corners).expect("a hull");
+            let (core, faces) = (Core::Hull(&asset), asset.faces());
+            for k in 0..20 {
+                let out = if k == 0 { [0.0, 1.0, 0.0] } else { rng.unit() };
+                let height = |k: u8| dot(core.corner(k), out);
+                let mut best: Option<u8> = None;
+                for k in 0..core.corner_count() {
+                    let on_an_edge = faces.edges().iter().any(|e| e.ends.contains(&k));
+                    if on_an_edge && best.is_none_or(|best| height(k) > height(best)) {
+                        best = Some(k);
+                    }
+                }
+                let top = top_of_the_edges(&core, faces, out);
+                assert_eq!(Some(top), best, "case {case}: {corners:?}, {out:?}");
+                on_none += usize::from(top != core.support(out));
+
+                let highest = height(core.support(out));
+                let level = Level::new(&core, out, asset.radius());
+                for edge in faces.edges() {
+                    let low = |k: u8| height(k) < highest - LEVEL * asset.radius();
+                    let want = !edge.ends.into_iter().any(low);
+                    assert_eq!(level.holds(edge.ends), want, "case {case}: {out:?}");
+                }
+            }
+        }
+        assert!(on_none >= 1_000, "{on_none}");
     }
 }

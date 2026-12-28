@@ -321,8 +321,11 @@ fn every_corner_of_what_two_faces_share_is_covered() {
     assert!(counts[3] > 500 && counts[4] > 2_000, "{counts:?}");
 }
 
-/// What the points of a contact span, seen along the normal.
+/// What the points of a contact span, seen along the normal. Without points there is nothing.
 fn span_of(two: &Two, found: &Contact, first: bool) -> f64 {
+    if found.count == 0 {
+        return 0.0;
+    }
     let frame = if first { two.a.frame } else { two.b.frame };
     let normal = unit(frame.turn_back(wide(found.normal))).expect("a direction");
     let [_, u, v] = axes_at(normal, [normal[1], -normal[2], normal[0]]);
@@ -373,7 +376,12 @@ fn the_points_are_on_both_surfaces_and_span_the_same_in_both_orders() {
             near.count == found.count
                 && (span_of(&two, &near, true) - own).abs() < 1e-9 + 1e-6 * own
         });
-        if length(turned) > 1e-6 || !settled {
+        if !settled {
+            continue;
+        }
+        let none = [found.count == 0, other.count == 0];
+        assert_eq!(none[0], none[1], "{found:?}\n{other:?}\n{}", at());
+        if length(turned) > 1e-6 {
             continue;
         }
         compared += 1;
@@ -511,8 +519,8 @@ fn a_flush_stack_keeps_its_names_whichever_face_is_the_reference() {
             let names: Vec<u32> = contact.spots().iter().map(|spot| spot.id).collect();
             assert_eq!(names, [2, 3, 6, 7].map(corner_of_a), "{normal:?}");
             let into_a = negated(pair.between.turn_back(normal));
-            let lean = |faces, out| leaning_face(faces, out).map(|(_, lean)| lean);
-            let of_a = lean(faces[0], normal) <= lean(faces[1], into_a);
+            let lean = |core, faces, out| leaning_face(core, faces, out).map(|(_, lean)| lean);
+            let of_a = lean(&pair.a.core, faces[0], normal) <= lean(&pair.b.core, faces[1], into_a);
             references[usize::from(of_a)] += 1;
             assert_eq!(of_a, k == 0);
         }

@@ -66,16 +66,7 @@ impl<'a> Core<'a> {
             Core::Box(_) => {
                 u8::from(d[0] > 0.0) | u8::from(d[1] > 0.0) << 1 | u8::from(d[2] > 0.0) << 2
             }
-            Core::Hull(asset) => {
-                let mut best = (f64::NEG_INFINITY, 0);
-                for (index, corner) in asset.corners().iter().enumerate() {
-                    let far = dot(wide(*corner), d);
-                    if far > best.0 {
-                        best = (far, index);
-                    }
-                }
-                best.1 as u8
-            }
+            Core::Hull(asset) => asset.farthest(d),
         }
     }
 
@@ -219,6 +210,13 @@ impl<'a> Pair<'a> {
             }),
             _ => Err(PairError::NoAsset),
         }
+    }
+
+    /// How far the balls around the two shapes are apart, below zero deep in each other. It says one
+    /// thing only: the shapes are at least as far apart.
+    #[inline]
+    pub(super) fn between_the_balls(&self) -> f64 {
+        self.size - 2.0 * (self.a.reach + self.b.reach)
     }
 
     /// The corner of `A - B` that is farthest along `d`.

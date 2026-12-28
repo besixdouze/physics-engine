@@ -202,22 +202,20 @@ impl<const N: usize> Outline<N> {
         (place >= dot2(start, along) - room && place <= dot2(end, along) + room).then_some(part)
     }
 
-    /// Places, of which those outside the face by less than [`SLACK`] are moved to the nearest place on
-    /// its edge.
-    fn taken_in<const M: usize>(&self, places: [V2; M]) -> [V2; M] {
-        let mut most = [f64::NEG_INFINITY; M];
-        for bound in self.bounds() {
-            for (most, place) in most.iter_mut().zip(&places) {
+    /// Moves the places that are outside the face by less than [`SLACK`] to the nearest place on its
+    /// edge. `bounds` are those of the face, and there are at most `N` places.
+    fn take_in(&self, bounds: impl Iterator<Item = Bound>, places: &mut [V2]) {
+        let mut most = [f64::NEG_INFINITY; N];
+        for bound in bounds {
+            for (most, place) in most.iter_mut().zip(places.iter()) {
                 *most = larger(*most, bound.beyond(*place));
             }
         }
-        let mut taken_in = places;
-        for (place, most) in taken_in.iter_mut().zip(most) {
+        for (place, most) in places.iter_mut().zip(most) {
             if most > 0.0 && most <= SLACK {
                 *place = self.nearest_on_the_edge(*place);
             }
         }
-        taken_in
     }
 
     fn nearest_on_the_edge(&self, at: V2) -> V2 {
@@ -243,7 +241,8 @@ impl<const N: usize> Outline<N> {
         if self.is_one_place() {
             return None;
         }
-        let taken_in = self.taken_in::<2>(segment);
+        let mut taken_in = segment;
+        self.take_in(self.bounds(), &mut taken_in);
         let (mut from, mut to) = (0.0, 1.0);
         for bound in self.bounds() {
             let [at_p, at_q] = taken_in.map(|end| bound.outside(end));
@@ -329,8 +328,20 @@ impl<const N: usize> Polygon<N> {
             }; N],
             count: incident.count,
         };
-        // A place that is no corner is inside, and what becomes of it is not looked at.
-        let taken_in = reference.taken_in::<N>(incident.corners);
+        // They are needed twice.
+        let mut bounds = [Bound {
+            out: [0.0; 2],
+            reach: 0.0,
+            of: Of::Side(0),
+        }; N];
+        let mut count = 0;
+        for bound in reference.bounds() {
+            bounds[count] = bound;
+            count += 1;
+        }
+        let bounds = &bounds[..count];
+        let mut taken_in = incident.corners;
+        reference.take_in(bounds.iter().copied(), &mut taken_in[..incident.count]);
         for (k, corner) in incident.corners().iter().enumerate() {
             polygon.vertices[k] = Vertex {
                 at: taken_in[k],
@@ -339,7 +350,7 @@ impl<const N: usize> Polygon<N> {
                 line: Line::Incident(k as u8),
             };
         }
-        for bound in reference.bounds() {
+        for bound in bounds {
             polygon.cut(reference, incident, bound);
         }
         polygon
@@ -397,14 +408,12 @@ impl<const N: usize> Polygon<N> {
     /// the piece that goes is the one around the corner that is farthest outside, from where the
     /// polygon leaves to where it comes back. What else is outside is so by rounding, and stays. So
     /// there is never more than one new corner, and the buffer is always large enough.
-    fn cut(&mut self, reference: &Outline<N>, incident: &Outline<N>, bound: Bound) {
+    fn cut(&mut self, reference: &Outline<N>, incident: &Outline<N>, bound: &Bound) {
         let count = self.count;
         let mut outside = [0.0; N];
         let (mut most, mut farthest) = (0.0, None);
-        for (far, vertex) in outside.iter_mut().zip(self.vertices()) {
+        for (index, (far, vertex)) in outside.iter_mut().zip(self.vertices()).enumerate() {
             *far = bound.outside(vertex.at);
-        }
-        for (index, far) in outside.iter().enumerate().take(count) {
             if *far > most {
                 most = *far;
                 farthest = Some(index);
@@ -442,7 +451,7 @@ impl<const N: usize> Polygon<N> {
                     // From the two corners of the whole side of the face, whatever was cut off already.
                     let p = incident.corners[usize::from(side)];
                     let q = incident.corners[incident.next(usize::from(side))];
-                    let place = match reference.crossed_at(&bound, [p, q]) {
+                    let place = match reference.crossed_at(bound, [p, q]) {
                         Some(part) => between(p, q, part),
                         None => at,
                     };
@@ -476,20 +485,16 @@ impl<const N: usize> Polygon<N> {
         let entry = crossing(before(back));
 
         // From where it is inside again to where it leaves, then along the side of the reference.
-        let old = self.vertices;
-        let mut new = 0;
-        let mut from = back;
-        loop {
-            self.vertices[new] = old[from];
-            new += 1;
-            if from == leaves {
-                break;
-            }
-            from = after(from);
-        }
-        self.vertices[new] = exit;
-        self.vertices[new + 1] = entry;
-        self.count = new + 2;
+        let stay = if back <= leaves {
+            self.vertices.copy_within(back..=leaves, 0);
+            leaves - back + 1
+        } else {
+            self.vertices[..count].rotate_left(back);
+            count - back + leaves + 1
+        };
+        self.vertices[stay] = exit;
+        self.vertices[stay + 1] = entry;
+        self.count = stay + 2;
     }
 }
 

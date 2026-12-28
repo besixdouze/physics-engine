@@ -10,7 +10,10 @@ publish.workspace = true
 # phys_world: the engine as a game uses it. phys_math: the det:: functions and the vector
 # types, which are timed one by one. phys_dynamics: the integrator, which is timed alone.
 # phys_ffi (Phase 5): the C interface, whose functions the mode `ffi` calls as a C caller does.
+# phys_collision (Phase 6): the contact of a pair, which the mode `contacts` times alone. No step
+# calls it before Phase 8.
 [dependencies]
+phys_collision = { path = "../../crates/phys_collision" }
 phys_dynamics = { path = "../../crates/phys_dynamics" }
 phys_ffi = { path = "../../crates/phys_ffi" }
 phys_math = { path = "../../crates/phys_math" }

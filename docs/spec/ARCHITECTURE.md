@@ -117,9 +117,9 @@ Plain arrays indexed by slot, sized once from the capacities (section 8).
 **One exception: the asset list** (what the Phase 3 code does, `docs/DECISIONS.md` D-038
 n; accepted in D-039 after the gate review, finding m8). It takes no room in `World::new`
 and grows as assets are registered, up to the `assets` capacity. A hull asset has a fixed
-size of 6,608 bytes (1,264 before Phase 6, which added the flat faces and the edges; derived
-data, in no image and no hash), so a table of 2^24 of them would take 111 GB if the room were
-taken at once. Registering an asset is never part of a step, so `step()` still allocates nothing
+size of 8,152 bytes (1,264 before Phase 6, which added the flat faces, the edges and the corners
+once more in the order that the search for the farthest one wants; derived data, in no image and
+no hash), so a table of 2^24 of them would take 137 GB if the room were taken at once. Registering an asset is never part of a step, so `step()` still allocates nothing
 (AT-03-10). A rollback restore can make the list shorter (`NETCODE.md` 2); it never makes
 it longer.
 

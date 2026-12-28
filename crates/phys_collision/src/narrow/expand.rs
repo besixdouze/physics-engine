@@ -23,6 +23,7 @@
 
 use super::axes::Axis;
 use super::pair::{Difference, Pair, TOUCH};
+use crate::farthest::{LANES, least as least_of};
 use crate::vector::{AXES, V3, ZERO, cross, dot, larger, length, negated, square_to, sub, unit};
 
 /// The most corners that join the first four.
@@ -41,9 +42,20 @@ const EPA_CHECK: f64 = 1.0e-7;
 const FLAT: f64 = 1.0e-10;
 
 const MAX_POINTS: usize = 4 + EPA_MAX_ITER;
+const MAX_FACES: usize = faces_over(MAX_POINTS);
+
+/// Enough for nearly every pair of a box and a small hull. A small buffer is quicker to make than to use;
+/// where it is full, the search starts again with the large one and gives what it would have given.
+const FEW_POINTS: usize = 20;
+const FEW_FACES: usize = faces_over(FEW_POINTS);
 
 /// Euler's formula for triangles. Each new corner adds two.
-const MAX_FACES: usize = 2 * MAX_POINTS - 4;
+const fn faces_over(points: usize) -> usize {
+    let faces = 2 * points - 4;
+    // The nearest face is looked for in whole groups.
+    assert!(faces.is_multiple_of(LANES));
+    faces
+}
 
 /// Why there is no answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,14 +77,15 @@ struct Face {
     beside: [u8; 3],
     /// Outward, unit length.
     normal: V3,
-    /// The plane is `normal . x = offset`. Below zero: the origin is outside.
-    offset: f64,
 }
 
-struct Polytope {
-    points: [Difference; MAX_POINTS],
+struct Polytope<const POINTS: usize, const FACES: usize> {
+    points: [Difference; POINTS],
     point_count: usize,
-    faces: [Face; MAX_FACES],
+    faces: [Face; FACES],
+    /// The plane of a face is `normal . x = offset`. Below zero: the origin is outside. Infinite where
+    /// there is no face.
+    offsets: [f64; FACES],
     face_count: usize,
     size: f64,
 }
@@ -89,13 +102,27 @@ const NONE: u8 = u8::MAX;
 /// The least depth of the cores of a pair, or why it could not be found this way. Nothing is
 /// allocated.
 pub(super) fn expand(pair: &Pair) -> Result<Axis, Failed> {
-    let mut polytope = Polytope::tetrahedron(pair).ok_or(Failed::NoTetrahedron)?;
+    let first = tetrahedron(pair).ok_or(Failed::NoTetrahedron)?;
+    grow::<FEW_POINTS, FEW_FACES>(pair, first)
+        .or_else(|| grow::<MAX_POINTS, MAX_FACES>(pair, first))
+        .unwrap_or(Err(Failed::AtTheLimit))
+}
+
+/// The search from these four corners on. `None` if there is no room for one more.
+fn grow<const POINTS: usize, const FACES: usize>(
+    pair: &Pair,
+    first: [Difference; 4],
+) -> Option<Result<Axis, Failed>> {
+    let Some(mut polytope) = Polytope::<POINTS, FACES>::new(first, pair.size) else {
+        return Some(Err(Failed::NoTetrahedron));
+    };
     // Of all directions so far the one with the least depth, measured on the two shapes. No direction
     // has less than the least depth there is, so this is never too little.
     let mut least: Option<Axis> = None;
     for _ in 0..EPA_MAX_ITER {
-        let nearest = polytope.nearest();
-        let Face { normal, offset, .. } = polytope.faces[nearest];
+        // Of several the lowest number.
+        let nearest = least_of(&polytope.offsets, polytope.face_count);
+        let (normal, offset) = (polytope.faces[nearest].normal, polytope.offsets[nearest]);
         let corner = pair.support(normal);
         let depth = dot(corner.w, normal);
         let best = match least {
@@ -104,11 +131,16 @@ pub(super) fn expand(pair: &Pair) -> Result<Axis, Failed> {
         };
         // And the origin is at least as deep in the polytope as its nearest face is far away.
         if best.depth - offset <= EPA_REL_EPS * pair.size {
-            return Ok(best);
+            return Some(Ok(best));
         }
         least = Some(best);
         if !polytope.has(&corner) {
-            polytope.take_in(nearest, corner).ok_or(Failed::Check)?;
+            if polytope.point_count == POINTS {
+                return None;
+            }
+            if polytope.take_in(nearest, corner).is_none() {
+                return Some(Err(Failed::Check));
+            }
             continue;
         }
         // A corner that the polytope has already cannot be beyond a face of it. The plane of this face
@@ -116,69 +148,81 @@ pub(super) fn expand(pair: &Pair) -> Result<Axis, Failed> {
         // near as it is, to its thickness, and it can be passed over. Else the surface is broken.
         let room = EPA_CHECK * pair.size;
         if depth - offset > room && polytope.thickness(nearest) > room {
-            return Err(Failed::Check);
+            return Some(Err(Failed::Check));
         }
-        polytope.faces[nearest].offset = depth;
+        polytope.offsets[nearest] = depth;
     }
-    Err(Failed::AtTheLimit)
+    Some(Err(Failed::AtTheLimit))
 }
 
-impl Polytope {
-    /// Four corners of `A - B`: the two ends of the axis on which it is widest, the one farthest from
-    /// the line through them, and the one farthest from the plane through these three. `None` if it
-    /// has no such four.
-    fn tetrahedron(pair: &Pair) -> Option<Polytope> {
-        let flat = FLAT * pair.size;
-        let mut widest = (0.0, None);
-        for axis in AXES {
-            let ends = [pair.support(axis), pair.support(negated(axis))];
-            let width = dot(axis, sub(ends[0].w, ends[1].w));
-            if width > widest.0 {
-                widest = (width, Some(ends));
-            }
+/// Four corners of `A - B`: the two ends of the axis on which it is widest, the one farthest from the
+/// line through them, and the one farthest from the plane through these three. The first three are
+/// counter-clockwise from the side where the fourth is not. `None` if it has no such four.
+fn tetrahedron(pair: &Pair) -> Option<[Difference; 4]> {
+    let flat = FLAT * pair.size;
+    let mut widest = (0.0, None);
+    for axis in AXES {
+        let ends = [pair.support(axis), pair.support(negated(axis))];
+        let width = dot(axis, sub(ends[0].w, ends[1].w));
+        if width > widest.0 {
+            widest = (width, Some(ends));
         }
-        let [p, q] = widest.1?;
-        let line = unit(sub(q.w, p.w))?;
-        // Two directions square to the line and to each other, both ways. A corner is at most 45
-        // degrees off one of them, so none is farther than 1.5 times the farthest of these four.
-        let side = square_to(line)?;
-        let other = cross(line, side);
-        let mut farthest = (flat, None);
-        for d in [side, negated(side), other, negated(other)] {
-            let corner = pair.support(d);
-            let far = length(cross(line, sub(corner.w, p.w)));
-            if far > farthest.0 {
-                farthest = (far, Some(corner));
-            }
+    }
+    let [p, q] = widest.1?;
+    let line = unit(sub(q.w, p.w))?;
+    // Two directions square to the line and to each other, both ways. A corner is at most 45 degrees off
+    // one of them, so none is farther than 1.5 times the farthest of these four.
+    let side = square_to(line)?;
+    let other = cross(line, side);
+    let mut farthest = (flat, None);
+    for d in [side, negated(side), other, negated(other)] {
+        let corner = pair.support(d);
+        let far = length(cross(line, sub(corner.w, p.w)));
+        if far > farthest.0 {
+            farthest = (far, Some(corner));
         }
-        let r = farthest.1?;
-        let up = unit(cross(sub(q.w, p.w), sub(r.w, p.w)))?;
-        let [above, below] = [up, negated(up)].map(|d| pair.support(d));
-        let height = |c: &Difference| dot(up, sub(c.w, p.w));
-        let s = if height(&above) >= -height(&below) {
-            above
-        } else {
-            below
-        };
-        if height(&s).abs() <= flat {
-            return None;
-        }
-        // Outwards: `p q r` counter-clockwise from the side where `s` is not.
-        let (q, r) = if height(&s) > 0.0 { (r, q) } else { (q, r) };
+    }
+    let r = farthest.1?;
+    let up = unit(cross(sub(q.w, p.w), sub(r.w, p.w)))?;
+    let [above, below] = [up, negated(up)].map(|d| pair.support(d));
+    let height = |c: &Difference| dot(up, sub(c.w, p.w));
+    let s = if height(&above) >= -height(&below) {
+        above
+    } else {
+        below
+    };
+    if height(&s).abs() <= flat {
+        return None;
+    }
+    Some(if height(&s) > 0.0 {
+        [p, r, q, s]
+    } else {
+        [p, q, r, s]
+    })
+}
+
+impl<const POINTS: usize, const FACES: usize> Polytope<POINTS, FACES> {
+    /// The tetrahedron of these four. `None` if one of its faces has no normal.
+    fn new(first: [Difference; 4], size: f64) -> Option<Polytope<POINTS, FACES>> {
         let blank = Face {
             corners: [0; 3],
             beside: [0; 3],
             normal: ZERO,
-            offset: 0.0,
+        };
+        let nowhere = Difference {
+            w: ZERO,
+            a: 0,
+            b: 0,
         };
         let mut polytope = Polytope {
-            points: [p; MAX_POINTS],
+            points: [nowhere; POINTS],
             point_count: 4,
-            faces: [blank; MAX_FACES],
+            faces: [blank; FACES],
+            offsets: [f64::INFINITY; FACES],
             face_count: 4,
-            size: pair.size,
+            size,
         };
-        polytope.points[1..4].copy_from_slice(&[q, r, s]);
+        polytope.points[..4].copy_from_slice(&first);
         for (index, (corners, beside)) in [
             ([0, 1, 2], [1, 2, 3]),
             ([1, 0, 3], [0, 3, 2]),
@@ -188,27 +232,30 @@ impl Polytope {
         .into_iter()
         .enumerate()
         {
-            polytope.faces[index] = polytope.face(corners, beside)?;
+            polytope.set_face(index, corners, beside)?;
         }
         Some(polytope)
     }
 
-    fn face(&self, corners: [u8; 3], beside: [u8; 3]) -> Option<Face> {
+    /// `None` if the three corners have no normal.
+    fn set_face(&mut self, index: usize, corners: [u8; 3], beside: [u8; 3]) -> Option<()> {
         let [a, b, c] = corners.map(|k| self.points[usize::from(k)].w);
         let normal = unit(cross(sub(b, a), sub(c, a)))?;
-        Some(Face {
+        self.faces[index] = Face {
             corners,
             beside,
             normal,
-            offset: dot(normal, a),
-        })
+        };
+        self.offsets[index] = dot(normal, a);
+        Some(())
     }
 
     fn has(&self, corner: &Difference) -> bool {
         let near = TOUCH * self.size;
-        self.points[..self.point_count]
-            .iter()
-            .any(|p| p.a == corner.a && p.b == corner.b || length(sub(p.w, corner.w)) <= near)
+        self.points[..self.point_count].iter().any(|p| {
+            let way = sub(p.w, corner.w);
+            p.a == corner.a && p.b == corner.b || dot(way, way) <= near * near
+        })
     }
 
     /// The least height of the triangle.
@@ -223,23 +270,12 @@ impl Polytope {
         length(cross(sub(b, a), sub(c, a))) / longest
     }
 
-    /// The face with the least offset; of several the lowest number.
-    fn nearest(&self) -> usize {
-        let mut nearest = 0;
-        for (index, face) in self.faces[..self.face_count].iter().enumerate() {
-            if face.offset < self.faces[nearest].offset {
-                nearest = index;
-            }
-        }
-        nearest
-    }
-
     /// Takes a corner in that is beyond face `from`: the faces that it sees go, and the hole is
-    /// closed with faces to it. `None` if the hole has no simple rim.
+    /// closed with faces to it. `None` if the hole has no simple rim. There has to be room for it.
     fn take_in(&mut self, from: usize, corner: Difference) -> Option<()> {
         // The faces it sees, from neighbour to neighbour.
-        let mut seen = [false; MAX_FACES];
-        let mut list = [0u8; MAX_FACES];
+        let mut seen = [false; FACES];
+        let mut list = [0u8; FACES];
         seen[from] = true;
         list[0] = from as u8;
         let mut count = 1;
@@ -252,8 +288,8 @@ impl Polytope {
                 if seen[index] {
                     continue;
                 }
-                let there = &self.faces[index];
-                let sees = dot(there.normal, corner.w) - there.offset > TOUCH * self.size;
+                let height = dot(self.faces[index].normal, corner.w) - self.offsets[index];
+                let sees = height > TOUCH * self.size;
                 // A side that points at the corner makes no triangle with it. The face behind it has
                 // the corner in its plane then, so it goes too, and its other sides are taken.
                 let ends = [face.corners[k], face.corners[(k + 1) % 3]];
@@ -268,7 +304,7 @@ impl Polytope {
         let mut rim = [Side {
             to: NONE,
             behind: NONE,
-        }; MAX_POINTS];
+        }; POINTS];
         let (mut sides, mut start) = (0, 0);
         for &index in &list[..count] {
             let face = self.faces[usize::from(index)];
@@ -289,7 +325,7 @@ impl Polytope {
             }
         }
         // One round of the rim has two sides more than the hole had triangles.
-        if sides != count + 2 || self.point_count == MAX_POINTS {
+        if sides != count + 2 {
             return None;
         }
         let added = self.point_count as u8;
@@ -314,7 +350,7 @@ impl Polytope {
             let after = number((k + 1) % sides);
             let before = number((k + sides - 1) % sides);
             let own = number(k);
-            self.faces[usize::from(own)] = self.face([at, to, added], [behind, after, before])?;
+            self.set_face(own.into(), [at, to, added], [behind, after, before])?;
             let there = &mut self.faces[usize::from(behind)];
             let side = there.corners.iter().position(|c| *c == to)?;
             there.beside[side] = own;
@@ -327,7 +363,9 @@ impl Polytope {
     fn points_at(&self, ends: [u8; 2], point: V3) -> bool {
         let [p, q] = ends.map(|k| self.points[usize::from(k)].w);
         let way = sub(q, p);
-        length(cross(way, sub(point, p))) <= FLAT * self.size * length(way)
+        let area = cross(way, sub(point, p));
+        let flat = FLAT * self.size;
+        dot(area, area) <= flat * flat * dot(way, way)
     }
 }
 

@@ -32,6 +32,9 @@ use crate::vector::{AXES, V3, ZERO, cross, dot, negated, scaled, smaller, sub};
 /// between them is less. Then a face has the same normal, to rounding.
 const PARALLEL_EPS: f64 = 1.0e-12;
 
+/// A number times this is below what rounding can make of it over a sine.
+const NOT_MORE: f64 = 1.0 - 1.0e-12;
+
 /// A direction, and how far the cores overlap along it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Axis {
@@ -79,8 +82,9 @@ impl Least {
 }
 
 /// Two boxes with these half sides. `C = between.rows` has the cosines of the angles between their
-/// axes, and every length along every axis is a sum of its entries.
-pub(super) fn boxes(between: &Between, a: V3, b: V3) -> Axes {
+/// axes, and every length along every axis is a sum of its entries. If a face parts them by more than
+/// `enough`, the edges are not asked.
+pub(super) fn boxes(between: &Between, a: V3, b: V3, enough: f64) -> Axes {
     let c = &between.rows;
     let t = between.shift;
     let abs = c.map(|row| row.map(f64::abs));
@@ -97,6 +101,12 @@ pub(super) fn boxes(between: &Between, a: V3, b: V3) -> Axes {
         let reach = a[0] * abs[0][j] + a[1] * abs[1][j] + a[2] * abs[2][j];
         face.take(b[j] + reach - way.abs(), || signed(column(j), way));
     }
+    if face.0.depth < -enough {
+        return Axes {
+            face: face.0,
+            edges: None,
+        };
+    }
 
     let mut edges = Least(face.0);
     for i in 0..3 {
@@ -112,8 +122,14 @@ pub(super) fn boxes(between: &Between, a: V3, b: V3) -> Axes {
             let way = t[i2] * c[i1][j] - t[i1] * c[i2][j];
             let reach =
                 a[i1] * abs[i2][j] + a[i2] * abs[i1][j] + b[j1] * abs[i][j2] + b[j2] * abs[i][j1];
+            let long = reach - way.abs();
+            // `size` is a sine, so the depth is not less than this. Most pairs of edges are out by it,
+            // without the root and the division.
+            if long > 0.0 && long * NOT_MORE >= edges.0.depth {
+                continue;
+            }
             let size = square.sqrt();
-            edges.take((reach - way.abs()) / size, || {
+            edges.take(long / size, || {
                 let mut axis = ZERO;
                 axis[i1] = -c[i2][j] / size;
                 axis[i2] = c[i1][j] / size;
@@ -322,7 +338,7 @@ mod tests {
             let (Core::Box(a), Core::Box(b)) = (pair.a.core, pair.b.core) else {
                 panic!("two boxes")
             };
-            let found = boxes(&pair.between, a, b);
+            let found = boxes(&pair.between, a, b, f64::INFINITY);
             by_edges += usize::from(found.edges.is_some());
             let at = format!("case {case}");
             check(&pair, found.least(), &mut rng, &at);
@@ -376,7 +392,7 @@ mod tests {
             };
             check(
                 &pair,
-                boxes(&pair.between, a, b).least(),
+                boxes(&pair.between, a, b, f64::INFINITY).least(),
                 &mut rng,
                 &format!("case {case}, turned by {turn}"),
             );

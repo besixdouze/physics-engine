@@ -50,11 +50,12 @@ mod tests;
 use crate::bounds::Frame;
 use crate::hull::HullAsset;
 use crate::shape::Geometry;
-use crate::vector::{along, larger, length, narrow, scaled, wide};
+use crate::vector::{ZERO, along, larger, length, narrow, scaled, wide};
 use axes::Axis;
 use cast::{first_touch, rounded_down};
 use closest::{Ended, closest};
 use cores::{Cores, cores};
+use manifold::Manifold;
 use pair::{Pair, TOUCH, refused};
 use phys_math::Vec3;
 use round::round_contact;
@@ -73,6 +74,11 @@ pub const TOI_MAX_ITER: u32 = 20;
 /// The largest part of the motion that a cast may still have before it when it reports a hit
 /// (`MATH.md` 14): 1 mm of a cast of 100 m. A hit is never late.
 pub const CAST_LEFT: f64 = 1.0e-5;
+
+/// Two shapes are proven to be farther apart than the margin if a direction says so with this share of
+/// their size to spare. Rounding does less than a tenth of it to any direction, so no pair that has a
+/// contact is ever taken for one that has none.
+const SURE: f64 = 1.0e-8;
 
 /// A shape and where it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -164,7 +170,7 @@ pub struct ContactPoint {
 /// The points where two shapes touch or are about to.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Contact {
-    /// Unit length, world axes, from the first shape to the second.
+    /// Unit length, world axes, from the first shape to the second; zero if there is no point.
     pub normal: Vec3,
     /// The first `count` are the contact's; the others say nothing.
     pub points: [ContactPoint; MAX_CONTACT_POINTS],
@@ -215,7 +221,7 @@ pub fn distance(
     let status = match found.ended {
         Ended::Touching => DistanceStatus::Overlapping,
         _ if none => DistanceStatus::Overlapping,
-        Ended::Apart => DistanceStatus::Separated,
+        Ended::Apart | Ended::Beyond => DistanceStatus::Separated,
         Ended::AtTheLimit => DistanceStatus::IterationLimit,
     };
     if status == DistanceStatus::Overlapping {
@@ -287,9 +293,13 @@ pub fn contact(
     }
     let pair = Pair::new(a, b, 0.0, hulls, hits)?;
     let before = hits.distance;
-    let found = match (pair.a.core.faces(), pair.b.core.faces()) {
-        (Some(of_a), Some(of_b)) => solid_contact(&pair, [of_a, of_b], margin, hits),
-        _ => round_contact(&pair, margin, hits),
+    // Most pairs that the broad-phase finds are farther apart than the margin. One direction that proves
+    // it is enough, and the line between the two origins with a ball around each shape is the first.
+    let beyond = margin + SURE * pair.size;
+    let found = if pair.between_the_balls() > beyond {
+        Manifold::new(ZERO)
+    } else {
+        manifold(&pair, margin, beyond + pair.a.radius + pair.b.radius, hits)
     };
     let mut points = [ContactPoint {
         on_a: Vec3::ZERO,
@@ -306,11 +316,25 @@ pub fn contact(
         };
     }
     Ok(Contact {
-        normal: narrow(a.frame.turn(found.normal)),
+        // How far a pair without points was looked at must not show.
+        normal: if found.spots().is_empty() {
+            Vec3::ZERO
+        } else {
+            narrow(a.frame.turn(found.normal))
+        },
         points,
         count: found.spots().len() as u32,
         limit_hit: hits.distance > before,
     })
+}
+
+/// The contact in the frame of A. The search may leave when the cores are proven to be farther apart than
+/// `enough`, which is more than the margin and the radii together; with `f64::INFINITY` it never does.
+fn manifold(pair: &Pair, margin: f64, enough: f64, hits: &mut LimitHits) -> Manifold {
+    match (pair.a.core.faces(), pair.b.core.faces()) {
+        (Some(of_a), Some(of_b)) => solid_contact(pair, [of_a, of_b], margin, enough, hits),
+        _ => round_contact(pair, margin, enough, hits),
+    }
 }
 
 /// Moves `a` by `motion` (metres, world axes) without turning it, and says where it first touches

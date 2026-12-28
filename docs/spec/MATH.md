@@ -424,6 +424,15 @@ stops too early. Measured: 7 nm above the true gap, and a slow cast then stopped
 early, where section 14 allows 1e-5 (RUN, Phase 6 plan fix run, against the first touch in exact fractions;
 PLAN.md 15.1).
 
+**`contact` may stop before the end (D-059).** It needs no gap that is larger than the margin. So it stops as
+soon as one direction proves that the gap is larger than the margin by more than 1e-8 of the size of the pair,
+which is far above rounding. Such a direction is, in this order: the line between the two origins, with a
+ball around each shape (the ball proves this one thing and is never used as the shape); for two boxes a face
+normal; each direction of the search. **A contact without points has the normal (0, 0, 0)**, however it was
+found: without this the normal would say how far the search went. Nothing is kept for the next tick. No other
+contact changes, bit for bit (unit test `leaving_early_changes_no_contact`). `distance`, `penetration` and `cast`
+never stop early.
+
 **6.4 SAT** for polytopes. Candidate axes: face normals of A, face normals of B, and
 cross products of edge pairs. The axis of least overlap wins. It is used for two boxes; for a
 capsule whose axis cuts into a box or hull; where EPA fails (6.8); and in unit tests as the

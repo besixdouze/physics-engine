@@ -1737,6 +1737,7 @@ dependencies = [
 name = "phys_bench"
 version = "0.0.0"
 dependencies = [
+ "phys_collision",
  "phys_dynamics",
  "phys_ffi",
  "phys_math",

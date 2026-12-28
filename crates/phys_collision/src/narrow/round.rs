@@ -12,8 +12,8 @@
 use super::LimitHits;
 use super::clip::Outline;
 use super::closest::{Closest, Ended, closest};
-use super::cores::{Cores, cores, crossing};
-use super::features::{leaning_face, level, nearest};
+use super::cores::{Cores, cores_within, crossing};
+use super::features::{Level, leaning_face, nearest};
 use super::manifold::{LOWER_END, Manifold, SINGLE, Spot, UPPER_END, deepest_room};
 use super::pair::{Convex, Core, Pair};
 use crate::faces::Faces;
@@ -28,12 +28,18 @@ const SIDE_BY_SIDE: f64 = 0.05;
 /// Two points that are nearer to each other than this, in metres, are one place.
 const ONE_PLACE: f64 = 1.0e-4;
 
-/// The contact of a pair of which at least one is a sphere or a capsule.
-pub(super) fn round_contact(pair: &Pair, margin: f64, hits: &mut LimitHits) -> Manifold {
+/// The contact of a pair of which at least one is a sphere or a capsule. Two cores that are farther apart
+/// than `enough` have none.
+pub(super) fn round_contact(
+    pair: &Pair,
+    margin: f64,
+    enough: f64,
+    hits: &mut LimitHits,
+) -> Manifold {
     if let Some(faces) = pair.a.core.faces() {
-        Lying::new(pair, true, faces).contact(margin, hits)
+        Lying::new(pair, true, faces).contact(margin, enough, hits)
     } else if let Some(faces) = pair.b.core.faces() {
-        Lying::new(pair, false, faces).contact(margin, hits)
+        Lying::new(pair, false, faces).contact(margin, enough, hits)
     } else {
         two_round(pair, margin, hits)
     }
@@ -205,8 +211,8 @@ impl<'a> Lying<'a> {
         }
     }
 
-    fn contact(&self, margin: f64, hits: &mut LimitHits) -> Manifold {
-        let (normal, core_gap, found) = match cores(self.pair, hits) {
+    fn contact(&self, margin: f64, enough: f64, hits: &mut LimitHits) -> Manifold {
+        let (normal, core_gap, found) = match cores_within(self.pair, enough, hits) {
             Cores::Apart(found) => {
                 let normal = scaled(found.from_b, -1.0 / found.distance);
                 (normal, found.distance, Some(found))
@@ -267,10 +273,10 @@ impl<'a> Lying<'a> {
 
     /// The ends of the part of the axis that is over the face the normal belongs to, if there is one.
     fn along_a_face(&self, ways: Ways, margin: f64, contact: &mut Manifold) {
-        let Some((face, _)) = leaning_face(self.faces, ways.out) else {
+        let core = &self.solid.core;
+        let Some((face, _)) = leaning_face(core, self.faces, ways.out) else {
             return;
         };
-        let core = &self.solid.core;
         let Some(u) = square_to(ways.out) else {
             return;
         };
@@ -360,13 +366,13 @@ impl<'a> Lying<'a> {
         if off < least {
             (best, least) = (other, off);
         }
-        let level = level(core, out, self.solid.reach);
+        let level = Level::new(core, out, self.solid.reach);
         let whole = sub(self.axis[1], self.axis[0]);
         for edge in self.faces.edges() {
-            let ends = edge.ends.map(|k| core.corner(k));
-            if dot(ends[0], out) < level || dot(ends[1], out) < level {
+            if !level.holds(edge.ends) {
                 continue;
             }
+            let ends = edge.ends.map(|k| core.corner(k));
             // Not the nearest edge: on a side that is very thin the one at the back is level too, and
             // nearer.
             let near = nearest(ends, self.axis);

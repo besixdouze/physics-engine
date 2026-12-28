@@ -6,8 +6,8 @@ use super::LimitHits;
 use super::axes::Axis;
 use super::clip::{Made, Outline, Point, Polygon, SLACK, TIPS, V2, between, far2};
 use super::closest::Closest;
-use super::cores::{Cores, cores};
-use super::features::{facing_face, leaning_face, level, nearest};
+use super::cores::{Cores, cores_within};
+use super::features::{Level, facing_face, leaning_face, nearest};
 use super::manifold::{Manifold, Spot, deepest_room};
 use super::pair::{Convex, Core, Pair};
 use super::reduce::{Candidate, reduce};
@@ -39,15 +39,16 @@ struct Faced {
     by_a: bool,
 }
 
-/// The contact of two shapes with faces.
+/// The contact of two shapes with faces. Two that are farther apart than `enough` have none.
 pub(super) fn solid_contact(
     pair: &Pair,
     faces: [&Faces; 2],
     margin: f64,
+    enough: f64,
     hits: &mut LimitHits,
 ) -> Manifold {
     let solids = Solids { pair, faces };
-    match cores(pair, hits) {
+    match cores_within(pair, enough, hits) {
         Cores::Apart(found) => {
             let normal = scaled(found.from_b, -1.0 / found.distance);
             if found.distance > margin {
@@ -152,8 +153,8 @@ impl Solids<'_> {
     /// degree, and the one that leans least of them may not reach the other shape at all.
     fn on_faces(&self, normal: V3, margin: f64, deep: f64) -> Option<Manifold> {
         let into_a = negated(self.pair.between.turn_back(normal));
-        let own = leaning_face(self.faces[0], normal);
-        let other = leaning_face(self.faces[1], into_a);
+        let own = leaning_face(&self.pair.a.core, self.faces[0], normal);
+        let other = leaning_face(&self.pair.b.core, self.faces[1], into_a);
         let lean = |face: Option<(usize, f64)>| face.map_or(f64::INFINITY, |(_, lean)| lean);
         let a_first = lean(own) <= lean(other);
         for by_a in [a_first, !a_first] {
@@ -314,20 +315,19 @@ impl Solids<'_> {
     fn edges_across(&self, normal: V3, depth: f64) -> Spot {
         let Pair { a, b, between, .. } = self.pair;
         let into_a = negated(between.turn_back(normal));
-        let highest = level(&a.core, normal, a.reach);
-        let lowest = level(&b.core, into_a, b.reach);
+        let level_a = Level::new(&a.core, normal, a.reach);
+        let level_b = Level::new(&b.core, into_a, b.reach);
         let mut best: Option<(f64, Spot)> = None;
         for edge_b in self.faces[1].edges() {
-            let ends_b = edge_b.ends.map(|k| b.core.corner(k));
-            if dot(ends_b[0], into_a) < lowest || dot(ends_b[1], into_a) < lowest {
+            if !level_b.holds(edge_b.ends) {
                 continue;
             }
-            let placed = ends_b.map(|p| between.place(p));
+            let placed = edge_b.ends.map(|k| between.place(b.core.corner(k)));
             for edge_a in self.faces[0].edges() {
-                let ends_a = edge_a.ends.map(|k| a.core.corner(k));
-                if dot(ends_a[0], normal) < highest || dot(ends_a[1], normal) < highest {
+                if !level_a.holds(edge_a.ends) {
                     continue;
                 }
+                let ends_a = edge_a.ends.map(|k| a.core.corner(k));
                 // From the edge of A to that of B it is the depth, against the normal. The nearest two are
                 // not always the ones: on a side that is very thin the edge at the back is level too, and
                 // it is nearer.

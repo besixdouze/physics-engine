@@ -33,6 +33,9 @@ pub(super) enum Ended {
     Touching,
     /// At [`GJK_MAX_ITER`] rounds. The points are points of the cores, and not the nearest ones.
     AtTheLimit,
+    /// Apart by more than the caller asked for ([`closest_within`]). `distance` is then no more than the
+    /// true one, and nothing else is known.
+    Beyond,
 }
 
 /// The closest points of two cores.
@@ -67,13 +70,33 @@ impl Closest {
             corner_count: 0,
         }
     }
+
+    /// Apart by at least this.
+    pub(super) fn beyond(distance: f64, rounds: u32) -> Closest {
+        Closest {
+            ended: Ended::Beyond,
+            from_b: ZERO,
+            distance,
+            on_a: ZERO,
+            on_b: ZERO,
+            rounds,
+            corners: [[0; 2]; 4],
+            corner_count: 0,
+        }
+    }
 }
 
 /// The closest points of the cores of a pair. A search that stops at its limit is counted.
 pub(super) fn closest(pair: &Pair, hits: &mut LimitHits) -> Closest {
+    closest_within(pair, f64::INFINITY, hits)
+}
+
+/// The same, for a caller that needs no points of cores that are farther apart than `enough`: the search
+/// ends as soon as one direction proves that they are.
+pub(super) fn closest_within(pair: &Pair, enough: f64, hits: &mut LimitHits) -> Closest {
     let found = match (&pair.a.core, &pair.b.core) {
         (Core::Point | Core::Segment(_), Core::Point | Core::Segment(_)) => round(pair),
-        _ => search(pair),
+        _ => search(pair, enough),
     };
     hits.distance += u64::from(found.ended == Ended::AtTheLimit);
     found
@@ -305,7 +328,7 @@ impl Simplex {
     }
 }
 
-fn search(pair: &Pair) -> Closest {
+fn search(pair: &Pair, enough: f64) -> Closest {
     // The first direction is the line between the two origins.
     let shift = pair.between.shift;
     let first = if dot(shift, shift) > 0.0 {
@@ -313,7 +336,18 @@ fn search(pair: &Pair) -> Closest {
     } else {
         AXES[0]
     };
-    let mut simplex = Simplex::new(pair.support(first));
+    // The farthest corner along any direction says how far the cores are apart along it at the least:
+    // `ahead`, over the length of the direction, whose square is `square`.
+    let enough2 = enough * enough;
+    let beyond = |ahead: f64, square: f64, rounds: u32| {
+        let proved = ahead > 0.0 && ahead * ahead > enough2 * square;
+        proved.then(|| Closest::beyond(ahead / square.sqrt(), rounds))
+    };
+    let corner = pair.support(first);
+    if let Some(apart) = beyond(-dot(first, corner.w), dot(first, first), 1) {
+        return apart;
+    }
+    let mut simplex = Simplex::new(corner);
     let touch2 = TOUCH * pair.size * TOUCH * pair.size;
     let mut rounds = 1;
     let ended = loop {
@@ -327,7 +361,11 @@ fn search(pair: &Pair) -> Closest {
         }
         rounds += 1;
         let corner = pair.support(negated(v));
-        if square - dot(v, corner.w) <= GJK_REL_EPS * square || simplex.has(&corner) {
+        let ahead = dot(v, corner.w);
+        if let Some(apart) = beyond(ahead, square, rounds) {
+            return apart;
+        }
+        if square - ahead <= GJK_REL_EPS * square || simplex.has(&corner) {
             break Ended::Apart;
         }
         let Some(next) = simplex.with(corner) else {
@@ -457,6 +495,7 @@ mod tests {
             match found.ended {
                 Ended::Apart => apart += 1,
                 Ended::AtTheLimit => at_the_limit += 1,
+                Ended::Beyond => panic!("{at}: left early, and nobody asked for it"),
                 Ended::Touching => {
                     touching += 1;
                     for n in directions(&pair, &mut rng) {

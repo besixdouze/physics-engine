@@ -4,7 +4,7 @@
 
 use super::LimitHits;
 use super::axes::{Axes, Axis, boxes, polytopes, round_core};
-use super::closest::{Closest, Ended, closest};
+use super::closest::{Closest, Ended, closest_within};
 use super::expand::expand;
 use super::pair::{Core, Pair, TOUCH};
 use crate::vector::{AXES, cross, dot, negated, square_to, unit};
@@ -15,7 +15,8 @@ const PARALLEL_SINE: f64 = 1.0e-6;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Cores {
-    /// Also where the search stopped at its limit: then the points are not the closest.
+    /// Also where the search stopped at its limit: then the points are not the closest. And also where it
+    /// left early: then there is only a distance, and that is more than was asked for.
     Apart(Closest),
     /// They touch or overlap. Of the axes the least one is the depth of the cores; it is below zero
     /// by no more than rounding.
@@ -24,6 +25,11 @@ pub(super) enum Cores {
 
 /// A search that stops at its limit and a depth from the fall back are counted.
 pub(super) fn cores(pair: &Pair, hits: &mut LimitHits) -> Cores {
+    cores_within(pair, f64::INFINITY, hits)
+}
+
+/// The same, for a caller that needs no points of cores that are farther apart than `enough`.
+pub(super) fn cores_within(pair: &Pair, enough: f64, hits: &mut LimitHits) -> Cores {
     let one = |axis: Axis| {
         Cores::Meet(Axes {
             face: axis,
@@ -32,17 +38,20 @@ pub(super) fn cores(pair: &Pair, hits: &mut LimitHits) -> Cores {
     };
     match (&pair.a.core, &pair.b.core) {
         (Core::Box(a), Core::Box(b)) => {
-            let axes = boxes(&pair.between, *a, *b);
-            if axes.least().depth >= -TOUCH * pair.size {
+            let axes = boxes(&pair.between, *a, *b, enough);
+            let least = axes.least().depth;
+            if least >= -TOUCH * pair.size {
                 Cores::Meet(axes)
+            } else if least < -enough {
+                Cores::Apart(Closest::beyond(-least, 0))
             } else {
-                Cores::Apart(closest(pair, hits))
+                Cores::Apart(closest_within(pair, enough, hits))
             }
         }
         (Core::Box(_) | Core::Hull(_), Core::Box(_) | Core::Hull(_)) => {
-            let found = closest(pair, hits);
+            let found = closest_within(pair, enough, hits);
             match found.ended {
-                Ended::Apart => Cores::Apart(found),
+                Ended::Apart | Ended::Beyond => Cores::Apart(found),
                 Ended::Touching => one(polytope_depth(pair, hits)),
                 // The search does not know. If they are in each other, this does.
                 Ended::AtTheLimit => {
@@ -56,7 +65,7 @@ pub(super) fn cores(pair: &Pair, hits: &mut LimitHits) -> Cores {
             }
         }
         _ => {
-            let found = closest(pair, hits);
+            let found = closest_within(pair, enough, hits);
             if found.ended == Ended::Touching {
                 one(round_core(pair).unwrap_or_else(|| crossing(pair)))
             } else {

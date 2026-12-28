@@ -22,8 +22,9 @@
 //! one plane, on one line or at one place; a hull of more than 64 corners.
 //!
 //! Since Phase 6 the asset also has the flat faces and the edges of the hull (`faces.rs`), for
-//! the narrow-phase. They are worked out from the corners and triangles when the asset is
-//! built: derived data, in no image and in no hash.
+//! the narrow-phase, and its corners a second time in another order (`farthest.rs`). They are worked
+//! out from the corners and triangles when the asset is built: derived data, in no image and in no
+//! hash.
 //!
 //! Phase 7 may replace this builder, which changes [`HULL_BUILDER_VERSION`] and with it the
 //! content hash of every hull (`docs/phases/phase-03/PLAN.md`, risk R2).
@@ -32,15 +33,16 @@
 //! the vertices of a game's collision mesh and slow for a hundred thousand points; the
 //! builder runs when an asset is registered, never in the step.
 //!
-//! Memory: the asset has a fixed size (6,608 bytes) and is not on the heap. The builder's
+//! Memory: the asset has a fixed size (8,152 bytes) and is not on the heap. The builder's
 //! working lists are: two numbers for each point, and the faces of the surface so far. All of
 //! it is asked for through [`crate::room`], so a system without memory gets
 //! [`HullError::NoMemory`] and not the end of the process.
 
 use crate::exact::{collinear, orient3d};
 use crate::faces::{Faces, reaches};
+use crate::farthest::Corners;
 use crate::room::{NoMemory, filled, push};
-use crate::vector::{larger, length, wide};
+use crate::vector::{V3, larger, length, wide};
 use phys_math::Vec3;
 use phys_math::fnv::Fnv1a;
 use phys_math::mass::{self, MassError, Solid};
@@ -89,6 +91,8 @@ pub struct HullAsset {
     corner_count: u8,
     triangles: [[u8; 3]; MAX_HULL_TRIANGLES],
     triangle_count: u8,
+    /// The corners once more, as the search for the farthest one wants them.
+    searched: Corners,
     faces: Faces,
     /// How far the hull reaches along the normal of each face, from its own origin.
     reaches: [f64; MAX_HULL_TRIANGLES],
@@ -160,6 +164,7 @@ impl HullAsset {
             corner_count: corner_count as u8,
             triangles,
             triangle_count: triangle_count as u8,
+            searched: Corners::new(corner_points),
             reaches: reaches(&faces, corner_points),
             faces,
             radius: corner_points
@@ -173,6 +178,17 @@ impl HullAsset {
     /// The corners, in the order they were given. At most [`MAX_HULL_CORNERS`].
     pub fn corners(&self) -> &[Vec3] {
         &self.corners[..usize::from(self.corner_count)]
+    }
+
+    /// The corner that is farthest along a direction; of several the one with the lowest index.
+    #[inline]
+    pub(crate) fn farthest(&self, d: V3) -> u8 {
+        self.searched.farthest(d)
+    }
+
+    /// The corners that are at least as high along a direction, as bits: corner `k` is bit `k`.
+    pub(crate) fn corners_from(&self, d: V3, height: f64) -> u64 {
+        self.searched.as_high_as(d, height)
     }
 
     /// The surface as triangles of corner indices, counter-clockwise seen from outside.
