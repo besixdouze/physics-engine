@@ -1013,7 +1013,8 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 **AT-04-03. Ray and overlap queries equal brute force** (G4.3)
 - Setup: the scenes of AT-04-01, queried between ticks.
 - Step and platforms: defaults; all four.
-- Ranges: 1e4 random rays and 1e4 random query boxes and spheres per scene.
+- Ranges: 1e4 random rays and 1e4 random query boxes and spheres per scene; from Phase 6
+  also 1e4 random query capsules and hulls (their oracle: the distance and overlap checkers).
   Cases: the 5 scenes of AT-04-01 for each seed, queried at 20 moments of their 300 ticks.
   Fewer than the 100 of section 1, because the case is a query and not a scene: 50,000
   rays and 50,000 volumes for each seed, each against every shape.
@@ -1107,16 +1108,19 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
   (taken); a NaN in the direction; an infinite origin; a length that is negative, infinite
   or NaN; a length of 0 (taken: a point); four rays that start inside the box and inside
   two of the spheres. Volumes: a radius of 0, negative or NaN; a box with a side of 0; a
-  position that is not finite; a rotation of length 2. An output buffer one short of the
+  position that is not finite; a rotation of length 2. The same for a capsule and a hull;
+  a rod of each kind, 12 m long, at five places; a half height that is negative, NaN or 0
+  (taken: a ball); a hull that is not registered. An output buffer one short of the
   hits. The filter by body type, and one body left out.
 - Expected: a ray whose direction is not of length 1 within 1e-3, or with a number that
   is not finite, or with a negative length, returns `InvalidArgument`; so does a query
   volume with a size that is not positive or a rotation that is not a unit quaternion.
   A buffer that is too small returns `BufferTooSmall` with the number of hits. A
-  capsule or a hull as a query volume returns `Unsupported` until the narrow-phase
-  exists. A disabled body is never found; a sleeping one is found like an awake one. A
-  ray that starts inside a shape hits it at t = 0 with the normal against the ray. No
-  query changes the world.
+  capsule and a hull are query volumes like the other two (`Unsupported` until the
+  narrow-phase of Phase 6 existed); a hull that is not registered returns `AssetMissing`, but
+  a bad number is reported first. A disabled body is never found; a sleeping one is found
+  like an awake one. A ray that starts inside a shape hits it at t = 0 with the normal
+  against the ray. No query changes the world.
 - Tolerance: AT-04-03's for the distances and the normals. Reason: the same. For a ray
   that starts inside a shape the distance is 0 and the point is its origin, exactly.
 - Catches: a NaN that reaches the tree walk; a direction used without being normalised;
@@ -1174,12 +1178,15 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
   worlds alive, so that the place is used again at once, 120 rounds for each seed with
   bodies and shapes that come and go, then 70,000 worlds in one place, then three worlds one
   after the other whose one slot is used 70,000 times (more than 16 bits can count, both
-  ways). Calls with two faults, along the documented order of the checks.
+  ways). Calls with two faults, along the documented order of the checks. Calls that meet:
+  two and three threads that make, use and end worlds, in every order of their steps, and
+  six real threads with a fixed number of calls; neither goes by the clock.
 - Expected: `phys_debug_force_panic` returns the `Panic` code; the editor is still running;
   that world reports `WorldPoisoned` afterwards and the other world still works. Every bad
   handle returns `InvalidHandle`. A handle of a destroyed world is refused by every later
   world of the process, however many there were; no handle is ever given twice. Of two
-  faults the one that is checked first is reported. Never a crash.
+  faults the one that is checked first is reported. `Busy` only if another call used that
+  same world at some moment of the call. Never a crash.
 - Tolerance: none. Reason: a crash or a wrong code is a failure outright.
 - Catches: a panic that crosses the C boundary; an index used without a check; a body of a
   destroyed world that is taken for a body of the next one.
@@ -1256,8 +1263,12 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Step and platforms: no stepping; all four.
 - Ranges: sizes 0.02 to 5 m; relative poses from clearly apart to deeply overlapping; the
   special cases of BRIEF section 9 are generated on purpose: just touching, one inside the
-  other, parallel edges, needles and flat plates (aspect 50), size ratio up to 1e3.
-- Expected: overlapping: depth and normal from the overlap checker. Apart (fix run, review
+  other, parallel edges, needles and flat plates (aspect 50), size ratio up to 1e3 (there
+  the small shape is down to 5 mm). A capsule with no cylinder part (half height 0), against
+  every kind and in both orders: the four functions answer bit for bit as for the sphere.
+- Expected: overlapping: depth and normal from the overlap checker, for the function that
+  returns the least depth; the points of the contact function may lie along a face whose
+  depth is worse by at most what `MATH.md` 6.4 allows. Apart (fix run, review
   finding R17; unreviewed; the first text took the separation from the overlap checker,
   which gives none): the engine's distance function (`MATH.md` 6.3, the one behind
   closest-point queries and sweeps) returns the distance oracle's separation. The contact
@@ -1272,13 +1283,21 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Negative check: N-oracle with a bounding-sphere model.
 
 **AT-06-02. Manifolds and feature IDs** (G6.2)
-- Setup: face on face, edge on face and edge on edge, for boxes and hulls.
+- Setup: face on face, edge on face and edge on edge, for boxes and hulls, a box and a hull
+  in both orders; and a face that leans on a larger one.
 - Step and platforms: no stepping; all four.
 - Ranges: sizes as AT-06-01; random poses; for the stability part, the pair is moved by
-  less than 1 mm and 0.1 degree.
+  less than 1 mm and 0.1 degree. Leaning faces: 0.06 to 10 degrees, at least 1,000 pairs per
+  seed.
 - Expected: face contacts give 3 or 4 points whose convex hull covers at least 90% of the
-  true contact polygon's area (the oracle clips in `f64`); every point is within 1e-4 m of
-  both surfaces' contact region; point count never above 4. Stability: after the small
+  true contact polygon's area (the oracle clips in `f64`); where no four corners of that
+  polygon can cover 90% of it (a regular hexagon: 67%, an octagon: 71%), at least 90% of the
+  most that four of them can cover, one of them as deep as any. An edge on a face: the points
+  level with it, within 1e-4 m, span at least 90% of the length that lies there. Two faces
+  that lean: the contact is the corners inside the margin (`MATH.md` 6.5); the deepest corner
+  is always one of the points, and every corner inside the margin by more than 1e-4 m lies
+  inside the hull of the points, unless four points cannot do it. Every point is within 1e-4 m
+  of both surfaces' contact region; point count never above 4. Stability: after the small
   move the same feature IDs come back for at least 95% of the points.
 - Tolerance: the 90%, 1e-4 m and 95% above [PROPOSED]. Reason: four points cannot cover
   every polygon exactly; 1e-4 m is `f32` rounding at these sizes; an ID may change when a
@@ -1290,14 +1309,18 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Setup: the narrow-phase functions called directly, under a wall-clock guard.
 - Step and platforms: no stepping; all four.
 - Ranges: 1e6 random and adversarial pairs (near-degenerate, huge size ratios, subnormal
-  sizes).
+  sizes), the fixed seeds together. And numbers that no shape and no pose has, in each of the
+  two shapes: NaN, infinity, a size of 0 or below, a rotation of zero; a margin or a motion
+  that is NaN, infinite or, for the margin, negative.
 - Expected: every call returns within the documented iteration limit; a result that did
-  not converge is flagged and counted; no panic; no endless loop.
+  not converge is flagged and counted; no panic; no endless loop. A bad number is refused by
+  name and counted (`MATH.md` 6.11): never a panic, "far apart" or a contact.
 - Tolerance: none. The limits are counts.
 - Catches: `loop {}` without a limit; a silent "no contact" on failure.
 - Negative check: the set must contain cases that reach the limit (the engine's own counter
-  is above zero), or the test fails as too easy. N-mutation: return "no contact" at the
-  limit; the count check must fail.
+  is above zero: that of the distance search; no cast has to reach its own limit), or the
+  test fails as too easy. N-mutation: return "no contact" at the limit; the count check must
+  fail.
 
 **AT-06-04. Far from the origin and large ratios** (G6.4)
 - Setup: the scenes of AT-06-01, moved away from the origin.
@@ -1313,16 +1336,19 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 **AT-06-05. Shape casts and closest points** (G6.5)
 - Setup: every shape pair, queried as pure functions.
 - Step and platforms: no stepping; all four.
-- Ranges: 1e4 random casts and closest-point queries per pair; sizes as AT-06-01; cast
-  lengths 0.01 to 100 m.
+- Ranges: 1e4 random casts and closest-point queries per pair, the fixed seeds together,
+  half of them with the two kinds in the other order; sizes as AT-06-01; cast lengths 0.01 to
+  100 m, and casts of length zero.
 - Expected: (fix run, review finding R17; unreviewed) closest points and separation from
   the distance oracle. Time of first touch from the oracle's cast rule (section 1): the
-  least distance along the cast, then the first time the distance is 0.
-- Tolerance: first touch within 1e-3 of the cast length; closest points within 1e-4
-  relative + 2e-5 m; where the oracle says the closest pair is not unique, only the
-  distance is compared. Reason: the cast stops at a small target gap, not at exact
-  contact. For the same reason a cast that misses by less than that target gap may be
-  reported as a hit or as a miss; the test counts these cases and does not judge them.
+  least distance along the cast, then the first time the distance is 0. A cast of length zero
+  is a hit at 0 if the shapes overlap, else a miss.
+- Tolerance: first touch never reported late, and early by at most 1e-5 of the cast length,
+  1 mm for 100 m (`MATH.md` 14; the first text allowed 1e-3 both ways); closest points within
+  1e-4 relative + 2e-5 m; where the oracle says the closest pair is not unique, only the
+  distance is compared. Reason: the cast stops when this part of its way is left, not at exact
+  contact. A cast that misses by less than 2e-5 m may be reported as a hit or as a miss; the
+  test counts these cases and does not judge them.
 - Catches: a cast that steps in fixed increments and jumps over thin shapes.
 - Negative check: N-oracle: a cast model with 20 fixed steps must be rejected.
 
@@ -1330,12 +1356,36 @@ Phases 0 to 2 have no engine tests. Their gate items are in section 4.
 - Setup: every pair of AT-06-01, evaluated twice.
 - Step and platforms: no stepping; all four.
 - Ranges: as AT-06-01; the common rigid motion is a random rotation and a shift up to 10 m.
-- Expected: swapping A and B gives the opposite normal and the same depth and points;
-  moving both shapes by the same rigid motion changes nothing.
+- Expected: swapping A and B gives the opposite normal and the same depth and points; so does
+  a cast in which the other shape moves the other way: the same part of the motion, the
+  opposite normal. The feature IDs name the same places in both orders: two points with one
+  ID in the one order have one ID in the other. The numbers themselves may differ. Moving
+  both shapes by the same rigid motion changes nothing.
 - Tolerance: 4 ulp of the largest coordinate, plus the AT-06-01 tolerance. Reason: only
-  rounding may differ.
+  rounding may differ. IDs: up to 2% of the points of a pair of kinds may break the rule
+  [PROPOSED]. Reason: where a corner lies on an edge to the last bit, the point there is the
+  corner in the one order and the crossing in the other.
 - Catches: a code path for (A, B) that differs from (B, A); dependence on world axes.
 - Negative check: N-mutation: flip the normal in one pair kind's swapped path.
+
+**AT-06-07. Saves around a rebuild of the trees** (D-056, D-058; found missing by the test
+review, F10)
+- Setup: worlds with balls, boxes and commands in every tick, among them four equal balls and a
+  kinematic ball that creeps. Trees are rebuilt inside the step when 10 divides the tick.
+- Step and platforms: 60 Hz; all four.
+- Ranges: saves at ticks 9, 10, 11, 19, 20 and 21, as a rollback snapshot and as an image, 45
+  ticks a run. 4 scenes for each seed; fewer than the 100 of section 1, because the case is a
+  tick of a save and not a scene: 24 of them for each seed, each gone on from in five ways.
+- Expected: the save is restored into the world that went on, into another world, into one whose
+  first step is then refused, into one whose host calls `rebuild_broadphase()`, or is read from an
+  image. The run that goes on from there has after every tick the same report, state hash,
+  pairs, boxes and query answers as the run that went on. A rollback snapshot also brings back
+  the order of the trees. A rebuild changes no box.
+- Tolerance: none. Reason: the trees are no result.
+- Catches: a rebuild that goes by a counter of its own, by the number of steps that were tried
+  or by how good a tree is; one that makes boxes anew; an answer in the order of a tree.
+- Negative check: N-oracle: neighbouring ticks must differ, and a run that leaves out one
+  tick's commands must be refused. The trees must be seen to differ after an image.
 
 ### Phase 7. Static meshes and compounds
 

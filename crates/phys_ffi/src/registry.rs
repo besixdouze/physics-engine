@@ -22,6 +22,12 @@
 //! What different worlds do share is this table of 64 places, and the memory of the process.
 //!
 //! A place also keeps the start of its next world, in the entry that the flag protects.
+//!
+//! **The number is a [`Word`], and the library's is an [`AtomicU64`].** Which thread comes when
+//! decides whether a fault in this file shows, and a test cannot order that from outside. So the
+//! acceptance test of this rule (`acceptance/tests/p05_threads.rs`) runs this same code with a word
+//! of its own, which stops before every swap and store and lets the test say who goes next. For
+//! that test alone the module is public, and hidden from the documentation. It is no interface.
 
 use crate::convert::Convention;
 use crate::handle::{self, LAST_START, PLACES};
@@ -105,6 +111,33 @@ impl ErrorRecord {
     }
 }
 
+/// What this file needs of the atomic number of a place.
+///
+/// # Safety
+///
+/// Threads are kept apart by it (`Place`), so it has to be one number that every thread sees, and
+/// each of the two calls one step in which nobody else writes. A `swap_if` that succeeds sees all
+/// that was done before the `put` whose number it found.
+pub unsafe trait Word {
+    /// Makes the number `to` if it is `from`. If it is not, nothing changes and the error is what
+    /// it is instead.
+    fn swap_if(&self, from: u64, to: u64) -> Result<(), u64>;
+    /// Writes the number. Only the holder of the busy flag calls this.
+    fn put(&self, to: u64);
+}
+
+// SAFETY: an atomic number, a compare-and-swap that acquires and a store that releases.
+unsafe impl Word for AtomicU64 {
+    fn swap_if(&self, from: u64, to: u64) -> Result<(), u64> {
+        self.compare_exchange(from, to, Ordering::Acquire, Ordering::Relaxed)
+            .map(|_| ())
+    }
+
+    fn put(&self, to: u64) {
+        self.store(to, Ordering::Release);
+    }
+}
+
 /// What a place holds. Only the holder of the place's busy flag reads or writes it.
 pub(crate) struct Entry {
     /// The world, while one lives here.
@@ -132,11 +165,11 @@ impl Entry {
     };
 }
 
-struct Place {
+struct Place<W> {
     /// Bits 63 to 32: the start of the world that lives here; 0 while there is none. Bit 0:
     /// the busy flag. See [`idle`] and [`BUSY`]. While the flag is set only its holder writes
     /// this number.
-    owner: AtomicU64,
+    owner: W,
     entry: UnsafeCell<Entry>,
 }
 
@@ -161,26 +194,27 @@ const fn start_of(owner: u64) -> u32 {
 // most one thread has a reference into `entry` at any time, and the swap and the store order the
 // accesses of one thread after those of the one before (`Ordering::Acquire` and `Release`). What
 // moves from thread to thread with the flag is an `Entry`, which is `Send` (the assertion below).
-unsafe impl Sync for Place {}
+// What this needs of the word is the contract of `Word`.
+unsafe impl<W: Word + Sync> Sync for Place<W> {}
 
 const _: () = {
     const fn must_be_send<T: Send>() {}
     must_be_send::<Entry>();
 };
 
-impl Place {
-    /// A place that never had a world.
-    const fn empty() -> Place {
+impl<W> Place<W> {
+    /// A place that never had a world. `owner` is 0, which is `idle(0)`.
+    const fn empty(owner: W) -> Place<W> {
         Place {
-            owner: AtomicU64::new(idle(0)),
+            owner,
             entry: UnsafeCell::new(Entry::EMPTY),
         }
     }
 }
 
 /// All the places. The library has one, [`WORLDS`]; a unit test makes its own.
-pub(crate) struct Registry {
-    places: [Place; PLACES],
+pub struct Registry<W = AtomicU64> {
+    places: [Place<W>; PLACES],
 }
 
 /// The worlds of this process.
@@ -188,7 +222,7 @@ pub(crate) static WORLDS: Registry = Registry::new();
 
 /// Why a handle did not give its world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Refused {
+pub enum Refused {
     /// Null, random, of another kind, or of a world that was destroyed.
     NoSuchWorld,
     /// Another call is using this world.
@@ -197,39 +231,43 @@ pub(crate) enum Refused {
 
 /// The right to use one place, until it is dropped. Dropping gives the busy flag back, also
 /// when a panic unwinds through the holder.
-pub(crate) struct Held<'a> {
-    place: &'a Place,
+pub struct Held<'a, W: Word = AtomicU64> {
+    place: &'a Place<W>,
     index: usize,
     /// The start of the world that lives here now; 0 if there is none. [`Held::open`] and
     /// [`Held::close`] change it.
     start: u32,
 }
 
-impl Drop for Held<'_> {
+impl<W: Word> Drop for Held<'_, W> {
     fn drop(&mut self) {
         // The start and the flag in one store: whoever sees a new world, or none, sees it free.
-        self.place.owner.store(idle(self.start), Ordering::Release);
+        self.place.owner.put(idle(self.start));
     }
 }
 
 impl Registry {
     pub(crate) const fn new() -> Registry {
         Registry {
-            places: [const { Place::empty() }; PLACES],
+            places: [const { Place::empty(AtomicU64::new(idle(0))) }; PLACES],
+        }
+    }
+}
+
+impl<W: Word> Registry<W> {
+    /// A registry with words of the caller's own, each of which is 0. For the acceptance test.
+    pub fn with_words(mut word: impl FnMut() -> W) -> Registry<W> {
+        Registry {
+            places: core::array::from_fn(|_| Place::empty(word())),
         }
     }
 
     /// Takes the busy flag of a place in which the world of the start `start` lives (0: no
     /// world) and which nobody is using. If that is not so, nothing changes, not even for a
     /// moment, and the error is what the place's owner is instead.
-    fn take(&self, index: usize, start: u32) -> Result<Held<'_>, u64> {
+    fn take(&self, index: usize, start: u32) -> Result<Held<'_, W>, u64> {
         let place = &self.places[index];
-        place.owner.compare_exchange(
-            idle(start),
-            idle(start) | BUSY,
-            Ordering::Acquire,
-            Ordering::Relaxed,
-        )?;
+        place.owner.swap_if(idle(start), idle(start) | BUSY)?;
         Ok(Held {
             place,
             index,
@@ -238,7 +276,7 @@ impl Registry {
     }
 
     /// The living world that `handle` names, for one call.
-    pub(crate) fn hold(&self, handle: u64) -> Result<Held<'_>, Refused> {
+    pub fn hold(&self, handle: u64) -> Result<Held<'_, W>, Refused> {
         let Some((index, start)) = handle::world_parts(handle) else {
             return Err(Refused::NoSuchWorld);
         };
@@ -256,7 +294,7 @@ impl Registry {
 
     /// A place for a new world: the first that has none, that nobody is using and whose
     /// starts are not used up. `None` if 64 worlds live, or are being made at this moment.
-    pub(crate) fn hold_free(&self) -> Option<Held<'_>> {
+    pub fn hold_free(&self) -> Option<Held<'_, W>> {
         for index in 0..PLACES {
             let Ok(mut held) = self.take(index, 0) else {
                 continue;
@@ -269,9 +307,9 @@ impl Registry {
     }
 }
 
-impl Held<'_> {
+impl<W: Word> Held<'_, W> {
     /// The number of the place: bits 29 to 24 of every handle into its world.
-    pub(crate) fn index(&self) -> usize {
+    pub fn index(&self) -> usize {
         self.index
     }
 
@@ -290,7 +328,7 @@ impl Held<'_> {
     /// Puts a new world into the place, with the start the place kept for it, and returns
     /// the world's handle. The handle names a living world from the moment this holder is
     /// dropped; the caller drops it before it gives the handle to anybody.
-    pub(crate) fn open(&mut self, world: World, convention: Convention) -> u64 {
+    pub fn open(&mut self, world: World, convention: Convention) -> u64 {
         let entry = self.entry();
         let start = entry.next_start;
         *entry = Entry {
@@ -306,7 +344,7 @@ impl Held<'_> {
     /// Takes the world out of the place and sets the start of the next one above every
     /// generation this world gave out. Until this holder is dropped a call on the world is
     /// `Busy`; from then on every handle into it is dead. The caller drops the world.
-    pub(crate) fn close(&mut self) -> Option<World> {
+    pub fn close(&mut self) -> Option<World> {
         let start = self.start;
         let entry = self.entry();
         let world = entry.world.take();

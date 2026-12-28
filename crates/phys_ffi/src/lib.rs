@@ -33,7 +33,9 @@ mod exports;
 mod float_env;
 mod guard;
 mod handle;
-mod registry;
+// Public for one acceptance test, which orders its threads (`registry.rs` says why).
+#[doc(hidden)]
+pub mod registry;
 pub mod types;
 
 pub use exports::{
