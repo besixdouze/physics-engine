@@ -5052,6 +5052,28 @@ is about the lab, not the engine.**
 - What would make us change it: to 1, the scenes of Phase 8.
 - Approved by user: **yes (2026-12-27), by the order itself.**
 
+### D-060: the normal of a cast is the direction in which the shapes meet (2026-12-28; the run's repair, not yet seen by the user)
+- Phase: 6 (build run), closing checks: the seeds of the run's own.
+- Decision (the run's): a cast that has proved its hit (D-058, point 3 and a) does not stop there. It uses
+  the rounds that are left to come nearer to the touch, and gives the direction of the last one. `CAST_LEFT`,
+  the limit of 20 rounds, "never late" and "early by at most 1e-5 of the motion" stay as they are.
+- Why: with seed 40 the locked test `at_06_06_a_cast_with_the_shapes_swapped` failed for a needle and a small
+  hull. The exact first touch, worked out by a script that uses neither the engine nor the oracle, agrees with
+  the oracle; the engine's normal was 1.37 degrees off. It was the direction 13.7 micrometres before the
+  touch, where two edges were nearest; then a corner met a face. `MATH.md` had no rule for the normal of a
+  hit until step 7 of this run, and the one that step 7 wrote ("the direction of the last round") was wrong.
+- Options considered: a. this one. b. Leave it and call the test wrong: it is not. c. A smaller `CAST_LEFT`:
+  the same fault, more rarely, and more casts would reach their limit. d. The direction of `penetration` at
+  the end of the second look: up to 1e-5 of the motion after the touch, so wrong for the same reason.
+- Evidence: the unit test `the_normal_parts_the_shapes_at_the_touch` (written first, seen to fail on its first
+  pair): 24,000 casts, the planes square to the normal part the shapes at the exact touch to 1e-11 of their
+  size. All seeds again with the repaired engine: NOTES.md.
+- Cost: a cast that hits needs a round or two more, 10 at the most in 24,000 casts where it was 9. No step
+  casts anything yet.
+- What would make us change it: a measured cost of casts that matters (Phase 10 has the sweep, with a loop of
+  its own).
+- Approved by user: **not yet.**
+
 ---
 
 ## Questions to post to developers of co-op games

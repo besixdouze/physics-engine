@@ -5,8 +5,9 @@
 //! gap, and two planes square to that direction part the shapes by that gap. The shapes cannot touch
 //! before the motion has used it up, so the time may go on by just that much.
 //!
-//! **Where it stops.** Not where the gap is small: how many rounds that takes grows with the size of the
-//! shapes. It stops where a second look proves that the touch is at most [`CAST_LEFT`] of the motion away.
+//! **When it is a hit.** Not when the gap is small: how many rounds that takes grows with the size of the
+//! shapes. It is one when a second look proves that the touch is at most [`CAST_LEFT`] of the motion away.
+//! The rounds that are left then go nearer to it, for the direction in which the shapes meet.
 
 use super::closest::{Ended, closest};
 use super::cores::{Cores, cores};
@@ -74,6 +75,11 @@ fn look(pair: &Pair, hits: &mut LimitHits) -> Look {
 pub(super) fn first_touch(pair: &Pair, motion: V3, hits: &mut LimitHits) -> Touch {
     let mut part = 0.0;
     let mut last = None;
+    // Whether a second look has proved that they touch, at most `CAST_LEFT` after a time that was looked
+    // at. The rounds that are left then only come nearer. What is nearest before the touch need not be what
+    // touches: of two needles it can be two edges, and a little later a corner and a face. So the direction
+    // of the round with the proof can be degrees off.
+    let mut proven = false;
     for round in 1..=TOI_MAX_ITER {
         let end = |status, part, normal| Touch {
             status,
@@ -83,43 +89,47 @@ pub(super) fn first_touch(pair: &Pair, motion: V3, hits: &mut LimitHits) -> Touc
         };
         let (gap, normal) = match look(&at(pair, motion, part), hits) {
             Look::Apart { gap, normal } => (gap, normal),
-            Look::Touching => {
+            Look::Unknown if !proven => {
+                hits.cast += 1;
+                let normal = last.unwrap_or_else(|| way_out(pair, hits));
+                return end(CastStatus::IterationLimit, part, normal);
+            }
+            Look::Touching | Look::Unknown => {
                 // The planes of the round before have come together here, so its direction parts the
                 // shapes at the touch. Without such a round they touch or overlap from the start.
                 let normal = last.unwrap_or_else(|| way_out(pair, hits));
                 return end(CastStatus::Hit, part, normal);
             }
-            Look::Unknown => {
-                hits.cast += 1;
-                let normal = last.unwrap_or_else(|| way_out(pair, hits));
-                return end(CastStatus::IterationLimit, part, normal);
-            }
         };
         let closing = dot(motion, normal);
-        // They do not come nearer, now or later. This is also a motion of length zero.
-        if closing <= 0.0 {
-            return end(CastStatus::Miss, 1.0, normal);
-        }
         let left = gap / closing;
-        if part + left > 1.0 {
-            return end(CastStatus::Miss, 1.0, normal);
+        // They do not come nearer, now or later (this is also a motion of length zero), or not in time.
+        if closing <= 0.0 || part + left > 1.0 {
+            return match last {
+                // It is rounding that says so, after the proof.
+                Some(normal) if proven => end(CastStatus::Hit, part, normal),
+                _ => end(CastStatus::Miss, 1.0, normal),
+            };
         }
-        if left <= CAST_LEFT {
+        if !proven && left <= CAST_LEFT {
             let next = if part + CAST_LEFT < 1.0 {
                 part + CAST_LEFT
             } else {
                 1.0
             };
-            if let Look::Touching = look(&at(pair, motion, next), hits) {
-                return end(CastStatus::Hit, part, normal);
-            }
+            proven = matches!(look(&at(pair, motion, next), hits), Look::Touching);
         }
         part += left;
         last = Some(normal);
     }
-    hits.cast += 1;
+    let status = if proven {
+        CastStatus::Hit
+    } else {
+        hits.cast += 1;
+        CastStatus::IterationLimit
+    };
     Touch {
-        status: CastStatus::IterationLimit,
+        status,
         part,
         normal: last.unwrap_or_else(|| way_out(pair, hits)),
         rounds: TOI_MAX_ITER,
@@ -273,6 +283,96 @@ mod tests {
             let kinds = [KINDS[number / 4], KINDS[number % 4]];
             assert!(count[1] > 300 && count[2] > 300, "{kinds:?}: {count:?}");
         }
+    }
+
+    /// The time at which the shapes first touch, if they do between two times: the gap is convex, so
+    /// thirds find a time at which they do, and halves the first one. This asks the distance only.
+    fn touch_between(two: &Two, motion: Vec3, from: f64, to: f64) -> Option<f64> {
+        let (mut low, mut high) = (from, to);
+        let mut meet = None;
+        for _ in 0..60 {
+            let third = (high - low) / 3.0;
+            let (u, v) = (low + third, high - third);
+            let (at_u, at_v) = (gap(two, motion, u), gap(two, motion, v));
+            if at_u == 0.0 || at_v == 0.0 {
+                meet = Some(if at_u == 0.0 { u } else { v });
+                break;
+            }
+            if at_u < at_v {
+                high = v;
+            } else {
+                low = u;
+            }
+        }
+        let (mut apart, mut meet) = (from, meet?);
+        for _ in 0..60 {
+            let half = 0.5 * (apart + meet);
+            if gap(two, motion, half) == 0.0 {
+                meet = half;
+            } else {
+                apart = half;
+            }
+        }
+        Some(apart)
+    }
+
+    /// The normal of a hit is the direction in which the shapes meet, and not one from a little before:
+    /// at the first touch two planes square to it have the shapes on their two sides. Any direction with
+    /// that is right, and a wrong one lets them overlap, by its angle times the size of what meets there.
+    /// Needles and plates too: what is nearest at a hundred thousandth of the motion before the touch need
+    /// not be what touches (seed 40 of `p06_casts`).
+    #[test]
+    fn the_normal_parts_the_shapes_at_the_touch() {
+        let mut rng = Rng(705);
+        let mut counts = [0usize; 16];
+        let mut worst = [0.0_f64; 16];
+        for case in 0..16 * 1_500 {
+            let number = case % 16;
+            let kinds = [number / 4, number % 4];
+            let (mut two, motion) = thrown(&mut rng, kinds);
+            if case % 3 == 0 {
+                // Small and thin things on a long way.
+                for shape in [&mut two.a, &mut two.b] {
+                    match &mut shape.geometry {
+                        Geometry::Box { half_extents: h } => {
+                            h.y = 0.02 * h.x;
+                            h.z = 0.02 * h.x;
+                        }
+                        Geometry::Capsule {
+                            half_height: h,
+                            radius: r,
+                        } => *r = 0.02 * *h,
+                        _ => {}
+                    }
+                }
+            }
+            if gap(&two, motion, 0.0) == 0.0 {
+                continue;
+            }
+            let own = two.a.frame.turn_back(wide(motion));
+            let there = pair(&two);
+            let mut hits = LimitHits::default();
+            let found = first_touch(&there, own, &mut hits);
+            if found.status != CastStatus::Hit {
+                continue;
+            }
+            let end = found.part + 1.1 * CAST_LEFT;
+            let touch = touch_between(&two, motion, found.part, end);
+            let when = touch.unwrap_or(found.part);
+            let there = at(&there, own, when);
+            let deep = there.overlap(found.normal) + there.a.radius + there.b.radius;
+            let share = deep / (there.size + length(own));
+            assert!(
+                share <= 1e-11,
+                "case {case}, {kinds:?}: {deep} m deep, {share}: {found:?}, touch {when}\n{two:?}"
+            );
+            counts[number] += 1;
+            if share > worst[number] {
+                worst[number] = share;
+            }
+        }
+        println!("hits: {counts:?}, deepest: {worst:?}");
+        assert!(counts.iter().all(|n| *n > 300), "{counts:?}");
     }
 
     fn posed(geometry: Geometry, [x, y, z]: [f32; 3]) -> Posed {

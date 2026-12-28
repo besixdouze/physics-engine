@@ -1,6 +1,6 @@
 [package]
 name = "phys_world"
-description = "The public API: world, fixed step, events, snapshots and the state hash. Phase 3: bodies that move freely, snapshots and the hash; no collision yet."
+description = "The public API: world, fixed step, events, snapshots and the state hash. Phase 6: bodies that move freely, pairs, queries, snapshots and the hash; contacts can be looked at, no step uses them yet."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

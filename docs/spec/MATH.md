@@ -1,6 +1,9 @@
 # Math and algorithms
 
-Phase 1, written 2026-12-02. **Status: proposed.** No engine code exists.
+Phase 1, written 2026-12-02 as a proposal, before there was any code. **What is built** (2026-12-28): sections 2
+to 4 (Phase 3), 5 (Phases 4 and 6), 6 for two convex shapes, 10.1 without moving kinematic bodies, and of 14
+the ray, the overlap and the cast of one shape at another (Phases 4 and 6). These sections were brought up to
+the code by the runs that built it. All others are still a plan.
 
 Labels, as in `docs/research/RESEARCH.md`: **VERIFIED** = a source I opened says it (the
 source is named; most were opened in Phase 0 and are cited through RESEARCH.md by short
@@ -9,7 +12,7 @@ it and the section letter is given. **INFERENCE** = textbook knowledge or my con
 re-opened. **UNVERIFIED** = from memory, not opened. **[PROPOSED]** = a choice you have not
 approved yet.
 
-Path A (own engine) is not settled (D-001, D-006). Section 17 says what in this file would be
+Path A (own engine) was decided on 2026-12-08 (D-031). Section 17 says what in this file would have been
 unused under Path B.
 
 The check script is not engine code. Its `[model]` lines run small Python versions of the
@@ -44,7 +47,7 @@ All tolerances are named constants in one place in the code. Starting values [PR
 | `EPA_MAX_ITER` | 96 | rounds of the expanding polytope (6.8) | own choice (D-058) |
 | `FACE_LEAN` | 1 degree | a normal that leans less from a face's normal gets the points of that face (6.5) | [PROPOSED] (D-058); to be settled in Phase 8 |
 | `TOI_MAX_ITER` | 20 | conservative advancement | own choice; check script J |
-| `CAST_LEFT` | 1e-5 of the motion | where a query cast stops (14) | own choice (D-058) |
+| `CAST_LEFT` | 1e-5 of the motion | how near a touch must be to prove a hit of a query cast (14) | own choice (D-058) |
 | `TOI_TARGET_GAP` | 5 mm | where a swept body is stopped; not for query casts | own choice |
 | `TOI_ALLOWED_OVERLAP` | 15 mm | overlap the sweep leaves to the contact rows of a pair already in contact (10.2) | own choice (fix run): above `LINEAR_SLOP` plus the rest depths of 8.3, so a loaded resting body is not stopped; below the envelope's 20 mm |
 | `PARALLEL_EPS` | 1e-12 (sine squared) | "these two edges are parallel" | own choice; with the 1e-6 of before D-057 the depth of two long boxes was wrong by up to 3 mm (6.4) |
@@ -1846,7 +1849,8 @@ distance to the volume is 0 (6.3: `Overlapping`), so shapes that only touch are 
 or a box as the volume the rules of Phase 4 stay (closed forms, separating axes). For a capsule or a
 hull it is the distance search; no depth is needed. A shape for which that search stops at its limit
 is **in** the set: what is not known is not left out in silence (CLAUDE.md, never 17). A capsule with
-half height 0 gives the set of the ball. Bad numbers are refused before a missing asset is.
+half height 0 gives the set of the ball. Bad numbers are refused before a missing asset is, and so is a
+capsule or a hull so large that no `f32` holds how far it reaches (6.11).
 
 **Where a query cast stops (D-058, F1).** The shape moves by `m` without turning, and `t` from 0 to 1
 is the part of the motion that is done. With `d(t)` and the direction `n` from GJK:
@@ -1857,9 +1861,11 @@ is the part of the motion that is done. With `d(t)` and the direction `n` from G
         left = d(t) / (m . n)
         if t + left > 1:                                a miss
         if left <= CAST_LEFT, and the shapes touch or
-           overlap at min(t + CAST_LEFT, 1):            a hit at t
+           overlap at min(t + CAST_LEFT, 1):            it is a hit; the rounds that are left go nearer
         t <- t + left
 
+After that proof nothing can make it a miss or a cast at its limit. The hit is at the last `t` that was
+reached: where the shapes touch, or where the rounds end. (D-060. Until then the cast stopped at the proof.)
 "Touch" is a distance of at most 1e-12 of the size of the pair, in `f64`: rounding, not a gap.
 - **A reported hit is never late.** The distance of two convex shapes on a straight path is convex in
   `t`, so its tangent reaches zero at the first touch or before it, and `t` never passes it. The
@@ -1873,10 +1879,13 @@ is the part of the motion that is done. With `d(t)` and the direction `n` from G
   do not touch. It is never a miss that nobody proved.
 - **A cast that begins where the shapes touch or overlap**, whatever the motion, is a hit at 0. Its
   normal is the direction of `penetration` (6.4, 6.8).
-- **The normal of a hit** is the direction `n` of the last round: that at `t` before it is rounded to an
-  `f32`. The rounding is up to 6e-8 of the motion, 4 micrometres for 77 m, and beside a capsule of 0.2 mm
-  that turns the line between the closest points by 0.7 degrees. The direction before the rounding is the
-  one nearer to the touch.
+- **The normal of a hit is the direction in which the shapes meet** (D-060): the `n` of the last round
+  before the touch. Two planes square to it have the shapes on their two sides when they touch. It is not the
+  line between the closest points at the time of the proof: a needle of 0.4 mm had two edges nearest to each
+  other 14 micrometres before the touch, and then a corner met a face, 1.4 degrees from there (seed 40 of
+  `p06_casts`). And it is not that line at the returned time either: the rounding to an `f32` is up to 6e-8 of
+  the motion, 4 micrometres for 77 m, and beside a capsule of 0.2 mm that turns the line by 0.7 degrees.
+  Unit test: `the_normal_parts_the_shapes_at_the_touch`.
 - **A cast of length zero** is a hit at 0 if the shapes touch or overlap, else a miss (D-058, F8). Nothing
   is divided by the length.
 - Each round has at most two distance searches.

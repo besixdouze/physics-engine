@@ -3,10 +3,10 @@
 A 3D rigid-body physics engine, written from scratch in Rust, for developers of co-op games.
 Unity comes first, Unreal later.
 
-> **Status: early. Bodies move, the engine finds which ones are near each other, and nothing
-> collides yet.** A first Unity package moves such bodies in the Unity editor on Windows. It is a
-> check of the way from Rust into Unity, not something to make a game with. Nothing under "Planned"
-> works today.
+> **Status: early. Bodies move, and the engine can say where two of them touch, but nothing pushes
+> them apart: bodies still pass through each other.** A first Unity package moves such bodies in the
+> Unity editor on Windows. It is a check of the way from Rust into Unity, not something to make a
+> game with. Nothing under "Planned" works today.
 
 Every item below names the test that shows it, and says what that test measures.
 - A name that starts with `at_` or `e6_` is a locked acceptance test in `acceptance/tests/`.
@@ -18,8 +18,9 @@ Every item below names the test that shows it, and says what that test measures.
   to run them.
 - Every test draws its inputs from fixed seeds. A limit below holds for those inputs.
 
-**Nothing collides.** Bodies pass through each other and through the ground. There are no
-contacts, no joints and no sleeping rules. What exists is the layer under them.
+**Bodies still pass through each other** and through the ground. The contact points of two shapes
+can be asked for (see "Built in phase 6"), but no step uses them. There are no joints and no
+sleeping rules. What exists is the layer under them.
 
 ## What exists today
 
@@ -118,13 +119,12 @@ And from phase 4 (reviewed by a second reviewer, approved on 2026-12-16):
   shapes from 0.01 to 100 m in one scene: no pair is missing, and no pair is there without a
   reason (`at_04_01_pairs_equal_brute_force`). The list is the same after a restore and
   after the search trees are built again (`at_04_02_pair_order_restore_and_rebuild`).
-  **Limit:** a pair says "may touch". Nothing looks at whether the two shapes do, and
-  nothing pushes them apart.
+  **Limit:** a pair says "may touch", not "touch", and nothing pushes the two apart.
 - **Queries.** `ray_cast` (the nearest hit), `ray_cast_all` (every hit, sorted) and `overlap`
   (every shape that a volume touches) test the real shapes: spheres, boxes, capsules
-  and convex hulls. The volume of an `overlap` is any of the four too; capsules and hulls
-  since phase 6. Compared with a test of every shape in double precision
-  (`at_04_03_rays_equal_brute_force`, `at_04_03_overlaps_equal_brute_force`,
+  and convex hulls. The volume of an `overlap` is a ball or a box; a capsule or a hull too since
+  phase 6, which is not through its gate yet. Compared with a test of every shape in double
+  precision (`at_04_03_rays_equal_brute_force`, `at_04_03_overlaps_equal_brute_force`,
   `at_04_03_overlaps_of_capsules_and_hulls_equal_brute_force`). A wrong
   argument is an error and not an empty answer (`at_04_06_query_arguments`). **Limit:** a
   ray that starts inside a shape hits it at distance 0.
@@ -143,7 +143,7 @@ And from phase 4 (reviewed by a second reviewer, approved on 2026-12-16):
   identical in CI run 49707210632, on commit 3ebc934), and no memory allocated inside a step
   (`at_03_10_no_heap_allocation_in_step_on_the_scenes_of_phase_4`).
 - **A desktop viewer for debugging** (`apps/sandbox_desktop`), with seven scenes that show
-  the items above. It draws what the engine says and has no physics of its own. Its unit
+  the items above, and five more since phase 6. It draws what the engine says and has no physics of its own. Its unit
   tests run every scene without a window: `cargo test -p sandbox_desktop --locked`.
   **Limit:** its window was opened on one Windows PC only.
 
@@ -157,7 +157,8 @@ thread, release build; 2026-12-15 and 16, commits ad3b1a8 and 8b0428b), all medi
 - A step of 1,000 moving bodies with four substeps takes 1.9 ms. Before the engine looked for
   pairs it was 0.42 ms.
 - **A step of 10,000 boxes that all overlap others takes 110 ms**, far too long for a game.
-  With 1,000 such boxes it takes 2.2 ms. Nothing is optimised yet.
+  With 1,000 such boxes it takes 2.2 ms. (With the code of phase 6 it is 21.6 and 1.5 ms: see
+  "Built in phase 6".)
 - At 1,000 bodies, saving a rollback snapshot takes 0.068 ms and restoring one 0.055 ms, for
   381,648 bytes; the state hash takes 0.25 ms. One ray into that many bodies takes 0.0024 ms.
 
@@ -205,12 +206,13 @@ Unity tests in the Unity editor 6000.3.9f1 on one Windows PC only. Still nothing
   - A full world, and the 65th world of a process, are errors that say what was full
     (`at_05_02_room_and_the_last_error`, `at_05_02_every_world_there_is`). A second call
     into a world while one is running returns `Busy` (`at_05_02_two_calls_at_once`), and nothing
-    else does: threads that make, step and destroy worlds of their own never get it
-    (`at_05_02_busy_only_from_the_same_world`). **Limits:** that last test shows something only on
-    a machine with three processors or more; on fewer it can fail although the library is right.
-    And two threads that make worlds at the same moment can meet at the last free place of the 64:
-    one can be told `CapacityExceeded` although the place is free again a moment later
-    (`docs/spec/FFI.md` 5).
+    else does: the library's own list of worlds runs under two and three scripted threads in every
+    order of their steps (`at_05_02_every_order_of_calls`), and real threads that make, step and
+    destroy worlds of their own never get it (`at_05_02_busy_only_from_the_same_world`).
+    **Limits:** real threads rarely meet at the right moment, so of the two only the first is
+    strong evidence. And two threads that make worlds at the same moment can meet at the last free
+    place of the 64: one can be told `CapacityExceeded` although the place is free again a moment
+    later (`docs/spec/FFI.md` 5).
   - The answers a host reads are held too: the type and the enabled bit of a copied state
     (`at_05_02_the_flags_of_a_copied_state`), and the step's count of bodies outside the world
     bound (`at_05_02_the_report_counts_the_bodies_out_of_range`). **Limit:** the asleep bit and the
@@ -278,11 +280,66 @@ Unity tests in the Unity editor 6000.3.9f1 on one Windows PC only. Still nothing
   2b2b7dd), at 1,000 bodies: the step 1.9 ms, the state hash 0.25 ms, restoring a rollback
   snapshot 0.055 ms, saving one 0.062 ms. A snapshot is 385,648 bytes now, 4 more for a body.
 
+## Built in phase 6, not yet through its gate
+
+Built on 2026-12-27 and 28. **No second reviewer has looked at this and it is not approved.** The
+tests named here passed on one Windows PC (x86_64), in a debug and in a release build.
+**It says where two shapes touch. Nothing uses it yet: bodies still pass through each other.**
+
+- **Four functions for every two of sphere, box, capsule and convex hull** (crate
+  `phys_collision`): `distance`, `penetration`, `contact` and `cast`. They work on the shapes
+  themselves, never on a ball or a box in place of one. Compared with a slow, separate
+  double-precision method on 10,800 pairs from 5 mm to 5 m, among them pairs that just touch, one
+  shape inside the other, needles, thin plates and sizes up to 1 to 1,000: distance and depth
+  within 0.01% plus 0.02 mm, the direction within half a degree
+  (`at_06_01_every_pair_against_the_oracle`). The same holds up to 4,000 m from the origin, plus
+  four steps of an `f32` there, about 1 mm (`at_06_04_far_from_the_origin`).
+- **Up to four contact points for a pair**, each with its place on both shapes, the gap there, and a
+  number that says which corner or edges made it. Where two faces lie on each other the points
+  cover at least 90% of what four corners can cover (`at_06_02_the_points_cover_the_contact`,
+  `at_06_02_leaning_faces_keep_their_corners`), and after a move of less than 1 mm and 0.1 degree at
+  least 95% of the numbers come back (`at_06_02_ids_come_back_after_a_small_move`).
+  - **Limits:** two parallel edges that touch have one point and not two. A capsule at a box or a
+    hull has two points at most. With the two shapes in the other order the numbers are others,
+    and up to 2% of the points of a pair of kinds may then be told apart in another way
+    (`at_06_06_ids_name_the_same_places_in_both_orders`).
+- **A cast of a moving shape**, which finds thin walls too: the first touch is never said to be
+  late, and early by at most 0.001% of the way, 1 mm for 100 m (`at_06_05_casts`; 10,200 casts for
+  each two kinds). **Limit:** the shape does not turn on its way. There is no world query for it yet.
+- **A search that does not end says so.** Each search has a limit of rounds; at the limit the answer
+  is marked and counted, in a set of 1,002,000 hard pairs (`at_06_03_what_does_not_converge_says_so`).
+  Numbers that no shape has are refused by name (`at_06_03_bad_numbers_are_refused`).
+- **No memory and nothing remembered:** the four functions allocate nothing
+  (`e6_the_narrow_phase_allocates_nothing`) and give the same bits in two runs
+  (`at_03_09_same_hashes_run_against_run_on_the_pairs_of_phase_6`) and in a debug and a release
+  build. **Limit:** the three systems of CI were not compared for these functions yet.
+- **`World::debug_contacts`** gives the contacts of a world as it stands now, for looking at
+  (`phys_world` `contacts::tests`). It takes memory while it runs and is not for every frame.
+- **The search trees are built anew in every tenth step**, so crowded worlds stay fast. No answer
+  depends on it, also not after a restore (`at_06_07_saved_around_a_rebuild`).
+- **Five more scenes in the viewer**, S8 to S12: contact points for every two kinds, a box that is
+  tipped, the same pairs near and far from the origin, hard shapes, and casts
+  (`cargo run --release --locked -p sandbox_desktop -- s8`, and so on to `s12`).
+
+**Two locked tests fail with this code**, and both are held to be faults of the tests. The case is
+in `docs/phases/phase-06/NOTES.md`, "BLOCKED"; the decision is not made. One
+(`at_06_01_a_capsule_with_no_cylinder_is_a_sphere`) fails always, the other
+(`at_06_06_a_cast_with_the_shapes_swapped`) with some seeds.
+
+**Measured on the same PC** (`docs/benchmarks/BENCHMARKS.md`, sections 12 and 13; one thread,
+release build), medians:
+- The contacts of 1,000 bodies of all four kinds, packed so densely that 10,628 pairs are near each
+  other, take 2.4 ms: more than the 2.0 ms planned for them. A pair of boxes that touch takes 0.92
+  microseconds (planned: 0.35), a pair of hulls with 64 corners 5.6 (planned: 20).
+- A step of 10,000 boxes that all overlap others takes 21.6 ms where it was 128 before, still too
+  long for a game; with 1,000 such boxes 1.5 ms. With 100 bodies that fly apart a step takes 12%
+  longer than before, with 200 bodies 7%.
+
 ## Planned (not built)
 
-- Collision between spheres, boxes, capsules and convex hulls, plus static triangle meshes
-  for levels
-- Contacts, friction, stacking, joints, sleeping, fast-moving bodies
+- Contacts that act: bodies that push each other apart, friction, stacking, joints, sleeping,
+  fast-moving bodies
+- Static triangle meshes for levels, and shapes made of several shapes in contact
 - Identical results from identical inputs across the tested platforms, with the platforms
   listed
 - Session record and replay

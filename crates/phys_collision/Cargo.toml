@@ -1,6 +1,6 @@
 [package]
 name = "phys_collision"
-description = "Shapes, broad-phase, narrow-phase, manifolds, continuous collision and queries. Phase 3: shape data and convex hull assets; no collision yet."
+description = "Shapes, broad-phase, narrow-phase, manifolds, continuous collision and queries. Phase 6: distance, penetration, contact and cast for two convex shapes; no meshes yet."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

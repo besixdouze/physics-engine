@@ -1,12 +1,14 @@
 # Architecture
 
-Phase 1, written 2026-12-02. **Status: proposed.** No engine code exists. Signatures below
-are a specification, not code that was compiled. Rust is not installed on this PC.
+Phase 1, written 2026-12-02 as a proposal, before there was any code. **What is built** (2026-12-28): the crates
+`phys_math`, `phys_collision`, `phys_dynamics`, `phys_world` and `phys_ffi`, without manifolds, solver, joints,
+islands, sleeping rules, sweep and events; `phys_toolkit` and `phys_wasm` are empty. The step has the stages
+0, 1 and 6 (without the sweep), the motion of free bodies in stage 5, and what stage 8 does for them. The
+functions of the narrow-phase exist (Phase 6), and no step calls them. Where a section says "built" or "since
+Phase N", it was brought up to the code by that run. The rest is still a plan.
 
-**Path A or Path B is not decided** (D-001 and D-006: you decide after the G2.7 kill
-tests, which D-005 placed in Phase 2). This document specifies an own engine, as Path A
-needs. Section 12 lists what would be unused
-under Path B. Nothing here is a reason to prefer A.
+**Path A was decided on 2026-12-08** (D-031): an own engine, as this document specifies it. Section 12 lists
+what would have been unused under Path B.
 
 ## 1. Crates and the direction of dependencies
 

@@ -10,8 +10,8 @@ other functions of section 13, the batch calls of section 6, sections 7 and 11.
 `phys_ffi` is a C library (`cdylib`) around `phys_world` and `phys_toolkit`. Unity's C#
 wrapper, a later Unreal plugin and the C++ test program all use the same functions.
 
-Path A or B is not decided (D-001, D-006). Section 14 says what changes under Path B: most of
-this document does not.
+Path A, an own engine, was decided on 2026-12-08 (D-031). Section 14 says what would have changed
+under Path B: most of this document would not.
 
 ## 1. Rules of the ABI
 
@@ -137,7 +137,10 @@ The numbers are those of `ARCHITECTURE.md` section 7, unchanged: 0 `Ok`, 1
 - Different worlds are independent and may run on different threads at once. **`Busy` means this
   same world and no other**, also while other threads make and destroy worlds: the flag and the
   start number of a place are one atomic number, so a call takes the flag of the world it names
-  or of none (Phase 5 fix run, finding M1; test: `at_05_02_busy_only_from_the_same_world`).
+  or of none (Phase 5 fix run, finding M1). Two tests: `at_05_02_every_order_of_calls` runs this
+  library's own registry under two and three scripted threads in every order of their steps, so a
+  fault in the rule shows every time; `at_05_02_busy_only_from_the_same_world` asks it with real
+  threads through the C interface, where a fault shows only if they happen to meet.
 - **Making a world while another thread makes one can fail although a place is free** (second Phase 5
   gate review, finding m-a; found by trial, no locked test). A `phys_world_create` holds its place
   from the search to its end, also when it is then refused with `InvalidArgument` or `OutOfMemory`.
