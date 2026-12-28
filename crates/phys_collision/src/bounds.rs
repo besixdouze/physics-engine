@@ -14,6 +14,7 @@
 
 use crate::hull::HullAsset;
 use crate::shape::Geometry;
+use crate::vector::{larger, largest_part, length, wide};
 use phys_math::{Quat, Vec3, WideAabb};
 
 /// `MATH.md` 1: contacts are made when two shapes are closer than this. In `f64`, because
@@ -28,22 +29,6 @@ pub const AABB_MARGIN: f64 = 0.1;
 /// have some twenty operations, each off by half a unit at the most. It is 2e-10 m at 4 km,
 /// a millionth of the `f32` step there.
 const ROUNDING: f64 = 1.0 / (1u64 << 44) as f64;
-
-pub(crate) fn wide(v: Vec3) -> [f64; 3] {
-    [f64::from(v.x), f64::from(v.y), f64::from(v.z)]
-}
-
-pub(crate) fn larger(a: f64, b: f64) -> f64 {
-    if b > a { b } else { a }
-}
-
-fn largest_part(v: [f64; 3]) -> f64 {
-    larger(larger(v[0].abs(), v[1].abs()), v[2].abs())
-}
-
-pub(crate) fn length(v: [f64; 3]) -> f64 {
-    (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
-}
 
 /// A place in the world: `x_world = origin + rows * x_local`. Exact up to `f64` rounding.
 #[derive(Clone, Copy, Debug, PartialEq)]

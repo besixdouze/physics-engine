@@ -22,42 +22,13 @@
 //! - box against a box or a hull: separating axes: the faces of both, and every edge of
 //!   the one crossed with every edge of the other.
 
-use crate::bounds::{Frame, larger, length, wide};
+use crate::bounds::Frame;
 use crate::hull::{HullAsset, MAX_HULL_CORNERS};
 use crate::shape::Geometry;
+use crate::vector::{
+    AXES, V3, along, cross, dot, larger, length, scaled, smaller, sub, wide, within,
+};
 use phys_math::{Aabb, Vec3};
-
-type V3 = [f64; 3];
-
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-/// `a + t b`.
-fn along(a: V3, b: V3, t: f64) -> V3 {
-    [a[0] + t * b[0], a[1] + t * b[1], a[2] + t * b[2]]
-}
-
-fn cross(a: V3, b: V3) -> V3 {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn smaller(a: f64, b: f64) -> f64 {
-    if b < a { b } else { a }
-}
-
-/// `x` between `lo` and `hi`.
-fn within(x: f64, lo: f64, hi: f64) -> f64 {
-    larger(lo, smaller(hi, x))
-}
 
 /// A hull shape names an asset slot that holds no asset. The answer is not known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -271,7 +242,7 @@ fn segment_distance2(p: V3, a: V3, b: V3) -> f64 {
     } else {
         0.0
     };
-    let off = sub(from, along([0.0; 3], way, t));
+    let off = sub(from, scaled(way, t));
     dot(off, off)
 }
 
@@ -364,8 +335,6 @@ fn separates(axis: V3, points: &[V3], half: V3) -> bool {
 fn crossed_with_the_axes([x, y, z]: V3) -> [V3; 3] {
     [[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]]
 }
-
-const AXES: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 fn asset(slot: u32, hulls: &[HullAsset]) -> Result<&HullAsset, NoAsset> {
     hulls.get(slot as usize).ok_or(NoAsset)

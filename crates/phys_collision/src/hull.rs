@@ -21,20 +21,24 @@
 //! Refused: a coordinate that is not finite; fewer than 4 points; points that all lie in
 //! one plane, on one line or at one place; a hull of more than 64 corners.
 //!
-//! **Phase 3 uses the asset for mass only.** Phase 7 adds the faces collision needs and
-//! may replace this builder, which changes [`HULL_BUILDER_VERSION`] and with it the content
-//! hash of every hull (`docs/phases/phase-03/PLAN.md`, risk R2).
+//! Since Phase 6 the asset also has the flat faces and the edges of the hull (`faces.rs`), for
+//! the narrow-phase. They are worked out from the corners and triangles when the asset is
+//! built: derived data, in no image and in no hash.
+//!
+//! Phase 7 may replace this builder, which changes [`HULL_BUILDER_VERSION`] and with it the
+//! content hash of every hull (`docs/phases/phase-03/PLAN.md`, risk R2).
 //!
 //! Cost: each point is tested against every face of the surface so far. That is fine for
 //! the vertices of a game's collision mesh and slow for a hundred thousand points; the
 //! builder runs when an asset is registered, never in the step.
 //!
-//! Memory: the asset has a fixed size and is not on the heap. The builder's working lists
+//! Memory: the asset has a fixed size (6,592 bytes) and is not on the heap. The builder's working lists
 //! are: two numbers for each point, and the faces of the surface so far. All of it is asked
 //! for through [`crate::room`], so a system without memory gets [`HullError::NoMemory`] and
 //! not the end of the process.
 
 use crate::exact::{collinear, orient3d};
+use crate::faces::{Faces, reaches};
 use crate::room::{NoMemory, filled, push};
 use phys_math::Vec3;
 use phys_math::fnv::Fnv1a;
@@ -84,6 +88,9 @@ pub struct HullAsset {
     corner_count: u8,
     triangles: [[u8; 3]; MAX_HULL_TRIANGLES],
     triangle_count: u8,
+    faces: Faces,
+    /// How far the hull reaches along the normal of each face, from its own origin.
+    reaches: [f64; MAX_HULL_TRIANGLES],
     unit: Solid,
     content_hash: u64,
 }
@@ -144,11 +151,14 @@ impl HullAsset {
             ) => return Err(HullError::NoVolume),
         };
 
+        let faces = Faces::of_hull(corner_points, &triangles[..triangle_count]);
         Ok(HullAsset {
             corners,
             corner_count: corner_count as u8,
             triangles,
             triangle_count: triangle_count as u8,
+            reaches: reaches(&faces, corner_points),
+            faces,
             unit,
             content_hash: content_hash(points),
         })
@@ -163,6 +173,16 @@ impl HullAsset {
     /// Flat sides with more than three corners are cut into triangles.
     pub fn triangles(&self) -> &[[u8; 3]] {
         &self.triangles[..usize::from(self.triangle_count)]
+    }
+
+    /// The flat faces and the edges.
+    pub(crate) fn faces(&self) -> &Faces {
+        &self.faces
+    }
+
+    /// The largest `n . x` over the hull for the normal `n` of each face.
+    pub(crate) fn reaches(&self) -> &[f64] {
+        &self.reaches[..self.faces.normals().len()]
     }
 
     /// Mass, centre and inertia of the hull at density 1 kg/m^3, in the frame of the

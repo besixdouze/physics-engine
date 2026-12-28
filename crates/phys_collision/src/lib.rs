@@ -27,12 +27,16 @@
 
 mod bounds;
 pub mod exact;
+mod faces;
 mod hull;
 mod narrow;
 mod query;
 mod room;
 mod shape;
+#[cfg(test)]
+mod testing;
 mod tree;
+mod vector;
 
 pub use bounds::{AABB_MARGIN, Frame, Motion, SPECULATIVE_MARGIN, chord};
 pub use hull::{
