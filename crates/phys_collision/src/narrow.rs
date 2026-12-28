@@ -22,6 +22,7 @@
 //!
 //! Such a pair is never "apart", never a contact, and never a panic.
 
+mod axes;
 mod closest;
 mod pair;
 #[cfg(test)]

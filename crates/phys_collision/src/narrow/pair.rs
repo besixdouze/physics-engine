@@ -218,6 +218,13 @@ impl<'a> Pair<'a> {
         self.difference(a, b)
     }
 
+    /// How far B has to go along the unit vector `n` until no point of its core is before one of A's.
+    /// Below zero: the cores are apart, by that much or more.
+    #[inline]
+    pub(super) fn overlap(&self, n: V3) -> f64 {
+        dot(self.support(n).w, n)
+    }
+
     #[inline]
     pub(super) fn difference(&self, a: u8, b: u8) -> Difference {
         let on_b = self.between.place(self.b.core.corner(b));

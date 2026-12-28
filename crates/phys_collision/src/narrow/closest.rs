@@ -345,12 +345,6 @@ mod tests {
         Pair::new(&two.a, &two.b, 0.0, &two.hulls, &mut LimitHits::default()).expect("a pair")
     }
 
-    /// How far B has to go along the unit vector `n` (axes of A) until no point of its core is before
-    /// one of A's. Below zero: they are that far apart along `n`.
-    fn overlap(pair: &Pair, n: V3) -> f64 {
-        dot(pair.support(n).w, n)
-    }
-
     /// How far a point is outside a core, at the most.
     fn outside(core: &Core, p: V3) -> f64 {
         match core {
@@ -405,7 +399,7 @@ mod tests {
         let Some(n) = unit(negated(found.from_b)) else {
             bad("apart by nothing")
         };
-        let parted = -overlap(pair, n);
+        let parted = -pair.overlap(n);
         if parted < found.distance * (1.0 - 1e-9) - 1e-13 * size {
             bad(&format!("the plane parts by {parted} only"));
         }
@@ -440,7 +434,7 @@ mod tests {
                 // Deep in each other: the centres are nearly at one place.
                 rng.unit().map(|x| x * rng.range(0.0, 0.3) * small)
             } else {
-                add(scaled(n, overlap(&at_one_place, n) + gap), side)
+                add(scaled(n, at_one_place.overlap(n) + gap), side)
             };
             two.b.frame.origin = two.a.frame.turn(way);
 
@@ -458,7 +452,7 @@ mod tests {
                 Ended::Touching => {
                     touching += 1;
                     for n in directions(&pair, &mut rng) {
-                        let parted = -overlap(&pair, n);
+                        let parted = -pair.overlap(n);
                         assert!(
                             parted <= 1e-11 * pair.size,
                             "{at}: touching, but {n:?} parts them by {parted}\n{pair:?}"
