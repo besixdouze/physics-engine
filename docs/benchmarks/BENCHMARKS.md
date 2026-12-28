@@ -3,7 +3,8 @@
 Phase 1, written 2026-12-02 as a plan with no results. **Since Phase 3 (2026-12-11) it
 has its first results: section 7. Phase 4 (2026-12-15 and 16) is section 8. Phase 5
 (2026-12-23), the C interface, is section 9. A profile of the broad-phase (2026-12-24) is
-section 10. The contact stage of two other engines (2026-12-24) is section 11.** Every other
+section 10. The contact stage of two other engines (2026-12-24) is section 11. The
+broad-phase with its trees arranged anew (2026-12-28) is section 12.** Every other
 result cell still says NOT RUN.
 A number appears in this file only together with the command that produced it and a link to
 its raw output.
@@ -47,7 +48,7 @@ used yet and the small functions are timed by the same runner, in passes of 8,19
 | B4 | Re-simulation: restore, then 5, 10 and 25 ticks, at 100, 200, 500 and 1,000 awake bodies | total time per rollback; share spent on save and restore | phase 14 (G14.6) | NOT RUN |
 | B5 | Snapshots at the same four body counts | save time, restore time and size in bytes, for the in-process snapshot and the portable image separately | phase 3 (first), phase 14 | **Phase 3: section 7.2** (bodies in free flight; no contacts, joints or events exist yet). **Phase 4: section 8.4.** Phase 14: NOT RUN |
 | B6 | State hash at the same counts | time per hash | phase 3 | **Phase 3: section 7.3. Phase 4: section 8.5** |
-| B7 | Broad-phase alone: 10,000 moving boxes, sizes 0.1 to 10 m | time to produce the sorted pair list; pairs | phase 4 | **Phase 4: section 8.1.** The whole step is timed, with and without the shapes: the engine has no call for the broad-phase alone |
+| B7 | Broad-phase alone: 10,000 moving boxes, sizes 0.1 to 10 m | time to produce the sorted pair list; pairs | phase 4 | **Phase 4: section 8.1; Phase 6: section 12 (21.6 ms where it was 128).** The whole step is timed, with and without the shapes: the engine has no call for the broad-phase alone |
 | B8 | Narrow-phase per pair kind, random poses | time per pair for each of the 10 pairs and for mesh triangles | phase 6, phase 7 | NOT RUN |
 | B9 | Solver prototypes on scene B1 (`MATH.md` 8.7, scene 9) | median step time per candidate (this sets the equal-cost budget). Added in fix run 6 (gate item G1.8; unreviewed (fix run 6)): also the share of the step spent in the friction rule at the limit (`MATH.md` 9.1: five Newton steps, 166 operations per pass, counted by the check script and never timed) | phase 8 (G8.1) | NOT RUN |
 | B10 | Continuous collision: 100 fast bodies in a room | sweep time per tick; sweeps; iteration-limit hits | phase 10 | NOT RUN |
@@ -866,3 +867,56 @@ again; **the other data stay**, because neither engine lets them be switched off
 - Jolt, which was not asked for. PhysX and Unity Physics are not in `tools/comparison`.
 - A quiet PC. A second machine. More than one thread, SIMD features, or a build for one processor only.
 - A real pile. There is none before Phase 9.
+
+## 12. The trees arranged anew in every tenth tick (2026-12-28)
+
+Step 10 of Phase 6 (D-056, `MATH.md` 5.3): at the start of stage 1, when 10 divides the tick, both trees are
+cut in halves again. No pair, no hash and no answer changes; the tests of Phases 3 to 5 write the same bytes.
+
+**In short.**
+1. **Crowded worlds are much faster:** 10,000 overlapping boxes 6.0 times (128 to 21.6 ms), 1,000 of them 1.6
+   times. 10,000 are still over the 16.7 ms of a tick.
+2. **Queries are 1.1 to 5.6 times as fast,** the more the more shapes there are.
+3. **Small worlds whose bodies fly apart are slower:** a step takes 12% longer with 100 bodies (12
+   microseconds) and 7% longer with 200 (17 microseconds). From 500 bodies on it is faster.
+
+- Before: commit a077ea5. After: commit 8fd810b, built in a clone with a clean working tree. The same commands and
+  scenes as in section 8 (modes `step`, `queries`, `pairs`). Machine, compiler and the whole command are in the
+  head of each raw file: `raw/p06-2026-12-28-{step,queries,pairs}-{before,after}-trees.csv`.
+- One thread, 5 runs of 1,000 ticks or passes. Times are medians; "spread" is the least and the largest median of
+  the five runs. The PC was in use by other programs. The first "after" run of `step` and `queries` had two
+  speeds in it (500 bodies: 710 and 850 microseconds), so these two were run again while I did nothing else; the
+  first ones are not kept.
+
+| `World::step`, microseconds | Bodies | Before (spread) | After (spread) | After / before |
+|---|---|---|---|---|
+| bodies that fly apart (the scene of section 7) | 100 | 98.4 (97.3 to 99.1) | 110.5 (109.9 to 112.3) | **1.12** |
+| | 200 | 235.4 (233.5 to 236.7) | 252.0 (251.2 to 253.4) | **1.07** |
+| | 500 | 851.1 (840.7 to 861.6) | 687.2 (684.7 to 694.4) | 0.81 |
+| | 1,000 | 1,981.0 (1,971.5 to 1,986.3) | 1,451.8 (1,448.8 to 1,460.0) | 0.73 |
+| boxes that overlap (row B7) | 100 | 86.2 (85.8 to 86.5) | 83.5 (82.9 to 85.7) | 0.97 |
+| | 1,000 | 2,376.9 (2,338.7 to 2,418.7) | 1,456.5 (1,391.9 to 1,528.7) | 0.61 |
+| | 10,000 | 128,391.7 (126,554 to 133,196) | 21,565.2 (21,246 to 22,335) | 0.17 |
+
+Ticks over 16.7 ms at 10,000 overlapping boxes: 5,000 of 5,000 before, 4,755 of 5,000 after.
+
+| One query, nanoseconds | 100 bodies | 1,000 bodies | 10,000 bodies |
+|---|---|---|---|
+| `World::ray_cast` | 519 to 396 | 2,448 to 1,037 | 12,357 to 2,267 |
+| `World::ray_cast_all` | 538 to 416 | 2,661 to 1,159 | 15,847 to 2,988 |
+| `World::overlap`, sphere | 488 to 427 | 1,255 to 646 | 5,421 to 970 |
+| `World::overlap`, box | 1,214 to 1,060 | 2,276 to 1,531 | 7,406 to 2,091 |
+
+| `World::rebuild_broadphase`, microseconds | Before | After |
+|---|---|---|
+| 100 / 1,000 / 10,000 bodies | 18.5 / 510.1 / 6,743.7 | 14.8 / 304.1 / 4,089.8 |
+
+- **Why the small worlds lose.** In the scene of section 7 every box is put back into its tree in every tick (10.1).
+  INFERENCE, not profiled: putting a box into a tree cut in halves takes longer than into one that grew by
+  insertion, and with 100 bodies the searches are too small a part to win it back. Three more rounds of both
+  programs in turn gave the same picture (100 bodies: 97 and 112, 200: 231 and 254). **Nothing was tuned for it:**
+  every tenth tick, for every world, is what D-056 decided.
+- 10.3 foretold 25.6 to 28.5 ms for 10,000 boxes, 1.43 for 1,000 and 1.13 for the scene of section 7. It was 21.6,
+  1.46 and 1.45. The last one is worse than foretold; why was not looked into.
+- NOT RUN: `snapshots`, `hash` and `refit` (what they time was not changed, but a load of an image builds its trees
+  the new way), the C interface, more than 10,000 bodies, another machine.

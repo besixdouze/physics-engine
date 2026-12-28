@@ -958,8 +958,10 @@ fn nodes(world: &World) -> String {
 fn a_world_from_an_image_has_the_same_trees_after_the_next_tick_that_arranges_them() {
     // `MATH.md` 5.3, D-058 point 1. No result shows the arrangement of a tree, and none may; so
     // only this test sees that nothing but the tick number starts it and nothing but the shapes
-    // and their boxes go into it. Many shapes stand on one place, so that centres are equal: there a
-    // builder that breaks ties by node number gives the two worlds different trees.
+    // and their boxes go into it. Many shapes stand on one place, so that centres are equal. Some of
+    // them are not there while the trees are arranged for the first time: when they come back they
+    // get the old shape slots and new nodes, so the order of their nodes is not that of their
+    // shapes, and a builder that breaks ties by node number gives the two worlds different trees.
     let (mut other_before, mut looks) = (0, 0);
     for seed in 60..72u64 {
         let mut random = Random(seed);
@@ -967,6 +969,7 @@ fn a_world_from_an_image_has_the_same_trees_after_the_next_tick_that_arranges_th
         let mut bodies: Vec<BodyHandle> = (0..30)
             .map(|_| add_body(&mut world, &mut random, 3.0))
             .collect();
+        let mut on_one_place = Vec::new();
         for k in 0..20u32 {
             let body_type = [BodyType::Static, BodyType::Kinematic][k as usize % 2];
             let position = v((k / 7) as f32, 0.0, 0.0);
@@ -976,14 +979,21 @@ fn a_world_from_an_image_has_the_same_trees_after_the_next_tick_that_arranges_th
                 ..BodyDesc::default()
             };
             let body = world.create_body(&desc).expect("room");
-            world
-                .create_shape(body, &ShapeDesc::default())
-                .expect("room");
+            let shape = world.create_shape(body, &ShapeDesc::default());
+            on_one_place.push((body, shape.expect("room")));
+        }
+        for (_, shape) in on_one_place.iter().step_by(3) {
+            world.destroy_shape(*shape).expect("alive");
         }
         let first = 1 + random.below(18);
         while world.tick() < first {
             world.step().expect("a tick");
             random_command(&mut world, &mut random, &mut bodies);
+        }
+        for (body, _) in on_one_place.iter().step_by(3) {
+            world
+                .create_shape(*body, &ShapeDesc::default())
+                .expect("room");
         }
         let mut loaded = {
             let mut table = AssetTable::new(2).expect("a table");
