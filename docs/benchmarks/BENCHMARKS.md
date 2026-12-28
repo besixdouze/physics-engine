@@ -4,8 +4,8 @@ Phase 1, written 2026-12-02 as a plan with no results. **Since Phase 3 (2026-12-
 has its first results: section 7. Phase 4 (2026-12-15 and 16) is section 8. Phase 5
 (2026-12-23), the C interface, is section 9. A profile of the broad-phase (2026-12-24) is
 section 10. The contact stage of two other engines (2026-12-24) is section 11. The
-broad-phase with its trees arranged anew (2026-12-28) is section 12.** Every other
-result cell still says NOT RUN.
+broad-phase with its trees arranged anew (2026-12-28) is section 12, and the narrow-phase
+of this engine (2026-12-28) is section 13.** Every other result cell still says NOT RUN.
 A number appears in this file only together with the command that produced it and a link to
 its raw output.
 
@@ -49,7 +49,7 @@ used yet and the small functions are timed by the same runner, in passes of 8,19
 | B5 | Snapshots at the same four body counts | save time, restore time and size in bytes, for the in-process snapshot and the portable image separately | phase 3 (first), phase 14 | **Phase 3: section 7.2** (bodies in free flight; no contacts, joints or events exist yet). **Phase 4: section 8.4.** Phase 14: NOT RUN |
 | B6 | State hash at the same counts | time per hash | phase 3 | **Phase 3: section 7.3. Phase 4: section 8.5** |
 | B7 | Broad-phase alone: 10,000 moving boxes, sizes 0.1 to 10 m | time to produce the sorted pair list; pairs | phase 4 | **Phase 4: section 8.1; Phase 6: section 12 (21.6 ms where it was 128).** The whole step is timed, with and without the shapes: the engine has no call for the broad-phase alone |
-| B8 | Narrow-phase per pair kind, random poses | time per pair for each of the 10 pairs and for mesh triangles | phase 6, phase 7 | NOT RUN |
+| B8 | Narrow-phase per pair kind, random poses | time per pair for each of the 10 pairs and for mesh triangles | phase 6, phase 7 | **Phase 6: section 13**, the 10 pairs. Mesh triangles, phase 7: NOT RUN |
 | B9 | Solver prototypes on scene B1 (`MATH.md` 8.7, scene 9) | median step time per candidate (this sets the equal-cost budget). Added in fix run 6 (gate item G1.8; unreviewed (fix run 6)): also the share of the step spent in the friction rule at the limit (`MATH.md` 9.1: five Newton steps, 166 operations per pass, counted by the check script and never timed) | phase 8 (G8.1) | NOT RUN |
 | B10 | Continuous collision: 100 fast bodies in a room | sweep time per tick; sweeps; iteration-limit hits | phase 10 | NOT RUN |
 | B11 | The C interface: copy 5,000 body states; set 1,000 states | time per call; managed allocation per frame in Unity | phase 11 (G11.4) | NOT RUN |
@@ -920,3 +920,89 @@ Ticks over 16.7 ms at 10,000 overlapping boxes: 5,000 of 5,000 before, 4,755 of 
   1.46 and 1.45. The last one is worse than foretold; why was not looked into.
 - NOT RUN: `snapshots`, `hash` and `refit` (what they time was not changed, but a load of an image builds its trees
   the new way), the C interface, more than 10,000 bodies, another machine.
+
+## 13. The narrow-phase of this engine (2026-12-28)
+
+Step 12 of Phase 6: `phys_collision::contact`, the function the step will call from Phase 8 on, before and after
+the changes of PLAN.md section 6. **No change altered a contact:** a scratch program compared all four functions
+of the narrow-phase with the engine of step 11, bit by bit, on the 14,400 pairs of AT-06-01, on all blocks and
+on 2,000,000 random pairs after each round of changes. (One difference is on purpose: a contact *without* points
+has the normal zero.)
+
+**In short.**
+1. **Two of the three limits of D-058, point 7, are missed: OVER BUDGET.** The mixed block takes 2.37 ms and not
+   2.0, a pair of boxes 0.92 microseconds and not 0.35. A pair of 64-corner hulls takes 5.6 and may take 20.
+2. The mixed block takes less than half of what it took before step 12, and less than Rapier's 3.65 ms. A pair of
+   boxes takes 1.3 times as long as with Rapier, a pair of 64-corner hulls 1.3 times by the medians and 1.5 times
+   by the least times.
+3. The other two engines do not meet the first two limits either, if they test every pair in every tick as this one
+   does (11.2). Below 2 ms they come by keeping the points of pairs that hardly moved, and D-058, point 6, keeps
+   nothing.
+
+| Median (least) | Limit | Before | **After** | Rapier (11.2) | Box3D (11.2) |
+|---|---|---|---|---|---|
+| **mixed block**, 10,628 pairs, ms | **2.0** | 6.20 (4.75) | **2.37 (2.21)** | 3.65 (2.90) | 7.96 (6.89) |
+| its 1,511 pairs with points, each, microseconds | | 1.39 (1.32) | 1.13 (1.08) | 1.11 | 3.03 |
+| block of boxes, 10,476 pairs, ms | | 12.69 (11.92) | 9.07 (8.70) | 7.54 (6.65) | 17.70 (14.40) |
+| **one pair of boxes** with points, microseconds | **0.35** | 1.27 (1.15) | **0.92 (0.83)** | 0.71 (0.63) | 1.64 (1.36) |
+| block of 64-corner hulls, 10,476 pairs, ms | | 27.57 (26.02) | 15.66 (13.52) | 13.20 (11.51) | not timed |
+| **one pair of 64-corner hulls** with points, microseconds | **20** | 8.23 (7.56) | **5.65 (5.38)** | 4.43 (3.6) | not timed |
+
+| Part of the mixed block | Pairs | Before, ms | After, ms |
+|---|---|---|---|
+| 50 bodies | 308 | 0.128 (0.122) | 0.063 (0.061) |
+| 200 bodies | 1,758 | 0.756 (0.668) | 0.311 (0.286) |
+| 1,000 bodies | 10,628 | 4.98 (4.65) | 2.39 (2.19) |
+
+The last row and the first row of the table above time the same pairs. Their difference is the PC.
+
+**How it was measured.** `phys_bench contacts --blocks <folder>`, on the files of section 11, one thread, release,
+nothing kept from pair to pair. A row is timed in 5 runs of 40 passes and gives the median of the 5 medians. The
+first sitting had runs in it that were twice as slow as others (the PC has other programs on it). So, by a rule
+fixed before the next numbers were seen: **three sittings of both programs in turns, all kept; the value is the
+median of the three, and in brackets the least time of all passes.** Machine, compiler and command are in the head
+of each raw file: `raw/p06-2026-12-28-contacts-{before,after}-step-12{,-2,-3}.csv`. After: commit 2e88ff9. Before: the
+engine of commit 408b44e with this mode of the bench on top of it. The mode was tidied once after that program
+was built (how two names are put together); what it times is the same.
+
+**The columns of Rapier and Box3D are from another sitting,** of 2026-12-24, on a busier PC. The least times
+compare better than the medians. What differs between the engines is in 11.4: above all, they work in `f32` and
+this one in `f64`.
+
+**Row B8, each two kinds of the mixed block** in random poses, hulls of 16 corners, nanoseconds for one pair:
+
+| Pair | All pairs whose boxes are near | Of these, those with points |
+|---|---|---|
+| sphere, sphere | 74 (73) | 74 (73) |
+| sphere, box | 57 (55) | 246 (243) |
+| sphere, capsule | 46 (45) | 112 (79) |
+| sphere, hull | 81 (53) | 236 (234) |
+| box, box | 278 (268) | 547 (534) |
+| box, capsule | 104 (81) | 466 (457) |
+| box, hull | 1,371 (1,033) | 2,981 (2,858) |
+| capsule, capsule | 76 (74) | 100 (67), 3 pairs only |
+| capsule, hull | 49 (42) | 282 (264), 11 pairs only |
+| hull, hull | 647 (403) | 1,632 (1,626), 31 pairs only |
+
+**What the frames cost.** The function takes ready frames, one for each shape and tick. Making 1,000 of them
+takes 0.015 ms (0.010); that is not in the times above.
+
+**Where the time goes.** From the rows by kind, least times: the pairs of a box and a hull take 65% of the mixed
+block, and the 410 of them with points alone 58%. Inside a pair (a scratch program on the same code, not in the
+repository):
+- *box and hull, two points or more, 3.1 microseconds:* the distance search 11%, the expanding polytope 54%, the
+  faces, the shared polygon and the reduction 35%;
+- *two boxes, two points or more, 0.77 microseconds:* the fifteen axes 15%, the faces, the polygon and the
+  reduction 85%;
+- *a pair without points:* 54 nanoseconds on average. Most leave at the ball around each shape.
+
+**What was done,** in the order of PLAN.md section 6, and what was not:
+- A ball around each shape that only says "farther than the margin"; leaving `contact` as soon as one direction
+  proves the gap; the axes of two boxes in closed form, with nine edge directions; small buffers first.
+- The rotation of a shape once a tick: the function takes it ready made.
+- The clipping is done in two dimensions for all shapes. A way of its own for two rectangles was NOT WRITTEN.
+- The farthest corner of a hull: all corners, four at a time, in plain code that the compiler makes vector
+  instructions of. Walking along the edges was NOT TRIED.
+
+**Not run:** hulls of 16 and 32 corners as whole blocks; meshes (Phase 7); a real pile (Phase 9); a quiet PC; another
+machine; more than one thread.
