@@ -305,7 +305,8 @@ tests named here passed on one Windows PC (x86_64), in a debug and in a release 
     (`at_06_06_ids_name_the_same_places_in_both_orders`).
 - **A cast of a moving shape**, which finds thin walls too: the first touch is never said to be
   late, and early by at most 0.001% of the way, 1 mm for 100 m (`at_06_05_casts`; 10,200 casts for
-  each two kinds). **Limit:** the shape does not turn on its way. There is no world query for it yet.
+  each two kinds). It also gives the direction in which the two meet (unit test
+  `the_normal_parts_the_shapes_at_the_touch`). **Limit:** the shape does not turn on its way. There is no world query for it yet.
 - **A search that does not end says so.** Each search has a limit of rounds; at the limit the answer
   is marked and counted, in a set of 1,002,000 hard pairs (`at_06_03_what_does_not_converge_says_so`).
   Numbers that no shape has are refused by name (`at_06_03_bad_numbers_are_refused`).
@@ -330,7 +331,7 @@ in `docs/phases/phase-06/NOTES.md`, "BLOCKED"; the decision is not made. One
 release build), medians:
 - The contacts of 1,000 bodies of all four kinds, packed so densely that 10,628 pairs are near each
   other, take 2.4 ms: more than the 2.0 ms planned for them. A pair of boxes that touch takes 0.92
-  microseconds (planned: 0.35), a pair of hulls with 64 corners 5.6 (planned: 20).
+  microseconds (planned: 0.35), a pair of hulls with 64 corners 5.65 (planned: 20).
 - A step of 10,000 boxes that all overlap others takes 21.6 ms where it was 128 before, still too
   long for a game; with 1,000 such boxes 1.5 ms. With 100 bodies that fly apart a step takes 12%
   longer than before, with 200 bodies 7%.
