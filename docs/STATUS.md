@@ -5,8 +5,32 @@
 
 - Current phase: 6 (narrow-phase for convex shapes). Phase 5 is approved and tagged `phase-05-approved`
   (commit 735e41d).
-- **Last run: the Phase 6 build run (2026-12-27 and 28)**, on your order, **D-059**. Its report is
-  `docs/phases/phase-06/NOTES.md`. All 13 steps of PLAN.md section 2 are done, nothing is a stub.
+- **Last run: the Phase 6 gate review (2026-12-28)**, by Claude Fable 5.2, on your order, **D-061**. Its report
+  is `docs/phases/phase-06/P06-gate-REVIEW.md`. **Verdict: FAIL, no blocker, one major finding.** No engine
+  code, no test and no locked file was changed. Lock code 74591cdeb2cd, 112 files, 107 tests.
+  - **M1, major:** the search for the closest points can stop without its proof and still say "apart"
+    (`narrow/closest.rs`). No flag, no counter. 6 contacts of 2,000,000 with a normal 1 to 30 degrees off (sizes
+    of 10,000 to 1 and more); 9 casts of 560,000 with a normal that does not part the shapes, up to 66 degrees
+    off (needles and plates thinner than 1 to 100, or shapes under 1 mm); 3 casts late. None in the sizes
+    that the tests draw. Gate item G6.3 and `MATH.md` 6.9 ask that such an ending says so.
+  - **Everything else held:** the review's own oracle agrees with the engine on 2,000,000 hard pairs and 560,000
+    hard casts in the test sizes; 64 new seeds, 1,216 test runs, 0 failures; both repaired tests are right and
+    neither is easier; 11 of 18 new faults fail a locked test, 3 more a unit test, 4 pass (named in the file);
+    debug and release give the same bits; save and restore around rebuilds change nothing; 10,000,000 inputs
+    of any bits: no panic, no heap; the three limits of D-061 hold (2.18 ms, 0.83 and 5.31 microseconds by the
+    least time); gate check `--phase 6 --type build` GREEN; CI green on three systems with equal Phase 6 hashes.
+  - **For Phase 8** (section 5 of the file): equal shapes exactly on each other change the names of their points
+    in 9 ticks of 10 once the pose moves by 1e-6 m a tick (K29 is too mild); a face with more than four corners
+    on its equal also moves a point to another corner in half of the ticks.
+  - **Minor:** four sentences of README.md are out of date since D-061; `MATH.md` 6.3 does not name the fourth
+    way out; `ARCHITECTURE.md` step row 2 against `MATH.md` 6.7; the world drops the limit counters; frames set
+    by hand are not checked as rotations.
+  - **Next, yours:** a fix run for M1 and the documents (the review file names the smallest repair and its
+    tests), or your decision to carry M1 as a known limit; then the outside gate, the scenes S8 to S12, approval.
+- Before it: the Phase 6 **build run** (2026-12-27 and 28), by Claude Opus 5.6, on your order, **D-059**. Its
+  report is `docs/phases/phase-06/NOTES.md`. All 13 steps of PLAN.md section 2 are done, nothing is a stub.
+  **What follows is the state at the end of that run; D-061 has decided its open points since** (the budget,
+  BLOCKED 1 and 2, D-060), and the gate check and CI are green on the lock commit 3dd3062.
   **OVER BUDGET, and the gate check is RED for one locked test that I hold to be wrong.**
   - **What exists since then:** `distance`, `penetration`, `contact` and `cast` for all pairs of sphere, box,
     capsule and hull; `World::debug_contacts`; `overlap` with capsules and hulls; the trees arranged anew in every
