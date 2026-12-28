@@ -12,6 +12,10 @@
     capsule and hull; `World::debug_contacts`; `overlap` with capsules and hulls; the trees arranged anew in every
     tenth tick (D-056); the scenes S8 to S12. **Bodies still pass through each other:** no step uses a contact
     before Phase 8. Image format, determinism and engine version stay 3.
+  - **The gate check** (`--phase 6 --type build`, on a371bb3): `VERDICT: RED`, for BLOCKED 1 alone, lock code
+    403c793d7a6f. 397 workspace tests and 12 of 12 Unity tests pass. **CI is red for the same test** until it is
+    decided, and its jobs stop there: the wasm32 build, the gate's self-test and the loading of the native library
+    are not reached.
   - **106 of the 107 locked tests pass,** debug and release. BLOCKED 1:
     `at_06_01_a_capsule_with_no_cylinder_is_a_sphere` fails always. BLOCKED 2:
     `at_06_06_a_cast_with_the_shapes_swapped` fails with 3 of 57 other seeds, not with those of the gate.
@@ -59,8 +63,9 @@
   What exists: everything of Phases 3 to 5 (the world, the step, the image, the state hash,
   rollback, `FixedStep`, candidate pairs, capacities, the world bound, queries, the viewer; a mass
   set on a body; `OutOfMemory` from every call that takes memory; the C interface `phys_ffi`, 14
-  functions, ABI 1.0; the Unity package, tested in the editor 6000.3.9f1 on Windows x64 only).
-  **Nothing collides.** Image format, determinism and engine version are 3
+  functions, ABI 1.0; the Unity package, tested in the editor 6000.3.9f1 on Windows x64 only), and of
+  Phase 6 what the top of this page lists. **Shapes that touch are found and described; no body is stopped
+  by another yet.** Image format, determinism and engine version are 3
   (`docs/spec/SNAPSHOT.md`).
 - Before it: the second Phase 5 **gate review** (2026-12-24) by Claude Fable 5.2, on the fixes:
   `docs/phases/phase-05/P05-gate-REVIEW-2.md`. **PASS with known limits**, no blocker, no major

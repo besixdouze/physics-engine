@@ -61,7 +61,7 @@ Tests are `file::function` in `acceptance/tests/`. "57 seeds" is the section "Se
 | not a gate item: `overlap` with capsules and hulls | `p06_queries::at_04_03_overlaps_of_capsules_and_hulls_equal_brute_force`, `p04_queries::at_04_06_query_arguments` | MET: both pass |
 | not a gate item: the trees arranged anew (D-056) | `p06_rebuild::at_06_07_saved_around_a_rebuild`, `p04_pairs`; unit tests of step 10 | MET: all pass |
 | E1 your outside gate | yours | **NOT RUN** |
-| E2 earlier tests, debug and release | the gate check below; CI in the closing message | see "The gate check" |
+| E2 earlier tests, debug and release | the gate check below: all 86 acceptance tests of Phases 3 to 5 and 397 workspace tests pass. CI: the closing message, because it runs on the last commit | MET on this PC for the earlier tests; **the gate check as a whole is RED** (BLOCKED 1) |
 | E3 every criterion mapped | this table | MET |
 | E4 new state saved and restored | no state is added: a contact is made anew at every call, and the shape of a tree is no state. `p06_rebuild`, and the replay tests of Phases 3 to 5 pass unchanged with the same 1,221 hash lines as before this phase | MET |
 | E5 hashes on every platform | `p06_determinism` passes, debug and release write the same 193 lines on this PC. **CI does not compare them until you apply `P06-ci-hashes.patch`** (it still applies: `git apply --check` in a clone, exit code 0). Missing: wasm32 (K18) | **NOT MET** for the numbers of Phase 6 |
@@ -76,8 +76,33 @@ Tests are `file::function` in `acceptance/tests/`. "57 seeds" is the section "Se
 
 **The first start, on 2ea765f, did not end:** the program that runs me stopped it in the debug acceptance tests,
 because the PC was low on memory. It has no result and is not counted. The tests are not what fills the memory:
-measured in two parts, the largest test program takes 0.22 GB. The second start runs on the commit that has this
-line; its result is written here after it.
+measured in two parts in debug, the largest test program takes 0.22 GB.
+
+**The second start, on a371bb3, ran to its end:** `python tools/gate/gate.py check --phase 6 --type build`, Unity
+closed. Its output:
+
+```
+VERDICT: RED
+  [red] Command 'acceptance-debug' failed with exit code 101
+  [red] Locked test p06_pairs::at_06_01_a_capsule_with_no_cylinder_is_a_sphere in 'acceptance-debug': FAILED
+  [red] Command 'acceptance-release' failed with exit code 101
+  [red] Locked test p06_pairs::at_06_01_a_capsule_with_no_cylinder_is_a_sphere in 'acceptance-release': FAILED
+  [warn] 47 code markers to read (see the marker list)
+Lock code: 403c793d7a6f
+```
+
+| Part | Result |
+|---|---|
+| format, clippy | clean |
+| workspace tests without the acceptance tests, debug | 397 pass, 0 fail, 0 ignored |
+| acceptance tests, debug and release | 106 of 107 pass in each. The one that fails is BLOCKED 1. All 86 of Phases 3 to 5 pass |
+| Unity tests (editor 6000.3.9f1) | 12 of 12 pass |
+| the 47 markers | all are `unsafe` in `crates/phys_ffi`, which this run did not touch. None in the core crates |
+| hashes, run against run | the eight files that this check wrote (Phases 3 to 6, debug and release, 1,414 lines each) are the same bytes as those of my run before it |
+
+**What the red test hides in CI:** a job stops at its first red step. So until BLOCKED 1 is decided CI does not
+reach the wasm32 build and the gate's self-test (debug jobs) and the loading of the native library (release jobs).
+The wasm32 build passes on this PC, and the Unity tests load the library here. The self-test I did not run.
 
 ## Seeds of my own
 
