@@ -306,7 +306,8 @@ tests named here passed on one Windows PC (x86_64), in a debug and in a release 
 - **A cast of a moving shape**, which finds thin walls too: the first touch is never said to be
   late, and early by at most 0.001% of the way, 1 mm for 100 m (`at_06_05_casts`; 10,200 casts for
   each two kinds). It also gives the direction in which the two meet (unit test
-  `the_normal_parts_the_shapes_at_the_touch`). **Limit:** the shape does not turn on its way. There is no world query for it yet.
+  `the_normal_parts_the_shapes_at_the_touch`). **Limits:** the shape does not turn on its way, and
+  there is no world query for it yet.
 - **A search that does not end says so.** Each search has a limit of rounds; at the limit the answer
   is marked and counted, in a set of 1,002,000 hard pairs (`at_06_03_what_does_not_converge_says_so`).
   Numbers that no shape has are refused by name (`at_06_03_bad_numbers_are_refused`).
@@ -340,7 +341,7 @@ release build), medians:
 
 - Contacts that act: bodies that push each other apart, friction, stacking, joints, sleeping,
   fast-moving bodies
-- Static triangle meshes for levels, and shapes made of several shapes in contact
+- Static triangle meshes for levels
 - Identical results from identical inputs across the tested platforms, with the platforms
   listed
 - Session record and replay

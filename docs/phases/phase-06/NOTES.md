@@ -20,7 +20,7 @@ rather than the medians.
 |---|---|---|---|---|---|
 | mixed block: the contacts of 1,000 bodies, 10,628 near pairs | 2.0 ms | **2.37 (2.21): over** | 3.65 (2.90) | 7.96 (6.89) | 65% in pairs of a box and a hull. In such a pair 11% is the distance search, 54% the expanding polytope (depth and direction), 35% faces and points |
 | one touching pair of boxes | 0.35 µs | **0.92 (0.83): over** | 0.71 (0.63) | 1.64 (1.36) | 15% the 15 axes, 85% cutting the two faces and choosing the points |
-| one touching pair of 64-corner hulls | 20 µs | 5.65 (5.38): within | 4.43 (3.6) | refuses such hulls | mostly the expanding polytope |
+| one touching pair of 64-corner hulls | 20 µs | 5.65 (5.38): within | 4.43 (3.6) | refuses such hulls | not split up; mostly the expanding polytope, going by the first row (INFERENCE) |
 
 Before step 12 the three were 6.20 ms, 1.27 and 8.23 µs. With 50, 200 and 1,000 mixed bodies: 0.063, 0.311 and
 2.39 ms. Rapier and Box3D count in `f32`, we in `f64`.
@@ -31,7 +31,7 @@ Before step 12 the three were 6.20 ms, 1.27 and 8.23 µs. With 50, 200 and 1,000
 |---|---|---|
 | a | Take the measured numbers as the limits | 0.4 ms more of the 8 ms for a step: the plan's sum goes from 7.8 to about 8.2 ms (INFERENCE; the solver is not built, so its part is a guess too) |
 | b | Wait for Phase 15: SIMD and threads | nothing now. Threads: the mixed block in about 0.5 to 0.8 ms on this PC (INFERENCE). SIMD by hand needs `unsafe` or a new crate, so a decision of its own |
-| c | A little more plain work on the code | 0.1 to 0.2 ms (INFERENCE). Would just reach 2.0 ms, never 0.35 µs |
+| c | A little more plain work on the code | my work for a gain of 0.1 to 0.2 ms (INFERENCE): 2.2 or 2.3 ms are left, so neither limit is reached |
 | d | `f32` inside a pair, as the other two | the tolerances of `MATH.md` 6 made anew; less exact far from the origin; locked tests at risk. The gain was not measured |
 | e | Keep the points of pairs that hardly moved, as the other two do by default (1.0 to 1.7 ms for them with slow bodies) | it becomes state in the snapshot and the hash; against D-058, point 6; points up to 5 cm out of date |
 
@@ -74,7 +74,10 @@ Tests are `file::function` in `acceptance/tests/`. "57 seeds" is the section "Se
 
 ## The gate check
 
-It runs on the commit that has this line; the result is written here after it.
+**The first start, on 2ea765f, did not end:** the program that runs me stopped it in the debug acceptance tests,
+because the PC was low on memory. It has no result and is not counted. The tests are not what fills the memory:
+measured in two parts, the largest test program takes 0.22 GB. The second start runs on the commit that has this
+line; its result is written here after it.
 
 ## Seeds of my own
 
