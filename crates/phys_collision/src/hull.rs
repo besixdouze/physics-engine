@@ -32,14 +32,15 @@
 //! the vertices of a game's collision mesh and slow for a hundred thousand points; the
 //! builder runs when an asset is registered, never in the step.
 //!
-//! Memory: the asset has a fixed size (6,600 bytes) and is not on the heap. The builder's working lists
-//! are: two numbers for each point, and the faces of the surface so far. All of it is asked
-//! for through [`crate::room`], so a system without memory gets [`HullError::NoMemory`] and
-//! not the end of the process.
+//! Memory: the asset has a fixed size (6,608 bytes) and is not on the heap. The builder's
+//! working lists are: two numbers for each point, and the faces of the surface so far. All of
+//! it is asked for through [`crate::room`], so a system without memory gets
+//! [`HullError::NoMemory`] and not the end of the process.
 
 use crate::exact::{collinear, orient3d};
 use crate::faces::{Faces, reaches};
 use crate::room::{NoMemory, filled, push};
+use crate::vector::{larger, length, wide};
 use phys_math::Vec3;
 use phys_math::fnv::Fnv1a;
 use phys_math::mass::{self, MassError, Solid};
@@ -91,6 +92,8 @@ pub struct HullAsset {
     faces: Faces,
     /// How far the hull reaches along the normal of each face, from its own origin.
     reaches: [f64; MAX_HULL_TRIANGLES],
+    /// The largest distance of a corner from the hull's own origin.
+    radius: f64,
     unit: Solid,
     content_hash: u64,
 }
@@ -159,6 +162,9 @@ impl HullAsset {
             triangle_count: triangle_count as u8,
             reaches: reaches(&faces, corner_points),
             faces,
+            radius: corner_points
+                .iter()
+                .fold(0.0, |most, p| larger(most, length(wide(*p)))),
             unit,
             content_hash: content_hash(points),
         })
@@ -183,6 +189,11 @@ impl HullAsset {
     /// The largest `n . x` over the hull for the normal `n` of each face.
     pub(crate) fn reaches(&self) -> &[f64] {
         &self.reaches[..self.faces.normals().len()]
+    }
+
+    /// The largest distance of a corner from the hull's own origin.
+    pub(crate) fn radius(&self) -> f64 {
+        self.radius
     }
 
     /// Mass, centre and inertia of the hull at density 1 kg/m^3, in the frame of the

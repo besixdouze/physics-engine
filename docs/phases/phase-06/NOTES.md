@@ -13,7 +13,8 @@
 | Step | State |
 |---|---|
 | First: the rule for commit messages, `docs/COMMIT-MAP.md`, D-059, `MATH.md` 6.7 | done, 1ef8048. All 220 pairs of commits have the same tree and subject (script, RUN) |
-| 1 faces and edges of a hull and a box | done: `faces.rs`, seven own tests; an asset has 6,600 bytes (1,264 before); the content hash is unchanged. f0db4ce, and the commit after it: f0db4ce was pushed with one failing test, because it named a size that I had worked out and not measured |
+| 1 faces and edges of a hull and a box | done: `faces.rs`, seven own tests; an asset has 6,600 bytes (1,264 before); the content hash is unchanged. f0db4ce, and the commit after it: f0db4ce was pushed with one failing test, because it named a size that I had worked out and not measured. (Step 2 added one number: 6,608 bytes) |
+| 2 what is refused, the closed forms, the distance search, `distance` | done: `narrow/pair.rs`, `narrow/closest.rs`. `at_06_05_closest_points` passes. In the crate: 9,600 pairs of all kinds whose answers prove themselves by a parting plane (15 rounds at the most). `at_06_03_bad_numbers_are_refused` calls all four functions, so it waits for step 7; the distance part of it is a unit test in the crate until then |
 
 ## Refused commands
 

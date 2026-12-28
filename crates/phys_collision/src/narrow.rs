@@ -2,8 +2,8 @@
 //! the distance of two shapes, how deep they overlap, the contact points between them, and
 //! where a moving shape first touches another.
 //!
-//! **Signatures only** (Phase 6 plan run and plan fix run). Every body is `unimplemented!()`;
-//! the build run writes them.
+//! - `pair.rs`: two shapes in the frame of the first, and what is refused;
+//! - `closest.rs`: the closest points.
 //!
 //! Every function here is a pure function of its arguments. What it gives does not depend on an
 //! earlier call, so there is nothing to save, to hash or to restore. The counts of
@@ -22,9 +22,17 @@
 //!
 //! Such a pair is never "apart", never a contact, and never a panic.
 
+mod closest;
+mod pair;
+#[cfg(test)]
+mod tests;
+
 use crate::bounds::Frame;
 use crate::hull::HullAsset;
 use crate::shape::Geometry;
+use crate::vector::{along, narrow, scaled};
+use closest::{Ended, closest};
+use pair::{Pair, TOUCH};
 use phys_math::Vec3;
 
 /// The most points a contact has (`MATH.md` 6.6).
@@ -172,8 +180,40 @@ pub fn distance(
     hulls: &[HullAsset],
     hits: &mut LimitHits,
 ) -> Result<Distance, PairError> {
-    let _ = (a, b, hulls, hits);
-    unimplemented!()
+    let pair = Pair::new(a, b, 0.0, hulls, hits)?;
+    let found = closest(&pair, hits);
+    let gap = found.distance - pair.a.radius - pair.b.radius;
+    // A gap that is too small for an `f32` is none, too. A search that stopped at its limit says
+    // "overlapping" if the radii reach over what it found: the true distance is no larger.
+    let none = gap <= TOUCH * pair.size || gap as f32 <= 0.0;
+    let status = match found.ended {
+        Ended::Touching => DistanceStatus::Overlapping,
+        _ if none => DistanceStatus::Overlapping,
+        Ended::Apart => DistanceStatus::Separated,
+        Ended::AtTheLimit => DistanceStatus::IterationLimit,
+    };
+    if status == DistanceStatus::Overlapping {
+        return Ok(Distance {
+            status,
+            distance: 0.0,
+            on_a: narrow(found.on_a),
+            on_b: narrow(found.on_b),
+            iterations: found.rounds,
+        });
+    }
+    // From the cores out to the surfaces, along the line between the two points.
+    let to_a = scaled(found.from_b, 1.0 / found.distance);
+    Ok(Distance {
+        status,
+        distance: gap as f32,
+        on_a: narrow(along(found.on_a, to_a, -pair.a.radius)),
+        on_b: narrow(along(
+            found.on_b,
+            pair.between.turn_back(to_a),
+            pair.b.radius,
+        )),
+        iterations: found.rounds,
+    })
 }
 
 /// The least depth of two shapes that touch or overlap, over every direction (`MATH.md` 6.4 and
