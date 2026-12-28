@@ -93,6 +93,16 @@ fn name_of(key: KeyCode) -> Option<&'static str> {
         KeyCode::F5 => "F5",
         KeyCode::F6 => "F6",
         KeyCode::F7 => "F7",
+        KeyCode::F8 => "F8",
+        KeyCode::F9 => "F9",
+        KeyCode::F10 => "F10",
+        KeyCode::F11 => "F11",
+        KeyCode::F12 => "F12",
+        KeyCode::KeyG => "G",
+        KeyCode::ArrowLeft => "LEFT",
+        KeyCode::ArrowRight => "RIGHT",
+        KeyCode::ArrowUp => "UP",
+        KeyCode::ArrowDown => "DOWN",
         _ => return None,
     })
 }
@@ -220,8 +230,8 @@ impl App {
             .filter(|_| down)
             .and_then(|name| COMMANDS.iter().find(|command| command.key == name));
         if let Some(command) = command {
-            // Only the single step goes on while its key is held.
-            if !event.repeat || command.action == Action::Step {
+            // Only the single step and the arrow go on while their key is held.
+            if !event.repeat || matches!(command.action, Action::Step | Action::Move(_)) {
                 self.viewer.perform(command.action);
             }
         }
@@ -391,6 +401,16 @@ mod tests {
             KeyCode::F5,
             KeyCode::F6,
             KeyCode::F7,
+            KeyCode::F8,
+            KeyCode::F9,
+            KeyCode::F10,
+            KeyCode::F11,
+            KeyCode::F12,
+            KeyCode::KeyG,
+            KeyCode::ArrowLeft,
+            KeyCode::ArrowRight,
+            KeyCode::ArrowUp,
+            KeyCode::ArrowDown,
         ];
         for command in &COMMANDS {
             let keys = letters

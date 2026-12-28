@@ -9,14 +9,17 @@
 //!
 //! **What Phase 4 adds** (`docs/phases/phase-04/PLAN.md`): the broad-phase with the
 //! candidate pairs of every step, capacities that can be reserved, ray casts and overlap
-//! tests, and the world bound. **Nothing collides yet:** a pair says that two shapes may
-//! touch, and nothing acts on it. There is no narrow-phase and no solver. Those are
-//! Phases 5 to 8.
+//! tests, and the world bound. A pair says that two shapes may touch, and nothing acts on it.
 //!
 //! **What Phase 5 adds** (`docs/phases/phase-05/PLAN.md`): handles as bits and the walk
 //! over the body slots, for the C interface; the mass a host sets (`World::set_body_mass`);
 //! and `OutOfMemory`: every call that takes memory asks for it and can be refused, and then
 //! nothing has changed (`room.rs`).
+//!
+//! **What Phase 6 adds** (`docs/phases/phase-06/PLAN.md`): `overlap` takes a capsule and a hull as
+//! its volume; the trees are arranged anew in every tenth tick; and `World::debug_contacts` shows
+//! where shapes touch, computed by `phys_collision::contact`. **Bodies still pass through each
+//! other:** no step uses a contact before the solver of Phase 8.
 //!
 //! Core crate: it forbids `unsafe` code, and the `clippy.toml` next to its `Cargo.toml` is an
 //! unchanged copy of `tools/gate/core-clippy.toml`. The gate checks both.
@@ -26,6 +29,7 @@
 mod body;
 mod broadphase;
 mod config;
+mod contacts;
 mod error;
 mod host;
 mod query;
@@ -40,8 +44,10 @@ pub use body::{
 };
 pub use broadphase::{ShapeAabb, ShapePair};
 pub use config::{Capacities, WorldConfig};
+pub use contacts::DebugContact;
 pub use error::{CapacityKind, PhysError};
 pub use host::{FixedStep, FrameTicks};
+pub use phys_collision::{Contact, ContactPoint, MAX_CONTACT_POINTS};
 pub use phys_math::mass::MassProperties;
 pub use phys_math::{Aabb, Mat3, Quat, Vec3};
 pub use query::{QueryFilter, Ray, RayHit};

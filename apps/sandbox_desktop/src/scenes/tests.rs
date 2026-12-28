@@ -402,6 +402,268 @@ fn s7_the_marks_are_where_the_text_says() {
     );
 }
 
+fn contacts(stage: &mut Stage) -> Vec<DebugContact> {
+    stage.read_contacts();
+    assert_eq!(stage.message, "");
+    stage.contacts.clone()
+}
+
+/// The IDs of the points of a contact, sorted.
+fn ids(found: &DebugContact) -> Vec<u32> {
+    let points = &found.contact.points[..found.contact.count as usize];
+    let mut ids: Vec<u32> = points.iter().map(|point| point.feature).collect();
+    ids.sort_unstable();
+    ids
+}
+
+fn places(found: &DebugContact) -> &[Vec3] {
+    &found.places[..found.contact.count as usize]
+}
+
+fn near(a: Vec3, b: Vec3, by: f32) -> bool {
+    (a - b).length() < by
+}
+
+/// A contact is there from this gap on: `MATH.md` 6.1. An `f64` in the engine.
+const MARGIN: f32 = phys_collision::SPECULATIVE_MARGIN as f32;
+
+/// S8: each pair has its dots exactly while the gap is under the margin, so many as the text says,
+/// on the surface of the left shape, with the normal to the right and always the same IDs.
+#[test]
+fn s8_every_pair_has_its_dots_while_the_shapes_are_near_each_other() {
+    let mut stage = opened("s8");
+    let mut names: Vec<Option<Vec<u32>>> = vec![None; s8_pairs::PAIRS.len()];
+    for tick in 1..=2 * s8_pairs::WAY {
+        stage.one_tick_of_time();
+        let way = if tick <= s8_pairs::WAY {
+            tick
+        } else {
+            2 * s8_pairs::WAY - tick
+        };
+        // 0.1 m/s for so many ticks of 1/60 s.
+        let gap = s8_pairs::GAP - 0.1 * way as f32 / 60.0;
+        if (gap - MARGIN).abs() < 1e-3 {
+            continue;
+        }
+        let found = contacts(&mut stage);
+        assert_eq!(found.len(), if gap < MARGIN { 10 } else { 0 }, "{tick}");
+        for found in &found {
+            let at = stage.things.iter().position(|t| t.shape == found.pair.a);
+            let number = at.expect("a shape of the scene") / 2;
+            let (_, _, name, dots) = s8_pairs::PAIRS[number];
+            assert_eq!(stage.things[2 * number + 1].shape, found.pair.b, "{name}");
+            assert_eq!(found.contact.count, dots, "{name} at tick {tick}");
+            let right = Vec3::new(1.0, 0.0, 0.0);
+            assert!(near(found.contact.normal, right, 1e-3), "{name}");
+            for (place, point) in places(found).iter().zip(found.contact.points) {
+                let surface = s8_pairs::middle(number).x;
+                assert!((place.x - surface).abs() < 1e-4, "{name} {place:?}");
+                assert!((point.separation - gap).abs() < 1e-3, "{name} {gap}");
+            }
+            let first = names[number].get_or_insert_with(|| ids(found));
+            assert_eq!(*first, ids(found), "{name} at tick {tick}");
+        }
+    }
+    assert!(names.iter().all(Option::is_some));
+}
+
+/// S9: the dots are the corners of the box that are nearer to the floor than the margin: four, then
+/// the two of the edge, then the one it stands on. The normal stays upright, and a dot that stays
+/// keeps its ID.
+#[test]
+fn s9_the_dots_are_the_low_corners_and_a_dot_that_stays_keeps_its_id() {
+    for turned in [false, true] {
+        let mut stage = opened("s9");
+        if turned {
+            press(&mut stage, "s9");
+        }
+        let mut before: Option<Vec<u32>> = None;
+        let mut seen = [0u32; 5];
+        let way: u64 = s9_rocking::PARTS.iter().sum();
+        for tick in 0..2 * way {
+            stage.one_tick_of_time();
+            let (rotation, height) = s9_rocking::rocking(tick, turned);
+            let corners = [0, 1, 2, 3, 4, 5, 6, 7].map(|k: u32| {
+                let side = |bit: u32| if k >> bit & 1 == 0 { -0.5 } else { 0.5 };
+                rotation.rotate(Vec3::new(side(0), side(1), side(2))) + Vec3::new(0.0, height, 0.0)
+            });
+            let found = contacts(&mut stage);
+            assert_eq!(found.len(), 1);
+            let up = Vec3::new(0.0, 1.0, 0.0);
+            assert!(near(found[0].contact.normal, up, 1e-4), "tick {tick}");
+            if corners.iter().any(|c| (c.y - MARGIN).abs() < 1e-5) {
+                before = None;
+                continue;
+            }
+            let low = corners.iter().filter(|c| c.y < MARGIN).count();
+            assert_eq!(found[0].contact.count as usize, low, "tick {tick}");
+            seen[low] += 1;
+            for place in places(&found[0]) {
+                let under = |c: &Vec3| near(Vec3::new(c.x, 0.0, c.z), *place, 1e-4);
+                assert!(corners.iter().any(under), "tick {tick}: {place:?}");
+            }
+            let now = ids(&found[0]);
+            if let Some(before) = &before {
+                let (few, many) = if now.len() < before.len() {
+                    (&now, before)
+                } else {
+                    (before, &now)
+                };
+                assert!(few.iter().all(|id| many.contains(id)), "tick {tick}");
+            }
+            before = Some(now);
+        }
+        assert!(seen[4] > 100 && seen[2] > 100 && seen[1] > 100, "{seen:?}");
+        assert_eq!(seen[0] + seen[3], 0);
+    }
+}
+
+/// S10: out there a place has steps of 0.24 mm. So the far half has the same dots as the near one but
+/// for that, and where it has one more or one less, that one is as near to the margin.
+#[test]
+fn s10_the_far_half_has_the_dots_of_the_near_one() {
+    const STEPS: f32 = 6e-4;
+    let mut stage = opened("s10");
+    let [near_floor, far_floor] = [0, 4].map(|k| stage.things[k].shape);
+    let mut compared = 0;
+    for tick in 0..1260 {
+        stage.one_tick_of_time();
+        let all = contacts(&mut stage);
+        let of = |floor: ShapeHandle| -> Vec<DebugContact> {
+            all.iter().filter(|c| c.pair.a == floor).copied().collect()
+        };
+        let (here, there) = (of(near_floor), of(far_floor));
+        assert_eq!((here.len(), there.len()), (3, 3), "tick {tick}");
+        for (here, there) in here.iter().zip(&there) {
+            assert!(near(here.contact.normal, there.contact.normal, 1e-4));
+            let listed = |found: &DebugContact, k: usize| {
+                let anchor = narrow(s10_far::ANCHORS[k]);
+                let points = found.contact.points.iter().zip(found.places);
+                let points = points.take(found.contact.count as usize);
+                points
+                    .map(|(point, at)| (point.feature, point.separation, at - anchor))
+                    .collect::<Vec<_>>()
+            };
+            let (here, there) = (listed(here, 0), listed(there, 1));
+            for (some, others) in [(&here, &there), (&there, &here)] {
+                for (id, separation, at) in some {
+                    match others.iter().find(|(other, _, _)| other == id) {
+                        Some((_, _, other)) => {
+                            assert!(near(*at, *other, STEPS), "tick {tick}: {at:?} {other:?}");
+                            compared += 1;
+                        }
+                        None => assert!(*separation > MARGIN - STEPS, "tick {tick}: {id}"),
+                    }
+                }
+            }
+        }
+    }
+    assert!(compared > 10_000, "{compared}");
+}
+
+/// S11: the dots of each pair, and what its text says about the line.
+#[test]
+fn s11_the_hard_pairs_have_the_dots_and_the_lines_of_their_texts() {
+    let mut stage = opened("s11");
+    let up = Vec3::new(0.0, 1.0, 0.0);
+    let dots = [1, 4, 4, 4, 1, 4];
+    for (number, case) in s11_hard::cases().iter().enumerate() {
+        assert_eq!(stage.variant.says, case.says);
+        let found = contacts(&mut stage);
+        assert_eq!(found.len(), 1, "{}", case.says);
+        let found = found[0];
+        assert_eq!(found.contact.count, dots[number], "{}", case.says);
+        let normal = found.contact.normal;
+        let points = &found.contact.points[..dots[number] as usize];
+        let all = |gap: f32| points.iter().all(|p| (p.separation - gap).abs() < 1e-5);
+        match number {
+            // Across both needles: at right angles to their long axes.
+            0 => {
+                for rotation in [case.still.1, case.free.1] {
+                    let along = rotation.rotate(Vec3::new(1.0, 0.0, 0.0));
+                    assert!(normal.dot(along).abs() < 1e-5);
+                }
+                assert!(normal.z > 0.99 && all(0.005), "{found:?}");
+            }
+            1 => assert!(near(normal, up, 1e-5) && all(0.005), "{found:?}"),
+            // The lower edge goes from -0.8 to 0.8 along Z, the upper one from -0.4 to 1.2. The pose
+            // is in `f32`: each edge is up to about 1e-7 m beside its place, and over a gap of
+            // 5 mm that turns the shortest line by up to 4e-5.
+            4 => {
+                assert!(near(normal, up, 5e-5) && all(0.005), "{found:?}");
+                let at = found.places[0];
+                assert!(at.x.abs() < 1e-5 && (-0.4..=0.8).contains(&at.z), "{at:?}");
+            }
+            2 => assert!(near(normal, up, 1e-5) && all(0.0), "{found:?}"),
+            // The shortest way out is 0.7 m to the right.
+            3 => {
+                assert!(near(normal, Vec3::new(1.0, 0.0, 0.0), 1e-5));
+                assert!(points.iter().any(|p| (p.separation + 0.7).abs() < 1e-5));
+                assert!(points.iter().all(|p| p.separation > -0.7 - 1e-5));
+            }
+            _ => {
+                assert!(near(normal, up, 1e-5) && all(-0.001), "{found:?}");
+                let hexagon = &hull_points()[3][..6];
+                let has_a_dot = |corner: &&Vec3| {
+                    let floor = Vec3::new(corner.x, 0.1, corner.z);
+                    places(&found).iter().any(|at| near(*at, floor, 1e-4))
+                };
+                assert_eq!(hexagon.iter().filter(has_a_dot).count(), 4);
+            }
+        }
+        press(&mut stage, "s11");
+    }
+    assert_eq!(stage.variant.number, 0, "round and round");
+    assert_eq!(stage.world.in_use(CapacityKind::Bodies), 2);
+}
+
+/// S12: at the height of the bare wall every cast of the row stops before it, each shape at one
+/// distance; no cast that starts within the wall's height ends behind it; and the copy touches what
+/// the panel says it touches.
+#[test]
+fn s12_no_cast_goes_through_the_thin_wall() {
+    let mut stage = opened("s12");
+    let wall = stage.things[0].shape;
+    let [wall_x, wall_top] = s12_casts::WALL_AT;
+    let face = wall_x - s12_casts::WALL;
+    for _ in 0..4 {
+        stage.refresh();
+        let caster = stage.caster.as_ref().expect("the scene casts");
+        assert_eq!(caster.error, None);
+        let bare: Vec<Vec3> = caster
+            .row
+            .iter()
+            .copied()
+            .filter(|at| at.y > -0.01 && at.y < 0.46)
+            .collect();
+        assert_eq!(bare.len(), 10, "0.00, 0.05, ... 0.45");
+        for at in &bare {
+            assert!(at.x < face && (at.x - bare[0].x).abs() < 1e-4, "{bare:?}");
+        }
+        let starts = (-ROW_HALF..=ROW_HALF).map(|step| step as f32 * caster::ROW_STEP);
+        let level = |y: f32| caster.row.iter().find(|at| (at.y - y).abs() < 1e-3);
+        for y in starts.filter(|y| y.abs() < wall_top) {
+            assert!(level(y).expect("it meets something").x < face, "{y}");
+        }
+
+        let touch = caster.found.expect("the arrow points at the wall");
+        assert_eq!(touch.shape, wall);
+        assert!(near(touch.normal, Vec3::new(1.0, 0.0, 0.0), 1e-4));
+        assert!((touch.at.x - bare[0].x).abs() < 1e-4);
+        let point = touch.point.expect("it touches");
+        assert!((point.x - face).abs() < 1e-4, "{point:?}");
+        assert!((touch.at.x - caster.from.x - touch.distance).abs() < 1e-4);
+        press(&mut stage, "s12");
+    }
+    // The arrow moves, and over everything there is nothing to meet.
+    let before = stage.caster.as_ref().expect("the scene casts").from;
+    stage.move_arrow(-1.0, 60.0);
+    stage.refresh();
+    let caster = stage.caster.as_ref().expect("the scene casts");
+    assert!(near(caster.from, before + Vec3::new(-0.05, 3.0, 0.0), 1e-5));
+    assert_eq!((&caster.found, &caster.error), (&None, &None));
+}
+
 /// The checklist's item 6: the panel's numbers.
 #[test]
 fn awake_and_asleep_are_counted_by_body() {

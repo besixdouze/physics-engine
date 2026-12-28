@@ -1,9 +1,11 @@
-//! `sandbox_desktop`: the debug viewer (`docs/phases/phase-04/PLAN.md` sections 6 and 7).
+//! `sandbox_desktop`: the debug viewer (`docs/phases/phase-04/PLAN.md` sections 6 and 7, and
+//! section 7 of the PLAN.md of each later phase that adds scenes).
 //!
 //! It shows what the engine does, and **it has no physics code of its own**: the world is
 //! stepped through `phys_world::FixedStep` and `World::step()`, a click is
-//! `World::ray_cast`, the boxes are `World::debug_aabbs`, the pairs `World::debug_pairs`,
-//! and a body is changed only with the commands a game has.
+//! `World::ray_cast`, the boxes are `World::debug_aabbs`, the pairs `World::debug_pairs`, the
+//! contacts `World::debug_contacts`, a cast is `phys_collision::cast` (the world has none of its
+//! own yet), and a body is changed only with the commands a game has.
 //!
 //! ```text
 //! sandbox_desktop [scene]                          a window
@@ -112,9 +114,9 @@ mod tests {
             assert_eq!(twice[0], twice[1], "the same run twice");
             assert!(twice[0].starts_with(scene.key));
         }
-        assert!(check("s8", &[]).is_err());
+        assert!(check("s13", &[]).is_err());
         assert!(check("s1", &["dance"]).is_err());
         assert!(run(&["--what"]).is_err());
-        assert!(list().contains("S7"));
+        assert!(list().contains("S12"));
     }
 }

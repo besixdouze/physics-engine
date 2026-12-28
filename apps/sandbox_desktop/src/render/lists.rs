@@ -2,7 +2,7 @@
 //! list that is not empty. Nothing here needs a window or a graphics device.
 
 use crate::camera::{V3, sub};
-use crate::scenes::{ProbeKind, Stage, Thing};
+use crate::scenes::{ProbeKind, Stage, Thing, seen};
 use phys_world::{BodyType, Quat, ShapeHandle, ShapeKind, Vec3};
 
 /// One copy of a mesh: where its three unit axes go, where its origin is **relative to the
@@ -42,13 +42,14 @@ impl MeshId {
 pub struct Show {
     pub boxes: bool,
     pub pairs: bool,
+    pub contacts: bool,
 }
 
 #[derive(Debug, Default)]
 pub struct Lists {
     /// By [`MeshId`].
     pub solid: Vec<Vec<Instance>>,
-    /// The volume of the probe, which one can look through.
+    /// What one can look through: the volume of the probe, and the shapes of the scenes about contacts.
     pub glass: Vec<Vec<Instance>>,
     pub wire_boxes: Vec<Instance>,
     pub lines: Vec<Instance>,
@@ -109,6 +110,19 @@ const IN_A_PAIR: [f32; 3] = [1.0, 0.55, 0.1];
 const ALONE: [f32; 3] = [0.25, 0.6, 0.6];
 const PAIR_LINE: [f32; 3] = [1.0, 0.95, 0.2];
 const WHITE: [f32; 3] = [1.0, 1.0, 1.0];
+/// How much of a shape of glass one sees.
+const GLASS: f32 = 0.32;
+
+/// The colour of a contact point: the same ID always has the same one. Two IDs may look alike, but
+/// numbers that follow each other lie far apart on the circle of colours (they are multiplied by
+/// 2^32 over the golden ratio).
+fn colour_of_id(id: u32) -> [f32; 3] {
+    let turn = (id.wrapping_mul(0x9e37_79b9) >> 8) as f32 / (1u32 << 24) as f32;
+    [0.0, 1.0 / 3.0, 2.0 / 3.0].map(|shift| {
+        let part = (((turn + shift).fract() * 6.0 - 3.0).abs() - 1.0).clamp(0.0, 1.0);
+        0.2 + 0.8 * part
+    })
+}
 
 /// Static bodies are grey, kinematic ones blue, dynamic ones have a colour for each kind.
 fn colour_of(thing: &Thing) -> [f32; 3] {
@@ -136,6 +150,8 @@ struct Place {
 struct Writer<'a> {
     lists: &'a mut Lists,
     eye: V3,
+    /// See `Stage::far`.
+    far: V3,
 }
 
 /// An instance from its axes, as the columns of a matrix, and its origin.
@@ -152,7 +168,16 @@ impl Writer<'_> {
     fn turned(&self, place: Place, sizes: [f32; 3], colour: [f32; 4]) -> Instance {
         let m = place.rotation.to_mat3();
         let axes = [0, 1, 2].map(|k| m.cols[k].scale(sizes[k]));
-        instance(axes, sub(place.at, self.eye), colour)
+        instance(axes, sub(seen(place.at, self.far), self.eye), colour)
+    }
+
+    fn ball(&mut self, at: Vec3, radius: f32, colour: [f32; 3]) {
+        let place = Place {
+            at: wide(at),
+            rotation: Quat::IDENTITY,
+        };
+        let [r, g, b] = colour;
+        self.shape(&ShapeKind::Sphere { radius }, place, [r, g, b, 1.0]);
     }
 
     /// The instances of one shape that stands at `place`.
@@ -208,7 +233,7 @@ impl Writer<'_> {
     fn line(&mut self, from: Vec3, to: Vec3, colour: [f32; 3]) {
         let [r, g, b] = colour;
         let along = [to - from, Vec3::ZERO, Vec3::ZERO];
-        let start = sub(wide(from), self.eye);
+        let start = sub(seen(wide(from), self.far), self.eye);
         self.lists
             .lines
             .push(instance(along, start, [r, g, b, 1.0]));
@@ -225,7 +250,12 @@ pub fn fill(lists: &mut Lists, stage: &Stage, show: Show, eye: V3) {
     lists.glass.resize(meshes, Vec::new());
     lists.wire_boxes.clear();
     lists.lines.clear();
-    let mut writer = Writer { lists, eye };
+    let mut writer = Writer {
+        lists,
+        eye,
+        far: stage.far,
+    };
+    let alpha = if stage.see_through { GLASS } else { 1.0 };
 
     for thing in &stage.things {
         // A body that a restore took away has no state.
@@ -248,7 +278,7 @@ pub fn fill(lists: &mut Lists, stage: &Stage, show: Show, eye: V3) {
             colour = colour.map(|part| 0.5 + part * 0.5);
         }
         let [r, g, b] = colour;
-        writer.shape(&thing.desc.kind, place, [r, g, b, 1.0]);
+        writer.shape(&thing.desc.kind, place, [r, g, b, alpha]);
     }
 
     let middle = |aabb: &phys_world::Aabb| (aabb.min + aabb.max).scale(0.5);
@@ -285,14 +315,53 @@ pub fn fill(lists: &mut Lists, stage: &Stage, show: Show, eye: V3) {
         writer.line(guide.from, guide.to, guide.colour);
     }
     for mark in &stage.trail {
-        let place = Place {
-            at: wide(*mark),
-            rotation: Quat::IDENTITY,
-        };
-        let ball = ShapeKind::Sphere { radius: 0.06 };
-        writer.shape(&ball, place, [0.95, 0.95, 0.95, 1.0]);
+        writer.ball(*mark, 0.06, [0.95, 0.95, 0.95]);
     }
+    if show.contacts {
+        draw_contacts(&mut writer, stage);
+    }
+    draw_caster(&mut writer, stage);
     draw_probe(&mut writer, stage);
+}
+
+/// A ball at each contact point, on the first shape of the pair, and the normal as a line from it.
+fn draw_contacts(writer: &mut Writer, stage: &Stage) {
+    for found in &stage.contacts {
+        let normal = found.contact.normal.scale(stage.variant.normal);
+        let points = &found.contact.points[..found.contact.count as usize];
+        for (point, at) in points.iter().zip(found.places) {
+            let colour = colour_of_id(point.feature);
+            writer.ball(at, stage.variant.dot, colour);
+            writer.line(at, at + normal, colour);
+        }
+    }
+}
+
+/// The shape that is cast at the tail of its arrow, the arrow, a pale copy at the first touch, and
+/// a small ball for each cast of the row that met something.
+fn draw_caster(writer: &mut Writer, stage: &Stage) {
+    let Some(caster) = &stage.caster else { return };
+    let kind = caster.kind(stage.variant.number);
+    let place = |at: Vec3| Place {
+        at: wide(at),
+        rotation: caster.rotation,
+    };
+    writer.shape(kind, place(caster.from), [0.4, 0.75, 0.95, 1.0]);
+    let tip = caster.from + caster.motion;
+    writer.line(caster.from, tip, WHITE);
+    let back = caster.motion.scale(-0.03);
+    for side in [Vec3::new(0.0, 0.1, 0.0), Vec3::new(0.0, -0.1, 0.0)] {
+        writer.line(tip, tip + back + side, WHITE);
+    }
+    if let Some(touch) = &caster.found {
+        writer.shape(kind, place(touch.at), [0.75, 0.92, 1.0, 0.55]);
+        let at = touch.point.unwrap_or(touch.at);
+        writer.ball(at, 0.03, PAIR_LINE);
+        writer.line(at, at + touch.normal.scale(0.5), PAIR_LINE);
+    }
+    for at in &caster.row {
+        writer.ball(*at, 0.012, WHITE);
+    }
 }
 
 fn draw_probe(writer: &mut Writer, stage: &Stage) {
@@ -310,12 +379,7 @@ fn draw_probe(writer: &mut Writer, stage: &Stage) {
                 writer.line(ray.origin, end, WHITE);
             }
             if let Some(hit) = probe.nearest {
-                let place = Place {
-                    at: wide(hit.point),
-                    rotation: Quat::IDENTITY,
-                };
-                let ball = ShapeKind::Sphere { radius: 0.04 };
-                writer.shape(&ball, place, [1.0, 1.0, 1.0, 1.0]);
+                writer.ball(hit.point, 0.04, WHITE);
                 writer.line(hit.point, hit.point + hit.normal.scale(0.6), WHITE);
             }
         }
@@ -337,6 +401,7 @@ mod tests {
     const ALL: Show = Show {
         boxes: true,
         pairs: true,
+        contacts: true,
     };
 
     fn opened(key: &str) -> Stage {
@@ -373,6 +438,7 @@ mod tests {
             let show = Show {
                 boxes: true,
                 pairs: false,
+                contacts: false,
             };
             fill(&mut lists, &stage, show, [0.0; 3]);
             assert_eq!(lists.solid[0].len(), count as usize);
@@ -451,6 +517,7 @@ mod tests {
         let mut writer = Writer {
             lists: &mut lists,
             eye: [0.0; 3],
+            far: [0.0; 3],
         };
         let kind = ShapeKind::Capsule {
             half_height: 2.0,
@@ -476,6 +543,7 @@ mod tests {
             let mut stage = (scene.build)().expect("the scene builds");
             stage.one_tick_of_time();
             stage.refresh();
+            stage.read_contacts();
             let mut lists = Lists::default();
             fill(&mut lists, &stage, ALL, [0.0; 3]);
             let meshes = MeshId::FIXED + stage.hulls.len();

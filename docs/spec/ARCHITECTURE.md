@@ -278,7 +278,8 @@ World::read_image(bytes: &[u8], assets: &AssetTable, limits: &Capacities) -> Res
 // Debug (read only; never needed for correctness)
 world.debug_pairs(out: &mut [ShapePair]) -> Result<u32, PhysError>
 world.debug_aabbs(out: &mut [ShapeAabb]) -> Result<u32, PhysError>
-world.debug_contacts() / debug_islands() / debug_joint_errors() / counters()       // later
+world.debug_contacts(out: &mut [DebugContact]) -> Result<usize, PhysError>
+world.debug_islands() / debug_joint_errors() / counters()       // later
 ```
 
 - Every function that can fail returns `Result`. Nothing in the public API panics on bad
@@ -401,6 +402,17 @@ world.debug_contacts() / debug_islands() / debug_joint_errors() / counters()    
   - `World::reserve`, `capacity`, `in_use`, `rebuild_broadphase`, `debug_pairs`,
     `debug_aabbs`, and `World::out_of_range_bodies` (section 4.2).
   - `World::shift_origin` is not in Phase 4: section 4.2.
+- **Phase 6: `World::debug_contacts`** (D-057 point 3, D-059; unit tests in `phys_world`,
+  `contacts/tests.rs`). No step uses a contact before the solver of Phase 8, so this is a view and
+  nothing else: it is made anew at every call and changes nothing.
+  - **It is about now, not about the last step** (`debug_pairs` is about the last step). It has the
+    contacts of the pairs that stage 1 of the next step will find, in ascending key order. So it
+    answers before the first step, after a command and after a restore; and a pair of two bodies that
+    rest or sleep, or of a disabled one, has none.
+  - The shape with the lower index is always the first of the pair (`MATH.md` 6.7).
+  - A buffer that is too small: `BufferTooSmall` with the count. What is in the buffer then must not
+    be used. No pair is left out in silence, and the capacity for pairs does not limit it.
+  - It takes memory for its lists while it runs, and can be refused with `OutOfMemory`.
 - `StepReport` carries counters: pairs, manifolds, awake bodies, sweeps, iteration-limit
   hits, retired slots.
 - The host's fixed-step loop (accumulate frame time, run whole ticks, at most `N` per
@@ -428,14 +440,15 @@ One enum, with fixed numbers that the C ABI reuses (`FFI.md` 3).
 | 12 | `Panic` | a Rust panic was caught at the boundary (FFI) |
 | 13 | `FpEnvironment` | the calling thread's float settings would change results (FFI) |
 | 14 | `Unsupported` | valid request this build cannot do |
-| 15 | `OutOfMemory` | the system gave no memory; nothing changed. Since Phase 5 (D-048 point 4; `docs/phases/phase-05/PLAN.md` section 7) every Rust call that takes memory can return it: `World::new`, `World::reserve`, `World::read_image`, `register_hull` of a world and of an asset table, `World::save_rollback`. `World::step` takes none. Test: AT-05-05 |
+| 15 | `OutOfMemory` | the system gave no memory; nothing changed. Since Phase 5 (D-048 point 4; `docs/phases/phase-05/PLAN.md` section 7) every Rust call that takes memory can return it: `World::new`, `World::reserve`, `World::read_image`, `register_hull` of a world and of an asset table, `World::save_rollback`; since Phase 6 `World::debug_contacts`, which no test refuses memory to yet. `World::step` takes none. Test: AT-05-05 |
 
 Where the code returns `Unsupported` (`docs/DECISIONS.md` D-038 i and D-039; the Phase 4
 calls: D-046, finding m6 of the gate review):
 - `step` at tick `u64::MAX` (the tick counter does not wrap);
 - a force, a torque or an impulse on a dynamic body with no mass (section 6);
+- `debug_contacts` with two shapes so large that no `f32` holds how far they reach together;
 - **one case that cannot happen:** a walk through the broad-phase trees that runs out of its
-  room, in `step`, `ray_cast`, `ray_cast_all` and `overlap`. No tree is higher than 34 and a
+  room, in `step`, `ray_cast`, `ray_cast_all`, `overlap` and `debug_contacts`. No tree is higher than 34 and a
   walk has room for 64 (the reasoning is at the top of `phys_collision`, `tree.rs`). The call
   would be refused, and no pair or hit left out in silence. Code 14 alone would not tell a
   host which of these cases it met. A later change of the trees that loses the bound on
@@ -456,7 +469,7 @@ call puts it into one of these lists in the same run.
 
 | A poisoned world | Calls |
 |---|---|
-| answers `WorldPoisoned` and changes nothing | `step`, `state_hash`, `write_image`, `save_rollback`, `register_hull`; the create and destroy calls: `create_body`, `destroy_body`, `create_shape`, `destroy_shape`; every setter and command: `set_body_state`, `set_body_type`, `set_gravity_scale`, `set_damping`, `set_enabled`, `set_asleep`, `set_shape_material`, `apply_force`, `apply_impulse`, `apply_torque`; Phase 4: `reserve`, `rebuild_broadphase`, `ray_cast`, `ray_cast_all`, `overlap` |
+| answers `WorldPoisoned` and changes nothing | `step`, `state_hash`, `write_image`, `save_rollback`, `register_hull`; the create and destroy calls: `create_body`, `destroy_body`, `create_shape`, `destroy_shape`; every setter and command: `set_body_state`, `set_body_type`, `set_gravity_scale`, `set_damping`, `set_enabled`, `set_asleep`, `set_shape_material`, `apply_force`, `apply_impulse`, `apply_torque`; Phase 4: `reserve`, `rebuild_broadphase`, `ray_cast`, `ray_cast_all`, `overlap`; Phase 6: `debug_contacts` (it computes, and does not only copy; `contacts::tests::a_poisoned_world_shows_no_contacts`) |
 | still answers (read-only copies; the numbers may be non-finite and must not be trusted) | `body_state`, `body_mass_properties`, `tick`, `config`, `substep_seconds`; Phase 4: `capacity`, `in_use`, `out_of_range_bodies`, `debug_pairs`, `debug_aabbs` |
 | is made usable again by | `restore_rollback` with a snapshot the world can take; a restore that is refused leaves it poisoned |
 | can always be | destroyed (in Rust: dropped) |

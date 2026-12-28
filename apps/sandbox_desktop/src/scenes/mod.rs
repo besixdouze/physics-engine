@@ -5,6 +5,10 @@
 //! `World`, and a body is changed only with the commands a game has. The stage needs no
 //! window, so the tests and `--check` run the very scenes the window shows.
 
+mod caster;
+mod s10_far;
+mod s11_hard;
+mod s12_casts;
 mod s1_falling;
 mod s2_sizes;
 mod s3_queries;
@@ -12,17 +16,21 @@ mod s4_capacity;
 mod s5_restore;
 mod s6_bound;
 mod s7_kinematic;
+mod s8_pairs;
+mod s9_rocking;
 
-use crate::camera::{Camera, V3};
+use crate::camera::{Camera, V3, add};
+pub use caster::{Caster, ROW_HALF};
 use phys_collision::HullAsset;
 use phys_world::{
-    AssetTable, BodyDesc, BodyHandle, BodyState, BodyType, CapacityKind, FixedStep, PhysError,
-    Quat, QueryFilter, Ray, RayHit, RollbackSnapshot, ShapeAabb, ShapeDesc, ShapeHandle, ShapeKind,
-    ShapePair, StepReport, Vec3, WakeMode, World, WorldConfig,
+    AssetTable, BodyDesc, BodyHandle, BodyState, BodyType, CapacityKind, DebugContact, FixedStep,
+    PhysError, Quat, QueryFilter, Ray, RayHit, RollbackSnapshot, ShapeAabb, ShapeDesc, ShapeHandle,
+    ShapeKind, ShapePair, StepReport, Vec3, WakeMode, World, WorldConfig,
 };
 use std::time::{Duration, Instant};
 
-/// One scene and what its panel says. The texts are the list of PLAN.md section 7.
+/// One scene and what its panel says. The texts are the lists of PLAN.md section 7 of Phase 4 (S1 to
+/// S7) and of Phase 6 (S8 to S12).
 pub struct Scene {
     /// How it is named on the command line.
     pub key: &'static str,
@@ -40,7 +48,7 @@ pub struct Scene {
 /// A button of one scene only: its words, and what it does.
 pub type Button = (&'static str, fn(&mut Stage));
 
-pub static SCENES: [&Scene; 7] = [
+pub static SCENES: [&Scene; 12] = [
     &s1_falling::SCENE,
     &s2_sizes::SCENE,
     &s3_queries::SCENE,
@@ -48,14 +56,25 @@ pub static SCENES: [&Scene; 7] = [
     &s5_restore::SCENE,
     &s6_bound::SCENE,
     &s7_kinematic::SCENE,
+    &s8_pairs::SCENE,
+    &s9_rocking::SCENE,
+    &s10_far::SCENE,
+    &s11_hard::SCENE,
+    &s12_casts::SCENE,
 ];
+
+/// What is farther than this from the origin on an axis can be shown elsewhere: [`Stage::far`].
+const FAR: f64 = 2000.0;
 
 /// The most ticks one frame runs: the proposal of `ARCHITECTURE.md` section 6.
 const MAX_TICKS_PER_FRAME: u32 = 4;
 
-/// The points of the three hulls the scenes use: a wedge, a cut gem and a rough stone. The
-/// asset ID of each is its place in this list plus one.
-pub fn hull_points() -> [Vec<Vec3>; 3] {
+/// How many of the hulls a spawn chooses from. The fourth is for S11 alone.
+const SPAWNED_HULLS: u64 = 3;
+
+/// The points of the hulls the scenes use: a wedge, a cut gem, a rough stone and a six-sided
+/// prism. The asset ID of each is its place in this list plus one.
+pub fn hull_points() -> [Vec<Vec3>; 4] {
     let points = |list: &[[f32; 3]]| list.iter().map(|p| Vec3::new(p[0], p[1], p[2])).collect();
     [
         points(&[
@@ -88,6 +107,21 @@ pub fn hull_points() -> [Vec<Vec3>; 3] {
             [0.3, 0.1, -0.35],
             [-0.3, -0.2, 0.3],
             [0.35, -0.25, -0.1],
+        ]),
+        // 0.43301 is half of the root of 3 times the radius of 0.5.
+        points(&[
+            [0.5, -0.3, 0.0],
+            [0.25, -0.3, 0.43301],
+            [-0.25, -0.3, 0.43301],
+            [-0.5, -0.3, 0.0],
+            [-0.25, -0.3, -0.43301],
+            [0.25, -0.3, -0.43301],
+            [0.5, 0.3, 0.0],
+            [0.25, 0.3, 0.43301],
+            [-0.25, 0.3, 0.43301],
+            [-0.5, 0.3, 0.0],
+            [-0.25, 0.3, -0.43301],
+            [0.25, 0.3, -0.43301],
         ]),
     ]
 }
@@ -156,7 +190,7 @@ impl Kind {
             },
             // A hull has the size its points have.
             Kind::Hull => ShapeKind::Hull {
-                asset: 1 + dice.next() % hull_points().len() as u64,
+                asset: 1 + dice.next() % SPAWNED_HULLS,
             },
         }
     }
@@ -186,6 +220,8 @@ pub struct Save {
     rollback: RollbackSnapshot,
     image: Vec<u8>,
     things: Vec<Thing>,
+    watched: Vec<(&'static str, BodyHandle)>,
+    variant: Variant,
     selected: Option<BodyHandle>,
     pub tick: u64,
     /// What the first run from here gave at each tick, the save itself first.
@@ -239,6 +275,20 @@ pub struct Guide {
     pub colour: [f32; 3],
 }
 
+/// Which of its variants a scene shows, and what the picture of it needs. It belongs to the state of
+/// the scene: a save keeps it, a restore brings it back.
+#[derive(Clone, Copy, Debug)]
+pub struct Variant {
+    pub number: u32,
+    /// What the panel says about it.
+    pub says: &'static str,
+    /// Where the camera goes when this variant is chosen. `None`: it stays where it is.
+    pub camera: Option<Camera>,
+    /// The radius of a contact point in the picture and the length of its normal, metres.
+    pub dot: f32,
+    pub normal: f32,
+}
+
 /// A scene that runs.
 pub struct Stage {
     pub world: World,
@@ -265,6 +315,9 @@ pub struct Stage {
     pub boxes: Vec<ShapeAabb>,
     /// Every shape that is in a pair, sorted.
     paired: Vec<ShapeHandle>,
+    /// `World::debug_contacts`, read again by `read_contacts`. They are those of the poses that are
+    /// drawn, so not of the pairs above, which the last tick began with.
+    pub contacts: Vec<DebugContact>,
     /// What the last button did.
     pub message: String,
     pub selected: Option<BodyHandle>,
@@ -282,11 +335,30 @@ pub struct Stage {
     pub follow: bool,
     /// Whether the scene opens with the boxes and the pairs drawn.
     pub show_boxes: bool,
+    /// Whether it opens with the contacts drawn.
+    pub show_contacts: bool,
+    /// The shapes are drawn as glass, so that one sees the contact points inside them.
+    pub see_through: bool,
+    pub variant: Variant,
+    /// What the picture adds to the place of everything that is more than [`FAR`] from the origin,
+    /// so that two far places stand side by side. A click does not know of it: what is shown
+    /// elsewhere cannot be selected.
+    pub far: V3,
+    pub caster: Option<Caster>,
     dice: Dice,
 }
 
+/// The place in the picture of something in the world: see [`Stage::far`].
+pub fn seen(at: V3, far: V3) -> V3 {
+    if at.iter().any(|x| x.abs() > FAR) {
+        add(at, far)
+    } else {
+        at
+    }
+}
+
 impl Stage {
-    /// An empty world with the three hulls registered.
+    /// An empty world with the hulls registered.
     fn new(config: &WorldConfig, camera: Camera) -> Result<Stage, PhysError> {
         let mut world = World::new(config)?;
         let mut assets = AssetTable::new(config.capacities.assets)?;
@@ -311,6 +383,7 @@ impl Stage {
             pairs: Vec::new(),
             boxes: Vec::new(),
             paired: Vec::new(),
+            contacts: Vec::new(),
             message: String::new(),
             selected: None,
             watched: Vec::new(),
@@ -334,8 +407,31 @@ impl Stage {
             camera,
             follow: false,
             show_boxes: false,
+            show_contacts: false,
+            see_through: false,
+            variant: Variant {
+                number: 0,
+                says: "",
+                camera: None,
+                dot: 0.035,
+                normal: 0.35,
+            },
+            far: [0.0; 3],
+            caster: None,
             dice: Dice(0x5eed),
         })
+    }
+
+    /// A stage to look at contacts on: no gravity, the contacts drawn, the shapes of glass.
+    fn for_contacts(camera: Camera) -> Result<Stage, PhysError> {
+        let config = WorldConfig {
+            gravity: Vec3::ZERO,
+            ..WorldConfig::default()
+        };
+        let mut stage = Stage::new(&config, camera)?;
+        stage.show_contacts = true;
+        stage.see_through = true;
+        Ok(stage)
     }
 
     /// One body with its shapes. If a shape is refused, the body goes again: nothing half
@@ -451,6 +547,21 @@ impl Stage {
             .extend(self.pairs.iter().flat_map(|pair| [pair.a, pair.b]));
         self.paired.sort_unstable();
         self.paired.dedup();
+        self.cast_again();
+    }
+
+    /// Asks the world for its contacts as it stands now. It costs what the contacts of a step will
+    /// cost, so the viewer asks only while they are shown.
+    pub fn read_contacts(&mut self) {
+        let mut answer = self.world.debug_contacts(&mut self.contacts);
+        if let Err(PhysError::BufferTooSmall { needed }) = answer {
+            self.contacts.resize(needed as usize, DebugContact::NONE);
+            answer = self.world.debug_contacts(&mut self.contacts);
+        }
+        if let Err(error) = &answer {
+            self.message = format!("debug_contacts was refused: {error:?}");
+        }
+        self.contacts.truncate(answer.unwrap_or(0));
     }
 
     /// Whether a shape is in a pair of the last step.
@@ -477,11 +588,11 @@ impl Stage {
         (awake, asleep)
     }
 
-    /// Where a body is, for the camera.
+    /// Where a body is, for the camera and the labels: its place in the picture.
     pub fn place_of(&self, body: BodyHandle) -> Option<V3> {
         let state = self.world.body_state(body).ok()?;
         let p = state.position;
-        Some([p.x, p.y, p.z].map(f64::from))
+        Some(seen([p.x, p.y, p.z].map(f64::from), self.far))
     }
 
     // ---- What the user does ----------------------------------------------------------------
@@ -701,6 +812,8 @@ impl Stage {
             rollback,
             image,
             things: self.things.clone(),
+            watched: self.watched.clone(),
+            variant: self.variant,
             selected: self.selected,
             tick: self.world.tick(),
             first_run: vec![first],
@@ -730,6 +843,8 @@ impl Stage {
         }
         save.touched = false;
         self.things.clone_from(&save.things);
+        self.watched.clone_from(&save.watched);
+        self.variant = save.variant;
         self.selected = save.selected;
         self.report = None;
         self.refused = None;
@@ -782,6 +897,35 @@ fn grid(corner: Vec3, u: Vec3, v: Vec3, cells: [u32; 2], colour: [f32; 3]) -> Ve
         }
     }
     lines
+}
+
+/// A shape of this kind with everything else as it is by default.
+fn shape_of(kind: ShapeKind) -> ShapeDesc {
+    ShapeDesc {
+        kind,
+        ..ShapeDesc::default()
+    }
+}
+
+/// The rotation by `angle` radians about an axis of length 1.
+fn turned_about(axis: Vec3, angle: f32) -> Quat {
+    let (sin, cos) = (0.5 * angle).sin_cos();
+    Quat {
+        x: axis.x * sin,
+        y: axis.y * sin,
+        z: axis.z * sin,
+        w: cos,
+    }
+}
+
+/// Puts a body somewhere and leaves it at rest: what the scenes do whose bodies follow a plan.
+fn put_at(stage: &mut Stage, body: BodyHandle, at: Vec3, turn: Quat) -> Result<(), PhysError> {
+    let mut state = stage.world.body_state(body)?;
+    state.position = at;
+    state.rotation = turn;
+    state.linear_velocity = Vec3::ZERO;
+    state.angular_velocity = Vec3::ZERO;
+    set_state(stage, body, &state)
 }
 
 /// Gives a body a new place or velocity and leaves its sleep flag: what the scripts use.

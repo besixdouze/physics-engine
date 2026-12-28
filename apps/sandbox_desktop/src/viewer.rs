@@ -21,6 +21,7 @@ pub enum Action {
     Step,
     Boxes,
     Pairs,
+    Contacts,
     Follow,
     Choose(Kind),
     Spawn,
@@ -35,6 +36,17 @@ pub enum Action {
     Reserve,
     /// The scene's own button.
     Button,
+    /// Moves the arrow of a cast by one step.
+    Move(Way),
+}
+
+/// Where an arrow key points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    Left,
+    Right,
+    Up,
+    Down,
 }
 
 /// One command: its key, its word for a script on the command line, and its button.
@@ -59,12 +71,13 @@ const fn command(
     }
 }
 
-pub static COMMANDS: [Command; 28] = [
+pub static COMMANDS: [Command; 38] = [
     command(Action::Pause, "SPACE", "pause", "Pause"),
     command(Action::Step, "N", "step", "One tick"),
     command(Action::Restart, "R", "restart", "Start again"),
     command(Action::Boxes, "B", "boxes", "Boxes"),
     command(Action::Pairs, "P", "pairs", "Pair lines"),
+    command(Action::Contacts, "G", "contacts", "Contacts"),
     command(Action::Follow, "F", "follow", "Follow the selected body"),
     command(Action::Choose(Kind::Sphere), "1", "sphere", "Sphere"),
     command(Action::Choose(Kind::Box), "2", "box", "Box"),
@@ -88,6 +101,15 @@ pub static COMMANDS: [Command; 28] = [
     command(Action::Open(4), "F5", "s5", "S5"),
     command(Action::Open(5), "F6", "s6", "S6"),
     command(Action::Open(6), "F7", "s7", "S7"),
+    command(Action::Open(7), "F8", "s8", "S8"),
+    command(Action::Open(8), "F9", "s9", "S9"),
+    command(Action::Open(9), "F10", "s10", "S10"),
+    command(Action::Open(10), "F11", "s11", "S11"),
+    command(Action::Open(11), "F12", "s12", "S12"),
+    command(Action::Move(Way::Left), "LEFT", "left", "Arrow: left"),
+    command(Action::Move(Way::Right), "RIGHT", "right", "Arrow: right"),
+    command(Action::Move(Way::Up), "UP", "up", "Arrow: up"),
+    command(Action::Move(Way::Down), "DOWN", "down", "Arrow: down"),
 ];
 
 /// The command of an action.
@@ -122,6 +144,7 @@ impl Viewer {
             show: Show {
                 boxes: stage.show_boxes,
                 pairs: stage.show_boxes,
+                contacts: stage.show_contacts,
             },
             stage,
             kind: Kind::Sphere,
@@ -163,6 +186,9 @@ impl Viewer {
             }
         }
         self.stage.refresh();
+        if self.show.contacts {
+            self.stage.read_contacts();
+        }
         let ray = self.mouse_ray();
         self.stage.probe_with(ray);
     }
@@ -189,6 +215,7 @@ impl Viewer {
             Action::Step => self.stage.single_step(),
             Action::Boxes => self.show.boxes = !self.show.boxes,
             Action::Pairs => self.show.pairs = !self.show.pairs,
+            Action::Contacts => self.show.contacts = !self.show.contacts,
             Action::Follow => self.stage.follow = !self.stage.follow,
             Action::Choose(kind) => self.kind = kind,
             Action::Spawn => self.spawn(1),
@@ -204,17 +231,39 @@ impl Viewer {
             }
             Action::Hold => self.stage.probe.held = !self.stage.probe.held,
             Action::Save => self.stage.save_now(),
-            Action::Restore => self.stage.restore(false),
-            Action::RestoreImage => self.stage.restore(true),
+            Action::Restore => self.restore(false),
+            Action::RestoreImage => self.restore(true),
             Action::Rebuild => self.stage.rebuild(),
             Action::Reserve => self.stage.reserve(),
             Action::Button => {
                 if let Some((_, press)) = self.scene().button {
                     press(&mut self.stage);
+                    self.go_to_the_variant();
                 }
+            }
+            Action::Move(way) => {
+                let [right, up] = match way {
+                    Way::Left => [-1.0, 0.0],
+                    Way::Right => [1.0, 0.0],
+                    Way::Up => [0.0, 1.0],
+                    Way::Down => [0.0, -1.0],
+                };
+                self.stage.move_arrow(right, up);
             }
         }
         self.look();
+    }
+
+    fn restore(&mut self, from_image: bool) {
+        self.stage.restore(from_image);
+        self.go_to_the_variant();
+    }
+
+    /// The variants of a scene can be of very different size, so each has its own camera.
+    fn go_to_the_variant(&mut self) {
+        if let Some(camera) = self.stage.variant.camera {
+            self.camera = camera;
+        }
     }
 
     fn spawn(&mut self, count: u32) {

@@ -251,12 +251,46 @@ impl World {
         if self.tick.is_multiple_of(ARRANGE_EVERY) {
             self.arrange_trees();
         }
+        let room = self.config.capacities.pairs;
+        // The search reads the world and writes these two lists, so they are taken out of the world
+        // while it runs. An empty list takes no memory.
+        let mut motions = core::mem::take(&mut self.broad.motions);
+        let mut found = core::mem::take(&mut self.broad.found);
+        self.list_motions(&mut motions);
+        let count = self.list_pairs(&motions, room as usize, &mut found);
+        self.broad.motions = motions;
+        self.broad.found = found;
+        let count = count?;
+        if count > u64::from(room) {
+            return Err(PhysError::CapacityExceeded {
+                kind: CapacityKind::Pairs,
+                needed: u32::try_from(count).unwrap_or(u32::MAX),
+            });
+        }
+        Ok(())
+    }
+
+    /// The keys of the pairs that stage 1 of the next step will find, if nothing is changed before
+    /// it, ascending. For a debug view: it takes the memory for its lists each time, and no
+    /// capacity limits it.
+    pub(crate) fn pairs_now(&self) -> Result<Vec<u64>, PhysError> {
+        // At most one motion for each shape slot.
+        let mut motions = with_room(self.shapes.len())?;
+        self.list_motions(&mut motions);
+        let mut found = Vec::new();
+        let count = self.list_pairs(&motions, 0, &mut found)?;
+        let count = usize::try_from(count).map_err(|_| PhysError::OutOfMemory)?;
+        make_room(&mut found, count)?;
+        self.list_pairs(&motions, count, &mut found)?;
+        Ok(found)
+    }
+
+    /// The motion box of every shape of a moving kinematic body, in ascending shape index.
+    fn list_motions(&self, motions: &mut Vec<(u32, Aabb)>) {
         let seconds = f64::from(self.substep) * f64::from(self.config.substeps);
         let hulls = self.assets.hulls();
         let (shapes, hot, cold) = (&self.shapes[..], &self.hot[..], &self.cold[..]);
-        let broad = &mut self.broad;
-
-        broad.motions.clear();
+        motions.clear();
         for (slot, record) in shapes.iter().enumerate() {
             let Some(body) = hot.get(record.body as usize).filter(|_| record.in_use) else {
                 continue;
@@ -277,51 +311,59 @@ impl World {
                 .geometry
                 .motion_box(&at, &motion, hulls)
                 .unwrap_or(EVERYTHING);
-            broad.motions.push((slot as u32, way.outward()));
+            motions.push((slot as u32, way.outward()));
         }
+    }
 
-        broad.found.clear();
+    /// Writes the keys of the candidate pairs of the world as it stands (`MATH.md` 5.3), ascending,
+    /// as many as `room` says, and gives back how many there are, also when that is more.
+    fn list_pairs(
+        &self,
+        motions: &[(u32, Aabb)],
+        room: usize,
+        found: &mut Vec<u64>,
+    ) -> Result<u64, PhysError> {
+        let (shapes, hot, trees) = (&self.shapes[..], &self.hot[..], &self.broad.trees);
+        found.clear();
         let mut count = 0u64;
         for (slot, record) in shapes.iter().enumerate() {
             if !record.in_use || !asks(&hot[record.body as usize]) {
                 continue;
             }
             let shape = slot as u32;
-            let Some(own) = broad.trees.box_of(shape) else {
+            let Some(own) = trees.box_of(shape) else {
                 continue;
             };
-            let motion = motion_of(&broad.motions, shape).copied();
+            let motion = motion_of(motions, shape).copied();
             let mut asker = Asker {
                 shapes,
                 hot,
-                motions: &broad.motions,
+                motions,
                 shape,
                 body: record.body,
                 own,
                 motion,
                 around: motion.map_or(own, |m| own.join(&m)),
-                found: &mut broad.found,
-                room: self.config.capacities.pairs as usize,
+                found,
+                room,
                 count: &mut count,
             };
             for group in [Group::Static, Group::Moving] {
                 // The trees are never as deep as that (`phys_collision`, `tree.rs`). If
                 // one were, the step is refused and no pair is left out.
-                broad
-                    .trees
+                trees
                     .walk(group, &mut asker)
                     .map_err(|_| PhysError::Unsupported)?;
             }
         }
-        if count > u64::from(self.config.capacities.pairs) {
-            return Err(PhysError::CapacityExceeded {
-                kind: CapacityKind::Pairs,
-                needed: u32::try_from(count).unwrap_or(u32::MAX),
-            });
-        }
         // Every key is there once, so an unstable sort has one result. It sorts in place.
-        broad.found.sort_unstable();
-        Ok(())
+        found.sort_unstable();
+        Ok(count)
+    }
+
+    /// The handle of a shape slot in use.
+    pub(crate) fn shape_at(&self, slot: u32) -> ShapeHandle {
+        ShapeHandle::new(slot, self.shapes[slot as usize].generation)
     }
 
     /// Shows a visitor the shapes of one tree, for a query. The walk cannot run out of room

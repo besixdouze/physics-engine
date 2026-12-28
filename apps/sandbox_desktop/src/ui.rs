@@ -3,7 +3,7 @@
 
 use crate::camera::V3;
 use crate::render::DrawStats;
-use crate::scenes::{Kind, ProbeKind, SCENES, Scene, Stage};
+use crate::scenes::{Kind, ProbeKind, ROW_HALF, SCENES, Scene, Stage};
 use crate::viewer::{Action, Viewer, command_of};
 use egui::{Align2, Color32, FontId, RichText, Ui};
 use phys_world::{BodyHandle, CapacityKind, PhysError, ShapeHandle, Vec3};
@@ -71,6 +71,9 @@ fn tools(ui: &mut Ui, viewer: &mut Viewer, stats: DrawStats, pressed: &mut Vec<A
     {
         pressed.push(Action::Button);
     }
+    if !viewer.stage.variant.says.is_empty() {
+        ui.label(viewer.stage.variant.says);
+    }
     if matches!(
         viewer.stage.refused,
         Some(PhysError::CapacityExceeded { .. })
@@ -81,13 +84,16 @@ fn tools(ui: &mut Ui, viewer: &mut Viewer, stats: DrawStats, pressed: &mut Vec<A
         ui.label(RichText::new(&viewer.stage.message).strong());
     }
 
+    caster(ui, &viewer.stage);
+
     ui.separator();
-    numbers(ui, &viewer.stage, stats);
+    numbers(ui, &viewer.stage, viewer.show.contacts, stats);
 
     ui.separator();
     ui.horizontal_wrapped(|ui| {
         button(ui, Action::Boxes, Some(viewer.show.boxes), pressed);
         button(ui, Action::Pairs, Some(viewer.show.pairs), pressed);
+        button(ui, Action::Contacts, Some(viewer.show.contacts), pressed);
         button(ui, Action::Follow, Some(viewer.stage.follow), pressed);
     });
     ui.horizontal_wrapped(|ui| {
@@ -118,8 +124,34 @@ fn texts(ui: &mut Ui, scene: &Scene) {
     }
 }
 
-fn numbers(ui: &mut Ui, stage: &Stage, stats: DrawStats) {
+/// What a cast met first, and after how many metres.
+fn caster(ui: &mut Ui, stage: &Stage) {
+    let Some(caster) = &stage.caster else { return };
+    ui.separator();
+    match (&caster.error, &caster.found) {
+        (Some(error), _) => {
+            ui.colored_label(BAD, error);
+        }
+        (None, None) => {
+            ui.label("The cast meets nothing.");
+        }
+        (None, Some(touch)) => {
+            let shape = name_of(stage, touch.shape);
+            ui.monospace(format!("meets  {shape} after {:.4} m", touch.distance));
+            ui.monospace(format!("normal {}", three(touch.normal, 3)));
+        }
+    }
+    let row = 2 * ROW_HALF + 1;
+    ui.label(format!(
+        "of the row {} of {row} casts meet something",
+        caster.row.len()
+    ));
+}
+
+fn numbers(ui: &mut Ui, stage: &Stage, contacts: bool, stats: DrawStats) {
     let world = &stage.world;
+    let points = stage.contacts.iter().map(|found| found.contact.count);
+    let points: u32 = points.sum();
     let (awake, asleep) = stage.awake_and_asleep();
     let pairs = world.in_use(CapacityKind::Pairs);
     let room = world.capacity(CapacityKind::Pairs);
@@ -131,6 +163,14 @@ fn numbers(ui: &mut Ui, stage: &Stage, stats: DrawStats) {
         ("moved by the last tick", simulated.to_string()),
         ("shapes", world.in_use(CapacityKind::Shapes).to_string()),
         ("pairs (room)", format!("{pairs} ({room})")),
+        (
+            "contacts / points now",
+            if contacts {
+                format!("{} / {points}", stage.contacts.len())
+            } else {
+                "not asked".to_string()
+            },
+        ),
         ("outside the bound", world.out_of_range_bodies().to_string()),
         (
             "World::step()",
@@ -147,7 +187,8 @@ fn numbers(ui: &mut Ui, stage: &Stage, stats: DrawStats) {
             ui.end_row();
         }
     });
-    if stage.watched.is_empty() {
+    // A body without a name is only remembered by its scene.
+    if stage.watched.iter().all(|(name, _)| name.is_empty()) {
         return;
     }
     egui::Grid::new("watched").striped(true).show(ui, |ui| {
