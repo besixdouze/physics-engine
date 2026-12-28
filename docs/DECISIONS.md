@@ -5072,7 +5072,45 @@ is about the lab, not the engine.**
   casts anything yet.
 - What would make us change it: a measured cost of casts that matters (Phase 10 has the sweep, with a loop of
   its own).
-- Approved by user: **not yet.**
+- Approved by user: **yes (2026-12-28), D-061, point 1.**
+
+### D-061: D-060 yes; the measured speed is accepted, with new limits against getting slower; the two blocked tests are repaired and locked; K28 stays (2026-12-28)
+- Phase: 6 (gate review). The user's order of 2026-12-28, which opens the gate review. The review run recorded
+  it before it reviewed anything.
+- Decision (the user's; what the review run adds is marked "Run's reading"):
+  1. **D-060: yes.** The normal of a cast is the direction in which the shapes meet.
+  2. **The budget: the measured speed is accepted.** OVER BUDGET (K26) is decided and is no finding of the
+     gate review.
+     - **New limits against getting slower, on this PC, by the least time:** the mixed block 2.5 ms, a
+       touching pair of boxes 1.0 microseconds, a touching pair of 64-corner hulls 7 microseconds. They take
+       the place of the 2.0 ms, 0.35 and 20 microseconds of D-058, point 7.
+     - The whole step is weighed again at the end of Phase 8, when the solver is real.
+     - Threads come in Phase 15, and hand-written SIMD is decided there.
+     - Options c, d and e of the build run's report: no. (c: more plain work on the code now; d: `f32`
+       inside a pair; e: contact points kept between ticks.)
+  3. **BLOCKED 1 and 2: both tests were wrong.** They are repaired by `P06-blocked.patch`, applied and
+     locked by the user (commit 3dd3062; lock code 74591cdeb2cd, 112 files, 107 tests). The patch was
+     written outside this project by another Claude session, so the gate review checks it like any other
+     work.
+  4. **K28 stays a known limit until Phase 15:** a step with 100 or 200 bodies that fly apart takes 12% or
+     7% longer since the trees are arranged anew in every tenth tick (D-056).
+- Options considered: none by the run; these are the user's decisions. For 2 the build run had named five
+  options (`docs/phases/phase-06/NOTES.md`, "OVER BUDGET"), for 3 two for each test.
+- Why: the user's order.
+- Evidence: the order. For 2: `docs/benchmarks/BENCHMARKS.md` section 13, the build run's numbers, median and
+  least: 2.37 (2.21) ms, 0.92 (0.83) and 5.65 (5.38) microseconds. For 3: the diff of commit 3dd3062
+  against its parent b841168 (`p06_casts.rs` and `p06_pairs.rs`). **The file `P06-blocked.patch` is not in
+  the repository;** that diff is what was applied. The same commit applies `P06-ci-hashes.patch` to the CI
+  file. The lock code was printed by the gate check at the start of the review, and the lock record has 112
+  files and 107 tests.
+- What follows: `docs/STATUS.md`, rows K26 and K27. The gate review measures the three limits again and
+  checks the two repairs (`docs/phases/phase-06/P06-gate-REVIEW.md`).
+- Run's reading, for the user to correct: a later run that makes one of the three slower than its new limit,
+  by the least time on this PC, reports it at the top of its report, as D-058, point 7, asked for OVER
+  BUDGET. And the repair of each test is option a of its BLOCKED item in the build run's report.
+- What would make us change it: for 2, the weighing of the whole step at the end of Phase 8, and Phase 15.
+  For 3, a finding of the gate review on one of the two repairs.
+- Approved by user: **yes (2026-12-28), by the order itself.**
 
 ---
 
