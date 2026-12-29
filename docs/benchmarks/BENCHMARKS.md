@@ -1006,3 +1006,38 @@ repository):
 
 **Not run:** hulls of 16 and 32 corners as whole blocks; meshes (Phase 7); a real pile (Phase 9); a quiet PC; another
 machine; more than one thread.
+
+### 13.1 After the repair of M1 (2026-12-29)
+
+Where the search for the closest points has no proof, it runs again with 32 digits (D-062; `MATH.md` 6.3). Before:
+commit 852fad8, the code of the gate review. After: commit 6da4831. The three limits are those of D-061, point 2, by
+the least time. **All three hold.**
+
+| Median (least) | Limit, least | Before | **After** | Least time |
+|---|---|---|---|---|
+| **mixed block**, 10,628 pairs, ms | **2.5** | 2.281 (2.168) | **2.274 (2.188)** | +0.9% |
+| **one pair of boxes** with points, microseconds | **1.0** | 0.872 (0.831) | **0.860 (0.824)** | -0.9% |
+| **one pair of 64-corner hulls** with points, microseconds | **7** | 6.118 (5.304) | **5.609 (5.318)** | +0.3% |
+
+**How it was measured:** as in section 13, on the same block files, three sittings of both programs in turns, all kept,
+median of the three and the least time of all passes. Raw files: `raw/p06-2026-12-29-contacts-{before,after}-m1{,-2,-3}.csv`.
+Five sittings of both programs just before, not in the repository, gave the same: mixed 2.193 ms after and 2.168
+before, 0.826 and 0.833, 5.319 and 5.293 microseconds. The PC was not empty: some medians are 1.6 times the least time.
+
+**The cheapest pairs got slower, by about 10 nanoseconds each:** two spheres 84 instead of 74, two capsules 84 instead of
+73, a sphere and a capsule with points 89 instead of 79, a box and a capsule with points 491 instead of 458 (least
+times). None of the first three has a search at all. Why was not looked into; the other rows changed by less than 4%.
+
+**How often the second search runs, and what one costs** (a scratch program that counts, not in the repository):
+
+| | Searches | Second searches | One of them |
+|---|---|---|---|
+| mixed block | 2,385 | 1 (a box and a capsule) | 5 rounds, 4 to 6 microseconds |
+| block of hulls of 16 corners | 2,697 | 1 | 8 rounds, 20 microseconds, the only one and so with cold caches |
+| boxes; boxes turned; hulls of 32; hulls of 64 | 1,698; 883; 2,700; 2,700 | 0 | |
+| spheres; capsules | 0 | 0 | |
+| the pairs of AT-06-01 | 42,731 | 180 (0.4%) | 7 rounds, 11 microseconds on average, all processors busy |
+| the six test files of Phase 6 | 3,528,371 | 7,540 (0.2%) | 7 rounds, 14 microseconds on average, all processors busy |
+
+INFERENCE, not measured: if all 2,385 searches of the mixed block had to run again, at 11 microseconds each, the block
+would take about 28 ms and not 2.2. No block comes near that; a real pile is Phase 9.

@@ -301,7 +301,8 @@ systems of CI (Windows x86_64, Linux x86_64, macOS arm64), debug and release, in
   - **"Apart" is only said with a proof.** Where rounding hides it, the search runs once more with twice the
     digits. Held by unit tests of `phys_collision` with boxes, hulls and capsules of 0.3 mm to 100 m against
     each other, as thin as 1 to 1,000 (`apart_is_always_proven`,
-    `the_contacts_that_the_review_names_have_their_proof`).
+    `the_contacts_that_the_review_names_have_their_proof`). **Limit:** a few pairs that are some nanometres apart are
+    said to touch.
 - **Up to four contact points for a pair**, each with its place on both shapes, the gap there, and a
   number that says which corner or edges made it. Where two faces lie on each other the points
   cover at least 90% of what four corners can cover (`at_06_02_the_points_cover_the_contact`,
@@ -343,7 +344,8 @@ release build), medians:
   other, take 2.4 ms. A pair of boxes that touch takes 0.92 microseconds, a pair of hulls with 64 corners
   5.65. This was planned to be faster for the first two (2.0 ms and 0.35 microseconds). Since 2026-12-28 the
   measured speed is accepted, and these limits hold against getting slower, by the least time on this PC:
-  2.5 ms, 1.0 and 7 microseconds.
+  2.5 ms, 1.0 and 7 microseconds. Measured by it on 2026-12-29: 2.19 ms, 0.82 and 5.32 microseconds (section
+  13.1).
 - A step of 10,000 boxes that all overlap others takes 21.6 ms where it was 128 before, still too
   long for a game; with 1,000 such boxes 1.5 ms. With 100 bodies that fly apart a step takes 12%
   longer than before, with 200 bodies 7%.
