@@ -1,6 +1,6 @@
 # Math and algorithms
 
-Phase 1, written 2026-12-02 as a proposal, before there was any code. **What is built** (2026-12-28): sections 2
+Phase 1, written 2026-12-02 as a proposal, before there was any code. **What is built** (2026-12-29): sections 2
 to 4 (Phase 3), 5 (Phases 4 and 6), 6 for two convex shapes, 10.1 without moving kinematic bodies, and of 14
 the ray, the overlap and the cast of one shape at another (Phases 4 and 6). These sections were brought up to
 the code by the runs that built it. All others are still a plan.
@@ -43,7 +43,7 @@ All tolerances are named constants in one place in the code. Starting values [PR
 | `SLEEP_SPEED` | 0.05 m/s | sleep test | Box2D v3 body default (VERIFIED) |
 | `SLEEP_TIME` | 0.5 s | time below `SLEEP_SPEED` before sleep | own choice; Box2D's value was not found |
 | `GJK_MAX_ITER` | 32 | iteration limit | own choice |
-| `GJK_REL_EPS` | 1e-12 | GJK progress test, in `f64` | own choice; 1e-6 until D-058, when the sums became `f64` |
+| `GJK_REL_EPS` | 1e-12 | the proof that ends GJK (6.3): the same for its first search, in `f64`, and its second, with twice the digits | own choice; 1e-6 until D-058, when the sums became `f64` |
 | `EPA_MAX_ITER` | 96 | rounds of the expanding polytope (6.8) | own choice (D-058) |
 | `FACE_LEAN` | 1 degree | a normal that leans less from a face's normal gets the points of that face (6.5) | [PROPOSED] (D-058); to be settled in Phase 8 |
 | `TOI_MAX_ITER` | 20 | conservative advancement | own choice; check script J |
@@ -419,6 +419,39 @@ the origin (overlap), or after `GJK_MAX_ITER`. It returns closest points, distan
 status: `Separated`, `Overlapping`, or `IterationLimit`. The last is counted and handled
 by 6.9.
 
+**`Separated` needs the proof (D-062).** The proof is the first of the three ways out: no corner of `A - B` is
+nearer to the origin along the direction of the nearest point than that point is, to `GJK_REL_EPS`. There is
+no other way to `Separated`. Without the proof a round has found a corner that is not in the simplex, and the
+simplex with it is nearer to the origin. So in exact arithmetic the search always goes on until one of the
+three. In `f64` it does not: where the gap is small against the shapes, or one of them is a needle or a plate,
+the corner can be one that the simplex has, or the next simplex can be no nearer. Until D-062 the search ended
+there and said `Separated`, with normals up to 66 degrees off and casts that were late (finding M1 of the
+Phase 6 gate review).
+
+**The second search.** At either of these two places the same search runs again, from the start, with about 32
+digits: each number is the sum of two `f64` (`narrow/again.rs`, and `twofold.rs` for the arithmetic).
+- *Sources of the arithmetic,* opened and read (VERIFIED): T. J. Dekker, 1971 (with the product of Veltkamp);
+  J. R. Shewchuk, 1997 (with the sum of Knuth, whose own book was not opened); M. Joldes, J.-M. Muller and
+  V. Popescu, 2017, with a proven bound for each operation. Only `+ - * /` on `f64`, never a fused
+  multiply-add, no heap: the same bits everywhere.
+- *Everything in it has all the digits:* the corners of `A - B` (the shift and the rows of 6.1 are taken as
+  exact), which corner is the farthest (all are asked, ties as in 6.2), every sign, and the nearest point.
+  Chosen in `f64`, the farthest corner stalls the search again.
+- *It ends* with the proof, because the cores touch, or at `GJK_MAX_ITER`, flagged and counted as the first
+  search is (6.9). It has no fourth way out.
+- *The proof is the same,* 1e-12. In a trial outside this project 5 of 229,000 such searches could not reach it,
+  by rounding in the case of a triangle, and 1e-10 was offered for them. It is not needed: the nearest point of
+  a triangle is made here from its longest side and its height, and the height is made square to that side twice,
+  as the point on a side is.
+- *A pair whose first search has its proof gives the same bits as before D-062.* Compared with the old search,
+  both in one program: 3,528,371 searches in the six test files of Phase 6, and the blocks of the benchmark;
+  0 differ (RUN, Phase 6 fix run).
+- *How rare it is:* 7,540 of those 3,528,371; 180 of the 42,731 searches of AT-06-01; at most 1 in a block of
+  the benchmark. It takes some 7 rounds.
+- *How good the first proof is:* the `f64` numbers of the proof are good to some 4e-15 of the size of the pair, and
+  so is the proof. 14 of 1,000,000 hard pairs (6.10) were said to touch at a true distance of up to 7e-12 of
+  their size, where "touch" is meant to be 1e-12 (14).
+
 **The direction `v` of the next support comes from the simplex, not from the weighted sum of its
 corners:** for a triangle its normal times the distance of its plane, for a side the sum made square to
 it. The sum is off by the rounding of the corners, about 1e-15 m for corners metres away. Where the gap
@@ -589,16 +622,43 @@ unbounded loop (AT-06-03).
 
 | What | What the caller gets | Counted in |
 |---|---|---|
-| GJK at `GJK_MAX_ITER` | its last simplex's closest points: points of the two shapes, so the distance is never too small; `IterationLimit`, or `limit_hit` | `distance` |
+| GJK at `GJK_MAX_ITER`, in its first search or in its second (6.3) | its last simplex's closest points: points of the two shapes, so the distance is never too small; `IterationLimit`, or `limit_hit` | `distance` |
 | EPA at a limit, or its check fails | the result of SAT. No mark, because the answer is not worse | `fallback` |
 | a cast at `TOI_MAX_ITER` | `IterationLimit`, and a part of the motion up to which the shapes do not touch | `cast` |
 | a number that is no number (6.11) | `BadInput` | `bad_input` |
+
+That a second search was needed is not in the table: its answer has the proof, or it is the first row.
 
 **6.10 Degenerate cases covered by AT-06-01:** just touching (distance 0: `Overlapping`
 with depth 0); containment (6.8, and 6.4 for two boxes, find the nearest way out); parallel edges (6.4);
 needles and plates (aspect up to 50); size ratio up to 1e3; far from the origin: contact
 points are computed in the frame of body A and stored relative to each body's centre
 (the fix described by [Solver2D], VERIFIED in Phase 0).
+
+**What holds beyond the sizes of AT-06-01 (D-062).** Boxes, hulls and capsules of 0.3 mm to 100 m against each
+other, as thin as 1 to 1,000, with gaps of 1e-11 m to 1 cm and corners, edges and faces that meet, judged with
+numbers of 32 digits (unit tests in `narrow/again/tests.rs`; RUN with 1,000,000 pairs and 1,000,000 casts):
+- every `Separated` has its proof, and its distance is never above the true one by more than the proof allows; of
+  needles it can be less, by 1.1e-9 of the size at the most;
+- no pair that is apart by more than 1e-10 of its size is said to touch (the largest was 7e-12), and no search of
+  a pair stopped at its limit;
+- no hit is late. When the shapes touch they overlap along the normal of the hit by no more than 1e-3 of the
+  smaller one, or by less than 4e-6 of the larger one;
+- 124 of the 1,000,000 casts stopped at `TOI_MAX_ITER`, and said so.
+
+**Limits that were measured, and that stay:**
+- **A small shape thrown far.** Of casts of a 0.2 mm shape over 100 m, about 3 in 1,000 end at the 20 rounds
+  of `TOI_MAX_ITER`: `IterationLimit`, counted, with a part of the motion that is not late (RUN: 205 of 70,000
+  in the gate review and again in the fix run with the same seeds, 129 of 40,000 with a new one).
+- **Sizes of 10,000 to 1.** An `f32` normal is good to 6e-8, and the direction of a search to about 1e-6 rad. Over
+  a face of 100 m that is 0.1 mm, and the small shape may be 1 mm. So the direction is right, and along it the
+  small shape can be out by more than 0.1% of its own size, though by less than 4e-6 of the large one: 122 of
+  3,000,000 hard contacts, by 0.9% of its size at the most, and 103 of 880,000 hard casts, by 0.5% at the most
+  (RUN, Phase 6 fix run, with the oracle of the gate review, its seeds and a new one; the review had 83 of
+  2,000,000 and 87 of 560,000).
+- **Two long, thin capsules whose axes cross** within some 1e-11 of their size are taken as axes that touch, and
+  their direction is off by about 1e-5 rad. One pair of 3,000,000: 15 m and 7 m long, 2 cm thick; along the
+  direction given they overlap by 0.23 mm more than along the best one (RUN, Phase 6 fix run).
 
 **6.11 Numbers that are refused (D-058, F9).** `distance`, `penetration`, `contact` and `cast` look at
 their numbers before anything else. The answer is the named error `BadInput`, and
@@ -1869,7 +1929,8 @@ reached: where the shapes touch, or where the rounds end. (D-060. Until then the
 "Touch" is a distance of at most 1e-12 of the size of the pair, in `f64`: rounding, not a gap.
 - **A reported hit is never late.** The distance of two convex shapes on a straight path is convex in
   `t`, so its tangent reaches zero at the first touch or before it, and `t` never passes it. The
-  part is rounded down to an `f32`.
+  part is rounded down to an `f32`. This needs a distance and a direction that have their proof (6.3): without
+  it, until D-062, 3 of 560,000 hard casts were late, by up to 25 micrometres.
 - **It is early by at most `CAST_LEFT`, 1e-5 of the motion: 1 mm for a cast of 100 m**, 0.01 mm for a
   cast of 1 m. The second look proves that the touch is not farther. (The rounding to `f32` adds at
   most 6e-8 of the motion, 6 micrometres of the 100 m.) The rule is a part of the motion and not a

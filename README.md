@@ -123,7 +123,7 @@ And from phase 4 (reviewed by a second reviewer, approved on 2026-12-16):
 - **Queries.** `ray_cast` (the nearest hit), `ray_cast_all` (every hit, sorted) and `overlap`
   (every shape that a volume touches) test the real shapes: spheres, boxes, capsules
   and convex hulls. The volume of an `overlap` is a ball or a box; a capsule or a hull too since
-  phase 6, which is not through its gate yet. Compared with a test of every shape in double
+  phase 6, which is not approved yet. Compared with a test of every shape in double
   precision (`at_04_03_rays_equal_brute_force`, `at_04_03_overlaps_equal_brute_force`,
   `at_04_03_overlaps_of_capsules_and_hulls_equal_brute_force`). A wrong
   argument is an error and not an empty answer (`at_04_06_query_arguments`). **Limit:** a
@@ -280,10 +280,14 @@ Unity tests in the Unity editor 6000.3.9f1 on one Windows PC only. Still nothing
   2b2b7dd), at 1,000 bodies: the step 1.9 ms, the state hash 0.25 ms, restoring a rollback
   snapshot 0.055 ms, saving one 0.062 ms. A snapshot is 385,648 bytes now, 4 more for a body.
 
-## Built in phase 6, not yet through its gate
+## Built in phase 6, not approved yet
 
-Built on 2026-12-27 and 28. **No second reviewer has looked at this and it is not approved.** The
-tests named here passed on one Windows PC (x86_64), in a debug and in a release build.
+Built on 2026-12-27 and 28. A second reviewer examined it on 2026-12-28 and did not pass it: a search for the
+closest points could stop without its proof and still say "apart", in 6 of 2,000,000 hard pairs and 12
+of 560,000 hard casts, with a wrong direction or a hit that was late. That is repaired (2026-12-29); no
+one has reviewed the repair yet, and the phase is not approved. All 107 acceptance tests pass on the three
+systems of CI (Windows x86_64, Linux x86_64, macOS arm64), debug and release, in CI run 52377940427 on commit
+3dd3062, before the repair, and on one Windows PC after it.
 **It says where two shapes touch. Nothing uses it yet: bodies still pass through each other.**
 
 - **Four functions for every two of sphere, box, capsule and convex hull** (crate
@@ -294,6 +298,10 @@ tests named here passed on one Windows PC (x86_64), in a debug and in a release 
   within 0.01% plus 0.02 mm, the direction within half a degree
   (`at_06_01_every_pair_against_the_oracle`). The same holds up to 4,000 m from the origin, plus
   four steps of an `f32` there, about 1 mm (`at_06_04_far_from_the_origin`).
+  - **"Apart" is only said with a proof.** Where rounding hides it, the search runs once more with twice the
+    digits. Held by unit tests of `phys_collision` with boxes, hulls and capsules of 0.3 mm to 100 m against
+    each other, as thin as 1 to 1,000 (`apart_is_always_proven`,
+    `the_contacts_that_the_review_names_have_their_proof`).
 - **Up to four contact points for a pair**, each with its place on both shapes, the gap there, and a
   number that says which corner or edges made it. Where two faces lie on each other the points
   cover at least 90% of what four corners can cover (`at_06_02_the_points_cover_the_contact`,
@@ -305,16 +313,22 @@ tests named here passed on one Windows PC (x86_64), in a debug and in a release 
     (`at_06_06_ids_name_the_same_places_in_both_orders`).
 - **A cast of a moving shape**, which finds thin walls too: the first touch is never said to be
   late, and early by at most 0.001% of the way, 1 mm for 100 m (`at_06_05_casts`; 10,200 casts for
-  each two kinds). It also gives the direction in which the two meet (unit test
-  `the_normal_parts_the_shapes_at_the_touch`). **Limits:** the shape does not turn on its way, and
-  there is no world query for it yet.
+  each two kinds). It also gives the direction in which the two meet (unit tests
+  `the_normal_parts_the_shapes_at_the_touch` and `no_hit_is_late_and_its_normal_is_that_of_the_touch`; the
+  second also with needles, plates and sizes from 0.3 mm to 100 m). **Limits:** the shape does not turn on
+  its way, and there is no world query for it yet. A shape of 0.2 mm that is thrown 100 m stops at the limit of
+  the search in about 3 casts of 1,000; the answer then says so.
 - **A search that does not end says so.** Each search has a limit of rounds; at the limit the answer
-  is marked and counted, in a set of 1,002,000 hard pairs (`at_06_03_what_does_not_converge_says_so`).
+  is marked and counted, in a set of 1,002,000 hard pairs (`at_06_03_what_does_not_converge_says_so`), and
+  `World::debug_contacts` keeps the contact with its mark (`phys_world`
+  `a_contact_whose_search_stopped_at_its_limit_is_there_and_says_so`). **Limit:** a world does not count such
+  searches yet; only the four functions do.
   Numbers that no shape has are refused by name (`at_06_03_bad_numbers_are_refused`).
 - **No memory and nothing remembered:** the four functions allocate nothing
   (`e6_the_narrow_phase_allocates_nothing`) and give the same bits in two runs
-  (`at_03_09_same_hashes_run_against_run_on_the_pairs_of_phase_6`) and in a debug and a release
-  build. **Limit:** the three systems of CI were not compared for these functions yet.
+  (`at_03_09_same_hashes_run_against_run_on_the_pairs_of_phase_6`), in a debug and a release build, and
+  on the three systems of CI: six files of 193 lines, identical in CI run 52377940427, on commit 3dd3062.
+  **Limit:** wasm32 is built and never run.
 - **`World::debug_contacts`** gives the contacts of a world as it stands now, for looking at
   (`phys_world` `contacts::tests`). It takes memory while it runs and is not for every frame.
 - **The search trees are built anew in every tenth step**, so crowded worlds stay fast. No answer
@@ -323,16 +337,13 @@ tests named here passed on one Windows PC (x86_64), in a debug and in a release 
   tipped, the same pairs near and far from the origin, hard shapes, and casts
   (`cargo run --release --locked -p sandbox_desktop -- s8`, and so on to `s12`).
 
-**Two locked tests fail with this code**, and both are held to be faults of the tests. The case is
-in `docs/phases/phase-06/NOTES.md`, "BLOCKED"; the decision is not made. One
-(`at_06_01_a_capsule_with_no_cylinder_is_a_sphere`) fails always, the other
-(`at_06_06_a_cast_with_the_shapes_swapped`) with some seeds.
-
 **Measured on the same PC** (`docs/benchmarks/BENCHMARKS.md`, sections 12 and 13; one thread,
 release build), medians:
 - The contacts of 1,000 bodies of all four kinds, packed so densely that 10,628 pairs are near each
-  other, take 2.4 ms: more than the 2.0 ms planned for them. A pair of boxes that touch takes 0.92
-  microseconds (planned: 0.35), a pair of hulls with 64 corners 5.65 (planned: 20).
+  other, take 2.4 ms. A pair of boxes that touch takes 0.92 microseconds, a pair of hulls with 64 corners
+  5.65. This was planned to be faster for the first two (2.0 ms and 0.35 microseconds). Since 2026-12-28 the
+  measured speed is accepted, and these limits hold against getting slower, by the least time on this PC:
+  2.5 ms, 1.0 and 7 microseconds.
 - A step of 10,000 boxes that all overlap others takes 21.6 ms where it was 128 before, still too
   long for a game; with 1,000 such boxes 1.5 ms. With 100 bodies that fly apart a step takes 12%
   longer than before, with 200 bodies 7%.

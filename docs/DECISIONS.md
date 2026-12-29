@@ -5100,9 +5100,10 @@ is about the lab, not the engine.**
 - Evidence: the order. For 2: `docs/benchmarks/BENCHMARKS.md` section 13, the build run's numbers, median and
   least: 2.37 (2.21) ms, 0.92 (0.83) and 5.65 (5.38) microseconds. For 3: the diff of commit 3dd3062
   against its parent b841168 (`p06_casts.rs` and `p06_pairs.rs`). **The file `P06-blocked.patch` is not in
-  the repository;** that diff is what was applied. The same commit applies `P06-ci-hashes.patch` to the CI
-  file. The lock code was printed by the gate check at the start of the review, and the lock record has 112
-  files and 107 tests.
+  the repository;** that diff is what was applied. (Added 2026-12-29, finding m1 of the gate review: the content
+  of `P06-blocked.patch` is commit 3dd3062. To see it: `git diff 3dd3062~1 3dd3062 -- acceptance`.) The same
+  commit applies `P06-ci-hashes.patch` to the CI file. The lock code was printed by the gate check at the
+  start of the review, and the lock record has 112 files and 107 tests.
 - What follows: `docs/STATUS.md`, rows K26 and K27. The gate review measures the three limits again and
   checks the two repairs (`docs/phases/phase-06/P06-gate-REVIEW.md`).
 - Run's reading, for the user to correct: a later run that makes one of the three slower than its new limit,
