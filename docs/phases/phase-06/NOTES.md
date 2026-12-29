@@ -99,7 +99,7 @@ them before you lock it. They are at the head of the file.
 | G6.4 far away and large ratios, limits stated | `at_06_04_far_from_the_origin`; `MATH.md` 6.10 has the measured limits now | **MET** |
 | G6.5 casts and closest points | the four of `p06_casts`: pass. The review's oracle, 880,000 casts | **MET** |
 | E1 your outside gate | yours | **NOT RUN** |
-| E2 earlier tests, debug and release | "The checks" below | PENDING-E2 |
+| E2 earlier tests, debug and release | "The checks" below; gate check GREEN. CI: the closing message, because it runs on the last commit | MET on this PC |
 | E3 every criterion mapped | this table | MET |
 | E4 new state saved and restored | no state was added | MET |
 | E5 hashes on every platform | the same 193 lines as before this run, debug and release. CI: the closing message | MET on this PC; wasm32 is not run (K18) |
@@ -115,17 +115,24 @@ them before you lock it. They are at the head of the file.
 | Check | Result |
 |---|---|
 | acceptance tests, release | 107 of 107 pass |
-| acceptance tests, debug | PENDING-ACC-DEBUG |
+| acceptance tests, debug | 107 of 107 pass |
 | all other workspace tests | 410 of 410 pass, in debug and in release (397 before this run; the 13 new ones are for M1, m2 and m4) |
 | 20 new seeds, 620600 to 620619, on `p06_casts`, `_limits`, `_manifolds`, `_pairs`, `_queries`, `_rebuild`, release | 120 runs of a program, 380 of 380 tests pass |
-| hashes, debug against release | PENDING-HASHES |
+| hashes, debug against release | the same bytes in all four families (Phases 3 to 6; 193 lines for Phase 6), in my own runs and in those of the gate check |
 | **did the Phase 6 hashes change?** | **No.** The 193 lines are the same bytes as those that the code of 852fad8 writes; so are the files of phases 3, 4 and 5. So there are no pairs to name: in none of the pairs of `p06_determinism` does the second search change an answer |
 | S8 to S12 with `--picture`, eight pictures | the review's and mine are the same bytes for S8 (tick 300), S9, S10, S11 and S12. S8 at ticks 150 and 205 differs from the review's in the printed time of a step only; the code of 852fad8 writes the same bytes as mine |
 | no heap | `e6_the_narrow_phase_allocates_nothing` and the tests of the step (`p03_alloc`, `p04_alloc`, `p05` in the runs above) |
 | format, clippy with warnings as errors | clean |
 | wasm32 | `phys_wasm` (debug and release), `phys_collision`, `phys_world`, `phys_math` build. Nothing runs there (K18) |
-| gate check, `--phase 6 --type fix`, Unity closed | PENDING-GATE |
+| gate check, `python tools/gate/gate.py check --phase 6 --type fix`, Unity closed, on 6272a15 | **`VERDICT: GREEN`**, `[warn] 48 code markers to read`, `Lock code: 74591cdeb2cd`. It runs format, clippy, the workspace tests, the acceptance tests in debug and release, and the Unity tests |
 | CI | on the last commit: the closing message. The commits before it have `[skip ci]` |
+
+**The 48th marker is new and mine** (47 in the build run): "behaves differently under test", for
+`env::var("PHYS_WIDE_CASES")` in `narrow/again/tests.rs`. It is in a test module only; no engine code reads it. It makes the
+two wide unit tests longer. It cannot make them easy: with much fewer than 4,000 cases they fail, because each asks for
+more than 3,000 pairs apart or hits.
+
+After the gate check only this file and `STATUS.md` changed.
 
 ## Speed
 

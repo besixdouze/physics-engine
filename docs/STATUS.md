@@ -13,7 +13,7 @@
     new seeds show none. Pairs whose first search has its proof give the same bits (3,528,371 searches compared, 0
     differ), and **no hash of any phase changed**.
   - **The checks:** 107 locked tests and 410 workspace tests pass, debug and release, and the six Phase 6 files with 20
-    new seeds. The gate check and CI: NOTES.md and the closing message of the run.
+    new seeds. The gate check (`--phase 6 --type fix`): GREEN. CI: the closing message of the run.
   - **Speed** (least time, limits of D-061): 2.19 ms of 2.5, 0.82 microseconds of 1.0, 5.32 of 7. The mixed block is
     0.9% slower than before (`BENCHMARKS.md` 13.1).
   - **New, small, not repaired because no finding names them** (K31): a few pairs that are nanometres apart are said to
