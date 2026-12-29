@@ -5,9 +5,26 @@
 
 - Current phase: 6 (narrow-phase for convex shapes). Phase 5 is approved and tagged `phase-05-approved`
   (commit 735e41d).
-- **Last run: the Phase 6 gate review (2026-12-28)**, by Claude Fable 5.2, on your order, **D-061**. Its report
+- **Last run: the Phase 6 fix run after the gate review (2026-12-29)**, by Claude Opus 5.6, on your order, **D-062**.
+  Its report is `docs/phases/phase-06/NOTES.md`. **M1, m1, m2, m4 and m6 are repaired; m3 and m5 are in the Phase 8
+  list below.** No locked file was changed. Lock code 74591cdeb2cd, 112 files, 107 tests.
+  - **M1:** where the search for the closest points has no proof, it runs again from the start with 32 digits
+    (`MATH.md` 6.3). With the review's own oracle and its seeds the 6 contacts, 9 casts and 3 late casts are gone, and
+    new seeds show none. Pairs whose first search has its proof give the same bits (3,528,371 searches compared, 0
+    differ), and **no hash of any phase changed**.
+  - **The checks:** 107 locked tests and 410 workspace tests pass, debug and release, and the six Phase 6 files with 20
+    new seeds. The gate check and CI: NOTES.md and the closing message of the run.
+  - **Speed** (least time, limits of D-061): 2.19 ms of 2.5, 0.82 microseconds of 1.0, 5.32 of 7. The mixed block is
+    0.9% slower than before (`BENCHMARKS.md` 13.1).
+  - **New, small, not repaired because no finding names them** (K31): a few pairs that are nanometres apart are said to
+    touch, and two long crossing capsules had a direction 1e-5 rad off. The old code does the same.
+  - **`P06-wide.patch` waits for the tests of Phase 7.** It is not applied.
+  - **Next, yours:** the questions in NOTES.md (first: is the stated limit enough for the false touches?), whether the
+    reviewer looks at this run (E9 is not met: the review said FAIL), the outside gate, approval.
+- Before it: the Phase 6 **gate review** (2026-12-28), by Claude Fable 5.2, on your order, **D-061**. Its report
   is `docs/phases/phase-06/P06-gate-REVIEW.md`. **Verdict: FAIL, no blocker, one major finding.** No engine
-  code, no test and no locked file was changed. Lock code 74591cdeb2cd, 112 files, 107 tests.
+  code, no test and no locked file was changed. **What follows is the state at its end; the fix run above has
+  repaired M1 and the minor findings but m3 and m5.**
   - **M1, major:** the search for the closest points can stop without its proof and still say "apart"
     (`narrow/closest.rs`). No flag, no counter. 6 contacts of 2,000,000 with a normal 0.9 to 30 degrees off (sizes
     of 10,000 to 1 and more); 9 casts of 560,000 with a normal that does not part the shapes, up to 66 degrees
@@ -26,10 +43,8 @@
   - **Minor:** four sentences of README.md are out of date since D-061; `MATH.md` 6.3 does not name the fourth
     way out; `ARCHITECTURE.md` step row 2 against `MATH.md` 6.7; the world drops the limit counters; frames set
     by hand are not checked as rotations.
-  - **Next, yours:** a fix run for M1 and the documents (the review file names the smallest repair and its
-    tests), or your decision to carry M1 as a known limit; then the outside gate, the scenes S8 to S12, approval.
 - Before it: the Phase 6 **build run** (2026-12-27 and 28), by Claude Opus 5.6, on your order, **D-059**. Its
-  report is `docs/phases/phase-06/NOTES.md`. All 13 steps of PLAN.md section 2 are done, nothing is a stub.
+  report is `git show 852fad8:docs/phases/phase-06/NOTES.md`. All 13 steps of PLAN.md section 2 are done, nothing is a stub.
   **What follows is the state at the end of that run; D-061 has decided its open points since** (the budget,
   BLOCKED 1 and 2, D-060), and the gate check and CI are green on the lock commit 3dd3062.
   **OVER BUDGET, and the gate check is RED for one locked test that I hold to be wrong.**
@@ -1131,8 +1146,10 @@
   **389dafea6c5d since your lock with `P04-ci.patch`** (commit 3ebc934; your word); in Phase 5
   1d56d4705d2b, 3059ba8ac36b and 0ffc58d78b6f (the gate's output in its runs);
   **2c8d89a605b3 since your lock of commit 1dc09f4** (named in your order for the Phase 6 plan run);
-  **403c793d7a6f since your lock of commit 0fbaa00, "P06 tests locked"** (named in your order for the
-  Phase 6 build run and printed by its gate check).
+  403c793d7a6f since your lock of commit 0fbaa00, "P06 tests locked" (named in your order for the
+  Phase 6 build run and printed by its gate check);
+  **74591cdeb2cd since your lock of commit 3dd3062**, with the two repaired tests and `P06-ci-hashes.patch`
+  (named in D-061 and in your order for the Phase 6 fix run, and printed by both gate checks).
 - **Phase 1, in short.** Review 5 (`docs/phases/phase-01/P01-fresh-context-REVIEW-5.md`):
   PASS with known limits. Your approvals of 2026-12-05 are in `docs/DECISIONS.md` (D-009
   to D-024; BC-36). You applied the brief patch and locked `docs/spec/ACCEPTANCE.md` on
@@ -1425,14 +1442,17 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
     code and with a raw file; what the processor's caches have to do with it.
   - **Why before Phase 6:** the goal is 8 ms for a step of 1,000 awake bodies
     (`BENCHMARKS.md` section 3). Contacts and the solver have to fit into it too.
-- **In the Phase 6 build run: done, but for your part.**
-  - `p06_determinism.rs` writes its hash file. **You apply `P06-ci-hashes.patch`;** until then CI does not
-    compare the numbers of Phase 6 between the systems (E5).
-  - OVER BUDGET is reported (your order of 2026-12-24, D-058, point 7): row K26. **The decision is yours.**
-  - `at_04_06_query_arguments` is green.
-- **For the gate review of Phase 6:** set many seeds (`PHYS_ACCEPT_SEED`), not one. The build run's own
-  seeds found a wrong normal of a cast at the very end (seed 40, D-060). Look at the three unit tests of
-  the fall back of EPA in `narrow/expand.rs`: no acceptance test can see that it is counted.
+- **In the Phase 6 build run: done.** `p06_determinism.rs` writes its hash file, and CI compares it since commit
+  3dd3062 (you applied `P06-ci-hashes.patch`). OVER BUDGET was reported and is decided (D-061, point 2; K26).
+- **For every gate review from now on:** set many seeds (`PHYS_ACCEPT_SEED`), not one. The seeds of the Phase 6
+  build run found a wrong normal of a cast at the very end (seed 40, D-060), and those of its gate review found M1.
+- **For the Phase 7 plan run (your order of 2026-12-29, D-062):**
+  1. **`docs/phases/phase-06/P06-wide.patch` goes in with the acceptance tests of Phase 7**, not before: AT-06-08,
+     pairs and casts of 0.3 mm to 100 m. Its three tolerances are [PROPOSED] and named at the head of the file. In a
+     fresh clone of commit e2d4d4f it applies and passes; on the code before M1's repair 2 of its 3 tests fail.
+  2. Triangles are thinner than any plate of Phase 6. The second search (`MATH.md` 6.3) was tried with plates of
+     1 to 1,000 and never with a shape that has no thickness.
+  3. Claude Opus 5.6 builds, Claude Fable 5.2 reviews (D-062, point 4).
 - **For the Phase 8 plan run (your order of 2026-12-24, item 8; from the test review of Phase 6, sections
   5.1 and 5.4).** The roadmap is locked and has no line for it, so it lives here and in D-058, point 11:
   1. **A contact point whose ID is not found takes the impulse of the nearest old point of that
