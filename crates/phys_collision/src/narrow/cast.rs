@@ -41,7 +41,7 @@ enum Look {
 }
 
 /// The pair when the first shape has gone this part of its motion.
-fn at<'a>(pair: &Pair<'a>, motion: V3, part: f64) -> Pair<'a> {
+pub(super) fn at<'a>(pair: &Pair<'a>, motion: V3, part: f64) -> Pair<'a> {
     let mut there = *pair;
     there.between.shift = along(pair.between.shift, motion, -part);
     there.size = length(there.between.shift) + pair.a.reach + pair.b.reach;

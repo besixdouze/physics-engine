@@ -3,7 +3,8 @@
 //! where a moving shape first touches another.
 //!
 //! - `pair.rs`: two shapes in the frame of the first, and what is refused;
-//! - `closest.rs`: the closest points;
+//! - `closest.rs`: the closest points; `again.rs`: the same with twice the digits, for the pairs that need
+//!   them;
 //! - `axes.rs` and `expand.rs`: the least depth, by the separating axes and by the expanding
 //!   polytope;
 //! - `cores.rs`: which of these answers for which pair;
@@ -30,6 +31,7 @@
 //!
 //! Such a pair is never "apart", never a contact, and never a panic.
 
+mod again;
 mod axes;
 mod cast;
 mod clip;

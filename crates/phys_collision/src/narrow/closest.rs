@@ -9,17 +9,19 @@
 //! of that body, finds the point of the simplex nearest to the origin, and takes the corner of the
 //! body that is farthest from there towards the origin into the simplex, until none is any nearer.
 //!
-//! **How it ends.** Each round must bring the simplex nearer to the origin, or it is the last one
-//! and the simplex before it is the answer. So no round comes twice, and there are at most
-//! [`GJK_MAX_ITER`] of them.
+//! **How it ends.** "Apart" needs its proof: no corner is nearer to the origin along the direction of the
+//! nearest point than that point is. Without the proof each round brings the simplex nearer, so no round
+//! comes twice, and there are at most [`GJK_MAX_ITER`] of them. Where rounding does not let a round come
+//! nearer, the whole search is done again with twice the digits (`again.rs`).
 
+use super::again::search_again;
 use super::pair::{Core, Difference, Pair, TOUCH};
 use super::{GJK_MAX_ITER, LimitHits};
 use crate::vector::{AXES, V3, ZERO, along, cross, dot, length, negated, scaled, sub, within};
 
 /// The search ends when the next corner is nearer to the origin by less than this share
 /// (`MATH.md` 1 and 6.3).
-const GJK_REL_EPS: f64 = 1.0e-12;
+pub(super) const GJK_REL_EPS: f64 = 1.0e-12;
 
 /// A triangle whose normal is this short, as a share of the square of its sides, is a line: the
 /// square of the sine of its angle at the first corner.
@@ -58,7 +60,7 @@ pub(super) struct Closest {
 }
 
 impl Closest {
-    fn new(ended: Ended, from_b: V3, on_a: V3, on_b: V3, rounds: u32) -> Closest {
+    pub(super) fn new(ended: Ended, from_b: V3, on_a: V3, on_b: V3, rounds: u32) -> Closest {
         Closest {
             ended,
             from_b,
@@ -365,14 +367,18 @@ fn search(pair: &Pair, enough: f64) -> Closest {
         if let Some(apart) = beyond(ahead, square, rounds) {
             return apart;
         }
-        if square - ahead <= GJK_REL_EPS * square || simplex.has(&corner) {
+        if square - ahead <= GJK_REL_EPS * square {
             break Ended::Apart;
+        }
+        // No proof, and yet nothing new: that is rounding, here and below.
+        if simplex.has(&corner) {
+            return search_again(pair);
         }
         let Some(next) = simplex.with(corner) else {
             break Ended::Touching;
         };
         if dot(next.nearest, next.nearest) >= square {
-            break Ended::Apart;
+            return search_again(pair);
         }
         simplex = next;
     };

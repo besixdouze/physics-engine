@@ -36,6 +36,7 @@ mod shape;
 #[cfg(test)]
 mod testing;
 mod tree;
+mod twofold;
 mod vector;
 
 pub use bounds::{AABB_MARGIN, Frame, Motion, SPECULATIVE_MARGIN, chord};
