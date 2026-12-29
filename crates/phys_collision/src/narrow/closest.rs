@@ -47,6 +47,7 @@ pub(super) struct Closest {
     /// From the point of B to the point of A, in the axes of A. If the cores are apart, its
     /// direction is as good as `f64` can say, also where the two points are nearly at one place.
     pub(super) from_b: V3,
+    /// The length of `from_b`. If the cores touch, it is that of the last simplex and says nothing.
     pub(super) distance: f64,
     /// In the frame of A.
     pub(super) on_a: V3,

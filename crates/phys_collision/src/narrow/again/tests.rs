@@ -33,6 +33,17 @@ fn exact(pair: &Pair) -> Closest {
     search_to(pair, 1e-19 * pair.size)
 }
 
+/// The gap of the surfaces, and 0 if they touch or overlap. (The `distance` of cores that touch is only that
+/// of the last simplex.)
+fn gap(pair: &Pair) -> f64 {
+    let found = exact(pair);
+    match found.ended {
+        Ended::Apart => larger(0.0, found.distance - pair.a.radius - pair.b.radius),
+        Ended::Touching => 0.0,
+        _ => panic!("the judge has no answer: {found:?}"),
+    }
+}
+
 /// By how much the plane square to the found direction parts the cores less than the points are apart.
 /// The true distance is between the two, so this is what is left to prove.
 fn short(pair: &Pair, found: &Closest) -> f64 {
@@ -52,7 +63,7 @@ pub(super) struct Tally {
     pub(super) hits: usize,
     misses: usize,
     at_the_start: usize,
-    /// Hits whose two shapes only pass within 1e-12 of their size.
+    /// Hits and misses whose two shapes only pass within 1e-12 of their size.
     grazes: usize,
     pub(super) late: usize,
     wrong_normals: usize,
@@ -171,6 +182,21 @@ fn touch_time(pair: &Pair, motion: V3, from: f64, until: f64) -> Option<f64> {
     Some(time)
 }
 
+/// The least gap between two times. On a straight way the gap is convex, so of two times between them the
+/// one with the larger gap is on the far side of the least.
+fn least_gap(pair: &Pair, motion: V3, [mut from, mut to]: [f64; 2]) -> f64 {
+    let there = |time: f64| gap(&at(pair, motion, time));
+    for _ in 0..60 {
+        let third = (to - from) / 3.0;
+        if there(from + third) < there(to - third) {
+            to -= third;
+        } else {
+            from += third;
+        }
+    }
+    there(0.5 * (from + to))
+}
+
 /// What is wrong with a cast, if anything is. `motion` is that of the first shape, in its own axes.
 pub(super) fn judge_cast(pair: &Pair, motion: V3, tally: &mut Tally) -> Option<String> {
     let mut hits = LimitHits::default();
@@ -182,7 +208,15 @@ pub(super) fn judge_cast(pair: &Pair, motion: V3, tally: &mut Tally) -> Option<S
     if found.status == CastStatus::Miss {
         tally.misses += 1;
         let time = touch_time(pair, motion, 0.0, 1.0 - touch / way);
-        return time.map(|time| format!("a miss, but they touch at {time}"));
+        // Two corners can come together for one moment and never overlap. Rounding may call that a miss, but
+        // not if they are still together a touch later.
+        return time.and_then(|time| {
+            if gap(&at(pair, motion, time + touch / way)) > 0.0 {
+                tally.grazes += 1;
+                return None;
+            }
+            Some(format!("a miss, but they touch at {time}"))
+        });
     }
     if found.part > 0.0 {
         // A touch before the time that is given they are apart, and still come nearer. The gap of convex
@@ -200,14 +234,15 @@ pub(super) fn judge_cast(pair: &Pair, motion: V3, tally: &mut Tally) -> Option<S
         tally.at_the_limit += 1;
         return None;
     }
-    if exact(pair).distance <= radii {
+    if gap(pair) == 0.0 {
         tally.at_the_start += 1;
         return (found.part != 0.0).then(|| "they touch from the start".into());
     }
     let from = larger(0.0, found.part - touch / way);
     let Some(time) = touch_time(pair, motion, from, found.part + 1.1 * CAST_LEFT) else {
         tally.grazes += 1;
-        return None;
+        let gap = least_gap(pair, motion, [found.part, found.part + CAST_LEFT]);
+        return (gap > touch).then(|| format!("a hit, but they stay {gap:e} m apart"));
     };
     tally.hits += 1;
     // At the touch the planes square to the normal have the shapes on their two sides. An `f32` of the
