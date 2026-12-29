@@ -379,7 +379,7 @@ impl World {
             .outward();
         let volume = match geometry {
             Geometry::Sphere { radius } => Volume::Ball {
-                center: at.origin,
+                center: at.origin(),
                 radius: f64::from(radius),
             },
             Geometry::Box { half_extents: h } => Volume::Box {

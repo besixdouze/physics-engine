@@ -267,7 +267,7 @@ fn the_trees_leave_no_hit_out() {
                             match kind {
                                 ShapeKind::Sphere { radius } => record.geometry.meets_ball(
                                     &frame,
-                                    placed.origin,
+                                    placed.origin(),
                                     f64::from(radius),
                                     hulls,
                                 ),

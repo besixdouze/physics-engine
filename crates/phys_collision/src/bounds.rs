@@ -31,11 +31,26 @@ pub const AABB_MARGIN: f64 = 0.1;
 const ROUNDING: f64 = 1.0 / (1u64 << 44) as f64;
 
 /// A place in the world: `x_world = origin + rows * x_local`. Exact up to `f64` rounding.
+///
+/// ```
+/// use phys_math::{Quat, Vec3};
+/// let frame = phys_collision::Frame::new(Vec3::new(1.0, 2.0, 3.0), Quat::IDENTITY);
+/// assert_eq!(frame.origin(), [1.0, 2.0, 3.0]);
+/// ```
+///
+/// Only this crate sets its numbers, so the rows are always those of a rotation (finding m2 of the Phase 6
+/// gate review: with rows of 1e300 a contact had the normal `inf`):
+///
+/// ```compile_fail,E0616
+/// use phys_math::{Quat, Vec3};
+/// let mut frame = phys_collision::Frame::new(Vec3::new(1.0, 2.0, 3.0), Quat::IDENTITY);
+/// frame.rows[0][0] = 1e300;
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
-    pub origin: [f64; 3],
+    pub(crate) origin: [f64; 3],
     /// The rotation matrix by rows: local axes to world axes.
-    pub rows: [[f64; 3]; 3],
+    pub(crate) rows: [[f64; 3]; 3],
     /// The size of the numbers the origin was summed from: what its rounding error is in
     /// proportion to, also where the sum itself came out near zero.
     size: f64,
@@ -50,6 +65,12 @@ impl Frame {
             rows: rotation.to_rows_f64(),
             size: largest_part(origin),
         }
+    }
+
+    /// Where the frame's own origin is in the world.
+    #[inline]
+    pub fn origin(&self) -> [f64; 3] {
+        self.origin
     }
 
     /// The frame of a part whose origin is at `offset` in this frame's axes and whose own
