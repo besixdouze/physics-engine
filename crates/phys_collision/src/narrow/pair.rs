@@ -359,3 +359,49 @@ fn convex<'a>(posed: &Posed, hulls: &'a [HullAsset]) -> Option<Convex<'a>> {
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::cube;
+    use phys_math::Vec3;
+
+    /// `MATH.md` 6.2: "ties go to the lowest vertex index". A replay depends on it. Every direction with
+    /// parts of -2, -1, -0, 0, 1 and 2: along an axis, square to it, and at the same angle to several.
+    /// (`farthest.rs` has more hulls.)
+    #[test]
+    fn of_equally_far_corners_the_lowest_one_is_taken() {
+        let corners: Vec<Vec3> = cube()
+            .iter()
+            .map(|p| Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32))
+            .collect();
+        let asset = HullAsset::build(&corners).expect("a hull");
+        let cores = [
+            Core::Point,
+            Core::Segment(0.5),
+            Core::Box([1.0, 2.0, 1.0]),
+            Core::Hull(&asset),
+        ];
+        const PARTS: [f64; 6] = [-2.0, -1.0, -0.0, 0.0, 1.0, 2.0];
+        let mut ties = [0; 4];
+        for (core, ties) in cores.iter().zip(&mut ties) {
+            for k in 0..PARTS.len().pow(3) {
+                let d = [PARTS[k % 6], PARTS[k / 6 % 6], PARTS[k / 36]];
+                // Whole numbers and halves, so the sums are exact.
+                let far = |k: &u8| dot(core.corner(*k), d);
+                let most = (0..core.corner_count())
+                    .map(|k| far(&k))
+                    .fold(f64::NEG_INFINITY, larger);
+                let mut farthest = (0..core.corner_count()).filter(|k| far(k) == most);
+                let lowest = farthest.next().expect("one of them");
+                *ties += usize::from(farthest.next().is_some());
+                assert_eq!(core.support(d), lowest, "{core:?} along {d:?}");
+                assert_eq!(core.ends(d)[0], lowest, "{core:?} along {d:?}");
+                assert_eq!(core.ends(negated(d))[1], lowest, "{core:?} along {d:?}");
+            }
+        }
+        // Of 216 directions: 72 are square to the segment, and 152 to one axis of the box or more.
+        assert_eq!(ties[..3], [0, 72, 152]);
+        assert!(ties[3] >= 152);
+    }
+}

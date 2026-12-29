@@ -302,6 +302,100 @@ fn the_view_counts_what_it_cannot_hold_and_changes_nothing() {
     assert_eq!(contacts(&world), all);
 }
 
+/// Two hulls, in one frame, between which a search from corner to corner has more than 32 rounds to go. They
+/// are the first pair of `acceptance/tests/support/p06_hard.rs`, which says how it was found.
+const LONG_WAY: [&[[f32; 3]]; 2] = [
+    &[
+        [-1.03071, 0.00092, -0.02542],
+        [0.5744, -0.00071, 0.00976],
+        [-0.98216, -6.34092, 3.7402],
+        [-1.41359, -0.61169, 3.63059],
+        [-0.00252, -0.00014, 0.00491],
+        [-6.33182, -0.56208, -8.06786],
+        [3.57495, -8.37853, -0.59644],
+        [0.05258, -0.00027, 0.00613],
+        [2.84169, -0.5783, -1.07044],
+        [-0.73978, -0.03341, -1.4004],
+        [6.77978, -4.81632, 8.15264],
+        [-1.9139, -0.00236, -0.00405],
+        [-0.72292, -6.71676, -4.19559],
+        [7.68415, -6.67015, -3.96154],
+        [2.21882, -0.67411, 2.22216],
+        [-3.48945, -1.37126, 4.30832],
+        [1.85051, -2.50501, 7.66174],
+        [4.9131, -2.63263, 2.13734],
+        [-3.38528, -0.0072, -0.02655],
+        [5.24561, -9.07134, 2.61141],
+        [-0.80768, -0.00832, -0.56253],
+        [-0.85104, 7e-5, -0.00277],
+        [-4.02273, -5.20176, 3.7427],
+        [-5.41439, -0.73591, 1.05053],
+        [0.91396, -0.00156, 0.0101],
+    ],
+    &[
+        [6.32945, 2.70166, 2.8595],
+        [-5.36355, 6.05975, -0.31695],
+        [2.88142, 0.04798, 0.1631],
+        [0.2378, 0.14644, -0.94801],
+        [-4.89696, 1.76412, -7.4564],
+        [2.88779, 6.307, -2.61876],
+        [-4.88303, 5.61573, 1.26683],
+        [0.01335, -7e-5, 0.00501],
+        [5.65525, 4.68029, -1.27874],
+        [-8.55161, 2.45125, 0.18329],
+        [0.74074, 0.17684, 3.43687],
+        [-1.88455, 1.63041, 9.09427],
+        [-1.35655, 0.05772, 1.43821],
+        [-1.82884, 0.02412, -0.04385],
+        [0.77809, 0.99339, -4.04137],
+        [-5.83066, 1.61033, -5.45944],
+        [0.97927, 8.19031, -0.36745],
+        [-1.42418, 0.09157, -0.59879],
+        [4.95759, 2.54393, -5.58865],
+        [7.43818, 1.18028, -3.456],
+        [3.07674, 6.09072, 4.53157],
+        [0.01281, 7.36181, 1.4883],
+        [3.58095, 0.62896, 6.52522],
+        [7.49164, 0.54896, -0.3651],
+        [-7.2477, 0.31042, -0.66286],
+        [-2.69948, 0.57432, -3.14829],
+    ],
+];
+
+/// CLAUDE.md, never 17: a pair is not left out because the search for its closest points stopped at its
+/// limit. The contact is there, near enough, and says so. The two hulls are about 0.1 mm apart.
+#[test]
+fn a_contact_whose_search_stopped_at_its_limit_is_there_and_says_so() {
+    for (low, high) in [(0, 1), (1, 0)] {
+        let mut world = World::new(&WorldConfig {
+            capacities: Capacities {
+                bodies: 2,
+                shapes: 2,
+                assets: 2,
+                pairs: 2,
+            },
+            ..WorldConfig::default()
+        })
+        .expect("a world");
+        for (id, corners) in (1..).zip(LONG_WAY) {
+            let points: Vec<Vec3> = corners.iter().map(|[x, y, z]| v(*x, *y, *z)).collect();
+            world.register_hull(id, &points).expect("a hull");
+        }
+        let mut place = |hull: u64, body_type| {
+            let body = body(&mut world, body_type, Vec3::ZERO, Quat::IDENTITY);
+            shape(&mut world, body, ShapeKind::Hull { asset: hull + 1 })
+        };
+        let pair = ShapePair {
+            a: place(low, BodyType::Static),
+            b: place(high, BodyType::Dynamic),
+        };
+        let found = contacts(&world);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].pair, pair);
+        assert!(found[0].contact.count > 0 && found[0].contact.limit_hit);
+    }
+}
+
 /// A world with a number that is not finite refuses the view, as it refuses the queries.
 #[test]
 fn a_poisoned_world_shows_no_contacts() {

@@ -457,6 +457,85 @@ mod tests {
         }
     }
 
+    /// `MATH.md` 6.4: "Ties between equal axes go to the lower feature index". A replay depends on it. Two
+    /// cubes of side 2 side by side, as boxes and as hulls, and a point in a cube: along each axis they
+    /// overlap by 2 less the way between them, and the numbers here are exact.
+    #[test]
+    fn of_equal_axes_the_first_one_is_taken() {
+        let corners: Vec<Vec3> = crate::testing::cube()
+            .iter()
+            .map(|p| Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32))
+            .collect();
+        let hulls = vec![HullAsset::build(&corners).expect("a hull")];
+        let cuboid = Geometry::Box {
+            half_extents: Vec3::new(1.0, 1.0, 1.0),
+        };
+        let hull = Geometry::Hull { slot: 0 };
+        let ball = Geometry::Sphere { radius: 0.25 };
+        let ways = [-1.5, -0.5, 0.0, 0.5, 1.5];
+        let mut ties = 0;
+        for k in 0..125 {
+            let way = [ways[k % 5], ways[k / 5 % 5], ways[k / 25]];
+            for (a, b) in [
+                (cuboid, cuboid),
+                (hull, hull),
+                (cuboid, hull),
+                (hull, ball),
+                (ball, cuboid),
+            ] {
+                let posed = |geometry, at: V3| crate::narrow::Posed {
+                    geometry,
+                    frame: crate::bounds::Frame::new(
+                        Vec3::new(at[0] as f32, at[1] as f32, at[2] as f32),
+                        phys_math::Quat::IDENTITY,
+                    ),
+                };
+                let two = Two {
+                    a: posed(a, ZERO),
+                    b: posed(b, way),
+                    hulls: hulls.clone(),
+                };
+                let pair = pair(&two);
+                // The normals of the faces in their order: those of A, then those of B turned round.
+                let of = |core: &Core| core.faces().map_or(vec![], |f| f.normals().to_vec());
+                let mut normals = of(&pair.a.core);
+                normals.extend(of(&pair.b.core).into_iter().map(negated));
+                let depths: Vec<f64> = normals.iter().map(|n| pair.overlap(*n)).collect();
+                let least = depths.iter().copied().fold(f64::INFINITY, smaller);
+                let first = depths.iter().position(|d| *d == least).expect("one");
+                let same = |n: &V3| *n == normals[first];
+                ties += usize::from(
+                    !normals
+                        .iter()
+                        .zip(&depths)
+                        .all(|(n, d)| *d > least || same(n)),
+                );
+
+                let at = format!("{a:?} and {b:?}, {way:?} away");
+                let found = match (pair.a.core.faces(), pair.b.core.faces()) {
+                    (Some(faces_a), Some(faces_b)) => polytopes(&pair, faces_a, faces_b).least(),
+                    _ => round_core(&pair).expect("a round one"),
+                };
+                assert_eq!((found.normal, found.depth), (normals[first], least), "{at}");
+                if let (Core::Box(half_a), Core::Box(half_b)) = (&pair.a.core, &pair.b.core) {
+                    let found = boxes(&pair.between, *half_a, *half_b, f64::INFINITY).least();
+                    // The closed form asks an axis once, for the side on which B is.
+                    let i = first / 2;
+                    let mut normal = AXES[i];
+                    if way[i] < 0.0 {
+                        normal = negated(normal);
+                    }
+                    assert_eq!(
+                        (found.normal, found.depth),
+                        (normal, least),
+                        "{at}, closed form"
+                    );
+                }
+            }
+        }
+        assert!(ties > 250, "{ties}");
+    }
+
     #[test]
     fn the_overlap_is_the_largest_way_out() {
         let mut rng = Rng(625);

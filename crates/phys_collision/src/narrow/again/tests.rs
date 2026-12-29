@@ -483,6 +483,31 @@ fn all(name: &str, case: Case) -> Tally {
     sum
 }
 
+/// `MATH.md` 6.2 for this search too: of equally far corners the one with the lowest index, as the first
+/// search takes it.
+#[test]
+fn of_equally_far_corners_the_lowest_one_is_taken_here_too() {
+    let corners: Vec<Vec3> = cube().into_iter().map(narrow).collect();
+    let asset = HullAsset::build(&corners).expect("a hull");
+    let cores = [
+        Core::Segment(0.5),
+        Core::Box([1.0, 2.0, 1.0]),
+        Core::Hull(&asset),
+    ];
+    const PARTS: [f64; 5] = [-2.0, -1.0, 0.0, 1.0, 2.0];
+    for core in cores {
+        for k in 0..PARTS.len().pow(3) {
+            let v = [PARTS[k % 5], PARTS[k / 5 % 5], PARTS[k / 25]];
+            let least = least_far(&core, &v.map(Twofold::from));
+            assert_eq!(
+                least,
+                core.support(scaled(v, -1.0)),
+                "{core:?} against {v:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn apart_is_always_proven() {
     let sum = all("pairs", one_pair);

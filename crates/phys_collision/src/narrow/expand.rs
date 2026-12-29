@@ -9,10 +9,11 @@
 //!
 //! **Source:** the documentation of the class `EPAPenetrationDepth` of Jolt Physics (VERIFIED, opened
 //! on 2026-12-27): with a new corner "remove all faces that are facing the new point and create new
-//! triangles to fill up the hole". It names G. van den Bergen, "Proximity Queries and Penetration
-//! Depth Computation on 3D Game Objects", GDC 2001, as the origin and says that this step departs from
-//! it. The text of 2001 could not be opened: UNVERIFIED. Written here from the mathematics; no code
-//! was taken.
+//! triangles to fill up the hole". (Jolt Physics, github.com/jrouwe/JoltPhysics, copyright 2021 Jorrit
+//! Rouwe, MIT licence; VERIFIED on 2026-12-29. The sentence is all that is taken from it.) It names G. van
+//! den Bergen, "Proximity Queries and Penetration Depth Computation on 3D Game Objects", GDC 2001, as the
+//! origin and says that this step departs from it. The text of 2001 could not be opened: UNVERIFIED.
+//! Written here from the mathematics; no code was taken.
 //!
 //! **What differs here.** The offset of a face from the origin has a sign, so the first tetrahedron
 //! need not have the origin in it: a face with the origin outside has the least offset, and the
