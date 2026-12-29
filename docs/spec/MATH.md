@@ -449,8 +449,11 @@ digits: each number is the sum of two `f64` (`narrow/again.rs`, and `twofold.rs`
 - *How rare it is:* 7,540 of those 3,528,371; 180 of the 42,731 searches of AT-06-01; at most 1 in a block of
   the benchmark. It takes some 7 rounds.
 - *How good the first proof is:* the `f64` numbers of the proof are good to some 4e-15 of the size of the pair, and
-  so is the proof. 14 of 1,000,000 hard pairs (6.10) were said to touch at a true distance of up to 7e-12 of
-  their size, where "touch" is meant to be 1e-12 (14).
+  so is the proof.
+- *What has no second search:* the ending `Touching`. The first search also says it when the signs of a tetrahedron
+  say that it holds the origin, and for a nearly flat one those signs can be rounding. So a few pairs that are apart
+  by less than a rounding of their positions are said to touch (6.10). This was so before D-062 too, with the same
+  numbers.
 
 **The direction `v` of the next support comes from the simplex, not from the weighted sum of its
 corners:** for a triangle its normal times the distance of its plane, for a side the sum made square to
@@ -640,13 +643,18 @@ other, as thin as 1 to 1,000, with gaps of 1e-11 m to 1 cm and corners, edges an
 numbers of 32 digits (unit tests in `narrow/again/tests.rs`; RUN with 1,000,000 pairs and 1,000,000 casts):
 - every `Separated` has its proof, and its distance is never above the true one by more than the proof allows; of
   needles it can be less, by 1.1e-9 of the size at the most;
-- no pair that is apart by more than 1e-10 of its size is said to touch (the largest was 7e-12), and no search of
-  a pair stopped at its limit;
+- no search of a pair stopped at its limit, and no pair was said to touch that was apart by more than 1e-10 of its
+  size (more pairs show a little more: the first of the limits below);
 - no hit is late. When the shapes touch they overlap along the normal of the hit by no more than 1e-3 of the
   smaller one, or by less than 4e-6 of the larger one;
 - 124 of the 1,000,000 casts stopped at `TOI_MAX_ITER`, and said so.
 
 **Limits that were measured, and that stay:**
+- **A touch that is none, by some nanometres.** "Touch" is meant to be 1e-12 of the size (14). Of 4,000,000 hard pairs
+  with gaps of 1e-11 m to 1e-6 m 115 were said to touch and were farther apart than that: 14 by more than 1e-11 of
+  their size, 2 by more than 1e-10, the most 1.6e-10 (4.9 nm, shapes of 0.2 mm and 21 m); in metres the most was
+  7.3 nm. One hit of a cast was called a touch 11 nm early, 4.2e-10 of the size. An `f32` position is no better than
+  6e-8 of its size (RUN, Phase 6 fix run; the search before D-062 has the same worst cases; the reason is in 6.3).
 - **A small shape thrown far.** Of casts of a 0.2 mm shape over 100 m, about 3 in 1,000 end at the 20 rounds
   of `TOI_MAX_ITER`: `IterationLimit`, counted, with a part of the motion that is not late (RUN: 205 of 70,000
   in the gate review and again in the fix run with the same seeds, 129 of 40,000 with a new one).
@@ -1926,7 +1934,8 @@ is the part of the motion that is done. With `d(t)` and the direction `n` from G
 
 After that proof nothing can make it a miss or a cast at its limit. The hit is at the last `t` that was
 reached: where the shapes touch, or where the rounds end. (D-060. Until then the cast stopped at the proof.)
-"Touch" is a distance of at most 1e-12 of the size of the pair, in `f64`: rounding, not a gap.
+"Touch" is a distance of at most 1e-12 of the size of the pair, in `f64`: rounding, not a gap. (In rare cases some
+nanometres more: 6.10.)
 - **A reported hit is never late.** The distance of two convex shapes on a straight path is convex in
   `t`, so its tangent reaches zero at the first touch or before it, and `t` never passes it. The
   part is rounded down to an `f32`. This needs a distance and a direction that have their proof (6.3): without

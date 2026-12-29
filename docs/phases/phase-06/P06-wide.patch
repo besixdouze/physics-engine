@@ -1,0 +1,1117 @@
+P06-wide.patch: a new acceptance test, AT-06-08, for finding M1 of the Phase 6 gate review (Phase 6 fix run,
+2026-12-29; D-062; gate item G6.3). It is NOT applied.
+
+APPLY IT WITH THE ACCEPTANCE TESTS OF PHASE 7, NOT BEFORE. Phase 6 is judged with the 107 tests that are locked.
+
+WHAT IT CHANGES
+  acceptance/tests/p06_wide.rs (new)
+      100,000 pairs and 100,000 casts for each seed, so 300,000 of each in a normal run: boxes, hulls and
+      capsules of 0.3 mm to 100 m against each other, as thin as 1 to 1,000, gaps of 1e-11 m to 1 cm, with
+      corners, edges and faces that meet. It is judged by an oracle of its own.
+  acceptance/tests/support/p06_exact.rs (new)
+      That oracle: the distance with numbers of 32 digits, given only with a proof (an upper and a lower bound
+      that meet). Nothing in it comes from the engine.
+  docs/spec/ACCEPTANCE.md
+      The text of AT-06-08, after AT-06-07.
+
+THREE TOLERANCES TO LOOK AT BEFORE IT IS LOCKED (marked [PROPOSED])
+  - "Touching" is right up to 6e-8 of the size of the pair, half a step of an f32. MATH.md 14 calls 1e-12 of
+    the size a touch, and the engine misses that in a few pairs of 100,000, by up to 11 nanometres. It did so
+    before this run too, with the same numbers (STATUS.md, K31).
+  - A distance may be too SMALL by 1e-8 of the size (seen: 1e-9). Too large it may not be: that was M1.
+  - Along a normal the shapes may overlap by 1e-3 of the smaller one, or 4e-6 of the larger one if that is
+    more: the numbers of the order for this run.
+
+WHAT WAS RUN (in clones outside the project, Windows x86_64)
+  The repaired engine: 3 passed, in release (3.4 s) and in debug (24 s). 300,000 pairs: 290,154 apart, 9,846
+      touching. 300,000 casts: 284,931 hits, 14,556 misses, 512 that only graze, 53 stopped at their limit
+      and counted. 0 failures.
+  15 more seeds in release (PHYS_ACCEPT_SEED 411001 to 411015), 100,000 pairs and 100,000 casts each: 0
+      failures.
+  The engine before the repair (commit 852fad8): 2 of 3 FAIL, by 212 pairs and 83 casts.
+  The repaired engine with one of the two old endings put back:
+      "the next simplex is no nearer":              2 of 3 FAIL, by 77 pairs and 75 casts.
+      "the simplex has this corner already":        2 of 3 FAIL, by 135 pairs and 6 casts.
+  cargo clippy -D warnings and cargo fmt --check for phys_acceptance: clean.
+  On Linux, on macOS and in CI: NOT RUN.
+
+HOW TO APPLY (in your own terminal, in the project folder, with a clean "git status")
+  1. git apply --check docs/phases/phase-06/P06-wide.patch
+  2. git apply docs/phases/phase-06/P06-wide.patch
+  3. lock. It must print two new files (acceptance/tests/p06_wide.rs, acceptance/tests/support/p06_exact.rs)
+     and one line, CHANGED : docs/spec/ACCEPTANCE.md. The number of tests goes up by 3.
+
+diff --git a/acceptance/tests/p06_wide.rs b/acceptance/tests/p06_wide.rs
+new file mode 100644
+index 0000000..0411e16
+--- /dev/null
++++ b/acceptance/tests/p06_wide.rs
+@@ -0,0 +1,704 @@
++//! AT-06-08 (gate item G6.3; `docs/spec/ACCEPTANCE.md`, Phase 6): "apart" is only said with a proof, no cast
++//! is late, and a direction parts the shapes, far beyond the sizes of AT-06-01: 0.3 mm to 100 m against each
++//! other, as thin as 1 to 1,000, with gaps from 1e-11 m to 1 cm and corners, edges and faces that meet.
++//!
++//! It is there for finding M1 of the Phase 6 gate review: where a gap is small against the shapes, or a shape is
++//! a needle or a plate, rounding stopped the search for the closest points before it had its proof.
++//!
++//! The functions are called directly; nothing is stepped.
++
++#[path = "support/p03.rs"]
++mod p03;
++#[path = "support/p06.rs"]
++mod p06;
++#[path = "support/p06_exact.rs"]
++mod p06_exact;
++
++use p03::num::*;
++use p03::rng::{Rng, seeds};
++use p06::engine::{v3, vec3};
++use p06::on_all_processors;
++use p06::shapes::{Form, Kind, onto, shape_of};
++use p06_exact::{Gap, L3, Long, Pair, long, plus, product};
++use phys_collision::{CastStatus, DistanceStatus, Frame, Geometry, HullAsset, LimitHits, Posed};
++use phys_math::{Quat, Vec3};
++
++/// Half of the least and of the largest length of a shape.
++const HALVES: [f64; 2] = [1.5e-4, 50.0];
++/// The least thickness of a shape as a part of its length.
++const THIN: f64 = 1.0e-3;
++/// The gaps of the pairs, in metres.
++const GAPS: [f64; 2] = [1.0e-11, 1.0e-2];
++/// One piece of work, with hulls of its own.
++const BLOCK: usize = 250;
++/// Pieces of work for each seed.
++const BLOCKS: usize = 400;
++/// Hulls for one piece of work.
++const HULLS: usize = 12;
++
++/// An `f32` is good to 6e-8 of itself.
++const SINGLE: f64 = 1.0e-7;
++/// What `f64` may do to a length, as a part of the size of the pair: the engine turns the second shape into
++/// the axes of the first, and takes the difference of two products with corners of that size.
++const ROOM: f64 = 2.0e-14;
++/// `docs/spec/MATH.md` 1 and 6.3, `GJK_REL_EPS`: the proof is this part of the distance of the two cores, so of the
++/// two radii too.
++const PROOF: f64 = 1.0e-12;
++/// A distance that is said too small does no harm at this part of the size; one that is too large is the fault
++/// this test is for. (Of needles the engine's distance can be 1e-9 of the size too small.)
++const LESS: f64 = 1.0e-8;
++/// No pair farther apart than this part of its size may be said to touch: half a step of an `f32` of that size.
++/// No position can say less, and AT-06-05 allows four steps where a hull is in the pair. (`docs/spec/MATH.md` 14
++/// calls 1e-12 of the size a touch. A few answers in 100,000 miss that, by up to 11 nm between shapes of 1 mm and
++/// 20 m: `docs/STATUS.md`, K31.)
++const TOUCHING: f64 = 6.0e-8;
++/// From here on, as a part of the size, two shapes are apart for every rule of the engine, and the direction of
++/// their contact is judged: ten times what `MATH.md` 14 calls a touch. At a touch the direction may be that of a
++/// face that is worse by up to 0.1 mm (6.4).
++const APART: f64 = 1.0e-11;
++/// At the touch, and where they are apart by more than that, the two shapes do not overlap along the normal by
++/// more than this part of the smaller one ...
++const OF_THE_SMALL: f64 = 1.0e-3;
++/// ... unless that is less than this part of the larger one: an `f32` of the normal keeps 6e-8 of it, and the
++/// direction of a search is good to about 1e-6 rad.
++const OF_THE_LARGE: f64 = 4.0e-6;
++/// `docs/spec/MATH.md` 14, as in AT-06-05.
++const EARLY: f64 = 1.0e-5;
++/// One step of an `f32` at 1.
++const STEP: f64 = 1.0 / 8_388_608.0;
++
++/// A shape as the engine takes it, and what the oracle needs of it: its corners (or the ends of its axis), its
++/// radius, and some directions out of it, square to its faces and between the two faces of an edge.
++#[derive(Clone, Debug)]
++struct Body {
++    geometry: Geometry,
++    corners: Vec<V3>,
++    radius: f64,
++    out: Vec<V3>,
++}
++
++impl Body {
++    /// How far it reaches from its own origin.
++    fn reach(&self) -> f64 {
++        self.corners.iter().map(|c| norm(*c)).fold(0.0, f64::max) + self.radius
++    }
++}
++
++/// Three half measures: a needle, a plate, a block or anything between, the longest along any axis.
++fn measures(rng: &mut Rng) -> V3 {
++    let size = rng.log_range(HALVES[0], HALVES[1]);
++    let least = rng.log_range(THIN, 1.0);
++    let [p, q] = match rng.int(0, 3) {
++        0 => [least, least],
++        1 => [least, 1.0],
++        2 => [1.0, 1.0],
++        _ => [least, rng.log_range(THIN, 1.0)],
++    };
++    let mut all = [size, size * p, size * q];
++    all.rotate_left(rng.int(0, 2) as usize);
++    all
++}
++
++/// The middle of two directions, for every two of them.
++fn between(normals: &[V3], beside: impl Fn(usize, usize) -> bool) -> Vec<V3> {
++    let mut all = normals.to_vec();
++    for i in 0..normals.len() {
++        for j in 0..i {
++            if beside(i, j) {
++                all.push(unit(add(normals[i], normals[j])));
++            }
++        }
++    }
++    all
++}
++
++/// A hull: one of those of AT-06-01 (a prism, a cut pyramid, a box, or points of an ellipsoid), stretched and
++/// turned. The stretch keeps which corners make a face.
++fn hull(rng: &mut Rng) -> (HullAsset, Body) {
++    loop {
++        let shape = shape_of(rng, Kind::Hull, 2.0, Form::Plain);
++        let plain = shape.poly().expect("a hull");
++        let count = plain.corners.len() as f64;
++        let sum = plain.corners.iter().fold([0.0; 3], |sum, c| add(sum, *c));
++        let (middle, stretch, turn) = (scale(sum, 1.0 / count), measures(rng), rng.quat());
++        let points: Vec<[f32; 3]> = plain
++            .corners
++            .iter()
++            .map(|c| {
++                let d = sub(*c, middle);
++                let long = [d[0] * stretch[0], d[1] * stretch[1], d[2] * stretch[2]];
++                v3_to_f32(qrot(turn, long))
++            })
++            .collect();
++        let given: Vec<Vec3> = points.iter().map(|p| vec3(*p)).collect();
++        // One that is flat to the last bits of `f32` is refused.
++        let Ok(asset) = HullAsset::build(&given) else {
++            continue;
++        };
++        let corners: Vec<V3> = points.iter().map(|p| v3_of(*p)).collect();
++        let mut normals = Vec::new();
++        for face in &plain.faces {
++            let first = corners[face.corners[0]];
++            let across = face.corners[1..].windows(2).fold([0.0; 3], |sum, two| {
++                let sides = two.iter().map(|k| sub(corners[*k], first));
++                let sides: Vec<V3> = sides.collect();
++                add(sum, cross(sides[0], sides[1]))
++            });
++            normals.push(unit(across));
++        }
++        let shared = |i: usize, j: usize| {
++            let (one, other) = (&plain.faces[i].corners, &plain.faces[j].corners);
++            one.iter().filter(|k| other.contains(k)).count() == 2
++        };
++        let body = Body {
++            geometry: Geometry::Hull { slot: 0 },
++            out: between(&normals, shared),
++            corners,
++            radius: 0.0,
++        };
++        return (asset, body);
++    }
++}
++
++fn body(rng: &mut Rng, hulls: &[Body]) -> Body {
++    let size = v3_to_f32(measures(rng));
++    let wide = v3_of(size);
++    match rng.int(0, 4) {
++        0 => {
++            let (half_height, radius) = (size[0].max(size[1]), size[0].min(size[1]));
++            let end = f64::from(half_height);
++            let angle = rng.range(0.0, std::f64::consts::TAU);
++            Body {
++                geometry: Geometry::Capsule {
++                    half_height,
++                    radius,
++                },
++                corners: vec![[0.0, -end, 0.0], [0.0, end, 0.0]],
++                radius: f64::from(radius),
++                out: vec![
++                    [angle.cos(), 0.0, angle.sin()],
++                    [0.0, 1.0, 0.0],
++                    [0.0, -1.0, 0.0],
++                ],
++            }
++        }
++        1 | 2 => {
++            let side = |k: usize, axis: usize| if k >> axis & 1 == 0 { -1.0 } else { 1.0 };
++            let normals: Vec<V3> = (0..6)
++                .map(|k| [0, 1, 2].map(|axis| if axis == k / 2 { side(k, 0) } else { 0.0 }))
++                .collect();
++            Body {
++                geometry: Geometry::Box {
++                    half_extents: vec3(size),
++                },
++                corners: (0..8)
++                    .map(|k| [0, 1, 2].map(|axis| side(k, axis) * wide[axis]))
++                    .collect(),
++                radius: 0.0,
++                out: between(&normals, |i, j| i / 2 != j / 2),
++            }
++        }
++        _ => {
++            let slot = rng.int(0, hulls.len() as i64 - 1) as usize;
++            Body {
++                geometry: Geometry::Hull { slot: slot as u32 },
++                ..hulls[slot].clone()
++            }
++        }
++    }
++}
++
++/// A shape in the world.
++#[derive(Clone, Debug)]
++struct Placed {
++    body: Body,
++    turn: Q4,
++    posed: Posed,
++}
++
++impl Placed {
++    /// The origin in `f64`: a gap of 1e-11 m is far below the step of an `f32`.
++    fn new(body: Body, origin: V3, turn: Q4) -> Placed {
++        let [x, y, z, w] = q4_to_f32(turn);
++        let frame = Frame::new(Vec3::ZERO, Quat::IDENTITY).place(origin, Quat { x, y, z, w });
++        Placed {
++            posed: Posed {
++                geometry: body.geometry,
++                frame,
++            },
++            body,
++            turn,
++        }
++    }
++
++    /// The corners in the world, with every digit of the numbers that the engine gets.
++    fn corners(&self) -> Vec<L3> {
++        let frame = &self.posed.frame;
++        let origin = frame.to_world([0.0; 3]);
++        let columns = [0, 1, 2].map(|k| {
++            let axis = [0, 1, 2].map(|i| if i == k { 1.0 } else { 0.0 });
++            frame.turn(axis)
++        });
++        let place = |c: &V3| {
++            [0, 1, 2].map(|i| {
++                let parts = [0, 1, 2].map(|k| product(columns[k][i], c[k]));
++                Long::from(origin[i]) + parts[0] + parts[1] + parts[2]
++            })
++        };
++        self.body.corners.iter().map(place).collect()
++    }
++}
++
++/// Two shapes, and a motion of the first.
++#[derive(Clone, Debug)]
++struct Meeting {
++    a: Placed,
++    b: Placed,
++    motion: [f32; 3],
++}
++
++impl Meeting {
++    fn oracle(&self) -> Pair {
++        let motion = v3_of(self.motion);
++        let (a, b) = (&self.a, &self.b);
++        let apart = norm(sub(
++            a.posed.frame.to_world([0.0; 3]),
++            b.posed.frame.to_world([0.0; 3]),
++        ));
++        Pair {
++            a: a.corners(),
++            b: b.corners(),
++            radii: a.body.radius + b.body.radius,
++            motion,
++            size: a.body.reach() + b.body.reach() + apart + norm(motion),
++        }
++    }
++
++    /// By how much the shapes may overlap along a direction that parts them.
++    fn allowed(&self) -> f64 {
++        let (r, s) = (self.a.body.reach(), self.b.body.reach());
++        (OF_THE_SMALL * r.min(s)).max(OF_THE_LARGE * r.max(s))
++    }
++}
++
++/// A place on the corner, the edge or the face of a body that is farthest along `d`, in its own axes.
++fn farthest_place(rng: &mut Rng, body: &Body, d: V3) -> V3 {
++    let most = body.corners.iter().map(|c| dot(*c, d));
++    let most = most.fold(f64::NEG_INFINITY, f64::max) - 1e-6 * body.reach();
++    let near: Vec<&V3> = body
++        .corners
++        .iter()
++        .filter(|c| dot(**c, d) >= most)
++        .collect();
++    if rng.int(0, 2) == 0 {
++        return *near[rng.int(0, near.len() as i64 - 1) as usize];
++    }
++    let (mut sum, mut place) = (0.0, [0.0; 3]);
++    for corner in near {
++        let share = rng.range(0.01, 1.0);
++        sum += share;
++        place = add(place, scale(*corner, share));
++    }
++    scale(place, 1.0 / sum)
++}
++
++/// A direction out of a body, in its own axes: square to a face or between two, or any, which is mostly at a
++/// corner.
++fn outward(rng: &mut Rng, body: &Body) -> V3 {
++    if rng.int(0, 2) == 0 {
++        return rng.unit_vec();
++    }
++    body.out[rng.int(0, body.out.len() as i64 - 1) as usize]
++}
++
++/// Two shapes with a corner, an edge or a face of the one at one of the other, `gap` apart, and the direction
++/// from the first to the second.
++fn meeting(rng: &mut Rng, hulls: &[Body], gap: f64) -> (Meeting, V3) {
++    let (a, b) = (body(rng, hulls), body(rng, hulls));
++    // Every second time the first one has the world's axes. Then nothing is rounded before the search.
++    let turn = if rng.int(0, 1) == 0 {
++        IDENTITY_Q
++    } else {
++        rng.quat()
++    };
++    let out = outward(rng, &a);
++    let a = Placed::new(a, [0.0; 3], turn);
++    let n = a.posed.frame.turn(out);
++    // One time in four both are turned alike, so that faces and edges are side by side to the last bits. Else a
++    // side of the second is turned to the first, and half of the time it is a little out of that.
++    let mut other = turn;
++    if rng.int(0, 3) > 0 {
++        let spin = qexp(scale(n, rng.range(0.0, std::f64::consts::TAU)));
++        other = qmul(spin, onto(outward(rng, &b), scale(n, -1.0)));
++    }
++    if rng.int(0, 1) == 0 {
++        let tilt = qexp(scale(rng.unit_vec(), rng.log_range(1e-7, 1e-2)));
++        other = qmul(tilt, other);
++    }
++    let at_home = Placed::new(b, [0.0; 3], other);
++    let back = at_home.posed.frame.turn_back(scale(n, -1.0));
++    let on_a = a.posed.frame.turn(farthest_place(rng, &a.body, out));
++    let on_b = farthest_place(rng, &at_home.body, back);
++    let on_b = at_home.posed.frame.turn(on_b);
++    let way = scale(n, a.body.radius + at_home.body.radius + gap);
++    let b = Placed::new(at_home.body, sub(add(on_a, way), on_b), other);
++    let motion = [0.0; 3];
++    (Meeting { a, b, motion }, n)
++}
++
++/// Thrown 1 cm to 100 m, so that they meet as [`meeting`] has them, or would a little after the end.
++fn throw(rng: &mut Rng, hulls: &[Body]) -> Meeting {
++    let (mut thrown, n) = meeting(rng, hulls, 0.0);
++    let way = loop {
++        let way = add(scale(rng.unit_vec(), rng.range(0.0, 3.0)), n);
++        if dot(way, n) > 0.01 * norm(way) {
++            break scale(way, rng.log_range(0.01, 100.0) / norm(way));
++        }
++    };
++    thrown.motion = v3_to_f32(way);
++    let far = scale(v3_of(thrown.motion), rng.range(0.02, 1.05));
++    let from = thrown.b.posed.frame.to_world([0.0; 3]);
++    thrown.b = Placed::new(thrown.b.body, add(from, far), thrown.b.turn);
++    thrown
++}
++
++/// What the pairs and casts of one piece of work did.
++#[derive(Clone, Debug, Default)]
++struct Tally {
++    apart: usize,
++    touching: usize,
++    hits: usize,
++    misses: usize,
++    /// Casts whose shapes come together for a moment only, or by less than a touch.
++    grazes: usize,
++    at_the_limit: usize,
++    /// N-oracle: answers made a little wrong, and how many of them the rules refuse.
++    wrong: [usize; 2],
++    refused: [usize; 2],
++    failures: usize,
++    first: Option<String>,
++}
++
++impl Tally {
++    fn add(mut self, other: Tally) -> Tally {
++        for (sum, more) in [
++            (&mut self.apart, other.apart),
++            (&mut self.touching, other.touching),
++            (&mut self.hits, other.hits),
++            (&mut self.misses, other.misses),
++            (&mut self.grazes, other.grazes),
++            (&mut self.at_the_limit, other.at_the_limit),
++            (&mut self.failures, other.failures),
++        ] {
++            *sum += more;
++        }
++        for k in 0..2 {
++            self.wrong[k] += other.wrong[k];
++            self.refused[k] += other.refused[k];
++        }
++        self.first = self.first.or(other.first);
++        self
++    }
++
++    fn model(&mut self, k: usize, refused: bool) {
++        self.wrong[k] += 1;
++        self.refused[k] += usize::from(refused);
++    }
++}
++
++/// `n` turned by `angle` towards any side.
++fn tipped(rng: &mut Rng, n: V3, angle: f64) -> V3 {
++    let side = unit(cross(n, rng.unit_vec()));
++    unit(add(n, scale(side, angle)))
++}
++
++/// A distance that is said for shapes that are `gap` apart. Too large is what a search says that stopped before
++/// its end: its points are points of the shapes, and not the nearest ones.
++fn distance_is_right(said: f64, gap: f64, pair: &Pair) -> bool {
++    let (more, single) = (said - gap, SINGLE * gap);
++    let room = ROOM * pair.size + PROOF * pair.radii;
++    more <= single + room && -more <= single + LESS * pair.size
++}
++
++fn judge_pair(
++    rng: &mut Rng,
++    pair: &Meeting,
++    hulls: &[HullAsset],
++    tally: &mut Tally,
++) -> Result<(), String> {
++    let (oracle, mut hits) = (pair.oracle(), LimitHits::default());
++    let (a, b) = (&pair.a.posed, &pair.b.posed);
++    let found = phys_collision::distance(a, b, hulls, &mut hits).expect("the hulls are there");
++    let limits = u64::from(found.status == DistanceStatus::IterationLimit);
++    if hits.distance != limits {
++        return Err(format!("{found:?} with {hits:?}"));
++    }
++    let truth = oracle.gap(0.0);
++    match (found.status, truth) {
++        (DistanceStatus::IterationLimit, _) => {
++            tally.at_the_limit += 1;
++            return Ok(());
++        }
++        (DistanceStatus::Overlapping, truth) => {
++            tally.touching += 1;
++            return match truth {
++                Some(Gap { gap, .. }) if gap > TOUCHING * oracle.size => {
++                    Err(format!("overlapping, and they are {gap:e} m apart"))
++                }
++                _ => Ok(()),
++            };
++        }
++        (DistanceStatus::Separated, _) => tally.apart += 1,
++    }
++    let said = f64::from(found.distance);
++    let gap = truth.map_or(0.0, |g| g.gap);
++    if !distance_is_right(said, gap, &oracle) {
++        return Err(format!("the distance is {gap:e} m, and {said:e} is said"));
++    }
++    // N-oracle: the least that the gate review saw, 1.003 times the true distance. Where the gap is worth more
++    // than the rounding.
++    if gap > 1e3 * (ROOM * oracle.size + PROOF * oracle.radii) {
++        tally.model(0, !distance_is_right(1.003 * gap, gap, &oracle));
++    }
++
++    // The contact has the direction in which the two are apart.
++    if gap <= APART * oracle.size {
++        return Ok(());
++    }
++    let mut hits = LimitHits::default();
++    let contact =
++        phys_collision::contact(a, b, 0.02, hulls, &mut hits).expect("the hulls are there");
++    if contact.count == 0 || contact.limit_hit || hits != LimitHits::default() {
++        return Err(format!("{gap:e} m apart: {contact:?} with {hits:?}"));
++    }
++    let n = v3(contact.normal);
++    let nearer = |n: V3| gap + oracle.overlap_along(0.0, n);
++    if !within((norm(n) - 1.0).abs(), 1e-6) || !within(nearer(n), pair.allowed()) {
++        return Err(format!(
++            "{gap:e} m apart, and along the normal {n:?} nearer than that by {:e} m",
++            nearer(n)
++        ));
++    }
++    // N-oracle: a normal that is a degree off, as one of the six of the gate review was.
++    let off = tipped(rng, n, 0.0175);
++    tally.model(1, !within(nearer(off), pair.allowed()));
++    Ok(())
++}
++
++/// Whether a hit that is said at `t` with the normal `n` is not late.
++fn in_time(oracle: &Pair, t: f64, n: V3, touch: f64) -> bool {
++    let nearer = dot(n, oracle.motion);
++    if nearer <= 0.0 {
++        return false;
++    }
++    let before = t - touch / nearer;
++    // A touch before that time they are apart, and still come nearer. The gap of convex shapes on a straight way
++    // is convex in the time, so they did not touch before that either.
++    before <= 0.0
++        || oracle
++            .gap(before)
++            .is_some_and(|there| dot(there.n, oracle.motion) > 0.0)
++}
++
++fn judge_cast(
++    rng: &mut Rng,
++    cast: &Meeting,
++    hulls: &[HullAsset],
++    tally: &mut Tally,
++) -> Result<(), String> {
++    let (oracle, mut hits) = (cast.oracle(), LimitHits::default());
++    let (a, b) = (&cast.a.posed, &cast.b.posed);
++    let found = phys_collision::cast(a, vec3(cast.motion), b, hulls, &mut hits);
++    let found = found.expect("the hulls are there");
++    let limits = u64::from(found.status == CastStatus::IterationLimit);
++    if hits.cast != limits {
++        return Err(format!("{found:?} with {hits:?}"));
++    }
++    let (t, n) = (f64::from(found.fraction), v3(found.normal));
++    let way = norm(oracle.motion);
++    // What a touch is, in metres, twice: the size is in it once with the motion.
++    let touch = 2e-12 * oracle.size;
++    if found.status == CastStatus::Miss {
++        tally.misses += 1;
++        // Two corners can come together for one moment and never overlap. That may be called a miss, but not if
++        // they are still together a touch later.
++        return match oracle.first_touch(0.0, 1.0 - touch / way) {
++            Some(first) if oracle.gap(first + touch / way).is_none() => {
++                Err(format!("a miss, and they touch at {first}: {found:?}"))
++            }
++            Some(_) => {
++                tally.grazes += 1;
++                Ok(())
++            }
++            None => Ok(()),
++        };
++    }
++    if t > 0.0 && !in_time(&oracle, t, n, touch) {
++        let first = oracle.first_touch(0.0, t);
++        return Err(format!("late: {found:?}, and they touch at {first:?}"));
++    }
++    if found.status == CastStatus::IterationLimit {
++        tally.at_the_limit += 1;
++        return Ok(());
++    }
++    if oracle.gap(0.0).is_none() {
++        return if t == 0.0 {
++            Ok(())
++        } else {
++            Err(format!("they touch from the start: {found:?}"))
++        };
++    }
++    let end = t + EARLY + STEP;
++    let Some(first) = oracle.first_touch((t - touch / way).max(0.0), end) else {
++        tally.grazes += 1;
++        let gap = oracle.least_gap(t, end);
++        return if gap <= TOUCHING * oracle.size {
++            Ok(())
++        } else {
++            Err(format!("a hit, and they stay {gap:e} m apart: {found:?}"))
++        };
++    };
++    tally.hits += 1;
++    let deep = |n: V3| oracle.overlap_along(first, n);
++    if !within((norm(n) - 1.0).abs(), 1e-6) || !within(deep(n), cast.allowed()) {
++        return Err(format!(
++            "at the touch, {first}, they overlap by {:e} m along the normal: {found:?}",
++            deep(n)
++        ));
++    }
++    // N-oracle: the same hit said 2e-5 of the motion after the touch, and with a normal that is a degree off.
++    let late = first + 2e-5;
++    if late < 1.0 {
++        tally.model(0, !in_time(&oracle, late, n, touch));
++    }
++    tally.model(1, !within(deep(tipped(rng, n, 0.0175)), cast.allowed()));
++    Ok(())
++}
++
++/// All pieces of work of all seeds. The hulls and cases of each come from its own numbers.
++fn all(name: &str, stream: u64, casts: bool) -> Tally {
++    let jobs: Vec<(u64, u64)> = seeds()
++        .iter()
++        .flat_map(|seed| (0..BLOCKS as u64).map(move |block| (*seed, block)))
++        .collect();
++    let all = on_all_processors(jobs.len(), |k| {
++        let (seed, block) = jobs[k];
++        let mut rng = Rng::new(seed, stream << 32 | block);
++        let (assets, hulls): (Vec<HullAsset>, Vec<Body>) =
++            (0..HULLS).map(|_| hull(&mut rng)).unzip();
++        let mut tally = Tally::default();
++        for case in 0..BLOCK {
++            let (pair, judged) = if casts {
++                let cast = throw(&mut rng, &hulls);
++                let judged = judge_cast(&mut rng, &cast, &assets, &mut tally);
++                (cast, judged)
++            } else {
++                let gap = rng.log_range(GAPS[0], GAPS[1]);
++                let (pair, _) = meeting(&mut rng, &hulls, gap);
++                let judged = judge_pair(&mut rng, &pair, &assets, &mut tally);
++                (pair, judged)
++            };
++            if let Err(wrong) = judged {
++                tally.failures += 1;
++                tally.first.get_or_insert_with(|| {
++                    format!("seed {seed:#x}, block {block}, case {case}: {wrong}\n{pair:?}")
++                });
++            }
++        }
++        tally
++    });
++    let sum = all.into_iter().fold(Tally::default(), Tally::add);
++    let count = jobs.len() * BLOCK;
++    println!("AT-06-08, {count} {name}: {sum:?}");
++    let first = sum.first.as_deref().unwrap_or_default();
++    assert_eq!(sum.failures, 0, "of {count} {name}; the first: {first}");
++    assert!(
++        sum.at_the_limit <= count / 500,
++        "{name}: too many stop at a limit: {sum:?}"
++    );
++    // A corner at a corner parts from it in many directions, so a normal that is a degree off can be a right one.
++    let enough = [sum.wrong[0] / 100 * 99, sum.wrong[1] / 2];
++    for ((wrong, refused), enough) in sum.wrong.iter().zip(sum.refused).zip(enough) {
++        assert!(
++            *wrong > count / 2 && refused > enough,
++            "{name}: N-oracle: wrong answers pass the rules: {sum:?}"
++        );
++    }
++    sum
++}
++
++// AT-06-08 (G6.3), pairs.
++// Catches: a search for the closest points that ends without its proof and says "apart": then the distance is
++// too large, or the direction parts nothing.
++// Negative check: N-oracle: the true distance times 1.003, and the engine's normal turned by a degree, go through
++// the same rules and must be refused.
++#[test]
++fn at_06_08_apart_only_with_a_proof() {
++    let sum = all("pairs", 0x0608_0001, false);
++    assert!(
++        sum.apart > 9 * sum.touching && sum.touching > 0,
++        "too few of one sort: {sum:?}"
++    );
++}
++
++// AT-06-08 (G6.3), casts.
++// Catches: a cast whose steps use such a distance or direction: it is late, or its normal is that of a search that
++// did not end.
++// Negative check: N-oracle: hits said 2e-5 of the motion after the touch, and normals turned by a degree.
++#[test]
++fn at_06_08_no_cast_is_late_and_its_normal_parts_the_shapes() {
++    let sum = all("casts", 0x0608_0002, true);
++    assert!(
++        sum.hits > 10 * sum.misses && sum.misses > 100,
++        "too few of one sort: {sum:?}"
++    );
++}
++
++// AT-06-08: the oracle itself, where the answer is known without it. Two boxes side by side, corner to corner and
++// edge to edge, from 1e-13 m apart; and two that touch exactly.
++#[test]
++fn at_06_08_the_oracle_knows_the_exact_answers() {
++    let cube = |half: f64| -> Vec<L3> {
++        let side = |k: usize, axis: usize| if k >> axis & 1 == 0 { -half } else { half };
++        (0..8)
++            .map(|k| long([side(k, 0), side(k, 1), side(k, 2)]))
++            .collect()
++    };
++    for half in [1.0 / 1024.0, 1.0, 64.0] {
++        for gap in [0.0, 1e-13, 1e-9, 1e-3, 1.0] {
++            for (way, length) in [
++                ([1.0, 0.0, 0.0], 1.0),
++                ([0.0, 1.0, 1.0], 2.0_f64.sqrt()),
++                ([1.0, 1.0, 1.0], 3.0_f64.sqrt()),
++            ] {
++                let shift = way.map(|x| Long::from(x * (half + 1.0)) + Long::from(x * gap));
++                let pair = Pair {
++                    a: cube(half),
++                    b: cube(1.0).iter().map(|c| plus(*c, shift)).collect(),
++                    radii: 0.0,
++                    motion: scale(way, 2.0 * gap),
++                    size: 4.0 * (half + 1.0),
++                };
++                let at = format!("half {half}, {gap} apart along {way:?}");
++                let Some(found) = pair.gap(0.0) else {
++                    assert_eq!(gap, 0.0, "{at}: they are said to touch");
++                    continue;
++                };
++                assert!(gap > 0.0, "{at}: {found:?} is said");
++                assert!(
++                    within((found.gap - gap * length).abs(), 1e-15 * gap),
++                    "{at}: {found:?}"
++                );
++                // At half of the motion they touch.
++                let first = pair.first_touch(0.0, 1.0).expect("they meet");
++                assert!(within((first - 0.5).abs(), 1e-6), "{at}: {first}");
++                // Along the way between them they are apart by that, and along no other direction by more.
++                let along = pair.overlap_along(0.0, scale(way, 1.0 / length));
++                assert!(
++                    within((along + gap * length).abs(), 1e-14 * pair.size),
++                    "{at}: {along}"
++                );
++            }
++        }
++    }
++}
+diff --git a/acceptance/tests/support/p06_exact.rs b/acceptance/tests/support/p06_exact.rs
+new file mode 100644
+index 0000000..1d0a814
+--- /dev/null
++++ b/acceptance/tests/support/p06_exact.rs
+@@ -0,0 +1,325 @@
++//! The distance of two convex shapes with about 30 digits, and with its own proof (AT-06-08). Nothing here
++//! comes from the engine.
++//!
++//! **Why nobody has to trust the search below.** Two convex shapes are apart by `d` where the origin is `d`
++//! away from the set `A - B` of all differences of their points. A point of that set is at least as far
++//! away as the nearest one: an upper bound. If every corner of the set is beyond a plane, the set is, and
++//! the distance of the plane is a lower bound. [`Pair::cores`] gives an answer only when the two bounds are
++//! equal to 12 digits, or when the point is at the origin. How it came to that point does not matter, and if
++//! the bounds do not meet it panics.
++//!
++//! **The numbers** are sums of two `f64`, the second the rounding error of the first. The formulas are those
++//! of T. J. Dekker, "A Floating-Point Technique for Extending the Available Precision", 1971 (the sum of two
++//! numbers with its error is D. E. Knuth's), written from the mathematics. Only `+ - * /`, so they are the same
++//! everywhere.
++
++use crate::p03::num::V3;
++use std::ops::{Add, Div, Mul, Neg, Sub};
++
++/// A number of about 32 digits.
++#[derive(Clone, Copy, Debug)]
++pub struct Long {
++    pub high: f64,
++    pub low: f64,
++}
++
++/// `a + b` and what its rounding left out.
++fn sum(a: f64, b: f64) -> Long {
++    let high = a + b;
++    let part = high - a;
++    let low = (a - (high - part)) + (b - part);
++    Long { high, low }
++}
++
++/// `a * b` and what its rounding left out: each factor in two halves of 26 bits.
++pub fn product(a: f64, b: f64) -> Long {
++    let halves = |x: f64| {
++        let far = 134_217_729.0 * x;
++        let upper = far - (far - x);
++        (upper, x - upper)
++    };
++    let high = a * b;
++    let ((a1, a2), (b1, b2)) = (halves(a), halves(b));
++    let low = ((a1 * b1 - high) + a1 * b2 + a2 * b1) + a2 * b2;
++    Long { high, low }
++}
++
++impl From<f64> for Long {
++    fn from(high: f64) -> Long {
++        Long { high, low: 0.0 }
++    }
++}
++
++impl Add for Long {
++    type Output = Long;
++    fn add(self, other: Long) -> Long {
++        let (high, low) = (sum(self.high, other.high), sum(self.low, other.low));
++        let middle = sum(high.high, high.low + low.high);
++        sum(middle.high, middle.low + low.low)
++    }
++}
++
++impl Neg for Long {
++    type Output = Long;
++    fn neg(self) -> Long {
++        Long {
++            high: -self.high,
++            low: -self.low,
++        }
++    }
++}
++
++impl Sub for Long {
++    type Output = Long;
++    fn sub(self, other: Long) -> Long {
++        self + -other
++    }
++}
++
++impl Mul for Long {
++    type Output = Long;
++    fn mul(self, other: Long) -> Long {
++        let whole = product(self.high, other.high);
++        let rest = self.high * other.low + self.low * other.high;
++        sum(whole.high, whole.low + rest)
++    }
++}
++
++impl Div for Long {
++    type Output = Long;
++    fn div(self, other: Long) -> Long {
++        let mut rest = self;
++        let mut whole = Long::from(0.0);
++        for _ in 0..3 {
++            let part = Long::from(rest.high / other.high);
++            whole = whole + part;
++            rest = rest - part * other;
++        }
++        whole
++    }
++}
++
++impl Long {
++    pub fn root(self) -> Long {
++        if self.high <= 0.0 {
++            return Long::from(0.0);
++        }
++        let near = Long::from(self.high.sqrt());
++        near + (self - near * near) / (near + near)
++    }
++
++    /// The nearest `f64`.
++    pub fn short(self) -> f64 {
++        self.high + self.low
++    }
++}
++
++/// A vector of such numbers.
++pub type L3 = [Long; 3];
++
++pub fn long(v: V3) -> L3 {
++    v.map(Long::from)
++}
++
++pub fn plus(a: L3, b: L3) -> L3 {
++    [0, 1, 2].map(|i| a[i] + b[i])
++}
++
++fn minus(a: L3, b: L3) -> L3 {
++    [0, 1, 2].map(|i| a[i] - b[i])
++}
++
++fn times(a: L3, s: Long) -> L3 {
++    a.map(|x| x * s)
++}
++
++fn inner(a: L3, b: L3) -> Long {
++    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
++}
++
++/// The point nearest to the origin of the plane, the line or the space through some corners, if it lies between
++/// them. `None` also if one of the corners is no help: it is on the line or the plane of the others.
++fn nearest_between(corners: &[L3]) -> Option<L3> {
++    let zero = Long::from(0.0);
++    let count = corners.len() - 1;
++    // The sides from the first corner, each made square to those before it, twice.
++    let mut square = [[zero; 3]; 3];
++    let mut length = [zero; 3];
++    let mut share = [[zero; 3]; 3];
++    for i in 0..count {
++        let side = minus(corners[i + 1], corners[0]);
++        square[i] = side;
++        for _ in 0..2 {
++            for j in 0..i {
++                let part = inner(square[i], square[j]) / length[j];
++                share[i][j] = share[i][j] + part;
++                square[i] = minus(square[i], times(square[j], part));
++            }
++        }
++        length[i] = inner(square[i], square[i]);
++        if length[i].high <= 1e-50 * inner(side, side).high {
++            return None;
++        }
++    }
++    // From the first corner to the foot of the origin, twice.
++    let mut foot = corners[0];
++    let mut way = [zero; 3];
++    for _ in 0..2 {
++        for i in 0..count {
++            let part = -(inner(foot, square[i]) / length[i]);
++            way[i] = way[i] + part;
++            foot = plus(foot, times(square[i], part));
++        }
++    }
++    // How much of each corner that is.
++    let mut rest = Long::from(1.0);
++    for i in (0..count).rev() {
++        for k in i + 1..count {
++            way[i] = way[i] - way[k] * share[k][i];
++        }
++        rest = rest - way[i];
++        if way[i].high < 0.0 {
++            return None;
++        }
++    }
++    (rest.high >= 0.0).then_some(foot)
++}
++
++/// Two sets of corners in the world, each the corners of a convex shape without its radius, and a motion of the
++/// first.
++#[derive(Clone, Debug)]
++pub struct Pair {
++    pub a: Vec<L3>,
++    pub b: Vec<L3>,
++    /// Of the two together.
++    pub radii: f64,
++    pub motion: V3,
++    /// A length that no corner is farther from another than.
++    pub size: f64,
++}
++
++/// The gap between two shapes, and the direction from the first to the second.
++#[derive(Clone, Copy, Debug)]
++pub struct Gap {
++    pub gap: f64,
++    pub n: V3,
++}
++
++/// The corner that is least far along `v`, first in `f64`, and then among those that this cannot tell apart.
++fn least(corners: &[L3], v: L3, size: f64) -> L3 {
++    let rough = |c: &L3| v[0].high * c[0].high + v[1].high * c[1].high + v[2].high * c[2].high;
++    let all: Vec<f64> = corners.iter().map(rough).collect();
++    let most = all.iter().copied().fold(f64::INFINITY, f64::min);
++    let unsure = 1e-14 * size * (v[0].high.abs() + v[1].high.abs() + v[2].high.abs());
++    let mut best: Option<(Long, L3)> = None;
++    for (corner, far) in corners.iter().zip(all) {
++        if far <= most + unsure {
++            let far = inner(v, *corner);
++            if best.is_none_or(|(least, _)| (far - least).high < 0.0) {
++                best = Some((far, *corner));
++            }
++        }
++    }
++    best.expect("a shape has corners").1
++}
++
++impl Pair {
++    /// The vector from the second to the first of the two sets where they are nearest, after the part `t` of the
++    /// motion, with its proof. `None`: they touch or overlap.
++    fn cores(&self, t: f64) -> Option<L3> {
++        let moved = self.motion.map(|m| product(m, t));
++        let back = |v: L3| v.map(|x| -x);
++        let mut v = plus(minus(self.a[0], self.b[0]), moved);
++        let mut simplex: Vec<L3> = vec![v];
++        for _ in 0..200 {
++            // The upper bound: `v` is a point of the set.
++            let square = inner(v, v);
++            if square.high <= (1e-18 * self.size) * (1e-18 * self.size) {
++                return None;
++            }
++            // The lower bound: no corner is before the plane through `corner` square to `v`.
++            let far = back(least(&self.b, back(v), self.size));
++            let corner = plus(plus(least(&self.a, v, self.size), far), moved);
++            if (square - inner(v, corner)).high <= 1e-12 * square.high {
++                return Some(v);
++            }
++            // The nearest point of what the new corner makes with any of the old ones. Of points that even these
++            // numbers cannot tell apart the one of the most corners: near a corner of a triangle the triangle can be
++            // nearer than its sides by 1e-30, and without it the search would go from side to side.
++            let mut best: Option<(Long, Vec<L3>, L3)> = None;
++            for some in 0..1usize << simplex.len() {
++                let old = simplex
++                    .iter()
++                    .enumerate()
++                    .filter(|(k, _)| some >> k & 1 == 1);
++                let mut corners = vec![corner];
++                corners.extend(old.map(|(_, c)| *c));
++                if let Some(point) = nearest_between(&corners) {
++                    let far = inner(point, point);
++                    if best
++                        .as_ref()
++                        .is_none_or(|(f, _, _)| (far - *f).high <= 1e-28 * f.high)
++                    {
++                        best = Some((far, corners, point));
++                    }
++                }
++            }
++            let (_, corners, point) = best.expect("one corner alone is always an answer");
++            (simplex, v) = (corners, point);
++        }
++        panic!("oracle: the two bounds do not meet: {self:?} at {t}");
++    }
++
++    /// The gap after the part `t` of the motion. `None`: they touch or overlap.
++    pub fn gap(&self, t: f64) -> Option<Gap> {
++        let v = self.cores(t)?;
++        let distance = inner(v, v).root();
++        let gap = (distance - Long::from(self.radii)).short();
++        let n = v.map(|x| -(x / distance).short());
++        (gap > 0.0).then_some(Gap { gap, n })
++    }
++
++    /// By how much the two overlap along the unit direction `n` after the part `t` of the motion; below zero if
++    /// a plane square to `n` parts them.
++    pub fn overlap_along(&self, t: f64, n: V3) -> f64 {
++        let n = long(n);
++        let moved = self.motion.map(|m| product(m, t));
++        let a = least(&self.a, n.map(|x| -x), self.size);
++        let b = least(&self.b, n, self.size);
++        (inner(n, plus(minus(a, b), moved)) + Long::from(self.radii)).short()
++    }
++
++    /// The first time from `from` to `until` at which the two touch. The gap of convex shapes on a straight way
++    /// is convex in the time, so each step along its tangent ends at the touch or before it.
++    pub fn first_touch(&self, from: f64, until: f64) -> Option<f64> {
++        let mut t = from;
++        for _ in 0..500 {
++            let Some(Gap { gap, n }) = self.gap(t) else {
++                return Some(t);
++            };
++            if gap <= 1e-16 * self.size {
++                return Some(t);
++            }
++            let nearer = n[0] * self.motion[0] + n[1] * self.motion[1] + n[2] * self.motion[2];
++            if nearer <= 0.0 || t + gap / nearer > until {
++                return None;
++            }
++            t += gap / nearer;
++        }
++        panic!("oracle: no first touch in 500 steps: {self:?} from {from} to {until}");
++    }
++
++    /// The least gap from the time `from` to `to`; 0 if they touch.
++    pub fn least_gap(&self, mut from: f64, mut to: f64) -> f64 {
++        let at = |t: f64| self.gap(t).map_or(0.0, |g| g.gap);
++        for _ in 0..60 {
++            let third = (to - from) / 3.0;
++            if at(from + third) < at(to - third) {
++                to -= third;
++            } else {
++                from += third;
++            }
++        }
++        at(0.5 * (from + to))
++    }
++}
+diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
+index 68cf569..fe5a4e4 100644
+--- a/docs/spec/ACCEPTANCE.md
++++ b/docs/spec/ACCEPTANCE.md
+@@ -1387,6 +1387,28 @@ review, F10)
+ - Negative check: N-oracle: neighbouring ticks must differ, and a run that leaves out one
+   tick's commands must be refused. The trees must be seen to differ after an image.
+
++**AT-06-08. "Apart" only with a proof, far beyond the sizes of AT-06-01** (G6.3; D-062; found missing by the
++gate review of Phase 6, M1)
++- Setup: boxes, hulls and capsules with a corner, an edge or a face of the one at one of the other; `distance`,
++  `contact` and `cast` called as pure functions.
++- Step and platforms: no stepping; all four.
++- Ranges: lengths of 0.3 mm to 100 m against each other, as thin as 1 to 1,000; gaps of 1e-11 m to 1 cm; one time in
++  four both turned alike; casts of 1 cm to 100 m. 100,000 pairs and 100,000 casts for each seed.
++- Expected: from an oracle with numbers of 32 digits that proves its own answer: a point of the set `A - B` is an
++  upper bound of the distance and a plane that has the set behind it a lower one, and the two must meet. Apart: the
++  distance is the true one. The normal of a contact parts the shapes. A hit of a cast is not late, and the shapes
++  touch within 1e-5 of the motion after it; at the touch its normal parts them. A search at its limit says so and is
++  counted.
++- Tolerance: a distance is not too large by more than 1e-7 of itself (an `f32`), 2e-14 of the size of the pair
++  (`f64`) and 1e-12 of the radii (`MATH.md` 6.3); it may be too small by 1e-8 of the size. "Touching" is right up to
++  6e-8 of the size, half a step of an `f32`. Along a normal the shapes may overlap by 1e-3 of the smaller one, or 4e-6
++  of the larger one if that is more (`MATH.md` 6.10) [PROPOSED].
++- Catches: a search for the closest points that stops on rounding and says "apart"; a cast that steps on with what
++  such a search said.
++- Negative check: N-oracle: the true distance times 1.003, a hit said 2e-5 of the motion too late, and normals that
++  are a degree off must be refused. N-mutation: either of the two endings without a proof put back
++  (`docs/phases/phase-06/P06-gate-REVIEW.md`, M1) fails both tests.
++
+ ### Phase 7. Static meshes and compounds
+
+ **AT-07-01. Mesh collision against the oracle** (G7.1)
