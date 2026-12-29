@@ -5138,6 +5138,38 @@ is about the lab, not the engine.**
   at its limit too.
 - Approved by user: **yes (2026-12-29), by the order itself.**
 
+### D-063: the false touches and the crossing capsules stay known limits; the three tolerances of P06-wide.patch are accepted unless the second gate review finds a reason against them; 10 ns more for round pairs is accepted (2026-12-29)
+- Phase: 6 (second gate review, of the fix run only). The user's order of 2026-12-29, which opens that review.
+  The review run recorded it before it reviewed anything.
+- Decision (the user's; what the review run adds is marked "Run's reading"):
+  1. **Known limits (K31), not repaired in Phase 6:**
+     - false touches of up to 11 nm: a few pairs that are nanometres apart are said to touch;
+     - the direction of two long, thin capsules whose axes cross: about 1e-5 rad off. **The capsules are looked
+       at again in Phase 9.**
+  2. **The three tolerances of `P06-wide.patch` are accepted, unless the second gate review finds a reason
+     against them:** "touching" is right up to 6e-8 of the size of the pair; a distance may be too small by 1e-8
+     of the size; along a normal the shapes may overlap by 1e-3 of the smaller one, or by 4e-6 of the larger one
+     if that is more.
+  3. **About 10 ns more for a pair of spheres or capsules is accepted** (`BENCHMARKS.md` 13.1: such pairs take
+     about 14% longer since the fix run, though they search nothing).
+- Options considered: none by the run; these are the user's decisions. For 1 the fix run had named two for the
+  false touches (a: a stated limit; b: the second search confirms a touch whose tetrahedron is nearly flat) and
+  recommended a; for the capsules it recommended a stated limit until Phase 9 has poles
+  (`docs/phases/phase-06/NOTES.md`, questions 1 and 2).
+- Why: the user's order.
+- Evidence: the order. The numbers are the fix run's: `docs/spec/MATH.md` 6.10 ("Limits that were measured, and
+  that stay"), `docs/STATUS.md` K31, `docs/benchmarks/BENCHMARKS.md` 13.1. What the second gate review measures
+  itself is in `docs/phases/phase-06/P06-gate-REVIEW-2.md`.
+- What follows: `docs/STATUS.md`, row K31 and "Reminders by phase", Phase 9 (the capsules). `P06-wide.patch` stays
+  unapplied; it goes in with the tests of Phase 7 (D-062).
+- Run's reading, for the user to correct: "accepted unless this review finds a reason against them" means that
+  the review says for each of the three tolerances whether it found such a reason, and the user decides again
+  only where it did.
+- What would make us change it: for 1, a false touch that a game can see (larger than an `f32` position can
+  say), or Phase 9's poles; for 2, a reason in the review file; for 3, the weighing of the whole step at the end
+  of Phase 8 (D-061, point 2).
+- Approved by user: **yes (2026-12-29), by the order itself.**
+
 ---
 
 ## Questions to post to developers of co-op games
