@@ -5112,6 +5112,31 @@ is about the lab, not the engine.**
   For 3, a finding of the gate review on one of the two repairs.
 - Approved by user: **yes (2026-12-28), by the order itself.**
 
+### D-062: M1 is repaired now, by a second search with twice the digits; m1, m2, m4 and m6 too; m3 and m5 go to Phase 8; E10 seen; who builds and who reviews Phase 7 (2026-12-29)
+- Phase: 6 (fix run after the gate review). The user's order of 2026-12-29, which opens this run. The run
+  recorded it before it changed anything.
+- Decision (the user's; what the run adds is marked "Run's reading"):
+  1. **M1 is repaired now**, and not by the "stalled" ending that the review describes. Where the search for the
+     closest points ends without its proof (two places in `narrow/closest.rs`), the same search runs again from
+     the start in double-double arithmetic: two `f64`, about 32 digits. Its result is "apart" only with the
+     proof, or "touching", or "at the limit", which is flagged and counted in `LimitHits::distance` as before.
+     `LimitHits` gets no new field. Pairs whose first search ends with its proof give the same bits as before.
+  2. **m1, m2, m4 and m6 are repaired in this run. m3 and m5 go into the Phase 8 plan.**
+  3. **E10: seen.** The user opened the scenes S8 to S12 on 2026-12-28. The screenshots show nothing wrong (of
+     S11 the first pair only).
+  4. **Claude Opus 5.6 builds Phase 7, and Claude Fable 5.2 reviews it.**
+- Options considered: for 1 the review named one, the ending "stalled": the search says that it does not know.
+  The user's choice gives an answer instead. For the others none by the run.
+- Why: the user's order. For 1: in exact arithmetic neither of the two endings can happen; both are rounding.
+- Evidence: the order, and `docs/phases/phase-06/P06-gate-REVIEW.md` (M1, m1 to m6, section 5). The user's trial
+  of the method on another PC: 107 of 107 locked tests pass, the mixed block about 1% slower, and in 400,000
+  hard casts wrong normals went from 170 to 0 and late hits from 784 to 0. This run's own numbers are in
+  `docs/phases/phase-06/NOTES.md`.
+- What follows: `MATH.md` 6.3, 6.9 and 6.10; `docs/STATUS.md`, what the Phase 8 plan has to take up.
+- What would make us change it: a measured cost of the second search that matters, or a pair for which it stops
+  at its limit too.
+- Approved by user: **yes (2026-12-29), by the order itself.**
+
 ---
 
 ## Questions to post to developers of co-op games
