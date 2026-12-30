@@ -1,0 +1,634 @@
+# Phase 7 plan: static triangle meshes and compounds
+
+- Run type: plan (2026-12-30, your order, D-064). Model: Claude Opus 5.6. Lock code 74591cdeb2cd (112 files, 107
+  tests).
+- **Status: nothing in it is built.** The functions exist as signatures with the body `unimplemented!()`. The tests are
+  patches; none is applied.
+- Labels: RUN means this run ran it and saw the output. NOT RUN means it did not. VERIFIED (source opened), INFERENCE and
+  UNVERIFIED are for claims about sources (section 17).
+- "The trial engine" is a throwaway outside the project (`D:\dev\phase-07-evidence\plan\engine\`) with which the tests
+  were tried. "Fault N" is a row of the table in section 15.
+
+## 0. What was decided, what a second look must check, and your steps
+
+### 0.1 Decided (D-064), and open (D-065)
+
+| | Question | State |
+|---|---|---|
+| D-064, 1 | Phase 6 is approved, K32 stays a known limit | done in `MATH.md` 6.4 and 6.10 |
+| D-064, 2 | AT-06-08 goes in with the tests of this phase, harder | `P07-wide.patch`; `P06-wide.patch` is out of date and must not be applied |
+| D-064, 3 | n1, n2 and two triangles in one plane | unit tests in step 1 of the build run |
+| D-064, 4 | AT-07-02 is judged in Phase 8 | the new test AT-07-06 judges the contacts at the seams now |
+| D-064, 5 | Claude Fable 5.2 reviews the tests before the lock | next |
+| **D-065** | the edge rule, AT-07-01's text, merging within 1 degree, the report, seams between shapes, limits of speed, two refusals | **yours to decide, seven points, each with a recommendation** |
+
+### 0.2 What a second look must check hardest
+
+1. **The pass rules for a contact with a mesh** (`acceptance/tests/support/p07_judge.rs`), because AT-07-01's own text
+   could not be kept (section 14, point 1). Where they are loose, and why:
+   - a normal may be off by 0.5 degrees, and by one degree more where contacts of several triangles are one (4.6);
+   - a shape moved out of all its contacts may have a quarter of its depth left, and is then asked again, up to 100
+     times when it is deep and 10 times when it is not. A shape that is in by less than a tenth of its thickness gets no
+     second round;
+   - a contact may ask for up to 3 times the way out that the test knows. The known way is the way the shape came in,
+     and that leans by up to 45 degrees;
+   - a hair of 0.1 mm at an edge or a border belongs to both sides;
+   - nothing is drawn that comes from behind a triangle or exactly along its plane. AT-07-07 has those.
+2. **The definitions of a bad mesh** (4.2). The test counts by them, so a mistake in them is a mistake in both.
+3. **The trial engine and the judge have one author.** The oracle shares no code with the engine and uses other methods,
+   but both follow the same reading of section 7 of `MATH.md`. A second right engine by another author would be the best
+   check, as in Phase 6.
+4. **The time on terrain** (section 6). It is the weakest point of this plan.
+
+### 0.3 Your steps, after the review
+
+In your own terminal, in the project folder, with a clean `git status`. Each patch has its own header.
+
+1. `git apply docs/phases/phase-07/P07-wide.patch` (AT-06-08), then
+   `git apply docs/phases/phase-07/P07-accept.patch` (all other tests and the text). In this order: the second one
+   changes the text below the place where the first one adds to it.
+2. Lock. By my count it must take **131 files** (112 today) and **136 tests** (107 today).
+   - CHANGED, one: `docs/spec/ACCEPTANCE.md`.
+   - NEW, nineteen: in `acceptance/tests/`: `p06_wide.rs`, `p07_alloc.rs`, `p07_assets.rs`, `p07_bad_mesh.rs`,
+     `p07_compound.rs`, `p07_determinism.rs`, `p07_mesh.rs`, `p07_queries.rs`, `p07_seams.rs`, `p07_state.rs`; in
+     `acceptance/tests/support/`: `p06_exact.rs`, `p07.rs`, `p07_engine.rs`, `p07_ground.rs`, `p07_judge.rs`,
+     `p07_place.rs`, `p07_scene.rs`, `p07_soup.rs`, `p07_world.rs`.
+   - **No line may say REMOVED or TEST REMOVED.**
+3. **Not yet:** `P07-ci-hashes.patch`. It is for after step 9 of the build run. Until then no file `p07-hashes-*.txt` is
+   written and the job `hashes` would be red. Applied then, the lock must print one line, CHANGED:
+   `.github/workflows/ci.yml`.
+4. **Never:** `docs/phases/phase-06/P06-wide.patch`. `P07-wide.patch` takes its place.
+
+Until step 1 the gate check of a plan run is RED for one reason: "The plan run added no acceptance tests named p07_*."
+They are patches because you apply nothing before the review.
+
+## 1. Goal, and what Phase 7 builds and does not
+
+`docs/ROADMAP.md`: bodies rest on and slide over static triangle meshes; several shapes form one body.
+
+**Built:** a mesh asset with its tree, neighbours, content hash and report. Contacts of every convex shape with it, with
+an edge rule. `ray_cast`, `ray_cast_all` and `overlap` against meshes. Meshes in the image, the state hash and rollback.
+`World::debug_contacts` with meshes and with every shape of a compound. Five scenes, and a benchmark.
+
+**Not built:** no solver, so **bodies still pass through the floor after this phase** (Phase 8). No sweep (Phase 10). No
+mesh on a body that forces move, no height field, no splitting of a concave mesh (`docs/BRIEF.md`, out of scope).
+Nothing new in the C interface: `phys_asset_register_mesh` comes with Phase 11. No seam between two shapes is closed
+(4.4).
+
+## 2. Steps
+
+One commit each. After each step the workspace builds, all earlier tests pass, and the named p07 tests pass.
+
+| Step | What | It is done when |
+|---|---|---|
+| 1 | What Phase 6 left: n1 (the pair below), n2 (the sums of `twofold` against exact fractions), two triangles in one plane (apart, touching, overlapping). The core of a triangle for both searches | own unit tests; `p06_wide` passes as it does today |
+| 2 | `MeshAsset::build`: refusals, one position one vertex, no-area, twice, tree, neighbours, classes, content hash (4.1) | own unit tests: the same bits for any order of the lists; every triangle is found by the tree in random boxes; no request for memory grows with the square of anything |
+| 3 | `MeshAsset::report` (4.2) | own unit tests by hand-made meshes, one for each line of 4.2 |
+| 4 | The asset table and the world: `register_mesh`, `mesh_report`, `create_mesh`, their refusals; image, state hash, rollback (4.8, 4.10) | `p07_assets`; `p07_state`, second test; `at_07_07_what_no_mesh_can_be_is_refused`; `at_07_07_the_report_says_what_is_wrong_with_a_mesh`; the hashes of every earlier phase unchanged |
+| 5 | Rays and overlaps (4.9) | `p07_queries` |
+| 6 | `mesh_contacts` for one triangle: apart, inside, points, one-sidedness; `MeshRoom` (4.5, 4.6) | own unit tests against `contact` with a thin hull |
+| 7 | The edge rule, then what is left out, then the merging and the names, then the net (4.3, 4.6, 4.7) | `p07_mesh`, `p07_seams`, the rest of `p07_bad_mesh` |
+| 8 | `World::debug_contacts` with meshes and children (4.8) | `p07_compound`; `p07_state`, first test |
+| 9 | All tests of steps 2 to 8 in debug and release; the hash files are written | `p07_determinism`, `p07_alloc`. **Then the run tells you that `P07-ci-hashes.patch` can go in** |
+| 10 | The scenes S13 to S17 and how they are opened (section 7) | own tests in the viewer; its output shown |
+| 11 | Speed (section 6) | all tests of Phase 7 again, with 20 seeds; the table of section 6 filled in |
+| 12 | What the code taught about `MATH.md` 7, `ARCHITECTURE.md` 7 and 8, `NETCODE.md` 4 and `SNAPSHOT.md` (section 14); README.md; the faults of section 15 in the finished engine; close | gate check, NOTES.md, STATUS.md |
+
+- **The pair of n1:** two boxes with the half sides `0x3b324559 0x3f94fd67 0x3b324559` (bits of `f32`), A at the origin
+  and not turned, B at (`0x3f7648ab20a7b48c`, 0, `0xbf7648ab20a7b48c`) (bits of `f64`), turned by x y z w
+  `0x3eaa53f5 0x00000000 0xbeaa53f5 0xbf61e60d`. The distance must say `IterationLimit` after 32 rounds and count it,
+  and the contact must carry the flag.
+- **One test of the core changes:** in `crates/phys_world/src/state.rs`, `a_record_that_cannot_be_is_refused_at_its_field`
+  takes shape kind 4 as one that cannot be. Kind 4 is a mesh then, so it becomes 5.
+- **A mistake of the trial that the build must not copy:** its list of numbers in use for `child` holds 64. With more
+  contacts than that on one pair, two could get the same number. Sort the contacts by `child` and raise the second of
+  two equal ones.
+- A step that turns out wrong is reported, not worked around. A test that seems wrong is BLOCKED.
+
+## 3. Signatures
+
+In the tree since commit 8735b25. Every body is `unimplemented!()`.
+
+| Where | Function | Gives |
+|---|---|---|
+| `phys_collision/src/mesh.rs` | `MeshAsset::build(vertices, triangles)` | the asset, or a `MeshError`: `TooManyTriangles`, `NoTriangles`, `NonFinite`, `BadIndex`, `NoArea`, `NoMemory`, checked in this order |
+| | `content_hash()`, `report()` | the hash of 4.1; the `MeshReport` of 4.2 |
+| `phys_collision/src/narrow/on_mesh.rs` | `MeshRoom::new(triangles)` | room for the work, taken once |
+| | `mesh_contacts(mesh, at, shape, margin, hulls, room, hits, out)` | how many `MeshContact`s, each with `child`, the host's number of a triangle, and a `Contact`. `PairError::NoRoom { needed }` if the room is too small |
+| `phys_world` | `World::register_mesh(id, vertices, triangles)`, the same on `AssetTable` | the content hash |
+| | `World::mesh_report(id)`, the same on `AssetTable` | the report |
+| | `World::create_mesh(body, &MeshDesc)` | a `ShapeHandle`. `MeshDesc`: asset, local position and rotation, material |
+| | `DebugContact` has `child` and `triangle` | between two convex shapes `child` is 0 and `triangle` is `NO_TRIANGLE` |
+
+- `ContactPoint` has a second number, `part` (4.7). It is 0 between convex shapes.
+- **`create_mesh` refuses, in this order:** a world that is not usable; a handle that is none; a number that is not finite
+  or a rotation without length (`InvalidArgument`); an ID that names no mesh (`AssetMissing`); a dynamic body
+  (`Unsupported`); no room for one more shape (`CapacityExceeded`).
+- **Not added:** a new `ShapeKind`. A locked test matches on all of them, and a mesh is made by its own call.
+
+## 4. Design choices
+
+### 4.1 The mesh asset
+
+**What is stored:** the positions, once each; for each triangle its three vertices, its plane, its three neighbours, the
+classes of its edges and the host's number; the edges around each vertex; the tree. The asset is a copy: the host may
+free its lists.
+
+**Fixed order.** Everything but the host's numbers is a function of the positions alone (`MATH.md` 7.1). So two players
+whose files list the triangles in another order get the same contacts, bit for bit. They do not get the same content
+hash, which is over the host's lists, and so a save of the one does not load with the file of the other. That is on
+purpose: "the same file" is what a host can check.
+
+**Content hash:** FNV-1a with 64 bits over the builder's version (`u32`), the number of vertices (`u64`), the bits of
+every coordinate, the number of triangles (`u64`) and every index (`u32`), little-endian.
+
+**The tree:** median split on the axis on which the middles spread most, leaves of up to 4. Options: the surface-area
+rule (Jolt, Parry and Box3D have it or offer it) and Morton order. The median has the least depth, needs no recursion
+limit and no tie that depends on an `f32` sum; how much faster another one would be was **not measured**.
+
+**Measured** (RUN, `out/build-times.txt`, `out/build-largest.txt`; the trial, this PC, release):
+
+| Triangles | Time | The asset keeps | It needs while it builds, on top of the host's lists |
+|---|---|---|---|
+| 20,000 | 12 to 14 ms | 1.6 MB, 78 bytes a triangle | 3 MB |
+| 1,000,000 | 0.8 to 1.0 s | 74 MB, 74 bytes a triangle | 140 to 150 MB |
+| 16,777,216 (the most) | 20 to 23 s | 1,342 MB, 80 bytes a triangle | 2,450 to 2,620 MB |
+
+**Refused** (`InvalidArgument`): more than 2^24 triangles, said before anything is read; none; a number that is not
+finite, also in a vertex that nobody uses; an index that is no vertex; no triangle with an area. `OutOfMemory` if the
+system gives none. Nothing is registered then.
+
+### 4.2 Real game meshes: what is taken, what is told
+
+**How neighbours are found:** by position, equal to the last bit. Options:
+- *by index* (Bepu and Box3D as they come; fault 16): a game's mesh has a vertex more than once at every hard edge and
+  every seam of a texture, so those edges would be borders. Unity's own advice for graphics is to have as few "UV mapping
+  seams and hard edges (doubled-up vertices)" as possible, and its collision has an option for this case, "the vertices
+  that have the same position will be combined" (both VERIFIED);
+- *equal positions* (Parry's `MERGE_DUPLICATE_VERTICES`): no tolerance, no question which of two is moved;
+- *a tolerance* (Jolt: 0.1 mm; Box3D: the caller's): it closes small gaps, and it moves vertices. A chain of near
+  vertices has no order that is not arbitrary.
+Recommended: equal positions. A program that splits a vertex at a seam copies its three numbers, so they stay equal
+(INFERENCE; not tried on an exported file). Where two borders only nearly meet, the edge rule treats them as one surface
+within 0.1 mm (`MATH.md` 7.2) without moving anything, and the report tells it.
+
+**The definitions.** `mesh_report` gives for each a count and the first triangle of the host's list:
+
+| What | Exactly | What happens | Told as |
+|---|---|---|---|
+| No area | the height over the longest side is at most 2^-22 of the largest coordinate of the triangle | left out: it has no normal | `no_area` |
+| The same triangle twice | the same three positions with the same winding, wherever it starts. The first one stays | left out | `twice` |
+| Both sides | the same three positions with the opposite winding | both stay: a sheet that is seen from both sides | nothing, if all is paired |
+| More than two on an edge | three or more triangles have the two positions of an edge | all stay. Around the edge, two are neighbours if they look at each other across the space between them; who is left has an open edge | `crowded_edges`, one for each triangle there |
+| Opposite winding | two triangles on an edge that run through it the same way | both stay, and the edge is open for both. One of them is seen from the wrong side | `turned_edges`, one for each of the two |
+| Open border | an edge without a neighbour, for whatever reason | stays: it is held like the edge of a table | `open_edges`, one for each triangle |
+| T-junction, or borders that nearly meet | an open edge whose middle is within 0.1 mm of another triangle | stays: the edge rule looks at what lies there | `loose_edges` |
+| Inside out | no open edge, and the volume that the triangles enclose is negative | stays. Right for a room, wrong for a crate | `inside_out` |
+
+**Nothing is repaired in silence, and nothing of this is an error:** a game may want an open floor. `register_mesh`
+succeeds, and the text of the function says to ask `mesh_report`. Options: refuse such a mesh (then no real level
+loads), or a log (this engine has none, and a core library must not print). Scene S17 shows how a tool words it.
+
+### 4.3 The edge rule
+
+**The question.** A shape on a flat floor overlaps many triangles, and for most of them the shortest way out leads over a
+seam into the next one. Which directions may a contact have at an edge?
+
+**What the engines do** (VERIFIED in their code, section 17):
+
+| Engine | Rule | Where it is weak |
+|---|---|---|
+| Jolt | an edge is "active" if it is convex by more than 5 degrees, open, or has three triangles; at an inactive one the triangle's normal is taken, the depth stays. A second, optional rule takes edges away that a face contact covers | at an active edge every direction passes |
+| Box3D, and Jolt's second rule | faces first; then edges and corners that no face has covered | what a face covers depends on where the shape lies |
+| Parry, Rapier | the normal is pressed into the cone of the pseudo-normals of the edge | a normal at the rim of the cone that no surface has; valleys |
+| Bepu | an edge contact is taken away or corrected if a neighbour blocks it | a threshold on the size of the triangle |
+| Box2D | at a corner between two segments the Gauss map says: skip, keep, or take the segment's | in two dimensions; the nearest to what is chosen here |
+
+**The candidates, on the same places** (RUN, `out/edges-g.txt`; `edges.rs`; 66,264 places, shapes of 0.1 to 1 m, pushed in
+by up to a few centimetres or just above). **These are my own versions of the rules, on this engine's contacts, and not
+the engines themselves.** The numbers are the share of places with a normal that is more than 1 degree away from
+anything the surface has there. "Lost": a triangle within the margin that no contact tells. "Far": pushed out more than
+three times as far as needed.
+
+| Level | No rule | `MATH.md` as it was | Jolt's 5 degrees | Faces first | Parry | **New** |
+|---|---|---|---|---|---|---|
+| flat, 5 cm | 100% | 0 | 0 | 85% | 0 | **0** |
+| flat, 40 cm | 75% | 0 | 0 | 18% | 0 | **0** |
+| flat, T-junctions | 77% | 30% | 30% | 33% | 0 | **0** |
+| ridge, 2 degrees | 95% | 16%, 30 lost | 1% | 51% | under 1% | **0** |
+| ridge, 30 | 81% | 22%, **262 lost** | 28% | 28% | 6% | **0** |
+| ridge, 70 | 68% | 33%, **222 lost** | 33% | 14% | 14% | **0** |
+| valley, 2 degrees | 95% | 6% | 0 | 50% | 43%, by up to 2 degrees | **0** |
+| valley, 30 and 60 | 90% | 0 | 0 | 33% | up to 1% | **0** |
+| stairs | 57% | 32%, **394 lost** | 35% | 11% | 14% | **0** |
+| inner corner of a room | 88% | 0 | 0 | 37% | under 1% | **0** |
+| outer corner | 52% | 24%, **267 lost** | 28% | 16% | 10% | **0** |
+| open border, from the side | 71% | 61%, **328 lost** | 61% | 7% | 0, but **24 stay inside, 409 far** | **0** |
+| terrain, 5 cm | 100% | 98%, 98 lost | 2% | 99% | 0 | **0** |
+| terrain, 40 cm | 79% | 22%, 28 lost | 14% | 20% | 22%, by up to 4 degrees | **0** |
+| rough ground, 10 cm | 99% | 85%, 103 lost | 89% | 83% | 92%, by up to 11 degrees | **0** |
+
+On "flat, 5 cm" and "terrain, 5 cm" a shape reaches over up to several hundred triangles.
+
+**Recommended: the new rule** (`MATH.md` 7.2): a normal is permitted if the whole surface around the point lies behind the
+plane with that normal. On a flat seam only the floor's normal passes, with no angle to choose. At a ridge exactly the
+directions between the two faces pass.
+
+**Where it can be wrong, plainly:**
+- *A normal that is not the best.* It is one that the surface has, but the shape may be asked to go farther than
+  necessary: up to 3 times in all tests. In the table no place was "far".
+- *A shape deep in a ridge of small triangles* needs several ticks to come out (seen: 46 rounds on stairs).
+- *Bodies whose centre is behind the surface* are not held: 4.5.
+- *Two meshes, or a mesh and a box:* 4.4.
+
+**Can it take away a contact that is needed, so that a body falls through?** It must not, and four things see to that. The
+face of a triangle always stays as an answer. Contacts are left out only when the shape, moved along one that stays, is
+clear of the triangle. A way out that carries the centre through another triangle is no way. And if a shape is in the
+mesh and no contact is left, all is asked again without the rule, and that is counted. In the 66,264 places: none lost,
+none inside. (In 8 of them the least gap told is up to 0.1 mm larger than the true one: that is the choice of four
+points, `MATH.md` 6.6, and not the edge rule.) **The tests found this kind of fault in the trial three times, and each time
+only a few of about a hundred seeds showed it** (15.1). So the gate review should set many seeds.
+
+### 4.4 Seams between separate shapes
+
+A level of modular pieces has seams that no mesh knows of. **Measured** (RUN, `out/parts.txt`: bodies of about 0.5 m moved
+over the seam 1 mm at a time; "wrong" is a normal that is not the floor's, "pushing" one with a depth):
+
+| Floor of two parts | Body | Sunk in 0.1 mm: wrong, pushing | Sunk in 5 mm: wrong, pushing |
+|---|---|---|---|
+| two meshes | crate | 40 of 539 places, 0 | 48, **8** (4 mm) |
+| | ball | 196 of 205, **6** (0.05 mm) | 218 of 227, **90** (5 mm) |
+| | lying capsule | 156 of 161, **6** (0.07 mm) | 172 of 177, **72** (5 mm) |
+| | hull | 105 of 106, 0 | 129 of 129, **24** (4.5 mm) |
+| the two joined to one mesh | all four | **0** | **0** |
+
+Two boxes side by side give the same picture. So: a wrong normal is there as long as the body is over the seam, and it
+pushes only if the body is sunk in. A body that rests sinks by the slop of the solver, which is a few tenths of a
+millimetre to millimetres. **Plainly: a crate or a ball that slides over the seam of two floor pieces can catch on it.**
+
+**It is a known limit of Phase 7 (K33).** What there is about it:
+- *Now:* the game joins its floor pieces into one mesh before it registers them. Pieces of different size are fine: the
+  T-junctions are held. This is what Box2D's author advises for smooth ground as well: "smooth collision can only be
+  efficiently and robustly achieved with one-sided edge chains" (VERIFIED), which is one shape and not many.
+- *Phase 8* can solve it for static bodies: the same question, "does the whole surface around the point lie behind the
+  plane with this normal", asked over all static contacts of one body. Bepu, Jolt and Box3D do not do it either: each
+  works inside one pair (VERIFIED in the code). It is an INFERENCE that it works here; the plan run of Phase 8 gets it as
+  a question.
+- *Not an answer:* rounding the corners of a box, which is fake geometry, and moving the pieces.
+
+### 4.5 One-sided triangles
+
+A triangle holds a shape only from its front, and only while the shape's centre of mass is in front of its plane or on
+it. Jolt decides by the same test and by default ignores the back too; Box3D does so for spheres (VERIFIED). Options:
+- *two-sided:* a shape that is pushed half through a floor is then pushed out at the bottom. For a closed room that is a
+  body lost in the wall;
+- *one-sided:* what comes from behind is not held.
+
+**What a shape gets** (RUN, `out/thin.txt`): it is held with the depth of the plane until half of it is through; past the
+half it gets nothing and falls. So there is a speed above which a tick can miss it. At 60 ticks a second:
+
+| | half of it | fastest fall that is always seen |
+|---|---|---|
+| plate 1 cm thick | 0.5 cm | 0.3 m/s |
+| plate 5 cm thick | 2.5 cm | 1.5 m/s |
+| ball of 10 cm radius | 10 cm | 6 m/s |
+| crate of 50 cm | 25 cm | 15 m/s |
+
+**A thin plate that is dropped falls through a mesh until Phase 10**, which sweeps (K34). A floor made of a box holds
+such a plate deeper, because a box pushes out on the shortest way.
+
+**What a developer sees if the winding is wrong:** one triangle: things fall through there, and `turned_edges` names it.
+A closed crate that looks inwards: things fall into it and are held inside, and `inside_out` says so. **An open sheet that
+is turned over as a whole: everything falls through, and the report has nothing to say,** because nothing in the data is
+wrong. The scene draws backs in another colour for that. Unity's triangles are clockwise seen from outside
+(VERIFIED), so its package has to turn them when it changes the handedness (Phase 11).
+
+### 4.6 How many contacts
+
+A crate of 1 m on triangles of 5 cm touches about 800 of them. Options:
+- *one contact for each triangle:* the solver of Phase 8 would get 78 manifolds and 255 points a body on a flat floor
+  (Rapier's count before it clusters, RUN). Bepu, Rapier and Box3D all reduce after that; Box3D stops at 256 triangles
+  for a contact and drops the rest with a log line (VERIFIED);
+- *merged by normal:* what is written in `MATH.md` 7.3: the deepest contact takes all whose normals are within 1 degree,
+  their points become at most four. The order comes from depth, and between equal depths from the numbers of 4.1, so it
+  does not depend on the host's order. Rapier and Box3D merge within about 5 degrees (`cos 0.996`), and the first one
+  found is the seed, so that their result depends on the order.
+
+**What the solver gets, by the angle** (RUN, `out/merge.txt`; contacts on hills, average and most):
+
+| Hills with triangles of | Body | 1 degree | 2.5 | 5 | 10 |
+|---|---|---|---|---|---|
+| 10 cm | crate of 1 m | 49, 133 | 13, 34 | 5, 13 | 2, 5 |
+| 50 cm | crate of 1 m | 10, 17 | 7, 16 | 5, 12 | 2, 6 |
+| any, flat floor | any | **1** | 1 | 1 | 1 |
+
+Bodies that lie on a terrain with triangles of 5 cm, as Rapier left them, have 6.7 contacts at 1 degree and 1.2 at 5; at
+50 cm 4.2 and 1.4. **Recommended: 1 degree now.** The normals stay within a degree of what the surface has, so the tests
+stay sharp. Whether the solver can afford it is measured in Phase 8, which decides again.
+
+**At the limit nothing is dropped:** the room for the triangles of one pair is taken once (`MeshRoom`). If a shape touches
+more, the call writes nothing and says `NoRoom` with the number needed. `debug_contacts` then takes more and asks again.
+Phase 8's step will refuse the tick with `CapacityExceeded`, as for pairs, and the capacity becomes one of
+`Capacities` there.
+
+### 4.7 The key and the names
+
+- **Key: (A, B, child).** `child` is the lowest number of a plane, an edge or a vertex of the mesh that made a part of the
+  contact. A plane has one number however many triangles it has. So a crate that slides over a flat floor keeps its key.
+  Options: the triangle's number (Box3D, Rapier: the key changes at every seam; fault 32), or none (two contacts of one
+  pair could not be told apart).
+- **A point has two numbers,** `feature` and `part`: a corner of the shape and 0; a vertex of the mesh; an edge of the
+  shape and an edge of the mesh. A seam in a flat floor names nothing, because no point is made there.
+- **While a shape slides** at most 1 mm a tick on a flat floor, 99.9% of the points have the name and the `child` they
+  had (RUN; the test asks for 95%). Where the floor is one plane the `child` never changes, and no point is named by a
+  seam; the test asks for both. On a terrain `child` changes when another plane becomes the lowest one. **For Phase
+  8:** find an old impulse by the name of the point over all contacts of the pair, not only in the one with the same
+  `child`.
+
+### 4.8 Compounds
+
+They exist since Phase 3: a body may have several shapes, each with its place, and mass comes from all (`AT-03-02`). What
+is missing: contacts of each child in one answer (`debug_contacts`), with meshes and between compounds, and tests for it.
+**No body meets itself:** the broad-phase skips a candidate with the same body before the pair is made
+(`crates/phys_world/src/broadphase.rs`, `Asker::shape`); `at_07_03_no_shape_touches_another_of_its_body` holds it
+(fault 47).
+
+A mesh has no mass. **`create_mesh` refuses a dynamic body**, and `set_body_type` refuses to make a body with a mesh
+dynamic: such a body would fall as a surface. Kinematic is allowed: a lift.
+
+### 4.9 Which functions meet a mesh in this phase
+
+| Function | Phase | Test |
+|---|---|---|
+| `ray_cast`, `ray_cast_all` | **7** | `at_07_08_rays_against_meshes`. The nearest front hit of each shape; a back is not hit, as in Unity ("By default, all physics queries … won't detect hits with back-face triangles", VERIFIED); no ray slips through a seam |
+| `overlap` | **7** | `at_07_08_overlaps_with_meshes`. From either side: a surface has no inside |
+| `debug_contacts` | **7** | `at_07_03_*`, `at_07_09_a_world_with_meshes_goes_on_after_a_restore` |
+| `distance`, `cast` of `phys_collision` | 10 | none yet: the sweep needs them, and nothing else does |
+| `World::shape_cast`, `World::closest_point` | 10 | as decided in D-058 |
+| the number of the triangle that a ray hit | 10 | `RayHit` would grow; a locked test names its fields |
+
+### 4.10 Snapshots, image and hash
+
+By ID and content hash only, as `NETCODE.md` 4 has it for hulls: asset kind 1 is a mesh, shape kind 4 is one, with its
+asset's slot and density +0.0. A missing asset gives `AssetMissing`, one with another hash or another kind gives
+`AssetMismatch`; the world is unchanged. What contradicts itself inside the image is `BadImage` at that field, before
+the table is asked.
+
+**The version stays 3.** An image without a mesh has the same bytes as today, so old images load, and no hash of an
+earlier phase may change. An old build that gets an image with a mesh refuses it at the unknown kind. Option: version
+4; then every image that a player has would be refused for nothing.
+
+A rollback takes away a mesh that was registered after the save, as it does for hulls.
+
+### 4.11 Heap, threads and determinism
+
+- `mesh_contacts` takes no memory: the walk through the tree has a stack of fixed size (its depth is at most 23 for 2^24
+  triangles), the rest is `MeshRoom`. `e6_nothing_is_allocated_with_meshes` counts.
+- It is a pure function. Nothing is kept from the last call. So threads can share a mesh, each with a room of its own.
+- Nothing depends on the tree: the triangles that it finds are put in the order of their numbers before anything is
+  decided, and those numbers come from the positions.
+- All arithmetic in `f64` with `+ - * /` and `sqrt`, as in Phase 6, in the frame of the mesh. `p07_determinism` writes 73
+  lines with the bits of assets, contacts and worlds, and CI compares them over the systems (`P07-ci-hashes.patch`).
+
+### 4.12 The largest mesh of AT-07-05 (row K16)
+
+`at_07_05_a_mesh_of_2_24_and_one_triangles_is_refused` gives a list of 16,777,217 triangles. **The engine takes no memory
+for it and reads nothing**: the number is looked at first (4.1). The test itself takes 201 MB for the list.
+
+| System | Memory of the machine | What is known |
+|---|---|---|
+| this PC | 32 GB | RUN: accepted at 2^24 with small lists of one repeated triangle, refused at one more; the whole file takes under 5 s |
+| `windows-latest`, `ubuntu-latest` | 16 GB for public, 8 GB for private repositories | INFERENCE from GitHub's table; 201 MB fit in either. NOT RUN before the tests are in the tree |
+| `macos-latest` (arm64) | 7 GB | the same |
+| wasm32 | no test runner in CI | NOT RUN; the test prints it |
+
+The test does not register a mesh of 2^24 different triangles in CI: it would take 20 s and 3 GB in release and minutes in
+debug. That a mesh of this size is built and right was RUN once, on this PC (4.1). **So the gap of K16 is closed for the
+refusal, and the largest accepted mesh stays a measurement on one PC.** I propose to leave it so.
+
+### 4.13 Speed
+
+The measurements and the limits are in section 6.
+
+## 5. Hard cases
+
+| Case | What is done | Test |
+|---|---|---|
+| A crate over 800 triangles of a floor | one contact, four points | AT-07-06 (a) |
+| A ball that rolls over a seam | the floor's normal, always | AT-07-06 (a) |
+| A crate on the edge of a ridge | the ridge's own normals are permitted; the faces' too | AT-07-06 (b) |
+| A corner of a crate in a valley | two contacts, one for each side | AT-07-06 (b) |
+| A shape that comes from the side onto an open border | the border pushes it sideways, like the edge of a table | AT-07-06 (b), the small floor |
+| Two halves of a floor with squares of different size | the open edges at the seam count as one plane | AT-07-06 (a) |
+| A centre of mass exactly on the ground | in front | AT-07-07 |
+| A shape in a corner of a room, in three planes at once | three contacts; moved out of all, it is clear | AT-07-01 |
+| A shape deeper in a ridge than its triangles are large | comes out in several rounds (seen: 46 on stairs) | AT-07-01, at most 100 rounds |
+| A mesh and a hull with one ID | `AssetMismatch` | AT-07-04 |
+| A mesh 4 km away | the frames are subtracted in `f64` first | AT-07-06 (a), the turned floor; AT-07-09 |
+
+## 6. Time
+
+The goal, `docs/BRIEF.md` 8: "1,000 awake bodies within 8 ms per 60 Hz tick".
+
+**Measured** (RUN 2026-12-30, this PC, a Ryzen 5 5600X, release, one thread, three rounds, median and in brackets the
+least; `out/times.csv`; the bodies are the mixed ones of Phase 6 and lie as Rapier left them; the programs are in
+`tools/comparison/` of the trial). Milliseconds a tick for 1,000 bodies at rest, contacts with the mesh:
+
+| | Triangles | The trial | Rapier, nothing kept | Box3D stage, nothing kept | Rapier stage | Box3D stage |
+|---|---|---|---|---|---|---|
+| flat | 5 m | 1.77 (1.71) | 1.96 | 0.67 | 0.09 | 0.10 |
+| | 50 cm | 2.47 (2.41) | 6.55 | 2.38 | 0.12 | 0.10 |
+| | 5 cm | 52.0 (48.4) | 162 | 59.2 | 6.4 | 0.11 |
+| room | 5 m | 1.22 (1.19) | 1.83 | 0.67 | 0.09 | 0.10 |
+| | 50 cm | 2.60 (2.56) | 6.63 | 2.42 | 0.12 | 0.10 |
+| | 5 cm | 51.1 (49.7) | 172 | 54.0 | 5.9 | 0.11 |
+| **terrain** | 5 m | 3.89 (3.82) | 1.76 | 0.87 | 0.32 | 0.19 |
+| | **50 cm** | **16.7 (16.3)** | 6.61 | 2.69 | 1.06 | 0.22 |
+| | **5 cm** | **467 (457)** | 168 | 47.0 | 38.8 | 1.00 |
+| pile on a turned mesh | 5 m | 0.71 (0.69) | 1.35 | 2.66 | 0.67 | 0.66 |
+| | 50 cm | 1.21 (1.18) | 2.45 | 3.20 | 0.62 | 0.66 |
+| | 5 cm | 14.4 (13.8) | 46.8 | 13.8 | 1.72 | 0.70 |
+
+200 bodies take a fifth, and bodies that slide at 1 m/s about the same (all 42 rows in the file). 5,000 mm triangles of a
+terrain are a hill of 20 m by 20 m; 5 cm is far finer than a game needs.
+
+**What is fair and what is not:**
+- "Rapier, nothing kept" is Parry's own function for a shape and a mesh, called from nothing: the same question as ours.
+  It gives one manifold for each triangle and no merging. Its flag against ghost collisions is on.
+- **Box3D's functions for a shape and a mesh are not public.** Only its whole collision stage could be timed, which also
+  has the contacts of the bodies with each other. That is why its pile is slower than ours. With them our pile takes 3.8,
+  4.4 and 17.5 ms.
+- "Stage" is what a game with these engines pays: both keep the contacts of a body that moved little and do not ask
+  again. This engine keeps nothing (D-058, point 6), and so its row must be compared with "nothing kept".
+- Both work in `f32`, this engine in `f64`.
+- Jolt was not timed: it was not asked for.
+
+**So, plainly:**
+- On flat floors and in rooms the trial is as fast as Box3D and two to three times as fast as Rapier.
+- **On terrain it is 2 to 3 times slower than Rapier and 5 to 10 times slower than Box3D.** Nearly every triangle is a
+  plane of its own there, so nothing can be left out early, and the edge rule asks every edge. Of the 35 microseconds of
+  a box on 50 cm triangles about half goes into the search and the clipping, and six boxes of ten do all of it twice
+  (RUN, on a copy that counts; `out/terrain.txt`).
+- **1,000 bodies on a terrain with 50 cm triangles take 16.7 ms: twice the whole budget.** 200 take 3.2 ms.
+- **The second search** (32 digits, Phase 6) is asked for 6 to 18 times a tick by 1,000 bodies on the 50 cm terrain, 50
+  times on a terrain of 5 m triangles while they slide, and at most 1.7 times in the pile, only between bodies. At 4 to
+  20 microseconds each that is at most 1 ms (RUN, `out/times.log`). No limit was hit anywhere.
+
+**Proposed limits (D-065, point 6),** for the build run, by the median of 5 runs, 1,000 bodies at rest, contacts with the
+mesh, nothing kept: 15 to 20% above the trial.
+
+| | 5 m | 50 cm | 5 cm |
+|---|---|---|---|
+| flat, room | 2.2 ms | 3.0 ms | 60 ms |
+| terrain | 4.5 ms | 20 ms; goal 10 | no limit; it is told |
+| second searches a tick, terrain | 100 | 100 | 200 |
+
+**OVER BUDGET** as in Phase 6: if one is over after step 11, the run finishes its documents, writes OVER BUDGET at the top
+of its report and leaves the decision to you.
+
+**What the build run does in step 11,** in this order; every version has to pass all tests of Phase 7 with 20 seeds:
+1. In the middle of a plane only the shape's corners are asked, without clipping. The trial has it.
+2. The second pass for the places left out runs only over the triangles that it is about, not over all. I expect this to
+   bring the 50 cm terrain to 10 to 12 ms (INFERENCE).
+3. The planes, the axes and the search in the frame of the mesh once a tick and not once a triangle.
+4. A cheap test before the search: a triangle whose plane is farther than the margin is gone.
+What it must never do for speed: fewer triangles than the box touches, a bounding volume as a shape, or anything kept
+from the last tick.
+
+## 7. Scenes for you to open (E10)
+
+**How to open them:** F1 to F12 are used up, so **SHIFT+F1 to SHIFT+F5 open S13 to S17**. SHIFT alone still makes the
+camera fast. Every scene also has its button in the window and its word on the command line (`sandbox_desktop s13`). That
+leaves room up to S24.
+
+The viewer draws a mesh with its edges, and **the back of a triangle in another colour**. A contact is a dot with a line
+for its normal, as in S8 to S12. **Bodies pass through each other and through the floor in all of them. That is right in
+this phase.** They have no gravity or are moved by the scene.
+
+| Scene | What to do | Correct | Wrong |
+|---|---|---|---|
+| **S13 A room with a ramp and stairs** | Watch. A ball, a crate, a capsule and a hull are carried along the floor, up the ramp, down the stairs and into a corner, a little sunk in. | Every line on the floor points straight up, on the ramp square to it. On the edge of a stair a line may lean. In the corner there are lines from the floor and from both walls. | A line that points along the floor; a shape in a wall without a dot; a dot in the air. |
+| **S14 Gliding over seams** | Four shapes glide over a floor of small triangles, over one of large ones, and over two halves that do not fit together. The button takes the seams away: one large box in their place. | The lines stand still and upright, whatever is below. With and without seams the picture is the same. A dot keeps its colour while the shape glides. | A line that flickers or leans at a seam; more than four dots for one shape; a change of colour at every seam. |
+| **S15 Terrain** | Shapes glide over hills. The arrows move the crate. | Lines square to the hill below each dot. A crate on a hump has dots where it touches. | A shape in the hill without a dot; lines to the side. |
+| **S16 Compounds** | A table, an L and a dumb-bell turn over a mesh and over each other. | Every leg of the table has its own dots. The empty corner of the L has none, also when a ball is in it. No dots between the parts of one body. | A leg without dots; dots in the empty corner; dots inside a body. |
+| **S17 A bad mesh and its message** | The button goes through eight meshes: a good one, one with a triangle turned over, a hole, a thin triangle, a triangle twice, three at an edge, a T-junction, a crate inside out. | The text names what is wrong, how often and the first triangle, and that triangle is marked. The ball over the turned triangle has no dot there. The crate inside out has dots only for the ball inside it. | "Fine" for a bad mesh; a wrong triangle marked; a crash. |
+
+Each scene has its texts "todo", "right" and "wrong" in the viewer, like S1 to S12.
+
+## 8. CI
+
+- `P07-ci-hashes.patch` changes `ci.yml` in three places: a comment, the upload of `target/tmp/p07-hashes-*.txt`, and
+  `"p07-hashes"` in the list of families. It was tried on nine cases of good and bad files (RUN: all equal; a file
+  missing; one character other; empty; CRLF; another format; lines missing; no file of Phase 7; a system without a
+  machine). The workflow itself: NOT RUN.
+- Without it CI needs no change: the new test files are found by `cargo test --workspace`.
+- **From your lock to step 9 CI is red**, because the new tests fail at stubs. That is as in Phase 6.
+- Time: the new tests take about 50 s in release and 5 minutes in debug on this PC with 12 threads, one after another
+  (RUN). A CI machine has 3 or 4. I expect 5 minutes more in release and 15 to 20 in debug (INFERENCE); the jobs have a
+  limit of 60 minutes and took 12 at the last push.
+
+## 9. README.md and FFI.md
+
+Step 12. README.md may name what exists only with its test. `FFI.md` names `phys_asset_register_mesh` for Phase 11
+already; nothing changes.
+
+## 10. Gate items
+
+| Item | How it is met | Seen by |
+|---|---|---|
+| G7.1 mesh collision against an oracle | AT-07-01 | `p07_mesh` |
+| G7.2 no bumps on seams | **in Phase 7 for the contacts only** (D-064, 4): AT-07-06. As a whole in Phase 8: AT-07-02 | `p07_seams` |
+| G7.3 compounds, contacts and mass | AT-07-03, AT-03-02 | `p07_compound` |
+| G7.4 static data by ID and hash; a mismatch is an error | AT-07-04, AT-07-09 | `p07_assets`, `p07_state` |
+| E1 to E3 gate, build, lint | gate check | the outside gate |
+| E4 rollback and restore | AT-07-09 | `p07_state` |
+| E5 the same on all systems | hash files | `p07_determinism`, CI |
+| E6 no heap in the step | | `p07_alloc` |
+| E7 benchmark | the table of section 6, in BENCHMARKS.md | step 11 |
+| E8 README true | step 12 | the gate review |
+| E9 review by another model | Claude Fable 5.2 | after the build |
+| E10 scenes | S13 to S17 | you |
+| E11 decisions recorded | D-064, D-065 | you |
+
+## 11. The tests
+
+29 tests in 10 files. Above each stands which fake it catches.
+
+| File | Tests | Cases for each run (three seeds) | N-oracle in the test |
+|---|---|---|---|
+| `p06_wide.rs` (AT-06-08) | 3 | 420,000 pairs, 420,000 casts; equal shapes and nearly parallel edges among them | the true distance times 1.003; a hit said too late; a normal that is a degree off |
+| `p07_mesh.rs` (AT-07-01) | 1 | five kinds of mesh, 2 to 20,000 triangles, 4,800 pairs | only the triangle nearest the centre |
+| `p07_seams.rs` (AT-07-06) | 2 | 41,000 places on four kinds of flat floor; 1,152 places at each of 15 bends, stairs, rooms, blocks, hills, borders | no edge rule; only the normals of faces |
+| `p07_compound.rs` (AT-07-03) | 6 | 1,152 compounds of 2 to 6 shapes against every kind; 288 at meshes; tables; falls of 300 ticks | the hull of the children; one child left out; the same shapes on bodies of their own |
+| `p07_assets.rs` (AT-07-04, 05) | 6 | meshes up to 100,000 triangles, one `f32` step off; capacities 1 to 64; hulls of 4 to 256 points; 2^24 + 1 triangles | the test's own hash of the changed copy differs; the shorter list is taken |
+| `p07_bad_mesh.rs` (AT-07-07) | 5 | 180 meshes, each with 7 kinds of damage alone and all together; lists in any order; what no mesh can be | every damage changes the report; the mesh without a triangle gives another answer |
+| `p07_queries.rs` (AT-07-08) | 2 | 24,000 rays, a tenth of them on a seam; 5,900 volumes | both sides; a triangle less; the box of the mesh |
+| `p07_state.rs` (AT-07-09, E4) | 2 | 24 scenes, 60 ticks after a rollback and after an image; 216 changed images | a mesh 1 mm higher; the image without the change loads |
+| `p07_alloc.rs` (E6) | 1 | steps, queries and contacts with meshes | the counter counts; the building of a mesh is counted |
+| `p07_determinism.rs` (E5) | 1 | assets, contacts, worlds: 73 lines | a mesh a thousandth of a millimetre higher changes every line |
+
+- **At the stubs 21 fail, each with "not implemented"; 8 pass** (RUN in a fresh clone with both patches): the 3 of
+  `p06_wide`, which is about Phase 6; `at_07_05_a_hull_of_more_than_64_corners_is_refused`; and four of `p07_compound`
+  that need no mesh. Those five are true today, and AT-07-03 and 07-05 ask for them, so they stay.
+- `PHYS_ACCEPT_SEED` adds a seed to the three fixed ones.
+- **The oracle** (`p07_ground.rs`, `p06_exact.rs`) shares no code with the engine: distances by features, depths over all
+  directions of faces and edge pairs, both without a tree. The report is counted by its definitions over all triangles.
+
+## 12. Dependencies
+
+None. No crate is added to the engine or to the tests.
+
+## 13. Risks
+
+1. **Time on terrain** (section 6), the largest.
+2. **The build run has to write again what the trial does in 1,400 lines,** and a rule that is nearly right shows only
+   with some seeds: eight of the trial's own mistakes were found by one seed in ten to a hundred (15.1).
+3. **Contacts that are right one by one can still make a stack shake.** Nothing in this phase shows that. AT-07-02 in
+   Phase 8 is the first real test of the edge rule, with friction and speed.
+4. **Levels made of pieces** (4.4). It is the first thing a small team will meet.
+5. **One author** for the trial, the oracle and the text (0.2, point 3).
+
+## 14. What is unclear or wrong in the specs
+
+1. **AT-07-01, "per-triangle results equal the convex oracle on that triangle", cannot be kept.** A shape on a flat floor
+   overlaps many triangles, and for most of them the least way out is sideways, over an edge to the next one. An engine
+   that reports that has the bump of AT-07-02. **Proposed:** the six rules, in `P07-accept.patch` (D-065, point 2).
+2. AT-07-05, "a merge tolerance of the hull builder": the builder of Phase 3 has none; which points are corners is decided
+   exactly. **Proposed:** the text says so; the test does not change.
+3. AT-07-02 has a new line, "When: Phase 8" (D-064). Nothing else in it is touched.
+4. `MATH.md` 7 was an INFERENCE and is written anew, as [PROPOSED] (D-065, point 1).
+5. **For the build run, in step 12:**
+   - `NETCODE.md` 4 says "canonical input data" for the content hash and does not say what that is for a mesh: 4.1.
+   - `SNAPSHOT.md` lists the kinds of assets (0) and shapes (0 to 3): asset 1 and shape 4 are a mesh.
+   - `ARCHITECTURE.md` has `register_mesh` as "later (Phase 7)", and nothing on a room that is too small for the
+     triangles of one pair: 4.6.
+   - `ARCHITECTURE.md` 7 says for no query whether it sees the back of a triangle: 4.9.
+6. `ROADMAP.md` G7.2 and D-064 together: the item is reported twice, for the contacts now and as a whole in Phase 8.
+
+## 15. The proof
+
+PROOF
+
+## 16. What this run did not do
+
+- No implementation. The trial engine is not a proposal for the code, and the build run must not copy it.
+- No scene was tried. The workflow of CI was not run with the new tests.
+- No mesh exported from Unity or Blender was read. The tests make meshes that have what such files have: vertices split
+  at every hard edge, triangles without area, holes.
+- No second right engine by another author.
+- Jolt was not timed.
+- Another way to build the tree was not measured (4.1).
+- Whether 1 degree is right for the solver can only be known in Phase 8.
+
+## 17. Sources
+
+| Source | Used for | Label |
+|---|---|---|
+| Jolt Physics v5.7.0 (cf16769): `ActiveEdges.h`, `InternalEdgeRemovingCollector.h`, `CollideConvexVsTriangles.cpp`, `MeshShape.cpp`, `Indexify` | active edges and the 5 degrees; which contacts are taken away; the back of a triangle; what is cleaned; 0.1 mm | VERIFIED: read in this run. Nothing copied |
+| Box3D v0.1.0 (8441b4a): `mesh_contact.c`, `b3MeshDef` | order of faces, edges and vertices; 256 triangles; merging by `cos 0.996` | VERIFIED: the same |
+| Parry 0.31.1 and Rapier 0.36.1: `TriMeshFlags`, `contact_clustering.rs` | pseudo-normals, `FIX_INTERNAL_EDGES`, clusters for the solver | VERIFIED: the same |
+| bepuphysics2 (29ed466): `MeshReduction.cs` | contacts blocked by a neighbour | VERIFIED: the same |
+| Box2D (3fb7f9d): `manifold.c`, chain segments; E. Catto, "Ghost Collisions", 2020 (`box2d.org/posts/2020/06/ghost-collisions/`) | the Gauss map at a corner; one-sided chains | VERIFIED: both opened |
+| J. A. Baerentzen and H. Aanaes, "Signed distance computation using the angle weighted pseudonormal", 2005 | which directions belong to an edge or a vertex | UNVERIFIED: known, not opened in this run |
+| Unity manual and script reference: graphics performance; `MeshColliderCookingOptions`; `Physics.queriesHitBackfaces`; the page on creating meshes | split vertices, welding, backs, winding | VERIFIED: opened |
+| GitHub, table of the standard runners | memory of the CI machines (4.12) | UNVERIFIED: from memory, not opened |
