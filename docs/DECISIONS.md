@@ -5203,6 +5203,61 @@ is about the lab, not the engine.**
   nothing: it is taken up in Phase 8.
 - Approved by user: **yes (2026-12-30), by the order itself.**
 
+### D-065: PROPOSED: the choices of the Phase 7 plan (2026-12-30)
+- Phase: 7 (plan run). The reasons, the measurements and the sources are in `docs/phases/phase-07/PLAN.md`; the
+  section is named at each point.
+- **To decide, each on its own:**
+  1. **The edge rule of `MATH.md` 7.2 is replaced** (4.3). The old one, which was an INFERENCE, lost needed contacts at
+     ridges, stairs and borders and pushed with normals that no surface there has. The new one asks one question: does
+     the whole surface around the contact point lie behind the plane with this normal? If not, the triangle's own
+     normal is taken. No contact is turned, and none is taken away before another one has its place.
+     Options: A, this; B, the rule of Jolt; C, the rule of Parry and Rapier. All were tried on the same places.
+     Recommended: A. The whole of section 7 of `MATH.md` is written for A and marked [PROPOSED].
+  2. **AT-07-01 gets another "Expected"** (section 14). Its text, "per-triangle results equal the convex oracle on that
+     triangle", cannot be kept together with AT-07-02: the least way out of one triangle of a flat floor can be
+     sideways, along a seam, and that is the bump which AT-07-02 forbids. The new text asks six things of the contacts
+     instead, with the same oracle.
+     Options: A, the new text; B, the old one, only for shapes that touch a single triangle: then nothing in it looks at
+     an edge. Recommended: A.
+  3. **Contacts of one mesh are merged when their normals are within 1 degree** (4.6). A crate on a flat floor of any
+     triangles has one contact with four points. On hills of small triangles it can have many: a crate of 1 m on hills
+     of 10 cm triangles 49 on average, at most 133.
+     Options: A, 1 degree; B, 5 degrees, as Rapier and Box3D: 5 on average, 13 at most, and normals up to 5 degrees
+     off. Recommended: A now, and Phase 8 decides again when the solver's time can be measured.
+  4. **A flat sheet that is turned over as a whole cannot be found out** (4.5). A closed mesh that is inside out is
+     told, and so is a single triangle that is turned against its neighbours. Recommended: accept. The viewer is to draw
+     the back of a triangle in another colour (section 7), and the Unity package (Phase 11) is to turn the winding when
+     it changes the handedness.
+  5. **Seams between separate shapes stay a known limit of Phase 7** (4.4). Two floor pieces, or two boxes, side by side
+     can give a body the normal of a side that is hidden in the seam. The answer now: join the pieces into one mesh.
+     Phase 8 gets the question whether the same rule can run over all static contacts of a body.
+     Recommended: accept for Phase 7.
+  6. **The limits of speed** (section 6), for the block of 1,000 mixed bodies and nothing kept between ticks: flat floor
+     or room with triangles of 5 m 2.2 ms, of 50 cm 3.0 ms, of 5 cm 60 ms; terrain with triangles of 5 m 4.5 ms, of 50
+     cm 20 ms. **The last one alone is more than the 8 ms of the brief for a whole tick.** It is what a rule that keeps
+     nothing between ticks costs here; the goal for the build run is 10 ms, and Phase 8 weighs the whole step.
+     Options: A, these limits; B, contacts kept from tick to tick now, as Rapier and Box3D do, with new state in the
+     snapshot. Recommended: A.
+  7. **Two words of the interface** (section 3): `create_mesh` refuses a dynamic body with `Unsupported`, and
+     `set_body_type` refuses to make a body with a mesh dynamic. No body falls as a mesh (brief, "out of scope").
+     Recommended: yes.
+- **Smaller choices, which stand unless you object:**
+  - Vertices at the same position are one, to the last bit, and no other distance is closed. Borders that lie within
+    0.1 mm of another triangle are treated as one surface with it and are told (4.2).
+  - The report `MeshReport` counts what is odd in a mesh and names the first triangle. A mesh is refused only if
+    nothing could be touched, or if its numbers are none (4.1, 4.2).
+  - The content hash is over the host's lists, not over the tree. The image stays at version 3 with one new kind of
+    asset and one of shape (4.10).
+  - The hull builder keeps its exact corners: no corners are merged. AT-07-05 says so now (section 14).
+  - Rays and overlaps get meshes in this phase; `distance`, `cast`, `shape_cast` and `closest_point` in Phase 10
+    (4.9).
+  - Four tests beyond the text: AT-07-06 (seams, by your order), AT-07-07 (bad meshes), AT-07-08 (queries), AT-07-09
+    (saves), and one each for E5 and E6.
+- Evidence: the throwaway engine that passes all new tests, the wrong ones, and the measurements: PLAN.md sections 4, 6
+  and 15; the files in `D:\dev\phase-07-evidence\plan\out\`.
+- What would make us change it: the review of the tests; for 3 and 6, Phase 8 with a solver.
+- Approved by user: **no, open.**
+
 ---
 
 ## Questions to post to developers of co-op games
