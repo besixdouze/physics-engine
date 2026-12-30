@@ -5170,6 +5170,38 @@ is about the lab, not the engine.**
   of Phase 8 (D-061, point 2).
 - Approved by user: **yes (2026-12-29), by the order itself.**
 
+### D-064: Phase 6 is approved; K32 stays a known limit; AT-06-08 goes in with the tests of Phase 7 and gets harder; AT-07-02 is judged in Phase 8, and Phase 7 judges the contacts at the seams; Claude Fable 5.2 reviews the tests before the lock (2026-12-30)
+- Phase: 7 (plan run). The user's order of 2026-12-30, which opens that run. The run recorded it before it planned
+  anything.
+- Decision (the user's; what the run adds is marked "Run's reading"):
+  1. **Phase 6 is approved.** The tag is `phase-06-approved`. **K32 stays a known limit:** one sentence each in
+     `MATH.md` 6.4 and 6.10.
+  2. **AT-06-08 goes in with the tests of this phase**, with `TOUCHING` at 2e-9, and it also draws equal shapes and
+     nearly parallel edges. A pair for which its oracle has no proof is counted and printed, and more than 1 in
+     100,000 fails the test.
+  3. **n1 and n2 of gate review 2, and the test of two triangles in one plane,** are unit tests in the first step of
+     the build run.
+  4. **AT-07-02 is split**, because it needs contacts with friction, which come in Phase 8. In Phase 7 a new test
+     judges the contacts themselves at the seams. AT-07-02 stays as it is written, and is run and judged in Phase 8.
+     Nothing in it gets easier. G7.2 is reported in Phase 7 as MET for the contacts only, and in Phase 8 as a whole.
+  5. **Claude Fable 5.2 reviews the tests before the user locks them.**
+- Options considered: none by the run; these are the user's decisions. For K32 the second gate review had named two:
+  the sentence, or the search where the closed form left out a pair of edges.
+- Why: the user's order. For 4, the order says it: no step before Phase 8 pushes two shapes apart, so nothing can
+  glide in Phase 7.
+- Evidence: the order. K32: `docs/phases/phase-06/P06-gate-REVIEW-2.md`, finding n3 (37,378 of 299,828 pairs, apart by
+  up to 1.29e-6 m). For 2: section 4 of the same file (`TOUCHING` 2e-9, equal shapes, nearly parallel edges, 1 pair
+  of 12,000,000 without a proof).
+- What follows: `docs/spec/MATH.md` 6.4 and 6.10; `docs/STATUS.md`, row K32 and the list for the Phase 8 plan run
+  (AT-07-02 is run there); the texts of AT-06-08 and AT-07-02 in the locked `ACCEPTANCE.md`, as a patch of this plan
+  run.
+- Run's reading, for the user to correct: "more than 1 in 100,000 fails the test" is a share of the pairs that one
+  test run draws, and the same share holds for its casts. A normal run draws 300,000 of each (three seeds of
+  100,000), so it passes with at most 3 pairs and at most 3 casts without a proof, and prints how many there were.
+- What would make us change it: for K32, a stack of boxes in Phase 8 in which such a false touch can be seen; for 4,
+  nothing: it is taken up in Phase 8.
+- Approved by user: **yes (2026-12-30), by the order itself.**
+
 ---
 
 ## Questions to post to developers of co-op games

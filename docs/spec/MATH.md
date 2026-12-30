@@ -481,7 +481,9 @@ comparison for EPA. Rules:
   the half extents times entries of `C`. Nothing is searched and nothing is pruned.
 - An edge pair is skipped when `|e_a x e_b|^2 < PARALLEL_EPS |e_a|^2 |e_b|^2`. The arithmetic
   is `f64`, so 1e-12 is far above rounding. With 1e-6, an angle of 1e-3, two long boxes got a
-  depth that was wrong by up to 3.05 mm (`docs/phases/phase-06/PLAN.md` 4.4, RUN).
+  depth that was wrong by up to 3.05 mm (`docs/phases/phase-06/PLAN.md` 4.4, RUN). **Known limit (D-064, K32):**
+  two boxes whose edges cross at a sine below 1e-6 can be said to touch by `penetration` and `contact` while they
+  are apart by up to that sine times the edge, so by at most 1e-6 of the edge.
 - Face axes are preferred over an edge axis unless the edge axis is better by more than
   5% of the depth plus 0.1 mm [PROPOSED], so a resting box does not flicker between a
   face contact and an edge contact. This holds for `contact`, and for every pair of
@@ -667,6 +669,9 @@ numbers of 32 digits (unit tests in `narrow/again/tests.rs`; RUN with 1,000,000 
 - **Two long, thin capsules whose axes cross** within some 1e-11 of their size are taken as axes that touch, and
   their direction is off by about 1e-5 rad. One pair of 3,000,000: 15 m and 7 m long, 2 cm thick; along the
   direction given they overlap by 0.23 mm more than along the best one (RUN, Phase 6 fix run).
+- **Two boxes whose edges cross at less than 1e-6 rad** (6.4; K32, D-064): `penetration` and `contact` said "touching"
+  for 37,378 of 299,828 such pairs that were apart, by 1.29e-6 m and 1.5e-7 of the size of the pair at the most, and
+  `distance` was right for every one (RUN, Phase 6 gate review 2).
 
 **6.11 Numbers that are refused (D-058, F9).** `distance`, `penetration`, `contact` and `cast` look at
 their numbers before anything else. The answer is the named error `BadInput`, and
