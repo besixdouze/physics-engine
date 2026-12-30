@@ -407,9 +407,9 @@ for it and reads nothing**: the number is looked at first (4.1). The test itself
 
 | System | Memory of the machine | What is known |
 |---|---|---|
-| this PC | 32 GB | RUN: accepted at 2^24 with small lists of one repeated triangle, refused at one more; the whole file takes under 5 s |
-| `windows-latest`, `ubuntu-latest` | 16 GB for public, 8 GB for private repositories | INFERENCE from GitHub's table; 201 MB fit in either. NOT RUN before the tests are in the tree |
-| `macos-latest` (arm64) | 7 GB | the same |
+| this PC | 32 GB | RUN: accepted at 2^24 with small lists of one repeated triangle, refused at one more; the whole file takes 2 s in release and 63 s in debug |
+| `windows-latest`, `ubuntu-latest` | 16 GB and 4 processors for a public repository, which this is (VERIFIED: GitHub's table) | that 201 MB fit is an INFERENCE. Memory and time there: NOT RUN before the tests are in the tree |
+| `macos-latest` (arm64) | 7 GB and 3 processors (VERIFIED) | the same |
 | wasm32 | no test runner in CI | NOT RUN; the test prints it |
 
 The test does not register a mesh of 2^24 different triangles in CI: it would take 20 s and 3 GB in release and minutes in
@@ -437,7 +437,10 @@ right in the pair that was looked at. But the engine says a number that its own 
 it pass up to 1e-8 of the size.
 
 **The repair, tried in the trial:** at the end the search adds up its corners with their shares. If that point is not the
-nearest point within a touch (1e-12 of the size), the second search runs, which has 32 digits. SPEED-OF-REPAIR
+nearest point within a touch (1e-12 of the size), the second search runs, which has 32 digits. Today's engine with this
+one change passes its own 115 unit tests of `phys_collision`. Speed, today's engine before and after it, eight rounds in
+turns, least time: mixed block 2.22 and 2.25 ms (limit 2.5), a touching pair of boxes 0.83 and 0.83 microseconds (1.0),
+of 64-corner hulls 5.40 and 5.35 (7). The PC was not empty (RUN, `out/repair-times.csv`).
 
 **Recommended (D-065, point 8):** the repair in step 1 of the build run, and 1e-11 of the size in AT-06-08. Then today's
 engine fails that test, with 35 of 420,000 pairs, and passes after step 1. Option: leave both, as a known limit; then
@@ -469,7 +472,8 @@ The goal, `docs/BRIEF.md` 8: "1,000 awake bodies within 8 ms per 60 Hz tick".
 
 **Measured** (RUN 2026-12-30, this PC, a Ryzen 5 5600X, release, one thread, three rounds, median and in brackets the
 least; `out/times.csv`; the bodies are the mixed ones of Phase 6 and lie as Rapier left them; the programs are in
-`tools/comparison/` of the trial's clone and not yet in the project). Milliseconds a tick for 1,000 bodies at rest, contacts with the mesh:
+`tools/comparison/` of the trial's clone and not yet in the project). Milliseconds a tick for 1,000 bodies at rest,
+contacts with the mesh:
 
 | | Triangles | The trial | Rapier, nothing kept | Box3D stage, nothing kept | Rapier stage | Box3D stage |
 |---|---|---|---|---|---|---|
@@ -486,8 +490,8 @@ least; `out/times.csv`; the bodies are the mixed ones of Phase 6 and lie as Rapi
 | | 50 cm | 1.21 (1.18) | 2.45 | 3.20 | 0.62 | 0.66 |
 | | 5 cm | 14.4 (13.8) | 46.8 | 13.8 | 1.72 | 0.70 |
 
-200 bodies take a fifth, and bodies that slide at 1 m/s about the same (all 42 rows in the file). A terrain
-with triangles of 5 cm is far finer than a game needs.
+200 bodies take a fifth, and bodies that slide at 1 m/s about the same (all 42 rows in the file). A terrain with
+triangles of 5 cm is far finer than a game needs.
 
 **What is fair and what is not:**
 - "Rapier, nothing kept" is Parry's own function for a shape and a mesh, called from nothing: the same question as ours.
@@ -501,8 +505,9 @@ with triangles of 5 cm is far finer than a game needs.
 - Jolt was not timed: it was not asked for.
 
 **So, plainly:**
-- On flat floors and in rooms the trial is as fast as Box3D and two to three times as fast as Rapier.
-- **On terrain it is 2 to 3 times slower than Rapier and 5 to 10 times slower than Box3D.** Nearly every triangle is a
+- On flat floors and in rooms with triangles of 50 cm or 5 cm the trial is as fast as Box3D and about three times as fast
+  as Rapier. With large triangles of 5 m it is about as fast as Rapier and two to three times slower than Box3D.
+- **On terrain it is 2 to 3 times slower than Rapier and 4 to 10 times slower than Box3D.** Nearly every triangle is a
   plane of its own there, so nothing can be left out early, and the edge rule asks every edge. Of the 35 microseconds of
   a box on 50 cm triangles about half goes into the search and the clipping, and six boxes of ten do all of it twice
   (RUN, on a copy that counts, on a PC that did other work too; the output was not kept).
@@ -560,9 +565,9 @@ Each scene has its texts "todo", "right" and "wrong" in the viewer, like S1 to S
   machine). The workflow itself: NOT RUN.
 - Without it CI needs no change: the new test files are found by `cargo test --workspace`.
 - **From your lock to step 9 CI is red**, because the new tests fail at stubs. That is as in Phase 6.
-- Time: the new tests take about 50 s in release and 5 minutes in debug on this PC with 12 threads, one after another
-  (RUN). A CI machine has 3 or 4. I expect 5 minutes more in release and 15 to 20 in debug (INFERENCE); the jobs have a
-  limit of 60 minutes and took 12 at the last push.
+- Time: the new tests take 30 s in release and 6 minutes in debug on this PC with 12 threads, one file after another
+  (RUN). A CI machine has 3 or 4 processors. I expect 2 minutes more in release and 15 to 20 in debug (INFERENCE); each
+  job has a limit of 60 minutes.
 
 ## 9. README.md and FFI.md
 
@@ -625,6 +630,9 @@ None. No crate is added to the engine or to the tests.
    Phase 8 is the first real test of the edge rule, with friction and speed.
 4. **Levels made of pieces** (4.4). It is the first thing a small team will meet.
 5. **One author** for the trial, the oracle and the text (0.2, point 3).
+6. **Step 1 changes the search of Phase 6.** Where it runs again a distance changes. In the trial, with meshes and with
+   the repair, all 1,414 lines of the hash files of Phases 3 to 6 are those of the project (RUN). The build run compares
+   again and says so.
 
 ## 14. What is unclear or wrong in the specs
 
@@ -635,7 +643,9 @@ None. No crate is added to the engine or to the tests.
    exactly. **Proposed:** the text says so; the test does not change.
 3. AT-07-02 has a new line, "When: Phase 8" (D-064). Nothing else in it is touched.
 4. `MATH.md` 7 was an INFERENCE and is written anew, as [PROPOSED] (D-065, point 1).
-5. **For the build run, in step 12:**
+5. **For the build run,** the first in step 1, the others in step 12:
+   - `MATH.md` 6.3 says when the search ends and not that its nearest point must be one of the simplex; 6.10 says "of
+     needles it can be less, by 1.1e-9 of the size at the most", and it can be 2.3e-8: 4.13.
    - `NETCODE.md` 4 says "canonical input data" for the content hash and does not say what that is for a mesh: 4.1.
    - `SNAPSHOT.md` lists the kinds of assets (0) and shapes (0 to 3): asset 1 and shape 4 are a mesh.
    - `ARCHITECTURE.md` has `register_mesh` as "later (Phase 7)", and nothing on a room that is too small for the
@@ -656,8 +666,12 @@ tests as they are in the patches, and the trial with the repair of 4.13):
 | Build | Runs | Passed |
 |---|---|---|
 | release | 200 | **200** |
-| release's optimisation with all debug checks (overflow, debug assertions) | 200 | DEBUG-CHECKS |
-| the plain debug build, one seed | 10 | DEBUG-PLAIN |
+| release's optimisation with all debug checks (overflow, debug assertions) | 200 | **200** |
+| the plain debug build, seed 741 | 10 | **10** |
+
+**The old tests on the same trial:** all 107 acceptance tests pass too, so 136 of 136, in release and in plain debug (seed
+741; `out/all-release.txt`, `out/all-debug.txt`). Of its 410 unit tests one fails, as it must: the one of section 2 that
+takes shape kind 4 as one that cannot be. The hash files of Phases 3 to 6 hold every line of the project's.
 
 **The first try of this table failed once,** with seed 723 in AT-06-08, and that was the fault of 4.13 and not of the
 trial. Before that, a version of the tests that was a little less sharp (15.2, last lines) passed 298 runs with other
@@ -683,7 +697,8 @@ a hull so thin that its middle began under the floor.
 ### 15.2 The wrong engines
 
 62 faults, each alone, each with the tests that can see it, on the three fixed seeds (RUN, `out/faults/`,
-`out/faults2/`; with no fault everything passes). **59 fail.** The number after a test is how many of its tests fail.
+`out/faults2/`; with no fault everything passes; `p06_wide` still with the milder 1e-8 of 4.13). **59 fail.** The number
+after a test is how many of its tests fail.
 
 | Fault | Fails in |
 |---|---|
@@ -730,6 +745,7 @@ a hull so thin that its middle began under the floor.
 | 57 memory is taken in a step | alloc |
 | 58 the normal is not turned when the mesh is second | compound |
 | 59, 60 the search of Phase 6 ends without its proof, in two ways | `p06_wide` 2 |
+| (not counted among the 62) today's search as it is, without the repair of 4.13 | `p06_wide` |
 | 61 a hash map's order decides | seams, bad mesh 2, determinism, state |
 | 65 no contact before they touch | mesh, seams 2, compound 2, bad mesh 2 |
 | 67 the first shape has no mass | compound |
@@ -743,8 +759,8 @@ change, no point may be named by a seam, and no two contacts of a pair may have 
   seeds one catches it (504, AT-07-06). It needs a shape at the very end of a valley. So the gate alone would let it
   through, and step 7 has a unit test for it.
 - **29: no net.** The net asks again without the edge rule if a shape is in the mesh and no contact is left. It passed
-  with twelve more seeds in both tests: no case in them needed it. It stays, because it stands between a mistake in the rule and a body that falls through; it is counted, and step
-  7 has a unit test for it and its count.
+  with twelve more seeds in both tests: no case in them needed it. It stays, because it stands between a mistake in the
+  rule and a body that falls through. It is counted, and step 7 has a unit test for it and its count.
 - **30: a hollow edge taken for a ridge.** It passed with twelve more seeds too. It is the same engine: at a hollow edge no
   direction lies behind both faces, so the rule permits none, whatever the edge is called.
 
@@ -770,4 +786,4 @@ change, no point may be named by a seam, and no two contacts of a pair may have 
 | Box2D (3fb7f9d): `manifold.c`, chain segments; E. Catto, "Ghost Collisions", 2020 (`box2d.org/posts/2020/06/ghost-collisions/`) | the Gauss map at a corner; one-sided chains | VERIFIED: both opened |
 | J. A. Baerentzen and H. Aanaes, "Signed distance computation using the angle weighted pseudonormal", 2005 | which directions belong to an edge or a vertex | UNVERIFIED: known, not opened in this run |
 | Unity manual and script reference: graphics performance; `MeshColliderCookingOptions`; `Physics.queriesHitBackfaces`; the page on creating meshes | split vertices, welding, backs, winding | VERIFIED: opened |
-| GitHub, table of the standard runners | memory of the CI machines (4.12) | UNVERIFIED: from memory, not opened |
+| GitHub Docs, "GitHub-hosted runners reference" (`docs.github.com/en/actions/reference/runners/github-hosted-runners`) | memory and processors of the CI machines (4.12) | VERIFIED: opened on 2026-12-30 (by a sub-agent that only read the page) |

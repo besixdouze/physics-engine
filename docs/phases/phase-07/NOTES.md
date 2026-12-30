@@ -1,9 +1,10 @@
 # Phase 7 notes (written by Claude Code; rewritten every run)
 
 - Run type: **plan** (2026-12-30). Your order: "Phase 7, PLAN run: static triangle meshes and compounds", D-064.
-- Model and effort (as far as you know them): Claude Opus 5.6 (`claude-opus-5-6`), effort as you set it. Six sub-agents
-  (Claude Sonnet), each for one thing: to copy one finished patch file into the project with the Write tool. The
-  conversation was carried on from summaries of itself more than once.
+- Model and effort (as far as you know them): Claude Opus 5.6 (`claude-opus-5-6`), effort as you set it. Seven
+  sub-agents for small things: six (Claude Sonnet) each copied one finished patch file into the project with the Write
+  tool, and I compared every copy byte for byte; one read a page of GitHub's documentation. The conversation was carried
+  on from summaries of itself more than once.
 - HEAD at the start: ae37cf8, tag `phase-06-approved`. Lock code: **74591cdeb2cd** (112 files, 107 tests).
 
 ## Result in three lines
@@ -49,7 +50,18 @@ This is a plan, so no item of Phase 7 is met yet. PLAN.md section 10 names what 
 
 ### The checks
 
-CHECKS-GO-HERE
+All RUN on 2026-12-30, on this PC.
+- **The gate check**, `python tools/gate/gate.py check --phase 7 --type plan`: GATE-RESULT
+- **The project with the signatures:** 410 unit tests pass in debug and in release, 0 fail; the 107 acceptance tests: the
+  gate check above.
+- **The six patches of the project in a clean clone:** they apply together, in order; Clippy without a warning, the
+  format is right. Of the 29 new tests 22 fail: 21 stop at "not implemented", one finds the fault of PLAN.md 4.13. 7
+  pass (PLAN.md section 11 names them).
+- **The throwaway engine:** 200 of 200 runs in release and 200 of 200 with all debug checks (ten programs, seeds 721 to
+  740), and all 136 acceptance tests, old and new, in release and in plain debug (seed 741).
+- **The wrong engines:** 62, of which 59 fail (PLAN.md 15.2 and 15.3).
+- **`P07-ci-hashes.patch`:** its comparison on nine cases of files. The workflow itself: NOT RUN, it needs GitHub.
+- **CI of the last push:** the closing message of this run.
 
 ## Review findings handled (fix runs only)
 
@@ -69,8 +81,8 @@ None: a plan run.
 
 ## BLOCKED
 
-None. The guard refused twelve commands. **All were my slips; none ran, and no locked file changed.** Each was dropped or
-done again once in the allowed way.
+None. The guard refused fourteen commands. **All were my slips; none ran, and no locked file changed.** Each was dropped
+or done again once in the allowed way.
 
 | | What I sent | Then |
 |---|---|---|
@@ -84,6 +96,7 @@ done again once in the allowed way.
 | 10 | a patch in the scratch clone with its name in a variable | the name written out |
 | 11 | a `git pull` in a scratch clone | the Edit tool, in the clone |
 | 12 | Rust text with a star inside a shell command, for a scratch test | the Edit tool, in the clone |
+| 13, 14 | two commands that count results in the evidence folder, with a star or a variable in a file name | Grep and Read |
 
 Slips that the guard did not refuse: read-only commands that named old test files, `acceptance/Cargo.toml` in a clone,
 ROADMAP.md and BRIEF.md; one copy of a file inside the evidence folder; `cargo fmt -p phys_acceptance` in a clone (it

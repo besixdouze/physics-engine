@@ -5,8 +5,20 @@
 
 - Current phase: 7 (static triangle meshes and compounds). Phase 6 is approved and tagged `phase-06-approved`
   (commit ae37cf8; D-064).
-- **Running: the Phase 7 plan run (2026-12-30)**, by Claude Opus 5.6, on your order, **D-064**. It is not finished as
-  long as this line says so.
+- Last run: the Phase 7 **plan run** (2026-12-30), by Claude Opus 5.6, on your order, **D-064**. Its report is
+  `docs/phases/phase-07/NOTES.md`, the plan is `docs/phases/phase-07/PLAN.md`. No engine code: only signatures with
+  `unimplemented!()`. No locked file was changed. Lock code 74591cdeb2cd, 112 files, 107 tests.
+  - **The tests:** 29 in 10 files, as six patches (`P07-1-wide.patch` to `P07-6-compound.patch`) and one for CI that comes
+    later (`P07-ci-hashes.patch`). None is applied. On the project as it is 22 fail and 7 pass, as they should.
+  - **The proof:** a throwaway engine passes all of them (20 seeds, release and with debug checks: 400 of 400 runs) and
+    the 107 old ones; of 62 wrong engines 59 fail, and PLAN.md 15.3 says why three pass.
+  - **The gate check** (`--phase 7 --type plan`) is RED for one reason: no test named `p07_*` is in the tree yet, because
+    you apply nothing before the review.
+  - **What it found:** the edge rule of `MATH.md` 7.2 lost contacts that are needed, and AT-07-01 as written cannot be
+    kept together with AT-07-02. Both have a proposal. The approved engine can say a distance that is too small by a
+    fraction of a micrometre (K36). New known limits: K33 to K35.
+  - **Next, yours:** the review of the tests by Claude Fable 5.2 (PLAN.md 0.2 says where to look hardest); the eight
+    points of **D-065**; then the six patches and the lock (PLAN.md 0.3: 131 files, 136 tests). After that the build run.
 - Before it: the Phase 6 **gate review 2** (2026-12-29), by Claude Fable 5.2, on your order, a check of the fix run
   only (commits `852fad8..3d89c1b`). Your decisions are **D-063**, recorded before the review. Its report is
   `docs/phases/phase-06/P06-gate-REVIEW-2.md`. **Verdict: PASS with known limits. No blocker, no major finding,
