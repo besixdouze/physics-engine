@@ -858,10 +858,10 @@ index 0000000..ab69d06
 +    }
 +}
 diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
-index 68cf569..19c2423 100644
+index 68cf569..ab36e00 100644
 --- a/docs/spec/ACCEPTANCE.md
 +++ b/docs/spec/ACCEPTANCE.md
-@@ -1394,14 +1420,34 @@ review, F10)
+@@ -1394,14 +1421,34 @@ review, F10)
    Shapes: sphere, box, capsule, hull.
  - Step and platforms: no stepping; all four.
  - Ranges: 2 to 20,000 triangles; triangle size 0.05 to 5 m; shape sizes as AT-06-01.
@@ -898,7 +898,7 @@ index 68cf569..19c2423 100644
  - Setup: a flat floor of triangles with seams in every direction; a box, a sphere and a
    capsule slide or roll over it.
  - Step and platforms: defaults; all four.
-@@ -1465,13 +1511,14 @@ of its own)
+@@ -1465,13 +1512,14 @@ of its own)
    the centre, to one already kept. Every point is then at least `R (1 - cos 0.15)` =
    5.6 mm outside the hull of all the others, because the others lie beyond the cap around
    it (DERIVED; check script S: 5.62 mm for 64, 65, 128 and 256 points, 3 seeds, at most
@@ -920,7 +920,7 @@ index 68cf569..19c2423 100644
  - Expected: registering one asset past the asset capacity returns `CapacityExceeded` with
    the kind and the number needed and changes nothing: the number of assets in use and the
    hash of every registered ID are the same. After `reserve` with that number the same
-@@ -1485,6 +1532,99 @@ of its own)
+@@ -1485,6 +1533,99 @@ of its own)
  - Negative check: N-mutation: keep the first 64 points of a hull instead of refusing. The
    65-point case must fail.
 
@@ -1020,7 +1020,7 @@ index 68cf569..19c2423 100644
  ### Phase 8. Solver, friction, bouncing
 
  Gate G8.1 (choose the solver from prototypes) is in section 4.
-@@ -3032,6 +3172,8 @@ AT-03-06, AT-03-12, AT-03-13, AT-05-03, AT-06-06, the tipping case of AT-08-03,
+@@ -3032,6 +3173,8 @@ AT-03-06, AT-03-12, AT-03-13, AT-05-03, AT-06-06, the tipping case of AT-08-03,
  AT-08-16, AT-09-06 as a named test, AT-14-07, and the tree-rebuild part of AT-04-02.
  Added in the fix run (unreviewed): AT-07-05 and AT-12-06 (review finding R20), AT-13-09
  (R16), AT-10-08 and AT-10-09 (R3).

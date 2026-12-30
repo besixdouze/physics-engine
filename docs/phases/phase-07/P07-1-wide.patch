@@ -7,6 +7,8 @@ WHAT IT CHANGES
       420,000 pairs and as many casts in a normal run: for each of three seeds 100,000 of any two shapes, 20,000 of
       equal shapes and 20,000 with two edges that are nearly parallel. "Touching" is right up to 2e-9 of the size.
       A pair for which the oracle has no proof is counted and printed; more than 1 in 100,000 fails the test.
+      **Stricter than P06-wide.patch in one more point:** a distance may be too small by 1e-11 of the size, and not by
+      1e-8. Today's engine fails that, rightly; step 1 of the build run repairs it (PLAN.md 4.13; D-065, point 8).
   docs/spec/ACCEPTANCE.md: the text of AT-06-08, after AT-06-07.
 
 WHAT WAS RUN: docs/phases/phase-07/PLAN.md, section 15.
@@ -15,10 +17,10 @@ HOW TO APPLY, after the review: all six together. The steps, and what the lock m
 
 diff --git a/acceptance/tests/p06_wide.rs b/acceptance/tests/p06_wide.rs
 new file mode 100644
-index 0000000..5280d47
+index 0000000..a9ce002
 --- /dev/null
 +++ b/acceptance/tests/p06_wide.rs
-@@ -0,0 +1,794 @@
+@@ -0,0 +1,795 @@
 +//! AT-06-08 (gate item G6.3; `docs/spec/ACCEPTANCE.md`, Phase 6): "apart" is only said with a proof, no cast
 +//! is late, and a direction parts the shapes, far beyond the sizes of AT-06-01: 0.3 mm to 100 m against each
 +//! other, as thin as 1 to 1,000, with gaps from 1e-11 m to 1 cm and corners, edges and faces that meet; among
@@ -67,9 +69,10 @@ index 0000000..5280d47
 +/// `docs/spec/MATH.md` 1 and 6.3, `GJK_REL_EPS`: the proof is this part of the distance of the two cores, so of the
 +/// two radii too.
 +const PROOF: f64 = 1.0e-12;
-+/// A distance that is said too small does no harm at this part of the size; one that is too large is the fault
-+/// this test is for. (Of needles the engine's distance can be 1e-9 of the size too small.)
-+const LESS: f64 = 1.0e-8;
++/// So much of the size a distance may be said too small: ten times what `MATH.md` 14 calls a touch. (It was 1e-8
++/// until the Phase 7 plan run, "of needles the engine's distance can be 1e-9 of the size too small". That was a
++/// fault: a proof that they are no nearer than that is not yet one that they are so near. D-065, point 8.)
++const LESS: f64 = 1.0e-11;
 +/// No pair farther apart than this part of its size may be said to touch: a thirtieth of what an `f32` position
 +/// of that size can say (D-064). `docs/spec/MATH.md` 14 calls 1e-12 of the size a touch. A few answers in 100,000
 +/// miss that, by up to 11 nm between shapes of 1 mm and 20 m (`docs/STATUS.md`, K31): the most that was seen in
@@ -1151,10 +1154,10 @@ index 0000000..65835e9
 +    }
 +}
 diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
-index 68cf569..19c2423 100644
+index 68cf569..ab36e00 100644
 --- a/docs/spec/ACCEPTANCE.md
 +++ b/docs/spec/ACCEPTANCE.md
-@@ -1387,6 +1387,32 @@ review, F10)
+@@ -1387,6 +1387,33 @@ review, F10)
  - Negative check: N-oracle: neighbouring ticks must differ, and a run that leaves out one
    tick's commands must be refused. The trees must be seen to differ after an image.
 
@@ -1174,12 +1177,13 @@ index 68cf569..19c2423 100644
 +  counted. A pair or a cast for which the oracle has no proof is counted and printed, and more than 1 in 100,000 of a
 +  run fails the test (D-064).
 +- Tolerance: a distance is not too large by more than 1e-7 of itself (an `f32`), 2e-14 of the size of the pair
-+  (`f64`) and 1e-12 of the radii (`MATH.md` 6.3); it may be too small by 1e-8 of the size. "Touching" is right up to
++  (`f64`) and 1e-12 of the radii (`MATH.md` 6.3), and not too small by more than 1e-7 of itself and 1e-11 of the size,
++  ten times what `MATH.md` 14 calls a touch (D-065, point 8 [PROPOSED]). "Touching" is right up to
 +  2e-9 of the size (D-064). Reason: K31, false touches of up to 11 nm between shapes of 1 mm and 20 m, is a known
 +  limit; the largest share of the size seen in 12,000,000 pairs is 1e-9. Along a normal the shapes may overlap by 1e-3
 +  of the smaller one, or 4e-6 of the larger one if that is more (`MATH.md` 6.10) [PROPOSED].
-+- Catches: a search for the closest points that stops on rounding and says "apart"; a cast that steps on with what
-+  such a search said.
++- Catches: a search for the closest points that stops on rounding and says "apart"; one that says a distance which its
++  own two points do not have; a cast that steps on with what such a search said.
 +- Negative check: N-oracle: the true distance times 1.003, a hit said 2e-5 of the motion too late, and normals that
 +  are a degree off must be refused. N-mutation: either of the two endings without a proof put back
 +  (`docs/phases/phase-06/P06-gate-REVIEW.md`, M1) fails both tests.
