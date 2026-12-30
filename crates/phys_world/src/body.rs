@@ -258,6 +258,31 @@ impl Default for ShapeDesc {
     }
 }
 
+/// The arguments of `create_mesh`. A mesh is a surface: it has no density, and it gives a body no
+/// mass (`docs/phases/phase-07/PLAN.md` 4.8).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MeshDesc {
+    /// A mesh registered with `World::register_mesh`.
+    pub asset: AssetId,
+    /// The origin of the mesh in the body's frame.
+    pub local_position: Vec3,
+    /// Rotation from the axes of the mesh to body axes. Unit length within 1e-3, then normalised.
+    pub local_rotation: Quat,
+    pub material: Material,
+}
+
+/// Asset 0 at the body's origin, the default material.
+impl Default for MeshDesc {
+    fn default() -> Self {
+        MeshDesc {
+            asset: 0,
+            local_position: Vec3::ZERO,
+            local_rotation: Quat::IDENTITY,
+            material: Material::default(),
+        }
+    }
+}
+
 /// "Unit length within 1e-3" (`ARCHITECTURE.md` section 6): the length of the quaternion,
 /// taken in `f64`, is from 0.999 to 1.001. A NaN or an infinity in it fails the test.
 pub(crate) fn is_unit_within_tolerance(q: Quat) -> bool {

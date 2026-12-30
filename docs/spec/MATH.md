@@ -51,7 +51,10 @@ All tolerances are named constants in one place in the code. Starting values [PR
 | `TOI_TARGET_GAP` | 5 mm | where a swept body is stopped; not for query casts | own choice |
 | `TOI_ALLOWED_OVERLAP` | 15 mm | overlap the sweep leaves to the contact rows of a pair already in contact (10.2) | own choice (fix run): above `LINEAR_SLOP` plus the rest depths of 8.3, so a loaded resting body is not stopped; below the envelope's 20 mm |
 | `PARALLEL_EPS` | 1e-12 (sine squared) | "these two edges are parallel" | own choice; with the 1e-6 of before D-057 the depth of two long boxes was wrong by up to 3 mm (6.4) |
-| `MESH_EDGE_ANGLE` | 5 degrees | flat mesh edges are inactive | Jolt's default (VERIFIED, [Jolt arch]) |
+| `MESH_FLAT` | 1e-5 of the length, and 2^-22 of the largest coordinate | two triangles of a mesh are one plane (7.1) | [PROPOSED] (D-065): what rounding does to a corner; it takes the place of `MESH_EDGE_ANGLE`, 5 degrees |
+| `MESH_CONE` | 1e-4 (sine) | a normal is permitted at an edge or a vertex of a mesh (7.2) | [PROPOSED] (D-065) |
+| `MESH_SEAM` | 0.1 mm | an open border and what lies there are one surface (7.2) | [PROPOSED] (D-065); Jolt welds within the same length (`Indexify`, VERIFIED) |
+| `MESH_ONE_WAY` | 1 degree | contacts of several triangles become one (7.3) | [PROPOSED] (D-065), as `FACE_LEAN` |
 | `JACOBI_SWEEPS` | 8 | principal axes | DERIVED, check script D |
 | `FRICTION_NEWTON_STEPS` | 5 | Newton steps of the friction rule at the limit (9.1) | DERIVED, check script U (fix run 5; unreviewed (fix run 5)); the count is proposed, D-018 |
 
@@ -383,7 +386,7 @@ sorted by distance, then shape index. Never in tree order.
 | capsule, box or hull | GJK distance from the axis segment when apart; SAT with the segment when it cuts in; face clipping when the axis is parallel to a face | 1 or 2 |
 | box, box | SAT in closed form (6.4); when apart, GJK for the closest points; then face clipping, or the edge pair's closest points | 1 to 4 |
 | box or hull, hull | GJK; when they overlap, EPA for the depth and the direction (6.8), and SAT where EPA fails; then face clipping, or the edge pair's closest points | 1 to 4 |
-| any, mesh triangle | as "hull" for the triangle, then the edge rule of 7.2 | 1 to 4 |
+| any, mesh | each triangle as a hull with one face, by the rules of 7.2 and 7.3 | 1 to 4 for each direction |
 
 (Changed by D-058, which replaces D-012: the last but one row was SAT.)
 
@@ -692,24 +695,90 @@ asks for all of it.
 
 ## 7. Static meshes and compounds
 
-**7.1 Mesh.** An immutable asset: vertices, triangles (counter-clockwise seen from the
-front, right-handed), a bounding-volume tree built once with a fixed deterministic rule
-(median split on the longest axis), and per-edge flags. Triangles are one-sided [PROPOSED].
+**Written anew in the Phase 7 plan run (2026-12-30), all of it [PROPOSED] as D-065.** The old edge rule
+(`git show 802c732:docs/spec/MATH.md`, 7.2) called edges within `MESH_EDGE_ANGLE` flat, and turned or clamped
+normals. Tried on 720 placements a level, it lost needed contacts at ridges, stairs and borders and pushed with
+normals that no surface there has (`docs/phases/phase-07/PLAN.md` 4.3). The rules below were tried in a throwaway
+engine that passes the tests of Phase 7.
 
-**7.2 The edge rule.** At build time each edge is classed from the angle between its two
-triangles: **flat** (within `MESH_EDGE_ANGLE`), **concave**, or **convex**. Only convex
-edges and open border edges are "active". At contact time, if the winning axis for a
-triangle comes from an inactive edge or one of its end vertices, the normal is replaced
-by the triangle's face normal and the depth is measured along it. For an active convex
-edge the normal must lie between the two face normals; otherwise it is clamped to the
-nearer one. Sources: Jolt's active edges and Box2D's ghost-collision rule (both VERIFIED in
-Phase 0, RESEARCH.md section 5). This engine's version is INFERENCE until built.
+**7.1 Mesh.** An immutable asset, a function of the positions alone:
 
-**7.3 The bound** is AT-07-02's: height within 1 mm and speed within 1% of the same motion
-on one flat box.
+1. *Vertices.* Vertices at the same position are one, whatever their numbers (-0 is 0). They are numbered in the
+   order of their coordinates.
+2. *Triangles.* Counter-clockwise seen from the front, right-handed. Each starts at its lowest vertex. Left out and
+   reported: a triangle whose height is at most 2^-22 of its largest coordinate (two steps of an `f32`: it has no
+   normal), and one that is there already with the same winding.
+3. *The tree.* Median split on the axis on which the middles spread most, ties by the vertices, leaves of up to 4. The
+   triangles are numbered in the order of the leaves; the host's number is kept beside it. So nothing but that number
+   depends on the order in which the host lists them.
+4. *Neighbours.* The sides are sorted by their two vertices. Two triangles that have an edge in opposite directions
+   are neighbours. At an edge of three or more the triangles are taken in their order around it, and two are neighbours
+   if they look at each other across the space between them. No hash map.
+5. *Classes.* An edge is **flat** if the far corner of the one triangle lies in the plane of the other, to 1e-5 of its
+   distance from the edge plus 2^-22 of the largest coordinate; else **hollow** (concave) or a **ridge** (convex); with
+   no neighbour, **open**. 1e-5 is above what the rounding of a corner to `f32` does to a triangle of a game's size
+   and far below any bend that is meant.
 
-**7.4 Compounds.** A body may carry several shapes, each with its own pose in the body
-frame. Each shape is its own broad-phase entry. Mass comes from 4.4.
+A triangle is **one-sided**: it holds a shape only if the shape's centre of mass is in front of its plane, or within
+2^-20 of the largest number in that test (so that a shape put with its middle exactly on the ground is held).
+
+**7.2 The edge rule.** A contact with a surface has a normal `n` that points out of it: near the contact point the whole
+surface lies behind the plane with that normal. So `n` is **permitted** at a feature of a triangle if
+
+    n . w <= 1e-4 |w|        for every direction w in which the surface goes on from that feature
+
+- at an *edge*: `w` runs to the two far corners, square to the edge, and `n . (N1 + N2) >= 0`, the side on which the
+  surface is seen. (The cone of an edge is Baerentzen and Aanaes, "Signed distance computation using the angle weighted
+  pseudonormal", 2005. The test by the directions of the surface is my own: it needs no angle and no arc.)
+- at a *vertex*: `w` runs along every edge around it and to every far corner.
+- a *flat* or a *hollow* edge, and a vertex with one plane all around, permit nothing but the normals of the triangles.
+- at an *open* border: `w` runs over the triangle's own corners, and over every other triangle that is within 0.1 mm of
+  the point. So a T-junction, or two borders that nearly meet, count as the surface they look like.
+
+If the nearest point of an apart pair, or the least axis of an overlapping one, is not permitted, the triangle's own
+normal is taken. **No contact is turned or clamped, and none is taken away before another one has its place:** a
+triangle's face contact has only the points that are over the triangle, and what is over its neighbour is that one's.
+
+**7.3 The contact of a shape with a mesh.**
+
+1. *Which triangles.* Those that the tree finds for the shape's box plus the margin. If the shape is deeper than the
+   margin through the plane of a triangle, the box is made larger by that way and the tree is asked once more.
+2. *Apart from the triangle:* the direction to the nearest point (6.3), if permitted, else the face.
+3. *In the triangle:* the least depth over the axes of 6.4 that are permitted, where the two features meet along the
+   axis (else the shape is free before it has gone the whole way), and where the way does not carry the centre of mass
+   from the front of a triangle at that feature to behind it. The face is preferred by 5% and 0.1 mm, as in 6.4.
+4. *Points:* as 6.5, over the triangle. A point below a face counts if the shape meets the triangle, or if the line from
+   the point to the centre of mass goes through that plane at a place that is reached over flat edges. A point on a
+   flat seam or on a corner with one plane all around is left out: the shape's own corners and the borders of the plane
+   have it.
+5. *Left out:* from the shallowest contact to the deepest, one is left out if the shape, moved along a shallower one
+   that stays, is clear of its triangle, and that way is shorter by more than the 5% and the 0.1 mm of rule 3.
+6. *Merged:* the deepest contact takes with it all whose normals are within 1 degree of its own; then the deepest that
+   is left; and so on. The points of one group become at most four by 6.6. So a shape on a flat floor of any number of
+   triangles has one contact of at most four points.
+7. *The net.* If the rules leave a shape that is in a triangle, and in front of it, without any contact, the triangles
+   are asked again with every normal allowed, and that is counted (`LimitHits::fallback`).
+
+**Names.** A contact with a mesh is `(A, B, child)`: `child` is the lowest number of a plane, an edge or a vertex of the
+mesh that made one of its parts, and no two contacts of a pair have the same. A point is named by two numbers: the
+corner of the shape and 0; or the mesh's vertex; or the shape's edge and the mesh's edge. No number is that of a
+triangle under the shape, so names stay when a shape slides over a seam. Between convex shapes `child` and the second
+number are 0.
+
+**What it does not do.** A shape whose centre of mass is behind a surface is not held by it. A shape that is deeper in a
+ridge than its triangles are large can need several ticks to come out. Two meshes, or a mesh and a box, side by side do
+not know each other's edges (7.6).
+
+**7.4 The bound** is AT-07-02's: height within 1 mm and speed within 1% of the same motion on one flat box. It is
+judged in Phase 8 (D-064); Phase 7 judges the contacts (AT-07-06).
+
+**7.5 Compounds.** A body may carry several shapes, each with its own pose in the body frame. Each shape is its own
+broad-phase entry. Mass comes from 4.4; a mesh has none, and a dynamic body cannot carry one. Shapes of one body never
+collide with each other.
+
+**7.6 Seams between shapes.** The edge rule sees one mesh. Where two shapes stand side by side, a body that crosses can
+get the normal of the side of the second one. That is a known limit of Phase 7; joining the pieces into one mesh before
+they are registered removes it.
 
 ## 8. The solver
 
@@ -2015,7 +2084,9 @@ value, and everything the next tick needs is recomputed from the world.
    formula: at the proposed 60 Hz a 10-body chain with a 100 times heavier end uses
    14.91 mm of AT-12-02's 20 mm before anything moves. The limits in ACCEPTANCE were
    chosen as product requirements; the defaults that meet them are not known yet.
-3. **6.4's 5% face preference and 7.2's edge rule.** Standard ideas, my own numbers.
+3. **6.4's 5% face preference, and 7.2 and 7.3.** The preference is a standard idea with my own number. The test by
+   the directions of the surface, the order in which contacts are left out (7.3, rule 5) and the net (rule 7) are my
+   own; a throwaway engine and AT-07-01, 07-06 and 07-07 are all that stands behind them (Phase 7 plan run).
 4. **10.2's sweep rules (fix run).** Three parts are my own design and have only a model
    against a plane behind them: the overlap allowed to a pair already in contact; its
    mesh-triangle version (flat seams are the case it was written for; a concave seam

@@ -12,7 +12,8 @@
 //! - `solid.rs`: those of two boxes or hulls. `clip.rs` finds the polygon that two faces share, and
 //!   `reduce.rs` takes four of its corners;
 //! - `features.rs` finds the faces and edges that a normal belongs to, `manifold.rs` holds the points;
-//! - `cast.rs`: the first touch of a moving shape.
+//! - `cast.rs`: the first touch of a moving shape;
+//! - `on_mesh.rs`: a shape on a triangle mesh (Phase 7; signatures only until its build run).
 //!
 //! Every function here is a pure function of its arguments. What it gives does not depend on an
 //! earlier call, so there is nothing to save, to hash or to restore. The counts of
@@ -40,6 +41,7 @@ mod cores;
 mod expand;
 mod features;
 mod manifold;
+mod on_mesh;
 #[cfg(test)]
 mod oracle;
 mod pair;
@@ -58,6 +60,7 @@ use cast::{first_touch, rounded_down};
 use closest::{Ended, closest};
 use cores::{Cores, cores};
 use manifold::Manifold;
+pub use on_mesh::{MeshContact, MeshRoom, mesh_contacts};
 use pair::{Checked, Pair, TOUCH, refused};
 use phys_math::Vec3;
 use round::round_contact;
@@ -97,6 +100,9 @@ pub enum PairError {
     BadInput,
     /// One of the shapes is a hull, and the table has no asset in its slot.
     NoAsset,
+    /// Only from [`mesh_contacts`]: the shape touches more triangles than its [`MeshRoom`] holds.
+    /// Nothing was written. A room for `needed` triangles is enough for the same question.
+    NoRoom { needed: u32 },
 }
 
 /// What did not go the plain way. Every function here adds to it and never clears it. A result
@@ -167,6 +173,10 @@ pub struct ContactPoint {
     /// be others, but two that are equal in the one order are equal in the other. It does not
     /// depend on the order of the points.
     pub feature: u32,
+    /// The part of a mesh that made the point together with `feature`: 0 if none did, else 1 and the
+    /// number of a vertex or of an edge of the asset. 0 between two convex shapes. A point of a
+    /// contact with a mesh has the same name in the next tick if both numbers are the same.
+    pub part: u32,
 }
 
 /// The points where two shapes touch or are about to.
@@ -309,6 +319,7 @@ pub fn contact(
         on_b: Vec3::ZERO,
         separation: 0.0,
         feature: 0,
+        part: 0,
     }; MAX_CONTACT_POINTS];
     for (point, spot) in points.iter_mut().zip(found.spots()) {
         *point = ContactPoint {
@@ -316,6 +327,7 @@ pub fn contact(
             on_b: narrow(spot.on_b),
             separation: spot.gap as f32,
             feature: spot.id,
+            part: 0,
         };
     }
     Ok(Contact {

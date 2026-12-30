@@ -9,8 +9,8 @@ use crate::broadphase::ShapePair;
 use crate::error::PhysError;
 use crate::world::World;
 use phys_collision::{
-    Contact, ContactPoint, LimitHits, MAX_CONTACT_POINTS, PairError, Posed, SPECULATIVE_MARGIN,
-    contact,
+    Contact, ContactPoint, LimitHits, MAX_CONTACT_POINTS, NO_TRIANGLE, PairError, Posed,
+    SPECULATIVE_MARGIN, contact,
 };
 use phys_math::Vec3;
 
@@ -24,6 +24,13 @@ pub struct DebugContact {
     /// of the two moved or was made first (`MATH.md` 6.7, D-059). So the normal points from `a` to
     /// `b`, and the numbers of the features stay comparable from tick to tick.
     pub pair: ShapePair,
+    /// Which part of a mesh (`phys_collision::MeshContact::child`): with `pair` the key of the
+    /// contact. 0 between two convex shapes. The contacts of one pair stand together, in ascending
+    /// order of it. Until the build run of Phase 7 there are no meshes, and it is always 0.
+    pub child: u32,
+    /// The number, in the host's list, of the mesh's triangle with the deepest point;
+    /// [`crate::NO_TRIANGLE`] between two convex shapes.
+    pub triangle: u32,
     /// Its points are in the frames of the two shapes.
     pub contact: Contact,
     /// The same points in the world, on the surface of `a`; those on `b` are `separation` farther
@@ -38,6 +45,8 @@ impl DebugContact {
             a: crate::body::ShapeHandle::NONE,
             b: crate::body::ShapeHandle::NONE,
         },
+        child: 0,
+        triangle: NO_TRIANGLE,
         contact: Contact {
             normal: Vec3::ZERO,
             points: [ContactPoint {
@@ -45,6 +54,7 @@ impl DebugContact {
                 on_b: Vec3::ZERO,
                 separation: 0.0,
                 feature: 0,
+                part: 0,
             }; MAX_CONTACT_POINTS],
             count: 0,
             limit_hit: false,
@@ -78,7 +88,8 @@ impl World {
             let found = contact(&first, &second, SPECULATIVE_MARGIN, hulls, &mut limits);
             let found = found.map_err(|why| match why {
                 PairError::NoAsset => PhysError::AssetMissing,
-                PairError::BadInput => PhysError::Unsupported,
+                // Two convex shapes need no room.
+                PairError::BadInput | PairError::NoRoom { .. } => PhysError::Unsupported,
             })?;
             if found.count == 0 {
                 continue;
@@ -89,6 +100,8 @@ impl World {
                         a: self.shape_at(a),
                         b: self.shape_at(b),
                     },
+                    child: 0,
+                    triangle: NO_TRIANGLE,
                     contact: found,
                     places: found.points.map(|point| {
                         let on_a = [point.on_a.x, point.on_a.y, point.on_a.z].map(f64::from);

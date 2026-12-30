@@ -5,15 +5,15 @@
 //! snapshot) is in `state.rs`.
 
 use crate::body::{
-    BodyDesc, BodyHandle, BodyMass, BodyState, BodyType, Material, ShapeDesc, ShapeHandle,
-    ShapeKind, WakeMode, is_unit_within_tolerance,
+    BodyDesc, BodyHandle, BodyMass, BodyState, BodyType, Material, MeshDesc, ShapeDesc,
+    ShapeHandle, ShapeKind, WakeMode, is_unit_within_tolerance,
 };
 use crate::broadphase::BroadPhase;
 use crate::config::WorldConfig;
 use crate::error::{CapacityKind, PhysError};
 use crate::room::with_room;
 use crate::snapshot::{AssetHash, AssetId, AssetList};
-use phys_collision::{Geometry, HullAsset, ShapeRecord};
+use phys_collision::{Geometry, HullAsset, MeshReport, ShapeRecord};
 use phys_dynamics::{
     BodyCold, BodyHot, NO_SHAPE, add_force, add_torque, apply_impulse, center_from_origin,
     integrate, move_center_of_mass, origin, state_differs,
@@ -535,6 +535,51 @@ impl World {
     pub fn register_hull(&mut self, id: AssetId, points: &[Vec3]) -> Result<AssetHash, PhysError> {
         self.usable()?;
         self.assets.register_hull(id, points)
+    }
+
+    /// Registers a triangle mesh (`docs/spec/MATH.md` 7; `docs/phases/phase-07/PLAN.md` 4.1 and
+    /// 4.2): three numbers of vertices for each triangle, counter-clockwise as seen from its front.
+    /// The lists are copied.
+    ///
+    /// `InvalidArgument`: a NaN or an infinity, a number that is no vertex, no triangle, more than
+    /// 2^24 of them, or none with an area. Everything else that is wrong with a mesh is taken, and
+    /// [`World::mesh_report`] tells it.
+    ///
+    /// IDs, the full table and a rollback are as for `register_hull`. Hulls and meshes share the
+    /// IDs: an ID that names a hull is `AssetMismatch`.
+    ///
+    /// **Not built yet** (Phase 7 plan run).
+    pub fn register_mesh(
+        &mut self,
+        id: AssetId,
+        vertices: &[Vec3],
+        triangles: &[[u32; 3]],
+    ) -> Result<AssetHash, PhysError> {
+        let _ = (id, vertices, triangles);
+        unimplemented!()
+    }
+
+    /// What the builder found in a mesh. `AssetMissing` if the ID names no mesh.
+    ///
+    /// **Not built yet** (Phase 7 plan run).
+    pub fn mesh_report(&self, id: AssetId) -> Result<MeshReport, PhysError> {
+        let _ = id;
+        unimplemented!()
+    }
+
+    /// Gives a static or a kinematic body a mesh as a shape. The handle is one of a shape as any
+    /// other. `Unsupported` for a dynamic body: a surface has no volume and so no mass, and
+    /// `docs/BRIEF.md` leaves moving meshes out. `AssetMissing` if the ID names no mesh. The other
+    /// answers are those of `create_shape`.
+    ///
+    /// **Not built yet** (Phase 7 plan run).
+    pub fn create_mesh(
+        &mut self,
+        body: BodyHandle,
+        desc: &MeshDesc,
+    ) -> Result<ShapeHandle, PhysError> {
+        let _ = (body, desc);
+        unimplemented!()
     }
 
     /// Makes a body with no shapes. With `BodyMass::FromShapes`, the default, a dynamic

@@ -11,7 +11,7 @@
 
 use crate::error::{CapacityKind, PhysError};
 use crate::room::{make_room, room_for_one};
-use phys_collision::{BoxTrees, HullAsset, HullError};
+use phys_collision::{BoxTrees, HullAsset, HullError, MeshReport};
 use phys_math::fnv::Fnv1a;
 use phys_math::{Aabb, Quat, Vec3};
 
@@ -1000,6 +1000,27 @@ impl AssetTable {
     /// As `World::register_hull`.
     pub fn register_hull(&mut self, id: AssetId, points: &[Vec3]) -> Result<AssetHash, PhysError> {
         self.list.register_hull(id, points)
+    }
+
+    /// As `World::register_mesh`.
+    ///
+    /// **Not built yet** (Phase 7 plan run).
+    pub fn register_mesh(
+        &mut self,
+        id: AssetId,
+        vertices: &[Vec3],
+        triangles: &[[u32; 3]],
+    ) -> Result<AssetHash, PhysError> {
+        let _ = (id, vertices, triangles);
+        unimplemented!()
+    }
+
+    /// As `World::mesh_report`.
+    ///
+    /// **Not built yet** (Phase 7 plan run).
+    pub fn mesh_report(&self, id: AssetId) -> Result<MeshReport, PhysError> {
+        let _ = id;
+        unimplemented!()
     }
 
     pub(crate) fn list(&self) -> &AssetList {

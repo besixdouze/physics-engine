@@ -19,6 +19,10 @@
 //! shapes ([`distance`], [`penetration`], [`contact`], [`cast`]). It says where two shapes touch.
 //! **Nothing pushes them apart yet**: no step uses a contact before the solver of Phase 8.
 //!
+//! Phase 7 (`docs/phases/phase-07/PLAN.md`) brings static triangle meshes: [`MeshAsset`] and
+//! [`mesh_contacts`]. **Until its build run they are signatures only:** every body is
+//! `unimplemented!()`.
+//!
 //! Core crate: it forbids `unsafe` code, and the `clippy.toml` next to its `Cargo.toml` is an
 //! unchanged copy of `tools/gate/core-clippy.toml`. The gate checks both.
 
@@ -29,6 +33,7 @@ pub mod exact;
 mod faces;
 mod farthest;
 mod hull;
+mod mesh;
 mod narrow;
 mod query;
 mod room;
@@ -43,10 +48,14 @@ pub use bounds::{AABB_MARGIN, Frame, Motion, SPECULATIVE_MARGIN, chord};
 pub use hull::{
     HULL_BUILDER_VERSION, HullAsset, HullError, MAX_HULL_CORNERS, MAX_HULL_TRIANGLES, content_hash,
 };
+pub use mesh::{
+    Finding, MAX_MESH_TRIANGLES, MESH_BUILDER_VERSION, MeshAsset, MeshError, MeshReport,
+    NO_TRIANGLE,
+};
 pub use narrow::{
     CAST_LEFT, Cast, CastStatus, Contact, ContactPoint, Distance, DistanceStatus, GJK_MAX_ITER,
-    LimitHits, MAX_CONTACT_POINTS, PairError, Penetration, Posed, TOI_MAX_ITER, cast, contact,
-    distance, penetration,
+    LimitHits, MAX_CONTACT_POINTS, MeshContact, MeshRoom, PairError, Penetration, Posed,
+    TOI_MAX_ITER, cast, contact, distance, mesh_contacts, penetration,
 };
 pub use query::{Beam, Crossing, NoAsset};
 pub use room::NoMemory;

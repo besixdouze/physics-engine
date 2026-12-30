@@ -223,7 +223,8 @@ impl<F: FnMut(ShapeHandle)> Visit for VolumeWalk<'_, F> {
             Ok(true) => (self.found)(found.shape),
             Ok(false) => {}
             Err(PairError::NoAsset) => self.no_asset = true,
-            Err(PairError::BadInput) => self.too_large = true,
+            // `NoRoom` comes from `mesh_contacts` only, which no query calls.
+            Err(PairError::BadInput | PairError::NoRoom { .. }) => self.too_large = true,
         }
     }
 }

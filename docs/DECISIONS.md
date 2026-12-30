@@ -5196,8 +5196,9 @@ is about the lab, not the engine.**
   (AT-07-02 is run there); the texts of AT-06-08 and AT-07-02 in the locked `ACCEPTANCE.md`, as a patch of this plan
   run.
 - Run's reading, for the user to correct: "more than 1 in 100,000 fails the test" is a share of the pairs that one
-  test run draws, and the same share holds for its casts. A normal run draws 300,000 of each (three seeds of
-  100,000), so it passes with at most 3 pairs and at most 3 casts without a proof, and prints how many there were.
+  test run draws, and the same share holds for its casts. A normal run draws 420,000 of each (three seeds of
+  140,000: the 100,000 of before, 20,000 equal shapes and 20,000 nearly parallel edges), so it passes with at most 4
+  pairs and at most 4 casts without a proof, and prints how many there were.
 - What would make us change it: for K32, a stack of boxes in Phase 8 in which such a false touch can be seen; for 4,
   nothing: it is taken up in Phase 8.
 - Approved by user: **yes (2026-12-30), by the order itself.**
