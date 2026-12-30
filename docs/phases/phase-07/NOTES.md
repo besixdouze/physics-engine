@@ -51,7 +51,12 @@ This is a plan, so no item of Phase 7 is met yet. PLAN.md section 10 names what 
 ### The checks
 
 All RUN on 2026-12-30, on this PC.
-- **The gate check**, `python tools/gate/gate.py check --phase 7 --type plan`: GATE-RESULT
+- **The gate check**, `python tools/gate/gate.py check --phase 7 --type plan`, on commit b614116, Unity closed:
+  **`VERDICT: RED`, lock code 74591cdeb2cd.** Its one red line: "The plan run added no acceptance tests named p07_*." That is
+  the first deviation below. One warning: 63 code markers to read, the `unimplemented!()` of the signatures among them.
+  Format, Clippy, the unit tests, the 107 acceptance tests in debug and release and the Unity tests passed. The first
+  start of this check was stopped by Claude Code because the PC ran out of memory (other programs; the check uses 20 MB).
+  It ran again from the beginning.
 - **The project with the signatures:** 410 unit tests pass in debug and in release, 0 fail; the 107 acceptance tests: the
   gate check above.
 - **The six patches of the project in a clean clone:** they apply together, in order; Clippy without a warning, the
