@@ -284,8 +284,9 @@ Unity tests in the Unity editor 6000.3.9f1 on one Windows PC only. Still nothing
 
 Built on 2026-12-27 and 28. A second reviewer examined it on 2026-12-28 and did not pass it: a search for the
 closest points could stop without its proof and still say "apart", in 6 of 2,000,000 hard pairs and 12
-of 560,000 hard casts, with a wrong direction or a hit that was late. That is repaired (2026-12-29); no
-one has reviewed the repair yet, and the phase is not approved. All 107 acceptance tests pass on the three
+of 560,000 hard casts, with a wrong direction or a hit that was late. That is repaired (2026-12-29). The
+reviewer examined the repair on the same day and passed it with known limits and three minor findings
+(`docs/phases/phase-06/P06-gate-REVIEW-2.md`). The phase is not approved yet. All 107 acceptance tests pass on the three
 systems of CI (Windows x86_64, Linux x86_64, macOS arm64), debug and release, in CI run 52377940427 on commit
 3dd3062, before the repair, and on one Windows PC after it.
 **It says where two shapes touch. Nothing uses it yet: bodies still pass through each other.**

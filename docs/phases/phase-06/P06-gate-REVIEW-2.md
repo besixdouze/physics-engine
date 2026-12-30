@@ -6,16 +6,23 @@
 - Reviewed: the commits `852fad8..3d89c1b` (the fix run, D-062). Lock code `74591cdeb2cd`, 112 files, 107
   tests, as the order says (gate check at the start: `VERDICT: GREEN`, `Lock code: 74591cdeb2cd`).
 - Project files changed by this run: this file; `docs/DECISIONS.md` (D-063, as ordered, before the review);
-  `docs/STATUS.md` (its head). No engine code, no test and no locked file. `P06-wide.patch` stays unapplied.
+  `docs/STATUS.md` (its head, row K31 by D-063, the new row K32, the capsules in the list for Phase 9, and the
+  advice for the Phase 7 plan run); and one sentence of `README.md`, which said "no one has reviewed the repair
+  yet" and would have been untrue with this file in the repository. No engine code, no test and no locked
+  file. `P06-wide.patch` stays unapplied.
   Faults, counters and the patch were put into `git clone`s outside the project.
 - Every number below was measured in this run unless it says otherwise. Outputs are kept in
   `D:\dev\phase-06-evidence\gate-review-2\` (outside the repository; file names are given).
-- **THIS IS THE FIRST PART OF THE FILE.** Item 9 (all tests, 20 new seeds, the three speed limits, the last
-  gate check) and CI are NOT RUN yet where the text says so. The last commit of the run completes them.
+- CI runs on the last commit of this run, which holds this file. So its jobs are not in here: they are in the
+  closing message of the run. Everything else of the order is in this file. **The verdict below is given
+  without CI.** If a job of CI fails, the closing message says so, and E5 is then not met until that is
+  looked at.
 
-## Verdict: PASS with known limits (if item 9 and CI hold; they are NOT RUN yet)
+## Verdict: PASS with known limits
 
 **M1 is repaired.** I found no way out of either search that is not a proof, a touch or a counted limit.
+All 107 locked tests and 410 workspace tests pass in debug and release, 20 new seeds give no failure, the
+three speed limits hold, and the gate check is GREEN (section 9).
 
 - On 12,000,000 pairs of my own, made to be what the fix run did not try (thinner than 1 to 1,000, equal
   shapes a hair apart, needles that cross), judged by two oracles that do not share a line: **no distance
@@ -31,10 +38,14 @@
 
 **Known limits** (yours by D-063, and one more to decide):
 - K31, as D-063 says: the false touches of some nanometres and the two crossing capsules.
-- **New, small, in code older than the fix run (n3):** `penetration` and `contact` of two boxes whose edges
-  cross at less than 1e-6 rad say that the boxes touch when they are up to 1.3 micrometres apart (boxes of up
-  to 10 m; 1.5e-7 of the size of the pair). `distance` is right for the same pairs. It is not from the search,
-  and it is written nowhere.
+- **New, small, in code older than the fix run (n3, K32):** `penetration` and `contact` of two boxes whose
+  edges cross at less than 1e-6 rad say that the boxes touch when they are up to 1.3 micrometres apart (boxes
+  of up to 10 m; 1.5e-7 of the size of the pair). `distance` is right for the same pairs. It is not from the
+  search, and it is written nowhere. **It is yours to decide:** 1.5e-7 of the size is more than an `f32`
+  position can say (6e-8), and D-063 names "a false touch that a game can see (larger than an `f32` position
+  can say)" as what would make you look again. This one is of another kind and in another place than the
+  false touches of K31, and it is far inside what AT-06-01 allows (2e-5 m) for the sizes of the tests. I rank
+  it minor.
 
 Three minor findings (n1 to n3), no major one, no blocker. Not closed by this review, and yours alone: E1 (your
 outside gate), E10 (the scenes) and E11 (your approval).
@@ -43,17 +54,17 @@ outside gate), E10 (the scenes) and E11 (your approval).
 
 | Item | Result | My evidence |
 |---|---|---|
-| G6.1 every pair against an independent oracle: distance, depth, normal, degenerate cases | **MET** | Section 3: 12,000,000 new hard pairs and the 2,000,000 of the first review, two oracles. No wrong status, no distance above the true one |
+| G6.1 every pair against an independent oracle: distance, depth, normal, degenerate cases | **MET** | Section 3: 12,000,000 new hard pairs and 2,000,000 with the seeds of the first review, two oracles. No wrong status, no distance above the true one |
 | G6.2 several points for faces and edges, stable IDs | **MET** in the stated sizes | Not changed by the fix run: the bits are the same wherever the first search has its proof (section 5). Beyond 1 to 1,000 my oracle flags contact points of needles (section 3, an observation outside the stated sizes) |
 | G6.3 what does not converge is found and handled; no endless loops | **MET** | Sections 1 and 3: every ending is a proof, a touch or a counted limit. The one pair whose second search ran 32 rounds said `IterationLimit`. No test holds that ending (n1) |
 | G6.4 far from the origin and large ratios, limits stated | **MET**, with one limit that is not stated (n3) | `MATH.md` 6.10 and K31 state what the fix run measured. Section 3 agrees with them |
 | G6.5 casts and closest points against the oracle | **MET** | Section 3: 3,840,000 new hard casts and 640,000 with the seeds of the first review: 0 late, 0 early, 0 hits of shapes that never touch, 0 wrong normals; the casts at their limit all said so |
-| E2 earlier tests, debug and release | NOT RUN yet | item 9 |
+| E2 earlier tests, debug and release | **MET** | Section 9: 107 acceptance and 410 workspace tests pass in debug and in release, 0 fail; the gate check is GREEN |
 | E3 every criterion mapped to a test | **MET** | The table in NOTES.md of the fix run |
-| E4 save, restore and replay cover new state | **MET** | The fix run adds no state: the second search keeps nothing between calls (`narrow/again.rs` has no `static`, no field outside its function). `at_06_07` is in item 9 |
-| E5 hashes on every CI platform, missing ones listed | NOT RUN yet | CI of the last commit. On this PC the Phase 6 hash file is the same for old and new code, 193 lines (section 5) |
+| E4 save, restore and replay cover new state | **MET** | The fix run adds no state: the second search keeps nothing between calls (`narrow/again.rs` has no `static`, no field outside its function). `at_06_07_saved_around_a_rebuild` passes (section 9) |
+| E5 hashes on every CI platform, missing ones listed | **NOT RUN** when this file was written | CI runs on the last commit of this run; its jobs are in the closing message. The fix run's own CI is in its closing message, which I do not have. On this PC the Phase 6 hash file is the same for old and new code, 193 lines (section 5), and the arithmetic gives the same bits on wasm32 (section 2) |
 | E6 no heap in the step | **MET** | `e6_the_narrow_phase_allocates_nothing` reaches the second search (section 6, "who asks") and passes; `again.rs` and `twofold.rs` hold arrays only |
-| E7 benchmarks with machine, command, raw output | NOT RUN yet | `BENCHMARKS.md` 13.1 has them; my own measure is item 9 |
+| E7 benchmarks with machine, command, raw output | **MET** | `BENCHMARKS.md` 13.1 has them, with six raw files. Measured again (section 9): 2.197 ms of 2.5, 0.827 microseconds of 1.0, 5.364 of 7, least times of three sittings |
 | E8 known limits written, README true | **MET**, but for n3 | m1 is repaired (section 8). K31 and `MATH.md` 6.10 state the limits of the fix run. n3 is one more, older, to write down |
 | E9 gate review by another model says PASS | **MET** if you take "PASS with known limits" for it | this file |
 | E10 you opened the scenes | NOT RUN | yours. The fix run changed no scene; I opened none |
@@ -71,8 +82,8 @@ None.
 ### Minor
 
 - **n1. No test holds the ending of the second search at its limit, nor two of its tie rules.** Fault F4 (the
-  second search says "apart" where it stops at 32 rounds) passes the 300 unit tests, the six Phase 6 test files
-  with pairs and casts, and AT-06-08 of the patch. With it the pair below says `Separated` after 32 rounds, no
+  second search says "apart" where it stops at 32 rounds) passes the 300 unit tests of three crates, all 107 locked
+  tests, and AT-06-08 of the patch. With it the pair below says `Separated` after 32 rounds, no
   flag, no count: M1 again, in one pair of 12,000,000. Fault F9 (of two parts of a simplex that are as near, the
   later one) passes everything too.
   *The pair* (`runs3`, seed 0x2b5ea501, kinds 5, pair 38239): two equal boxes, half sides `0x3b324559 0x3f94fd67
@@ -96,17 +107,21 @@ None.
   are apart** (section 1, "the closed form of two boxes"). The closed form of `narrow/axes.rs` leaves out a
   pair of edges whose sine is below 1e-6, and for two boxes `penetration` and `contact` ask it before any
   search. If only the direction square to both edges parts the boxes, they are said to overlap. Measured on
-  600,000 such pairs (three seeds): about 8,900 of each 100,000 with a sine below 1e-6 are said to touch
-  though they are apart, by up to **1.29e-6 m (1.5e-7 of the size of the pair)**; `penetration` gives a depth
-  of up to 1.7e-6 m, a contact point is up to 1.3e-6 m below zero. No such pair with a sine above 1.4e-6.
-  `distance` says `Separated` with the right gap for every one of them. The error is at most the sine times
-  the length of the edge from the crossing to its end, so 1e-6 of the edge; inside the 2e-5 m of AT-06-01 for
-  the sizes of the tests, and outside it for an edge longer than 20 m.
+  600,000 pairs made for it, three seeds (`edges-runs`; half sides of 5 cm to 5 m, an edge of each box across
+  an edge of the other at 1e-9 to 1e-3 rad, the truth by the judge with 32 digits): of the 299,828 pairs with
+  a sine below 1e-6, **37,378 are said to touch though they are apart**, by up to **1.29e-6 m (1.5e-7 of the
+  size of the pair)**; `penetration` gives a depth of up to 1.7e-6 m, a contact point is up to 1.3e-6 m below
+  zero. Of the 300,172 pairs with a larger sine: 2, both just above 1e-6, by 4.4e-10 m (5e-11 of the size),
+  which is the scale of K31. `distance` says `Separated` with the right gap for every pair: 0 of 600,000
+  wrong. The error is at most the sine times the length of the edge from the crossing to its end, so 1e-6 of
+  the edge (reasoned, not proven): inside the 2e-5 m of AT-06-01 for the sizes of the tests, and outside it
+  for an edge longer than 20 m.
   This is the code of the build run; the fix run did not change it (`git diff 852fad8 3d89c1b` of `axes.rs`
   adds tests only), and my first review did not see it. K31 and D-063 say "up to 11 nm"; this is a
   hundred times that, in another place.
-  *Smallest repair:* one sentence in `MATH.md` 6.4 and 6.10 and in K31, if you take it as a known limit
-  (it is far below the 0.1 mm that the preference for faces already allows a contact). The repair in code
+  *Smallest repair:* one sentence in `MATH.md` 6.4 and 6.10, if you take it as a known limit (it is far below
+  the 0.1 mm that the preference for faces already allows a contact). `STATUS.md` has it as row K32 since this
+  run. The repair in code
   would be: where the closed form says "touching" with a depth below 1e-6 of the size and left out a pair
   of edges, ask the search, which has the proof. That is a change of `cores.rs` for a plan to decide, not
   for this review.
@@ -151,7 +166,7 @@ out of a search, and it is older than the fix run. `distance` does not use it.
   rounding of 32 digits. The touch by the tetrahedron needs a wrong sign of a volume, so a tetrahedron flatter
   than 1e-31 of its size cubed; the corner that makes it is off the plane of the triangle by more than 1e-12
   of the gap, so this needs a sliver thinner than 1e-10 and a gap below 1e-9 of the size at once. My pairs of
-  equal shapes turned by 1e-9 to 1e-34 rad are there, and show none.
+  equal shapes turned by 1e-6 to 1e-30 rad are there, and show none.
 - *Does it use `f64` where it needs all digits?* No. Corners, the farthest corner (every corner is asked,
   with the products in 32 digits), signs, shares and the nearest point are all `Twofold`. `f64` is used for
   the first direction (the same as in `closest.rs`), for the two thresholds, and at the very end. Fault F8
@@ -168,9 +183,10 @@ Not a finding.
 ## 2. The double-double arithmetic (item 2)
 
 A program of my own (`dd\`) takes `twofold.rs` as it is, by its path, and prints the bits of every result;
-`dd\check.py` computes the same with Python's exact fractions and compares. 240,000 cases, with operands of these kinds: middle sizes, 1e150, 1e-140, down to the denormals, sums that cancel to the last bits, cross
-products of nearly parallel vectors, and `a*c - b*c` with `b` one bit from `a` (what the sign of a nearly flat
-tetrahedron is made of).
+`dd\check.py` computes the same with Python's exact fractions and compares. 240,000 cases, with operands of
+these kinds: middle sizes, large and very large, small and very small, down into the denormals, sums that
+cancel to the last bits, cross products of nearly parallel vectors, and `a*c - b*c` with `b` one bit from `a`
+(what the sign of a nearly flat tetrahedron is made of).
 
 | Operation | Bound of the source | Worst seen, in units of `2^-106` of the result |
 |---|---|---|
@@ -201,9 +217,9 @@ tetrahedron is made of).
 
 The oracle of the first review (`gate-review\oracle`, brute force over corners, edges and faces in `f64`,
 with a proof from both sides) with four aims: 0 the plain mix of the first review; 1 shapes thinner than 1
-to 1,000 (to 1 to 100,000); 2 equal shapes a hair apart (the same shape twice, face on face, edge on edge,
-corner on corner, gaps of 1e-13 to 1e-6 of the size, turned by 1e-9 to 1e-34 rad or not at all); 3 needles
-that cross. Seeds 0x2b5ea501, 0x2b5ea502, 0x2b5ea503 for pairs and 0x2bca5701, 0x2bca5702, 0x2bca5703 for
+to 1,000 (to 1 to 100,000); 2 equal shapes a hair apart (the same shape twice, the second on a face, an edge or a
+corner of the first, 1e-13 m to 1e-5 m away, turned like the first, by quarter turns, or by 1e-30 to 1e-6
+rad); 3 needles whose long axes cross at 1e-7 rad to a right angle, 1e-12 m to 2 cm apart. Seeds 0x2b5ea501, 0x2b5ea502, 0x2b5ea503 for pairs and 0x2bca5701, 0x2bca5702, 0x2bca5703 for
 casts; 1,000,000 pairs and 320,000 casts a run, all 16 ordered pairs of kinds.
 
 Where `f64` is too coarse for a proof of my own, a **second judge** decides: the oracle of `P06-wide.patch`
@@ -275,11 +291,12 @@ proof, or the way the pair was made.
   `f64` oracle and are not judged.
 - **Two triangles in one plane** make a set `A - B` with no volume at all. Both searches handle it: every
   face of the flat tetrahedron is asked. (No test of the project holds that branch: fault F5.)
-- **The second search is asked for often:** in 237,000 of 2,400,000 pairs of a seed, 10%. It is the pairs that
-  matter for a floor: a shape over the inside of a triangle that is turned in the world, with a gap up to 1e-6 of the size:
-  about a third of them; a tenth at 1e-5 of the size; 1% at 1e-4; almost none above. For a floor that is not
-  turned (exact numbers): none. For a point or a segment (sphere, capsule): rarely, their cores stay a radius
-  away. It needs 2.6 to 5.5 rounds on average, 11 at the most.
+- **The second search is asked for often:** in 237,000 of 2,400,000 pairs of a seed, 10%. It is the pairs
+  that matter for a floor: a shape over the inside of a triangle that is turned in the world, or beside it in
+  its plane. By the gap, of all pairs that are apart: about a third up to 1e-6 of the size; a tenth at 1e-5;
+  1% at 1e-4; almost none above. For a floor that is not turned (exact numbers): none. It needs 2.6 to 5.5
+  rounds on average, 11 at the most. (INFERENCE, not counted apart: a point or a segment, so a sphere or a
+  capsule, asks rarely, because its core stays a radius away.)
 - One second search costs 4 to 20 microseconds (`BENCHMARKS.md` 13.1, not measured by me), against 1 to 3 for
   a whole pair of boxes or a box and a hull.
 
@@ -332,8 +349,8 @@ AT-06-08 of the patch (3 tests). All in release.
 | T7 `*` drops `low * high` | **11 fail** | **2 fail**: `at_06_05_a_cast_of_no_length`, `at_06_05_closest_points` | **1 of 3 fails** |
 
 **18 faults; 11 fail a unit test, 3 of these a locked test too; 7 pass everything in the short run:** F4, F5,
-F6, F8, F9, T2, T6. **All 107 locked tests** and the 3 of the patch, release, with F4 and with T2 (`faults\all-*`):
-110 pass, 0 fail, each. With the other five: NOT RUN yet in this part of the file.
+F6, F8, F9, T2, T6. **All 107 locked tests** and the 3 of the patch, release, with each of the seven
+(`faults\all-*`): 110 pass, 0 fail, seven times.
 
 What the seven do to the answers, with my oracle (3,000,000 pairs each: aims 2, 1 and 3, `faults\oracle-*`):
 - F4: the three searches at the limit become `Separated` with 32 rounds and no flag. **n1.**
@@ -417,7 +434,59 @@ before the fix run.
 
 ## 9. All tests, new seeds, speed, gate check, CI (item 9)
 
-NOT RUN yet in this part of the file.
+All in the project itself, on `3d89c1b` with the documents of this run on top (`git diff 3d89c1b HEAD --stat`:
+`docs/DECISIONS.md` and this file). Outputs in `item9\`.
+
+| What | Command | Result |
+|---|---|---|
+| all tests, release | `cargo test --workspace --release --locked --no-fail-fast` | **517 pass, 0 fail**: 107 acceptance tests, 410 others |
+| all tests, debug | `cargo test --workspace --locked --no-fail-fast` | **517 pass, 0 fail**: 107 and 410 |
+| 20 new seeds, release | `PHYS_ACCEPT_SEED=<seed> cargo test -p phys_acceptance --release --locked --no-fail-fast --test p06_casts --test p06_limits --test p06_manifolds --test p06_pairs --test p06_queries --test p06_rebuild`, seeds 630001 to 630020 | **20 of 20: 19 tests each, 380 test runs, 0 failures.** Each run takes the three fixed seeds and the new one |
+| AT-06-08 of the patch, 7 new seeds, in a clone | section 7 | 7 of 7 pass |
+
+**The three limits of D-061, point 2, by the least time.** `cargo run --release --locked -q -p phys_bench --
+contacts --blocks D:/dev/phase-06-evidence/gate-review/blocks --out <file>`, three sittings one after the
+other, nothing else of mine running, Unity closed (`item9\contacts-{1,2,3}.csv`, with machine and command in
+their heads):
+
+| | Limit, least | Sitting 1, median (least) | Sitting 2 | Sitting 3 |
+|---|---|---|---|---|
+| mixed block, 10,628 pairs, ms | **2.5** | 2.223 (2.197) | 2.233 (2.203) | 2.231 (2.202) |
+| one pair of boxes with points, microseconds | **1.0** | 0.844 (0.828) | 0.843 (0.827) | 0.844 (0.828) |
+| one pair of 64-corner hulls with points, microseconds | **7** | 5.482 (5.414) | 5.424 (5.364) | 5.436 (5.370) |
+
+**All three hold:** 2.197 ms, 0.827 and 5.364 microseconds. `BENCHMARKS.md` 13.1 has 2.188, 0.824 and 5.318;
+the difference is the PC.
+
+**The gate check,** alone on its line, Unity closed, no other program of mine running, with this file and
+`STATUS.md` changed and not yet committed. Written after it, and so not in the tree that it checked: the
+last sentences of these two files and the one sentence of `README.md`. All three are documents; the check
+runs format, clippy, tests, the Unity tests and the scans of code and locked files.
+
+```
+$ python tools/gate/gate.py check --phase 6 --type gate
+  running format: cargo fmt --all --check
+  running clippy: cargo clippy --workspace --all-targets --locked -- -D warnings
+  running workspace-tests: cargo test --workspace --exclude phys_acceptance --locked --no-fail-fast
+  running acceptance-debug: cargo test -p phys_acceptance --locked --no-fail-fast
+  running acceptance-release: cargo test -p phys_acceptance --release --locked --no-fail-fast
+  running unity-tests: python -P integrations/unity/run_tests.py
+  running core-metadata: cargo metadata --format-version 1 --no-deps
+
+VERDICT: GREEN
+  [warn] 48 code markers to read (see the marker list)
+Lock code: 74591cdeb2cd
+```
+
+- The same at the start of the run, before D-063: `VERDICT: GREEN`, 48 markers, `Lock code: 74591cdeb2cd`.
+- **The warning:** 48 markers, one more than in the first review (47). The fix run added one line that the
+  gate's text scan counts (`env::var`): `std::env::var("PHYS_WIDE_CASES")` in the unit tests of
+  `narrow/again/tests.rs`, which says how many cases the wide unit tests draw (4,000 without it). It is test
+  code; no engine code reads the environment (`git diff 852fad8 3d89c1b -- crates`, searched for the five
+  texts of the gate's warning rules: this line and no other). I cannot read the gate's own list (`report` is
+  yours).
+- **CI:** it runs on the last commit of this run, which is the commit of this file. Its jobs are in the
+  closing message of the run, not here.
 
 ## 10. What I did not check
 
@@ -425,10 +494,14 @@ NOT RUN yet in this part of the file.
 - The largest false touch and the capsule pair of K31 as numbers of my own (section 3 says what I saw).
 - The whole engine on wasm32: only the arithmetic ran there. Linux and macOS: only through CI.
 - Why the cheapest pairs are 10 ns slower (accepted by D-063).
-- The scenes, Unity, the outside gate (E1, E10, E11 are yours).
+- The scenes, Unity, the outside gate (E1, E10, E11 are yours). The Unity tests ran inside the gate check
+  only.
+- The gate's list of the 48 markers: I named the one the fix run added from the diff, not from the list.
+- The fix run's own CI: I have no record of it. The CI of this run's last commit covers the same code.
 - Every sentence of `README.md` against its test (m1 was read as a diff).
 - Dekker 1971 and Shewchuk 1997 against the code; I read the four algorithms of 2017.
-- All 107 locked tests with each of the seven faults that pass (the short run has 19 of them).
+- The unit tests of the other crates and the debug build with a fault in (the faults ran in release: the unit
+  tests of three crates, and all acceptance tests for the seven that pass).
 - Whether n3 has a twin for a box and a hull or two hulls: by reading it has none (they ask the search first,
   `cores.rs`), and I ran no trial of it.
 

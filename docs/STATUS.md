@@ -5,9 +5,36 @@
 
 - Current phase: 6 (narrow-phase for convex shapes). Phase 5 is approved and tagged `phase-05-approved`
   (commit 735e41d).
-- **Last run: the Phase 6 fix run after the gate review (2026-12-29)**, by Claude Opus 5.6, on your order, **D-062**.
+- **Last run: the Phase 6 gate review 2 (2026-12-29)**, by Claude Fable 5.2, on your order, a check of the fix run
+  only (commits `852fad8..3d89c1b`). Your decisions are **D-063**, recorded before the review. Its report is
+  `docs/phases/phase-06/P06-gate-REVIEW-2.md`. **Verdict: PASS with known limits. No blocker, no major finding,
+  three minor ones.** No engine code, no test and no locked file was changed. Lock code 74591cdeb2cd, 112 files,
+  107 tests. One sentence of `README.md` now says that the repair was reviewed.
+  - **M1 is repaired.** Every way out of both searches is a proof, a touch or a counted limit. On 12,000,000 new
+    pairs made for what the fix run did not try (thinner than 1 to 1,000, equal shapes a hair apart, needles that
+    cross), judged by two oracles: no distance above the true one, no "apart" for shapes that touch, no touch for
+    shapes more than 1e-11 of their size apart. The second search ended at its limit in one pair, and said so.
+    3,840,000 new casts: none late, none wrong.
+  - **Everything else of the order held:** the arithmetic with 32 digits is within its bounds on 240,000 cases
+    against exact fractions and gives the same bits on wasm32; old and new code give the same bits wherever the
+    first search has its proof (7,040,000 answers); `P06-wide.patch` fails on the old code, passes on the new one
+    with 7 new seeds, and nothing speaks against its three tolerances; m1, m2, m4 and m6 are repaired, m3 and m5
+    are complete in the Phase 8 list.
+  - **The checks:** 107 locked tests and 410 workspace tests pass, debug and release; the six Phase 6 files with 20
+    new seeds: 380 test runs, 0 failures; speed by the least time 2.20 ms of 2.5, 0.83 microseconds of 1.0, 5.36
+    of 7; the gate check (`--phase 6 --type gate`): GREEN. CI: the closing message of the run.
+  - **Minor findings** (each with its smallest repair in the file): **n1** no test holds the ending of the second
+    search at its limit (a fault that makes it say "apart" passes all 107 locked tests and the patch); **n2** the
+    unit test of the arithmetic cannot see a sum that loses its low parts; **n3** two boxes whose edges cross at
+    less than 1e-6 rad are said to touch by `penetration` and `contact` when they are up to 1.3 micrometres apart
+    (K32). n3 is in code older than the fix run.
+  - **Next, yours:** n3 (K32): a known limit, or a repair in a later run? It is more than an `f32` position can
+    say, which D-063 names as a reason to look again. Then the outside gate (E1), the scenes (E10), approval (E11).
+    Advice for the Phase 7 plan is in section 11 of the file.
+- Before it: the Phase 6 **fix run** after the gate review (2026-12-29), by Claude Opus 5.6, on your order, **D-062**.
   Its report is `docs/phases/phase-06/NOTES.md`. **M1, m1, m2, m4 and m6 are repaired; m3 and m5 are in the Phase 8
-  list below.** No locked file was changed. Lock code 74591cdeb2cd, 112 files, 107 tests.
+  list below.** No locked file was changed. Lock code 74591cdeb2cd, 112 files, 107 tests. **What follows is the
+  state at its end.**
   - **M1:** where the search for the closest points has no proof, it runs again from the start with 32 digits
     (`MATH.md` 6.3). With the review's own oracle and its seeds the 6 contacts, 9 casts and 3 late casts are gone, and
     new seeds show none. Pairs whose first search has its proof give the same bits (3,528,371 searches compared, 0
@@ -1247,7 +1274,8 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | K28 | **A step with 100 or 200 bodies that fly apart takes 12% or 7% longer** since the trees are arranged anew in every tenth tick (12 and 17 microseconds). From 500 bodies on it is faster | `BENCHMARKS.md` section 12; D-056 | **Phase 15**, or earlier if you want another rule |
 | K29 | **What a contact cannot do:** two parallel edges have one point (`MATH.md` 6.5), so a body can turn about it; two equal shapes exactly on top of each other change the names of their points while they still move; `FACE_LEAN`, 1 degree, was never tried on a stack. **Measured by the gate review (its section 5), with a new random pose of that size in every tick:** no name ever changes while the pose moves by 1e-7 m or less from tick to tick; in 2% of the ticks at 3e-7 m; in **88% at 1e-6 m** (a stack that settles at 1 mm/s moves 1.7e-5 m a tick). For two boxes the points stay where they were, within 5 micrometres, so the nearest old point (D-058, point 11) finds each again. **A face with more than four corners on its equal** (a prism of eight sides) also puts a point at **another corner in half of the ticks**, 0.3 m away, and the nearest old point does not mend that. Turned by 0.01 degrees or more, or a box shifted by 1 mm: no change | `MATH.md` 6.5 to 6.7; D-058, points 4 and 11; `P06-gate-REVIEW.md`, section 5 | **Phase 8** (its list under "Reminders by phase") |
 | K30 | **EPA falls back to the separating axes for some thin or rounded pairs** (28 of 659,579 made to be hard; 0 in the pairs of AT-06-01 and in the three blocks of the benchmark). The answer is as good and slower, and it is counted | NOTES.md, "How often EPA falls back" | **Phase 9:** the count in its scenes (D-058, "what would make us change it") |
-| K31 | **Where the narrow-phase is less exact than in the sizes of its tests** (findings M1 and m1 of the gate review; the fix run, D-062). A 0.2 mm shape thrown 100 m ends at the limit of 20 rounds in 3 casts of 1,000, and says so. With sizes of 10,000 to 1 the direction is right and yet the small shape can be out by 0.1% to 0.9% of its size along it. **New, found by the fix run, and not repaired because no finding names it:** two thin capsules metres long whose axes cross within some 1e-11 of their size get a direction that is off by 1e-5 rad, 0.23 mm of depth in the one pair of 3,000,000 that showed it. **Also new, and not repaired for the same reason:** about 3 of 100,000 pairs that are nanometres apart are said to touch, at up to 1.6e-10 of their size in a pair (7.3 nm at the most) and 4.2e-10 (11 nm) in a cast, where `MATH.md` 14 means 1e-12. The code before the fix run does the same | `MATH.md` 6.3 and 6.10 | **A stated limit.** Phase 9 looks at the capsules if its scenes have long poles. The false touch: yours to decide (NOTES.md of Phase 6, questions) |
+| K31 | **Where the narrow-phase is less exact than in the sizes of its tests** (findings M1 and m1 of the gate review; the fix run, D-062). A 0.2 mm shape thrown 100 m ends at the limit of 20 rounds in 3 casts of 1,000, and says so. With sizes of 10,000 to 1 the direction is right and yet the small shape can be out by 0.1% to 0.9% of its size along it. **New, found by the fix run, and not repaired because no finding names it:** two thin capsules metres long whose axes cross within some 1e-11 of their size get a direction that is off by 1e-5 rad, 0.23 mm of depth in the one pair of 3,000,000 that showed it. **Also new, and not repaired for the same reason:** about 3 of 100,000 pairs that are nanometres apart are said to touch, at up to 1.6e-10 of their size in a pair (7.3 nm at the most) and 4.2e-10 (11 nm) in a cast, where `MATH.md` 14 means 1e-12. The code before the fix run does the same. **Gate review 2** saw the false touches again with the generator of `P06-wide.patch` (pairs 3.0e-9 m apart said to overlap), not above 1e-11 of the size in 12,000,000 pairs of its own, and did not see the capsules again (430,000 pairs of capsules: no normal more than 1e-6 rad off) | `MATH.md` 6.3 and 6.10; `P06-gate-REVIEW-2.md`, section 3 | **Known limits, decided (2026-12-29, D-063).** The false touches of up to 11 nm stay. The capsules are looked at again in **Phase 9** (its list under "Reminders by phase") |
+| K32 | **Two boxes whose edges cross at less than 1e-6 rad: `penetration` and `contact` say they touch when they are apart** (finding n3 of gate review 2). The closed form for two boxes leaves out a pair of edges with a sine below 1e-6, and these two functions ask it before any search. Measured: 37,378 of 299,828 such pairs, apart by up to 1.29e-6 m (1.5e-7 of the size of the pair; boxes of up to 10 m), with a depth of up to 1.7e-6 m. At most the sine times the edge, so 1e-6 of the edge. `distance` is right for every one. The code is that of the build run; the fix run did not change it | `P06-gate-REVIEW-2.md`, finding n3 and section 1; `narrow/axes.rs`, `boxes`; `narrow/cores.rs` | **Open, yours to decide:** a sentence in `MATH.md` 6.4 and 6.10 (a known limit), or the search where the closed form left out a pair of edges (a plan decides) |
 
 ## Reminders by phase
 
@@ -1453,6 +1481,20 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   2. Triangles are thinner than any plate of Phase 6. The second search (`MATH.md` 6.3) was tried with plates of
      1 to 1,000 and never with a shape that has no thickness.
   3. Claude Opus 5.6 builds, Claude Fable 5.2 reviews (D-062, point 4).
+- **For the Phase 7 plan run, advice of gate review 2** (`P06-gate-REVIEW-2.md`, sections 4 and 11; advice, not an
+  order of yours):
+  1. Point 2 above was tried: both searches are right on triangles with no thickness as they are (7,200,000 pairs
+     in a scratch clone). A triangle needs a core with `corner`, `corner_count` and `support`.
+  2. The second search is asked for in about a third of the pairs of a box or hull within 1e-6 of its size over a
+     triangle that is turned in the world, at 4 to 20 microseconds each; not for a floor that is not turned. Put
+     its count into the benchmark of Phase 7, with a limit.
+  3. A unit test for two triangles in one plane: the branch for a tetrahedron with no volume has no test.
+  4. When AT-06-08 goes in: add equal shapes and nearly parallel edges to what it draws, decide what a pair without
+     a proof of its oracle is (today a panic; 1 pair of 12,000,000), and consider `TOUCHING` 2e-9.
+  5. n1 and n2 of the review are two unit tests, for the first build run that touches `phys_collision`. For the
+     locked test of m3 in the Phase 8 list below: take a pair whose **second** search stops, not only one whose
+     first does (the pair is in finding n1).
+  6. n3 (K32) is decided before triangles come.
 - **For the Phase 8 plan run (your order of 2026-12-24, item 8; from the test review of Phase 6, sections
   5.1 and 5.4).** The roadmap is locked and has no line for it, so it lives here and in D-058, point 11:
   1. **A contact point whose ID is not found takes the impulse of the nearest old point of that
@@ -1742,6 +1784,11 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
      never one too few. The Phase 9 plan run decides what sleep means for a kinematic body
      and makes both places agree; `MATH.md` 5.3 and unit test `phys_world`
      `broadphase::tests::who_asks_is_who_the_rule_names` then say the same.
+  7. **From Phase 6: the two long, thin capsules whose axes cross** (your decision of 2026-12-29, D-063; K31;
+     `MATH.md` 6.10). Axes that cross within some 1e-11 of the size of the pair are taken as axes that touch,
+     and the direction was 1e-5 rad off in one pair of 3,000,000 of the fix run (15 m and 7 m long, 2 cm thick;
+     0.23 mm of depth). The closed form of two segments is `f64` and has no proof. Gate review 2 did not see it
+     again in 430,000 pairs of capsules. Phase 9 looks at it again.
 - In Phase 10: measure the cost of continuous collision (D-017; your words of 2026-12-05:
   "cost measured in Phase 10"). By D-025: Phase 10 builds the sweep and shows the impact
   speed of row K13 first, and its plan run names, in its PLAN.md, the gap of K16 for a
