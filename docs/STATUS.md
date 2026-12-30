@@ -1277,6 +1277,10 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | K30 | **EPA falls back to the separating axes for some thin or rounded pairs** (28 of 659,579 made to be hard; 0 in the pairs of AT-06-01 and in the three blocks of the benchmark). The answer is as good and slower, and it is counted | NOTES.md, "How often EPA falls back" | **Phase 9:** the count in its scenes (D-058, "what would make us change it") |
 | K31 | **Where the narrow-phase is less exact than in the sizes of its tests** (findings M1 and m1 of the gate review; the fix run, D-062). A 0.2 mm shape thrown 100 m ends at the limit of 20 rounds in 3 casts of 1,000, and says so. With sizes of 10,000 to 1 the direction is right and yet the small shape can be out by 0.1% to 0.9% of its size along it. **New, found by the fix run, and not repaired because no finding names it:** two thin capsules metres long whose axes cross within some 1e-11 of their size get a direction that is off by 1e-5 rad, 0.23 mm of depth in the one pair of 3,000,000 that showed it. **Also new, and not repaired for the same reason:** about 3 of 100,000 pairs that are nanometres apart are said to touch, at up to 1.6e-10 of their size in a pair (7.3 nm at the most) and 4.2e-10 (11 nm) in a cast, where `MATH.md` 14 means 1e-12. The code before the fix run does the same. **Gate review 2** saw the false touches again with the generator of `P06-wide.patch` (pairs 3.0e-9 m apart said to overlap), not above 1e-11 of the size in 12,000,000 pairs of its own, and did not see the capsules again (430,000 pairs of capsules: no normal more than 1e-6 rad off) | `MATH.md` 6.3 and 6.10; `P06-gate-REVIEW-2.md`, section 3 | **Known limits, decided (2026-12-29, D-063).** The false touches of up to 11 nm stay. The capsules are looked at again in **Phase 9** (its list under "Reminders by phase") |
 | K32 | **Two boxes whose edges cross at less than 1e-6 rad: `penetration` and `contact` say they touch when they are apart** (finding n3 of gate review 2). The closed form for two boxes leaves out a pair of edges with a sine below 1e-6, and these two functions ask it before any search. Measured: 37,378 of 299,828 such pairs, apart by up to 1.29e-6 m (1.5e-7 of the size of the pair; boxes of up to 10 m), with a depth of up to 1.7e-6 m. At most the sine times the edge, so 1e-6 of the edge. `distance` is right for every one. The code is that of the build run; the fix run did not change it | `P06-gate-REVIEW-2.md`, finding n3 and section 1; `narrow/axes.rs`, `boxes`; `narrow/cores.rs`; `MATH.md` 6.4 and 6.10 | **Known limit, decided (2026-12-30, D-064).** Looked at again only if a stack of boxes in Phase 8 shows it |
+| K33 | **PROPOSED (D-065, point 5). A body can catch on the seam between two separate shapes:** two floor meshes, or two boxes, side by side. The edge rule of a mesh cannot see that seam. Measured: a crate that is sunk in by 5 mm gets a push of 4 mm sideways at 8 of 539 places; a ball at 90 of 227. A body that lies on the floor and is not sunk in gets none. **What to do now:** join the pieces of a floor into one mesh | `docs/phases/phase-07/PLAN.md` 4.4 | **Phase 8** answers whether it can be solved for the shapes of one static body |
+| K34 | **PROPOSED (D-065). A mesh holds a shape only while the middle of the shape is in front of the surface.** A plate 1 cm thick that falls faster than 0.3 m/s goes through a mesh floor at 60 ticks a second; a crate of 50 cm above 15 m/s. A box as a floor holds more. A flat sheet that is turned over as a whole holds nothing, and the report cannot know it | PLAN.md 4.5 | **Phase 10** (sweeps); the winding from Unity in **Phase 11** |
+| K35 | **PROPOSED (D-065, point 6). Contacts on a terrain are slow.** 1,000 bodies on hills of 50 cm triangles take 16.7 ms in the throwaway engine, twice the brief's budget for the whole tick; Rapier takes 6.6 ms and Box3D 2.7 with nothing kept, and 1.1 and 0.2 as games use them. 200 bodies take 3.2 ms. Flat floors and rooms: 2.5 ms | PLAN.md section 6 | **The Phase 7 build run** (goal 10 ms), then **Phase 8** weighs the whole tick |
+| K36 | **PROPOSED (D-065, point 8). `distance`, and the gap of a contact, can be too small** by up to 0.37 micrometres (seen; a plate of 0.3 mm beside a box of 22 m). More than 1e-9 of the size in 19 of 8,400,000 hard pairs, never too large. It is in the approved engine of Phase 6; found by a seed of this plan run | PLAN.md 4.13; `MATH.md` 6.10 | **The Phase 7 build run, step 1** |
 
 ## Reminders by phase
 
@@ -1475,29 +1479,26 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   3dd3062 (you applied `P06-ci-hashes.patch`). OVER BUDGET was reported and is decided (D-061, point 2; K26).
 - **For every gate review from now on:** set many seeds (`PHYS_ACCEPT_SEED`), not one. The seeds of the Phase 6
   build run found a wrong normal of a cast at the very end (seed 40, D-060), and those of its gate review found M1.
-- **For the Phase 7 plan run (your order of 2026-12-29, D-062):**
-  1. **`docs/phases/phase-06/P06-wide.patch` goes in with the acceptance tests of Phase 7**, not before: AT-06-08,
-     pairs and casts of 0.3 mm to 100 m. Its three tolerances are [PROPOSED] and named at the head of the file. In a
-     fresh clone of commit e2d4d4f it applies and passes; on the code before M1's repair 2 of its 3 tests fail.
-  2. Triangles are thinner than any plate of Phase 6. The second search (`MATH.md` 6.3) was tried with plates of
-     1 to 1,000 and never with a shape that has no thickness.
-  3. Claude Opus 5.6 builds, Claude Fable 5.2 reviews (D-062, point 4).
-- **For the Phase 7 plan run, advice of gate review 2** (`P06-gate-REVIEW-2.md`, sections 4 and 11; advice, not an
-  order of yours):
-  1. Point 2 above was tried: both searches are right on triangles with no thickness as they are (7,200,000 pairs
-     in a scratch clone). A triangle needs a core with `corner`, `corner_count` and `support`.
-  2. The second search is asked for in about a third of the pairs of a box or hull within 1e-6 of its size over a
-     triangle that is turned in the world, at 4 to 20 microseconds each; not for a floor that is not turned. Put
-     its count into the benchmark of Phase 7, with a limit.
-  3. A unit test for two triangles in one plane: the branch for a tetrahedron with no volume has no test.
-  4. When AT-06-08 goes in: add equal shapes and nearly parallel edges to what it draws, decide what a pair without
-     a proof of its oracle is (today a panic; 1 pair of 12,000,000), and consider `TOUCHING` 2e-9.
-  5. n1 and n2 of the review are two unit tests, for the first build run that touches `phys_collision`. For the
-     locked test of m3 in the Phase 8 list below: take a pair whose **second** search stops, not only one whose
-     first does (the pair is in finding n1).
-  6. n3 (K32) is decided before triangles come: **done, D-064.**
+- **For the Phase 7 plan run** (your order of 2026-12-29, D-062, and the advice of gate review 2, sections 4 and 11):
+  **done on 2026-12-30.** AT-06-08 is in `docs/phases/phase-07/P07-1-wide.patch`, with equal shapes and nearly parallel
+  edges; `docs/phases/phase-06/P06-wide.patch` is out of date and is **not** to be applied. The second searches are
+  counted and have a limit (PLAN.md section 6). Claude Opus 5.6 builds, Claude Fable 5.2 reviews.
+- **For the Phase 7 build run:** `docs/phases/phase-07/PLAN.md` section 2 has the steps. What earlier runs left for it is
+  in step 1: n1 and n2 of gate review 2, two triangles in one plane, and the distance that is too small (K36). After its
+  step 9 it tells you that `P07-ci-hashes.patch` can go in. For the locked test of m3 in the Phase 8 list below: take a
+  pair whose **second** search stops, not only one whose first does (the pair is in PLAN.md section 2).
 - **In Phase 8: AT-07-02 is run and judged there, as it is written** (your order of 2026-12-30, D-064, point 4). It
   needs contacts with friction. G7.2 is MET as a whole only then.
+- **For the Phase 8 plan run, from the Phase 7 plan** (`docs/phases/phase-07/PLAN.md`, the section in brackets):
+  1. **Can the edge rule run over all static contacts of one body?** Then the seam between two floor pieces is flat too
+     (4.4; K33). It is an INFERENCE that it works.
+  2. **Is one degree the right angle for merging the contacts of a mesh?** Up to 133 contacts for one crate on fine
+     hills (4.6). To be measured with the solver.
+  3. **An old impulse is found by the name of the point over all contacts of a pair,** not only in the one with the same
+     `child`: on a terrain the `child` can change while the points stay (4.7).
+  4. **The room for the triangles of one pair becomes a capacity,** and a tick that needs more is refused with
+     `CapacityExceeded` (4.6).
+  5. **The whole tick against the 8 ms of the brief,** on a terrain of 50 cm triangles too (section 6; K35).
 - **For the Phase 8 plan run (your order of 2026-12-24, item 8; from the test review of Phase 6, sections
   5.1 and 5.4).** The roadmap is locked and has no line for it, so it lives here and in D-058, point 11:
   1. **A contact point whose ID is not found takes the impulse of the nearest old point of that
@@ -1559,7 +1560,8 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   - No test, case count or tolerance may go to save time without your decision (CLAUDE.md
     "Never" 6 and 15).
 - In Phase 7: the plan run names, in its PLAN.md, the gap of row K16 for AT-07-05's
-  largest mesh (D-025).
+  largest mesh (D-025): **done, PLAN.md 4.12.** One triangle too many is refused in the test; the largest mesh that is
+  accepted was built once, on this PC (20 to 23 seconds, 1.3 GB), and is not in CI.
 - **The spike's second editor is the installed Unity 6.7, 6000.7.1f1** (your order of 2026-12-22,
   D-050; it replaces the 6000.6.3f1 of D-049, point 6, which was never installed). The spike reads
   its exact version, changeset and header hashes. **The test project is never opened or upgraded

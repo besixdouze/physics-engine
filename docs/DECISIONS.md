@@ -5241,6 +5241,14 @@ is about the lab, not the engine.**
   7. **Two words of the interface** (section 3): `create_mesh` refuses a dynamic body with `Unsupported`, and
      `set_body_type` refuses to make a body with a mesh dynamic. No body falls as a mesh (brief, "out of scope").
      Recommended: yes.
+  8. **A small fault of Phase 6 is repaired in step 1 of the build run, and AT-06-08 is made stricter for it** (4.13).
+     The search for the closest points can say a distance that is too small: in 8,400,000 hard pairs 1,914 times by more
+     than 1e-12 of the size and 19 times by more than 1e-9; the most that was seen is 0.37 micrometres, of a plate of
+     0.3 mm beside a box of 22 m. The two points and the normal were right in the pair that was looked at. `MATH.md` 6.10
+     knew of it ("of needles it can be less") and AT-06-08 allowed it, up to 1e-8 of the size.
+     Options: A, the repair, about ten lines in `closest.rs`, and 1e-11 in the test: today's engine fails it with 35 of
+     420,000 pairs; B, a known limit, and the test goes back to 1e-8. It does no harm to a game, but the test then fails
+     by chance about once in 10,000,000 pairs. Recommended: A.
 - **Smaller choices, which stand unless you object:**
   - Vertices at the same position are one, to the last bit, and no other distance is closed. Borders that lie within
     0.1 mm of another triangle are treated as one surface with it and are told (4.2).

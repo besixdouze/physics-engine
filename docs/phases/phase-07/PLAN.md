@@ -16,15 +16,15 @@
 | | Question | State |
 |---|---|---|
 | D-064, 1 | Phase 6 is approved, K32 stays a known limit | done in `MATH.md` 6.4 and 6.10 |
-| D-064, 2 | AT-06-08 goes in with the tests of this phase, harder | `P07-wide.patch`; `P06-wide.patch` is out of date and must not be applied |
+| D-064, 2 | AT-06-08 goes in with the tests of this phase, harder | `P07-1-wide.patch`; `P06-wide.patch` is out of date and must not be applied |
 | D-064, 3 | n1, n2 and two triangles in one plane | unit tests in step 1 of the build run |
 | D-064, 4 | AT-07-02 is judged in Phase 8 | the new test AT-07-06 judges the contacts at the seams now |
 | D-064, 5 | Claude Fable 5.2 reviews the tests before the lock | next |
-| **D-065** | the edge rule, AT-07-01's text, merging within 1 degree, the report, seams between shapes, limits of speed, two refusals | **yours to decide, seven points, each with a recommendation** |
+| **D-065** | the edge rule, AT-07-01's text, merging within 1 degree, the report, seams between shapes, limits of speed, two refusals, a small fault of Phase 6 | **yours to decide, eight points, each with a recommendation** |
 
 ### 0.2 What a second look must check hardest
 
-1. **The pass rules for a contact with a mesh** (`acceptance/tests/support/p07_judge.rs`), because AT-07-01's own text
+1. **The pass rules for a contact with a mesh** (`p07_judge.rs`, in `P07-2-judge.patch`), because AT-07-01's own text
    could not be kept (section 14, point 1). Where they are loose, and why:
    - a normal may be off by 0.5 degrees, and by one degree more where contacts of several triangles are one (4.6);
    - a shape moved out of all its contacts may have a quarter of its depth left, and is then asked again, up to 100
@@ -42,11 +42,20 @@
 
 ### 0.3 Your steps, after the review
 
-In your own terminal, in the project folder, with a clean `git status`. Each patch has its own header.
+In your own terminal, in the project folder, with a clean `git status`. Six patches, **in this order**; the sixth changes
+the text of ACCEPTANCE.md below the place where the first one adds to it. Each says in its first lines what is in it.
 
-1. `git apply docs/phases/phase-07/P07-wide.patch` (AT-06-08), then
-   `git apply docs/phases/phase-07/P07-accept.patch` (all other tests and the text). In this order: the second one
-   changes the text below the place where the first one adds to it.
+1. First with `--check` after `git apply`, then without it:
+
+   ```
+   git apply docs/phases/phase-07/P07-1-wide.patch
+   git apply docs/phases/phase-07/P07-2-judge.patch
+   git apply docs/phases/phase-07/P07-3-worlds.patch
+   git apply docs/phases/phase-07/P07-4-contacts.patch
+   git apply docs/phases/phase-07/P07-5-assets.patch
+   git apply docs/phases/phase-07/P07-6-compound.patch
+   ```
+
 2. Lock. By my count it must take **131 files** (112 today) and **136 tests** (107 today).
    - CHANGED, one: `docs/spec/ACCEPTANCE.md`.
    - NEW, nineteen: in `acceptance/tests/`: `p06_wide.rs`, `p07_alloc.rs`, `p07_assets.rs`, `p07_bad_mesh.rs`,
@@ -57,7 +66,7 @@ In your own terminal, in the project folder, with a clean `git status`. Each pat
 3. **Not yet:** `P07-ci-hashes.patch`. It is for after step 9 of the build run. Until then no file `p07-hashes-*.txt` is
    written and the job `hashes` would be red. Applied then, the lock must print one line, CHANGED:
    `.github/workflows/ci.yml`.
-4. **Never:** `docs/phases/phase-06/P06-wide.patch`. `P07-wide.patch` takes its place.
+4. **Never:** `docs/phases/phase-06/P06-wide.patch`. `P07-1-wide.patch` takes its place.
 
 Until step 1 the gate check of a plan run is RED for one reason: "The plan run added no acceptance tests named p07_*."
 They are patches because you apply nothing before the review.
@@ -81,17 +90,17 @@ One commit each. After each step the workspace builds, all earlier tests pass, a
 
 | Step | What | It is done when |
 |---|---|---|
-| 1 | What Phase 6 left: n1 (the pair below), n2 (the sums of `twofold` against exact fractions), two triangles in one plane (apart, touching, overlapping). The core of a triangle for both searches | own unit tests; `p06_wide` passes as it does today |
+| 1 | What Phase 6 left: n1 (the pair below), n2 (the sums of `twofold` against exact fractions), two triangles in one plane (apart, touching, overlapping); **the distance that is too small** (4.13). The core of a triangle for both searches | own unit tests; `p06_wide`, one test of which fails today |
 | 2 | `MeshAsset::build`: refusals, one position one vertex, no-area, twice, tree, neighbours, classes, content hash (4.1) | own unit tests: the same bits for any order of the lists; every triangle is found by the tree in random boxes; no request for memory grows with the square of anything |
 | 3 | `MeshAsset::report` (4.2) | own unit tests by hand-made meshes, one for each line of 4.2 |
 | 4 | The asset table and the world: `register_mesh`, `mesh_report`, `create_mesh`, their refusals; image, state hash, rollback (4.8, 4.10) | `p07_assets`; `p07_state`, second test; `at_07_07_what_no_mesh_can_be_is_refused`; `at_07_07_the_report_says_what_is_wrong_with_a_mesh`; the hashes of every earlier phase unchanged |
 | 5 | Rays and overlaps (4.9) | `p07_queries` |
 | 6 | `mesh_contacts` for one triangle: apart, inside, points, one-sidedness; `MeshRoom` (4.5, 4.6) | own unit tests against `contact` with a thin hull |
-| 7 | The edge rule, then what is left out, then the merging and the names, then the net (4.3, 4.6, 4.7) | `p07_mesh`, `p07_seams`, the rest of `p07_bad_mesh` |
+| 7 | The edge rule, then what is left out, then the merging and the names, then the net (4.3, 4.6, 4.7) | `p07_mesh`, `p07_seams`, the rest of `p07_bad_mesh`. **Two own unit tests for what these see too seldom or not at all** (15.3): a way out that carries the centre through another triangle at the end of a valley, and the net with its count |
 | 8 | `World::debug_contacts` with meshes and children (4.8) | `p07_compound`; `p07_state`, first test |
 | 9 | All tests of steps 2 to 8 in debug and release; the hash files are written | `p07_determinism`, `p07_alloc`. **Then the run tells you that `P07-ci-hashes.patch` can go in** |
 | 10 | The scenes S13 to S17 and how they are opened (section 7) | own tests in the viewer; its output shown |
-| 11 | Speed (section 6) | all tests of Phase 7 again, with 20 seeds; the table of section 6 filled in |
+| 11 | Speed (section 6). The timing programs of this run come into `tools/comparison` first: `mesh.c`, `settle.rs`, `mesh.rs` and a text on the blocks | all tests of Phase 7 again, with 20 seeds; the table of section 6 filled in |
 | 12 | What the code taught about `MATH.md` 7, `ARCHITECTURE.md` 7 and 8, `NETCODE.md` 4 and `SNAPSHOT.md` (section 14); README.md; the faults of section 15 in the finished engine; close | gate check, NOTES.md, STATUS.md |
 
 - **The pair of n1:** two boxes with the half sides `0x3b324559 0x3f94fd67 0x3b324559` (bits of `f32`), A at the origin
@@ -143,8 +152,9 @@ purpose: "the same file" is what a host can check.
 every coordinate, the number of triangles (`u64`) and every index (`u32`), little-endian.
 
 **The tree:** median split on the axis on which the middles spread most, leaves of up to 4. Options: the surface-area
-rule (Jolt, Parry and Box3D have it or offer it) and Morton order. The median has the least depth, needs no recursion
-limit and no tie that depends on an `f32` sum; how much faster another one would be was **not measured**.
+rule, which Box3D uses unless the median is asked for (`useMedianSplit`, VERIFIED), and Morton order. The median has the
+least depth, needs no recursion limit and no tie that depends on an `f32` sum (INFERENCE); how much faster another one
+would be was **not measured**.
 
 **Measured** (RUN, `out/build-times.txt`, `out/build-largest.txt`; the trial, this PC, release):
 
@@ -406,7 +416,34 @@ The test does not register a mesh of 2^24 different triangles in CI: it would ta
 debug. That a mesh of this size is built and right was RUN once, on this PC (4.1). **So the gap of K16 is closed for the
 refusal, and the largest accepted mesh stays a measurement on one PC.** I propose to leave it so.
 
-### 4.13 Speed
+### 4.13 A distance that is too small: a fault of Phase 6 that this run found
+
+Of 20 more seeds for the proof one failed: AT-06-08 with seed 723, one pair of 560,000. A plate of 0.3 mm lies 2.586
+micrometres from a box of 22 m, and today's engine says 2.215. With the two shapes in the other order it says 2.586.
+
+**Why** (RUN, `out/p06_wide_look.rs`): the search ends when no corner is nearer along its direction than its nearest point
+is long. That proves that the shapes are *no nearer*. That they are *no farther* also needs that point to be one of the
+simplex. In a triangle with next to no width the foot of the origin is off by rounding, and then it is not.
+
+**How often** (RUN, 8,400,000 new pairs of the kinds of AT-06-08):
+
+| Too small by more than, as a part of the size | 1e-12 | 1e-11 | 1e-10 | 1e-9 | 1e-8 |
+|---|---|---|---|---|---|
+| today | 1,914 | 952 | 264 | 19 | 0 (seed 723 has one) |
+| with the repair | **0** | 0 | 0 | 0 | 0 |
+
+None was too large. For a game it is harmless: the most that was seen is 0.37 micrometres, and points and normal were
+right in the pair that was looked at. But the engine says a number that its own two points do not have, and AT-06-08 let
+it pass up to 1e-8 of the size.
+
+**The repair, tried in the trial:** at the end the search adds up its corners with their shares. If that point is not the
+nearest point within a touch (1e-12 of the size), the second search runs, which has 32 digits. SPEED-OF-REPAIR
+
+**Recommended (D-065, point 8):** the repair in step 1 of the build run, and 1e-11 of the size in AT-06-08. Then today's
+engine fails that test, with 35 of 420,000 pairs, and passes after step 1. Option: leave both, as a known limit; then
+the test fails by chance about once in 10,000,000 pairs.
+
+### 4.14 Speed
 
 The measurements and the limits are in section 6.
 
@@ -432,7 +469,7 @@ The goal, `docs/BRIEF.md` 8: "1,000 awake bodies within 8 ms per 60 Hz tick".
 
 **Measured** (RUN 2026-12-30, this PC, a Ryzen 5 5600X, release, one thread, three rounds, median and in brackets the
 least; `out/times.csv`; the bodies are the mixed ones of Phase 6 and lie as Rapier left them; the programs are in
-`tools/comparison/` of the trial). Milliseconds a tick for 1,000 bodies at rest, contacts with the mesh:
+`tools/comparison/` of the trial's clone and not yet in the project). Milliseconds a tick for 1,000 bodies at rest, contacts with the mesh:
 
 | | Triangles | The trial | Rapier, nothing kept | Box3D stage, nothing kept | Rapier stage | Box3D stage |
 |---|---|---|---|---|---|---|
@@ -449,8 +486,8 @@ least; `out/times.csv`; the bodies are the mixed ones of Phase 6 and lie as Rapi
 | | 50 cm | 1.21 (1.18) | 2.45 | 3.20 | 0.62 | 0.66 |
 | | 5 cm | 14.4 (13.8) | 46.8 | 13.8 | 1.72 | 0.70 |
 
-200 bodies take a fifth, and bodies that slide at 1 m/s about the same (all 42 rows in the file). 5,000 mm triangles of a
-terrain are a hill of 20 m by 20 m; 5 cm is far finer than a game needs.
+200 bodies take a fifth, and bodies that slide at 1 m/s about the same (all 42 rows in the file). A terrain
+with triangles of 5 cm is far finer than a game needs.
 
 **What is fair and what is not:**
 - "Rapier, nothing kept" is Parry's own function for a shape and a mesh, called from nothing: the same question as ours.
@@ -468,7 +505,7 @@ terrain are a hill of 20 m by 20 m; 5 cm is far finer than a game needs.
 - **On terrain it is 2 to 3 times slower than Rapier and 5 to 10 times slower than Box3D.** Nearly every triangle is a
   plane of its own there, so nothing can be left out early, and the edge rule asks every edge. Of the 35 microseconds of
   a box on 50 cm triangles about half goes into the search and the clipping, and six boxes of ten do all of it twice
-  (RUN, on a copy that counts; `out/terrain.txt`).
+  (RUN, on a copy that counts, on a PC that did other work too; the output was not kept).
 - **1,000 bodies on a terrain with 50 cm triangles take 16.7 ms: twice the whole budget.** 200 take 3.2 ms.
 - **The second search** (32 digits, Phase 6) is asked for 6 to 18 times a tick by 1,000 bodies on the 50 cm terrain, 50
   times on a terrain of 5 m triangles while they slide, and at most 1.7 times in the pile, only between bodies. At 4 to
@@ -567,9 +604,10 @@ already; nothing changes.
 | `p07_alloc.rs` (E6) | 1 | steps, queries and contacts with meshes | the counter counts; the building of a mesh is counted |
 | `p07_determinism.rs` (E5) | 1 | assets, contacts, worlds: 73 lines | a mesh a thousandth of a millimetre higher changes every line |
 
-- **At the stubs 21 fail, each with "not implemented"; 8 pass** (RUN in a fresh clone with both patches): the 3 of
-  `p06_wide`, which is about Phase 6; `at_07_05_a_hull_of_more_than_64_corners_is_refused`; and four of `p07_compound`
-  that need no mesh. Those five are true today, and AT-07-03 and 07-05 ask for them, so they stay.
+- **On the project as it is 22 fail and 7 pass** (RUN in a fresh clone with the six patches of the project). 21 fail with
+  "not implemented" and nothing else. `at_06_08_apart_only_with_a_proof` fails on the fault of 4.13. The 7 that pass: the
+  other two of `p06_wide`; `at_07_05_a_hull_of_more_than_64_corners_is_refused`; and four of `p07_compound` that need no
+  mesh. Those five are true today, and AT-07-03 and 07-05 ask for them, so they stay.
 - `PHYS_ACCEPT_SEED` adds a seed to the three fixed ones.
 - **The oracle** (`p07_ground.rs`, `p06_exact.rs`) shares no code with the engine: distances by features, depths over all
   directions of faces and edge pairs, both without a tree. The report is counted by its definitions over all triangles.
@@ -581,8 +619,8 @@ None. No crate is added to the engine or to the tests.
 ## 13. Risks
 
 1. **Time on terrain** (section 6), the largest.
-2. **The build run has to write again what the trial does in 1,400 lines,** and a rule that is nearly right shows only
-   with some seeds: eight of the trial's own mistakes were found by one seed in ten to a hundred (15.1).
+2. **The build run has to write again what the trial does in 2,700 lines** (the asset 890, the contacts 1,816), and a rule
+   that is nearly right shows only with some seeds (15.1).
 3. **Contacts that are right one by one can still make a stack shake.** Nothing in this phase shows that. AT-07-02 in
    Phase 8 is the first real test of the edge rule, with friction and speed.
 4. **Levels made of pieces** (4.4). It is the first thing a small team will meet.
@@ -592,7 +630,7 @@ None. No crate is added to the engine or to the tests.
 
 1. **AT-07-01, "per-triangle results equal the convex oracle on that triangle", cannot be kept.** A shape on a flat floor
    overlaps many triangles, and for most of them the least way out is sideways, over an edge to the next one. An engine
-   that reports that has the bump of AT-07-02. **Proposed:** the six rules, in `P07-accept.patch` (D-065, point 2).
+   that reports that has the bump of AT-07-02. **Proposed:** the six rules, in `P07-6-compound.patch` (D-065, point 2).
 2. AT-07-05, "a merge tolerance of the hull builder": the builder of Phase 3 has none; which points are corners is decided
    exactly. **Proposed:** the text says so; the test does not change.
 3. AT-07-02 has a new line, "When: Phase 8" (D-064). Nothing else in it is touched.
@@ -607,7 +645,108 @@ None. No crate is added to the engine or to the tests.
 
 ## 15. The proof
 
-PROOF
+Everything is in `D:\dev\phase-07-evidence\plan\`: `engine\` is the right trial, `wrong\` the one with faults to switch on,
+`out\` has the raw output.
+
+### 15.1 The right engine
+
+All ten test programs with the three fixed seeds and one more each, 20 more seeds, 721 to 740 (RUN, `out/final/`; the
+tests as they are in the patches, and the trial with the repair of 4.13):
+
+| Build | Runs | Passed |
+|---|---|---|
+| release | 200 | **200** |
+| release's optimisation with all debug checks (overflow, debug assertions) | 200 | DEBUG-CHECKS |
+| the plain debug build, one seed | 10 | DEBUG-PLAIN |
+
+**The first try of this table failed once,** with seed 723 in AT-06-08, and that was the fault of 4.13 and not of the
+trial. Before that, a version of the tests that was a little less sharp (15.2, last lines) passed 298 runs with other
+seeds in release. AT-06-08 looks at 560,000 pairs in each of its runs; none was without a proof.
+
+**What the tests found in the trial itself while it was written.** The build run may meet the same twelve:
+- at the end of a valley the shortest way out carried the centre through the other wall (seen only with seed 504);
+- many short edges were a hair out of line, and contacts stayed that another one covers (seeds 504 and 605);
+- at a T-junction a point on the side of a shape was left to nobody (seed 633);
+- a spare point with the name of a real one took its place;
+- the numbers of vertices moved when a triangle without area was left out;
+- a centre exactly on the plane counted as behind;
+- of two points at one place the order decided which one stayed;
+- a face that lies deeper than the nearest edge was not looked at;
+- the net brought back triangles that were only near, and gave nothing at the corner of a mesh;
+- a neighbour across an open border was seen only at the end of the edge;
+- points on a flat seam were left to a neighbour that did not touch.
+
+Eight faults were in the tests, not in the engine, and are repaired: among them a wrong expectation for an image that
+contradicts itself, a tolerance for rays without the angle at which they hit, a rule for rays at the rim of a mesh, and
+a hull so thin that its middle began under the floor.
+
+### 15.2 The wrong engines
+
+62 faults, each alone, each with the tests that can see it, on the three fixed seeds (RUN, `out/faults/`,
+`out/faults2/`; with no fault everything passes). **59 fail.** The number after a test is how many of its tests fail.
+
+| Fault | Fails in |
+|---|---|
+| **1 only the nearest triangle** | mesh, seams 2, compound 2, bad mesh 2, determinism |
+| **2 a missed tree node** | mesh, seams 2, compound, bad mesh 2, queries, determinism |
+| **3 the box in place of the mesh** | mesh, seams 2, compound, bad mesh 3, determinism |
+| **4 the edge rule off: normals of edges at flat seams** | mesh, seams 2, compound 2, bad mesh |
+| **5 wrong winding taken without a word** | bad mesh |
+| **6 the host's order decides** | bad mesh |
+| **7 only the ID is compared** | assets, state |
+| **8 a child left out** | compound 3 |
+| 9 a hull takes its first 64 points | assets |
+| **10 the edge rule takes contacts away at a real ridge** | mesh, seams, compound, determinism |
+| 11 the old rule of `MATH.md`; 12 Jolt's; 13 faces first; 14 Parry's | each: mesh, seams 2, compound, bad mesh |
+| 15 an open border taken for flat | mesh, seams, compound, bad mesh, determinism |
+| 16 neighbours by the number of the vertex | seams, bad mesh 2 |
+| 17 at an open border nobody else is looked at | seams |
+| 18 held from behind too | seams, bad mesh, determinism |
+| 19 a centre on the plane is behind | bad mesh |
+| 20 no merging | seams, bad mesh |
+| 21 the first four points; 22 merged within 5 degrees | mesh, seams, compound |
+| 23 points on flat seams stay | seams |
+| 24 no room: what is over is left out without a word | bad mesh |
+| 25 contacts that another one covers are not left out; 27 no spare points; 28 the box is not widened | seams, each |
+| **26 a way out through another triangle counts** | **passes on the three seeds**: 15.3 |
+| **29 no net** | **passes**: 15.3 |
+| **30 a hollow edge is taken for a ridge** | **passes**: 15.3 |
+| 31 a contact on a plane covers another one also where the plane ends in between | mesh, seams |
+| 32 `child` is the triangle's number | seams |
+| 33 `child` is always the same | mesh, seams, compound, bad mesh 2, determinism, state |
+| 34 depth wrong by 0.5 mm; 35 the normal turned round | each: mesh, seams 2, compound 2, bad mesh |
+| 36 a point's name depends on the triangle | bad mesh |
+| 37 triangles without area stay | bad mesh 3 |
+| 38 a triangle twice stays; 39 it goes without a word | assets, bad mesh |
+| 40 at an edge of three the first two are neighbours | bad mesh 2 |
+| 41 the content hash of rounded numbers | assets, determinism |
+| 44 a mesh on a dynamic body | assets |
+| 45 a ray hits backs; 46 a ray beside a triangle still hits it; 48 the first hit and not the nearest | queries |
+| 47 the shapes of one body meet | compound 3 |
+| 49 `overlap` from the front only; 50 the place of the mesh on its body is forgotten | queries |
+| 51 2^24 + 1 triangles are taken; 53 one ID with other content; 55 one asset too many | assets |
+| 52 open edges near others are not told; 63 the first triangle told is the last one found | bad mesh |
+| 54 a rollback leaves a later mesh; 56 a shape with an asset of the other kind | state |
+| 57 memory is taken in a step | alloc |
+| 58 the normal is not turned when the mesh is second | compound |
+| 59, 60 the search of Phase 6 ends without its proof, in two ways | `p06_wide` 2 |
+| 61 a hash map's order decides | seams, bad mesh 2, determinism, state |
+| 65 no contact before they touch | mesh, seams 2, compound 2, bad mesh 2 |
+| 67 the first shape has no mass | compound |
+
+Faults 23, 32 and 33 passed at first. The tests were made sharper for them: on a floor of one plane the `child` may not
+change, no point may be named by a seam, and no two contacts of a pair may have the same `child`.
+
+### 15.3 What passes, and why
+
+- **26: a way out that carries the centre through another triangle.** It passes on the three fixed seeds. Of twelve more
+  seeds one catches it (504, AT-07-06). It needs a shape at the very end of a valley. So the gate alone would let it
+  through, and step 7 has a unit test for it.
+- **29: no net.** The net asks again without the edge rule if a shape is in the mesh and no contact is left. It passed
+  with twelve more seeds in both tests: no case in them needed it. It stays, because it stands between a mistake in the rule and a body that falls through; it is counted, and step
+  7 has a unit test for it and its count.
+- **30: a hollow edge taken for a ridge.** It passed with twelve more seeds too. It is the same engine: at a hollow edge no
+  direction lies behind both faces, so the rule permits none, whatever the edge is called.
 
 ## 16. What this run did not do
 
