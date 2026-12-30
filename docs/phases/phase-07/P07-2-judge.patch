@@ -1,0 +1,1433 @@
+P07-2-judge.patch: the oracle and the pass rules for contacts with a mesh (Phase 7 plan run, 2026-12-30). The second of
+six patches. NONE IS APPLIED. **The one to look at hardest:** what a wrong engine can get past is decided here
+(docs/phases/phase-07/PLAN.md 0.2).
+
+WHAT IT CHANGES (all new, in acceptance/tests/support/)
+  p07.rs          the list of the files below and of the next patch
+  p07_ground.rs   the oracle: every triangle of the mesh, one by one, without a tree: distance, depth, side
+  p07_judge.rs    the six rules of AT-07-01, and the wrong models that they must refuse
+  p07_place.rs    shapes put at a mesh: from the air, on a known way in
+  p07_engine.rs   calls into the engine, and nothing else
+
+HOW TO APPLY, after the review: all six together (PLAN.md 0.3). Alone it adds files that no test uses.
+
+diff --git a/acceptance/tests/support/p07.rs b/acceptance/tests/support/p07.rs
+new file mode 100644
+index 0000000..ddaeb5f
+--- /dev/null
++++ b/acceptance/tests/support/p07.rs
+@@ -0,0 +1,41 @@
++//! Helpers and oracles of the Phase 7 acceptance tests (`docs/spec/ACCEPTANCE.md` section 1 and AT-07-01 to
++//! AT-07-09). A test file includes this file once, after those of Phases 3 and 6, which the files here use:
++//!
++//! ```text
++//! #[path = "support/p03.rs"]
++//! mod p03;
++//! #[path = "support/p06.rs"]
++//! mod p06;
++//! #[path = "support/p07.rs"]
++//! mod p07;
++//! ```
++//!
++//! `soup` makes the meshes, as lists of corners and triangles. `ground` is the oracle: a shape against every
++//! triangle of a mesh, one after the other, in `f64`; it has no tree, no neighbours and no edge rule. `judge`
++//! holds the pass rules and the wrong models that they must refuse, and `place` puts shapes at a mesh. **Nothing in
++//! the four comes from the engine.** `engine`, `world` and `scene` are the only files that call it; they compute no
++//! expected value. `world` and `scene` need the mass and scene helpers of Phase 3 as well.
++//!
++//! Each test binary uses only part of this folder, so unused items are allowed here.
++
++#[allow(dead_code)]
++#[path = "p07_engine.rs"]
++pub mod engine;
++#[allow(dead_code)]
++#[path = "p07_ground.rs"]
++pub mod ground;
++#[allow(dead_code)]
++#[path = "p07_judge.rs"]
++pub mod judge;
++#[allow(dead_code)]
++#[path = "p07_place.rs"]
++pub mod place;
++#[allow(dead_code)]
++#[path = "p07_scene.rs"]
++pub mod scene;
++#[allow(dead_code)]
++#[path = "p07_soup.rs"]
++pub mod soup;
++#[allow(dead_code)]
++#[path = "p07_world.rs"]
++pub mod world;
+diff --git a/acceptance/tests/support/p07_ground.rs b/acceptance/tests/support/p07_ground.rs
+new file mode 100644
+index 0000000..f3238f3
+--- /dev/null
++++ b/acceptance/tests/support/p07_ground.rs
+@@ -0,0 +1,509 @@
++//! The oracle of the Phase 7 tests: a shape against the triangles of a mesh, **one triangle after the other**,
++//! in `f64`. It has no tree, no list of neighbours and no edge rule, and nothing here comes from the engine.
++//!
++//! For one triangle it says how far the shape is from it (every corner to the other's faces, every edge to
++//! every edge), or, where the two meet, the least way out of all directions: the normals of the triangle and
++//! of the shape's faces, and every edge of the one crossed with every edge of the other, both ways along each
++//! (`docs/spec/ACCEPTANCE.md` section 1, "Independent oracles"). A round shape is its centre or its axis, and the
++//! radius comes off at the end.
++//!
++//! **What is skipped, and why it is safe.** A triangle whose plane, or whose ball, is farther away than what is
++//! asked for. Both are lower bounds of the distance.
++
++use super::soup::Soup;
++use crate::p03::num::*;
++use crate::p06::distance::segments;
++use crate::p06::shapes::{Placed, Solid};
++
++/// A flat, convex face in the world: a triangle of the mesh, or a face of the shape.
++#[derive(Clone, Debug)]
++pub struct Flat {
++    pub normal: V3,
++    pub corners: Vec<V3>,
++}
++
++impl Flat {
++    pub fn height(&self, p: V3) -> f64 {
++        dot(self.normal, sub(p, self.corners[0]))
++    }
++
++    fn sides(&self) -> impl Iterator<Item = (V3, V3)> + '_ {
++        let n = self.corners.len();
++        (0..n).map(move |k| (self.corners[k], self.corners[(k + 1) % n]))
++    }
++
++    /// Whether the foot of `p` on the plane is in the face.
++    fn over(&self, p: V3) -> bool {
++        self.sides()
++            .all(|(u, v)| dot(cross(sub(v, u), sub(p, u)), self.normal) >= 0.0)
++    }
++
++    /// The point of the face closest to `p`.
++    pub fn closest(&self, p: V3) -> V3 {
++        if self.over(p) {
++            return sub(p, scale(self.normal, self.height(p)));
++        }
++        let mut best = (f64::INFINITY, p);
++        for (u, v) in self.sides() {
++            let e = sub(v, u);
++            let t = (dot(sub(p, u), e) / dot(e, e)).clamp(0.0, 1.0);
++            let q = add(u, scale(e, t));
++            let far = norm(sub(p, q));
++            if far < best.0 {
++                best = (far, q);
++            }
++        }
++        best.1
++    }
++
++    /// Whether the segment `p q` goes through the face.
++    fn crossed(&self, p: V3, q: V3) -> bool {
++        let (hp, hq) = (self.height(p), self.height(q));
++        (hp > 0.0) != (hq > 0.0) && self.over(add(p, scale(sub(q, p), hp / (hp - hq))))
++    }
++
++    /// The largest `n . x` over the face.
++    pub fn reach(&self, n: V3) -> f64 {
++        let along = self.corners.iter().map(|c| dot(*c, n));
++        along.fold(f64::NEG_INFINITY, f64::max)
++    }
++}
++
++/// A triangle of the mesh in the world.
++#[derive(Clone, Debug)]
++pub struct Tri {
++    pub flat: Flat,
++    /// Its number in the list the engine got.
++    pub number: u32,
++    /// The ball around it.
++    pub middle: V3,
++    pub radius: f64,
++}
++
++/// A mesh in the world: all its triangles that have an area.
++#[derive(Clone, Debug)]
++pub struct Ground {
++    pub tris: Vec<Tri>,
++    /// The pose, as the engine gets it.
++    pub pos32: [f32; 3],
++    pub rot32: [f32; 4],
++    at: V3,
++    turn: M3,
++}
++
++impl Ground {
++    pub fn new(soup: &Soup, pos: V3, rot: Q4) -> Ground {
++        let (pos32, rot32) = (v3_to_f32(pos), q4_to_f32(rot));
++        let (at, turn) = (v3_of(pos32), qmat(qnormalize(q4_of(rot32))));
++        Ground {
++            pos32,
++            rot32,
++            ..Ground::at(soup, at, turn)
++        }
++    }
++
++    /// A mesh whose pose is not one pair of `f32` values: it hangs on a body that is somewhere itself.
++    pub fn at(soup: &Soup, at: V3, turn: M3) -> Ground {
++        let mut tris = Vec::new();
++        for t in 0..soup.triangles.len() {
++            let c = [0, 1, 2].map(|k| add(at, mat_vec(turn, soup.corner(t, k))));
++            let across = cross(sub(c[1], c[0]), sub(c[2], c[0]));
++            if norm(across) == 0.0 {
++                continue;
++            }
++            let middle = scale(add(add(c[0], c[1]), c[2]), 1.0 / 3.0);
++            let far = c.iter().map(|p| norm(sub(*p, middle)));
++            tris.push(Tri {
++                number: t as u32,
++                middle,
++                radius: far.fold(0.0, f64::max),
++                flat: Flat {
++                    normal: unit(across),
++                    corners: c.to_vec(),
++                },
++            });
++        }
++        Ground {
++            tris,
++            pos32: v3_to_f32(at),
++            rot32: [f32::NAN; 4],
++            at,
++            turn,
++        }
++    }
++
++    pub fn turn(&self) -> M3 {
++        self.turn
++    }
++
++    pub fn to_mesh(&self, p: V3) -> V3 {
++        mat_vec(mat_t(self.turn), sub(p, self.at))
++    }
++
++    /// Whether an edge with no second triangle comes within `reach` of a point.
++    pub fn open_edge_near(&self, p: V3, reach: f64) -> bool {
++        let same = |a: V3, b: V3| norm(sub(a, b)) < 1e-9;
++        let near = |t: &&Tri| norm(sub(t.middle, p)) <= t.radius + reach;
++        let around: Vec<&Tri> = self.tris.iter().filter(near).collect();
++        around.iter().any(|t| {
++            (0..3).any(|k| {
++                let (a, b) = (t.flat.corners[k], t.flat.corners[(k + 1) % 3]);
++                let along = (dot(sub(p, a), sub(b, a)) / dot(sub(b, a), sub(b, a))).clamp(0.0, 1.0);
++                if norm(sub(add(a, scale(sub(b, a), along)), p)) > reach {
++                    return false;
++                }
++                let shared = |o: &&Tri| {
++                    let c = &o.flat.corners;
++                    o.number != t.number
++                        && c.iter().any(|q| same(*q, a))
++                        && c.iter().any(|q| same(*q, b))
++                };
++                !around.iter().any(shared)
++            })
++        })
++    }
++
++    pub fn to_world(&self, p: V3) -> V3 {
++        add(self.at, mat_vec(self.turn, p))
++    }
++
++    /// The triangles that can be within `reach` of the shape.
++    pub fn near(&self, body: &Body, reach: f64) -> Vec<&Tri> {
++        let (middle, radius) = body.ball;
++        let near = |t: &&Tri| {
++            norm(sub(t.middle, middle)) <= t.radius + radius + reach
++                && t.flat.height(middle).abs() <= radius + reach
++        };
++        self.tris.iter().filter(near).collect()
++    }
++
++    pub fn by_number(&self, number: u32) -> Option<&Tri> {
++        self.tris.iter().find(|t| t.number == number)
++    }
++
++    /// The least distance of a point from the surface, of the triangles given.
++    pub fn off(near: &[&Tri], p: V3) -> f64 {
++        let far = near.iter().map(|t| norm(sub(p, t.flat.closest(p))));
++        far.fold(f64::INFINITY, f64::min)
++    }
++}
++
++/// The shape in the world.
++#[derive(Clone, Debug)]
++pub struct Body {
++    /// The corners, the two ends of the axis, or the centre.
++    pub core: Vec<V3>,
++    pub faces: Vec<Flat>,
++    edges: Vec<(V3, V3)>,
++    pub radius: f64,
++    /// The centre of mass: the side it is on is the side the shape comes from (`docs/spec/MATH.md` 7.1).
++    pub center: V3,
++    ball: (V3, f64),
++}
++
++impl Body {
++    pub fn new(placed: &Placed) -> Body {
++        let core = placed.core();
++        let (faces, edges) = match &placed.shape.solid {
++            Solid::Round { .. } if core.len() == 1 => (Vec::new(), Vec::new()),
++            Solid::Round { .. } => (Vec::new(), vec![(core[0], core[1])]),
++            Solid::Poly(poly) => (
++                poly.faces
++                    .iter()
++                    .map(|f| Flat {
++                        normal: mat_vec(placed.rot, f.normal),
++                        corners: f.corners.iter().map(|i| core[*i]).collect(),
++                    })
++                    .collect(),
++                poly.edges
++                    .iter()
++                    .map(|[u, v]| (core[*u], core[*v]))
++                    .collect(),
++            ),
++        };
++        Body {
++            center: middle_of(&core, &faces),
++            ball: placed.ball(),
++            radius: placed.radius(),
++            core,
++            faces,
++            edges,
++        }
++    }
++
++    /// The same shape somewhere else.
++    pub fn moved(&self, by: V3) -> Body {
++        let flat = |f: &Flat| Flat {
++            normal: f.normal,
++            corners: f.corners.iter().map(|c| add(*c, by)).collect(),
++        };
++        Body {
++            core: self.core.iter().map(|c| add(*c, by)).collect(),
++            faces: self.faces.iter().map(flat).collect(),
++            edges: self
++                .edges
++                .iter()
++                .map(|(u, v)| (add(*u, by), add(*v, by)))
++                .collect(),
++            radius: self.radius,
++            center: add(self.center, by),
++            ball: (add(self.ball.0, by), self.ball.1),
++        }
++    }
++
++    /// The least `n . x` over the shape: how far it reaches against `n`.
++    pub fn low(&self, n: V3) -> f64 {
++        let along = self.core.iter().map(|c| dot(*c, n));
++        along.fold(f64::INFINITY, f64::min) - self.radius
++    }
++
++    /// The least thickness: twice the radius, or the least width along a normal of a face.
++    pub fn thickness(&self) -> f64 {
++        if self.faces.is_empty() {
++            return 2.0 * self.radius;
++        }
++        let wide = self
++            .faces
++            .iter()
++            .map(|f| dot(f.normal, f.corners[0]) - self.low(f.normal));
++        wide.fold(f64::INFINITY, f64::min)
++    }
++
++    fn holds(&self, p: V3) -> bool {
++        !self.faces.is_empty() && self.faces.iter().all(|f| f.height(p) <= 0.0)
++    }
++
++    /// How far a point is from the surface of the shape.
++    pub fn to_surface(&self, p: V3) -> f64 {
++        if self.faces.is_empty() {
++            let (near, _) = segments(self.core[0], self.core[self.core.len() - 1], p, p);
++            return (norm(sub(p, near)) - self.radius).abs();
++        }
++        let far = self.faces.iter().map(|f| norm(sub(p, f.closest(p))));
++        far.fold(f64::INFINITY, f64::min)
++    }
++}
++
++/// The centre of mass of the solid with these faces: tetrahedra from the first corner. Without faces, the
++/// middle of the axis.
++fn middle_of(core: &[V3], faces: &[Flat]) -> V3 {
++    if faces.is_empty() {
++        return scale(add(core[0], core[core.len() - 1]), 0.5);
++    }
++    let from = core[0];
++    let (mut volume, mut sum) = (0.0, [0.0; 3]);
++    for f in faces {
++        let a = sub(f.corners[0], from);
++        for two in f.corners[1..].windows(2) {
++            let (b, c) = (sub(two[0], from), sub(two[1], from));
++            let v = dot(a, cross(b, c));
++            volume += v;
++            sum = add(sum, scale(add(add(a, b), c), v / 4.0));
++        }
++    }
++    add(from, scale(sum, 1.0 / volume))
++}
++
++/// How far the shape must move along `n` to be clear of the triangle. Below zero: the gap along `n`.
++pub fn along(body: &Body, tri: &Tri, n: V3) -> f64 {
++    tri.flat.reach(n) - body.low(n)
++}
++
++/// How the shape and one triangle lie.
++#[derive(Clone, Copy, Debug)]
++pub enum Lie {
++    /// The distance, and the closest points: of the triangle and of the shape.
++    Apart(f64, V3, V3),
++    /// The least way out, and its direction: from the triangle to the shape.
++    Meets(f64, V3),
++}
++
++/// The closest points of the triangle and of the shape's core, or `None` if they meet.
++fn cores(body: &Body, flat: &Flat) -> Option<(f64, V3, V3)> {
++    let mut best = (f64::INFINITY, [0.0; 3], [0.0; 3]);
++    let mut take = |p: V3, q: V3| {
++        let far = norm(sub(p, q));
++        if far < best.0 {
++            best = (far, p, q);
++        }
++        best.0
++    };
++    if flat.corners.iter().any(|c| body.holds(*c))
++        || body.edges.iter().any(|(p, q)| flat.crossed(*p, *q))
++    {
++        return None;
++    }
++    for p in &body.core {
++        take(flat.closest(*p), *p);
++    }
++    for f in &body.faces {
++        for (u, v) in flat.sides() {
++            if f.crossed(u, v) {
++                return None;
++            }
++        }
++        for c in &flat.corners {
++            take(*c, f.closest(*c));
++        }
++    }
++    for (p, q) in &body.edges {
++        for (u, v) in flat.sides() {
++            let (x, y) = segments(u, v, *p, *q);
++            take(x, y);
++        }
++    }
++    Some(best)
++}
++
++/// The shape against one triangle, from both sides.
++pub fn lie(body: &Body, tri: &Tri) -> Lie {
++    if let Some((far, on_tri, on_core)) = cores(body, &tri.flat)
++        && far > 1e-9
++    {
++        let n = scale(sub(on_core, on_tri), 1.0 / far);
++        if far > body.radius {
++            return Lie::Apart(
++                far - body.radius,
++                on_tri,
++                sub(on_core, scale(n, body.radius)),
++            );
++        }
++        return Lie::Meets(body.radius - far, n);
++    }
++    let mut best = (f64::INFINITY, tri.flat.normal);
++    for n in directions(body, tri) {
++        let out = along(body, tri, n);
++        if out < best.0 {
++            best = (out, n);
++        }
++    }
++    Lie::Meets(best.0.max(0.0), best.1)
++}
++
++/// Every direction that can be the least way out.
++fn directions(body: &Body, tri: &Tri) -> Vec<V3> {
++    let mut all = vec![tri.flat.normal];
++    all.extend(body.faces.iter().map(|f| f.normal));
++    for (p, q) in &body.edges {
++        for (u, v) in tri.flat.sides() {
++            let across = cross(sub(*q, *p), sub(v, u));
++            if norm(across) > 1e-9 * norm(sub(*q, *p)) * norm(sub(v, u)) {
++                all.push(unit(across));
++            }
++        }
++    }
++    if body.core.len() == 1 {
++        // The centre is on the triangle.
++        all.extend([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
++    }
++    let turned: Vec<V3> = all.iter().map(|n| scale(*n, -1.0)).collect();
++    all.extend(turned);
++    all
++}
++
++/// Whether the shape is clear of a triangle, but for `room`: whether some direction parts them.
++pub fn clear(body: &Body, tri: &Tri, first: &[V3], room: f64) -> bool {
++    first.iter().any(|n| along(body, tri, *n) <= room)
++        || along(body, tri, tri.flat.normal) <= room
++        || along(body, tri, scale(tri.flat.normal, -1.0)) <= room
++        || match lie(body, tri) {
++            Lie::Apart(..) => true,
++            Lie::Meets(depth, _) => depth <= room,
++        }
++}
++
++/// The distance of the shape from the nearest triangle that its centre of mass is in front of, 0 if it is in
++/// one, and at most `most`.
++pub fn front_gap(tris: &[&Tri], body: &Body, most: f64) -> f64 {
++    let mut best = most;
++    for t in tris {
++        let apart = norm(sub(t.middle, body.ball.0)) - t.radius - body.ball.1;
++        if apart >= best
++            || t.flat.height(body.center) < 0.0
++            || -along(body, t, t.flat.normal) >= best
++        {
++            continue;
++        }
++        best = best.min(match lie(body, t) {
++            Lie::Apart(gap, ..) => gap,
++            Lie::Meets(..) => 0.0,
++        });
++    }
++    best
++}
++
++/// Whether the shape is within `room` of a triangle, from whichever side.
++pub fn is_near(ground: &Ground, body: &Body, room: f64) -> bool {
++    ground
++        .near(body, room)
++        .into_iter()
++        .any(|t| match lie(body, t) {
++            Lie::Apart(gap, ..) => gap < room,
++            Lie::Meets(..) => true,
++        })
++}
++
++/// Whether the shape is in any triangle, from whichever side.
++pub fn is_in(ground: &Ground, body: &Body) -> bool {
++    let mut near = ground.near(body, 0.0).into_iter();
++    near.any(|t| matches!(lie(body, t), Lie::Meets(..)))
++}
++
++/// Whether a point is on the side of the mesh from which the mesh is seen: the nearest triangle is, and every
++/// other one as near.
++pub fn is_outside(ground: &Ground, p: V3) -> bool {
++    // No triangle is nearer than its ball, and none farther than its middle.
++    let ball = |t: &Tri| norm(sub(p, t.middle));
++    let most = ground.tris.iter().map(ball).fold(f64::INFINITY, f64::min);
++    let near = ground.tris.iter().filter(|t| ball(t) - t.radius <= most);
++    let far: Vec<(f64, &Tri)> = near.map(|t| (norm(sub(p, t.flat.closest(p))), t)).collect();
++    let least = far.iter().map(|f| f.0).fold(f64::INFINITY, f64::min);
++    let mut nearest = far.iter().filter(|f| f.0 <= least + 1e-6);
++    nearest.all(|(_, t)| t.flat.height(p) > 0.0)
++}
++
++/// Whether the shape came into a triangle that it is in at its `end` from behind, or edge-on: `before` is where it was
++/// before it touched. A triangle is seen from one side, and along its plane nothing says which side is meant.
++pub fn from_behind(ground: &Ground, before: &Body, end: &Body) -> bool {
++    /// Sine of the angle that counts as edge-on.
++    const EDGE_ON: f64 = 0.2;
++    let met = |t: &&Tri| matches!(lie(end, t), Lie::Meets(..));
++    let mut from_the_front = false;
++    let mut any = false;
++    for t in ground.near(end, 0.0).into_iter().filter(met) {
++        let Lie::Apart(gap, on_tri, on_shape) = lie(before, t) else {
++            return true;
++        };
++        let rise = dot(sub(on_shape, on_tri), t.flat.normal) / gap;
++        if rise < 0.0 {
++            return true;
++        }
++        any = true;
++        from_the_front |= rise > EDGE_ON;
++    }
++    any && !from_the_front
++}
++
++/// How far the shape can go along the unit vector `way` until it touches the mesh, to 1e-6 m. `None`: not
++/// within `most`. It goes forward by the distance every time, so it never goes through.
++pub fn first_touch(ground: &Ground, body: &Body, way: V3, most: f64) -> Option<f64> {
++    // Only triangles that come near the way at all: their ball against the ball of the shape, all along.
++    let (from, radius) = body.ball;
++    let on_the_way = |t: &&Tri| {
++        let along = dot(sub(t.middle, from), way).clamp(0.0, most);
++        norm(sub(t.middle, add(from, scale(way, along)))) <= t.radius + radius + 1e-3
++    };
++    let tris: Vec<&Tri> = ground.tris.iter().filter(on_the_way).collect();
++    let mut gone = 0.0;
++    for _ in 0..2_000 {
++        let gap = front_gap(&tris, &body.moved(scale(way, gone)), most);
++        if gap < 1e-6 {
++            return Some(gone);
++        }
++        gone += gap;
++        if gone > most {
++            return None;
++        }
++    }
++    None
++}
+diff --git a/acceptance/tests/support/p07_judge.rs b/acceptance/tests/support/p07_judge.rs
+new file mode 100644
+index 0000000..c3e0606
+--- /dev/null
++++ b/acceptance/tests/support/p07_judge.rs
+@@ -0,0 +1,500 @@
++//! The pass rules for the contacts of one shape with one mesh, and the wrong models that they must refuse
++//! (`docs/spec/ACCEPTANCE.md` section 1, "N-oracle"). The engine's answer and a wrong model's go through the same
++//! rules. Nothing here comes from the engine.
++//!
++//! **The six rules.** The oracle (`ground`) looks at every triangle that the shape's centre of mass is in front of.
++//! 1. *Nothing made up.* No contact if every triangle is farther away than the pair margin.
++//! 2. *The gap.* Where the shape is apart from all of them, the least gap of the contacts is the distance.
++//! 3. *The points.* Each is on the shape and on the mesh, and its gap is the way from one to the other along the
++//!    normal.
++//! 4. *The normal.* At a point of a contact the normal is that of a triangle there, or the whole surface around the
++//!    point is behind the plane with that normal. That is what a contact with the surface is, and it is what an
++//!    inner edge of a flat floor never has with any other normal than the floor's. A contact along an edge has its
++//!    points at the ends of it, where another edge can begin: so a hair along an edge from the point counts too.
++//! 5. *Nothing left out.* The shape is moved out of all contacts of the one answer, as a solver would do it. It
++//!    is then clear of every triangle that it was in, or has less than a quarter of its depth left: moved out of two
++//!    planes at once, a tip can come over one that it was beside. Then, and where the shape is in the mesh by more
++//!    than a tenth of its thickness, it is asked again and moved again, and is clear in the end ([`led_out`]).
++//! 6. *Not too far.* If the test knows a way out, no contact asks for one that is more than three times as long. It
++//!    may be longer, because the known way leans by up to 45 degrees and need not be a normal of anything there: the
++//!    contact then has the best normal that the surface allows, which can lean by 70 degrees from that way.
++
++use super::engine::{Found, Touch};
++use super::ground::{Body, Ground, Lie, Tri, along, clear, lie};
++use crate::p03::num::*;
++use crate::p06::overlap::angle;
++use crate::p06::shapes::Placed;
++
++/// What a pass rule allows. The tests say why.
++#[derive(Clone, Copy, Debug)]
++pub struct Limits {
++    /// Of a gap or a depth: this share of it plus this length.
++    pub share: f64,
++    pub length: f64,
++    /// Of a normal, in radians.
++    pub normal: f64,
++    /// Of a contact point: how far it may be from the surface it lies on.
++    pub point: f64,
++    /// Contacts of several triangles are one if their normals are this near each other (`docs/spec/MATH.md` 7.3),
++    /// in radians: the way from the one place of a point to the other may lean by that from the normal.
++    pub merged: f64,
++    /// A face may be taken where another direction is better by less than this (`docs/spec/MATH.md` 6.4).
++    pub face_share: f64,
++    pub face_length: f64,
++}
++
++impl Limits {
++    pub fn of(&self, x: f64) -> f64 {
++        self.share * x.abs() + self.length
++    }
++
++    fn face(&self, depth: f64) -> f64 {
++        self.of(depth) + self.face_share * depth + self.face_length
++    }
++}
++
++/// What a pair was, for the counts that a test prints.
++#[derive(Clone, Copy, Debug, Default)]
++pub struct Seen {
++    /// Triangles in front that the shape is in, and that are within the margin.
++    pub meets: usize,
++    pub near: usize,
++    /// The contacts push against each other: no way leads out of all of them, and rule 5 says nothing.
++    pub stuck: bool,
++    /// After one answer it is nearly out, and has to be asked again.
++    pub again: bool,
++}
++
++/// How the shape lies to every triangle near it.
++pub struct Scene<'g> {
++    /// Every triangle near the shape, from both sides.
++    around: Vec<&'g Tri>,
++    /// Those that the centre of mass is in front of, with what the oracle says; the last says whether it is
++    /// clearly in front.
++    front: Vec<(&'g Tri, Lie, bool)>,
++    margin: f64,
++}
++
++/// A centre of mass this near a plane may be on either side of it.
++const SIDE: f64 = 1.0e-5;
++
++impl<'g> Scene<'g> {
++    pub fn new(ground: &'g Ground, body: &Body, margin: f64) -> Scene<'g> {
++        let around = ground.near(body, margin + 1e-3);
++        let front = around.iter().filter_map(|t| {
++            let height = t.flat.height(body.center);
++            if height < -SIDE || along(body, t, t.flat.normal) < -margin - 1e-3 {
++                return None;
++            }
++            Some((*t, lie(body, t), height > SIDE))
++        });
++        Scene {
++            front: front.collect(),
++            around,
++            margin,
++        }
++    }
++
++    /// The least distance of the triangles that must give a contact, and of all; 0 if it meets one.
++    ///
++    /// A triangle must if the centre of mass is clearly in front of it and the way to its nearest point is a
++    /// possible normal there. The nearest one of all has such a way, unless it leads into a triangle that is
++    /// seen from behind only.
++    pub fn gaps(&self, normal: f64) -> (f64, f64) {
++        let gap = |how: &Lie| match how {
++            Lie::Apart(gap, ..) => *gap,
++            Lie::Meets(..) => 0.0,
++        };
++        let any = self
++            .front
++            .iter()
++            .map(|(_, how, _)| gap(how))
++            .fold(f64::INFINITY, f64::min);
++        let mut sure: Vec<&Lie> = self.front.iter().filter(|f| f.2).map(|f| &f.1).collect();
++        sure.sort_by(|a, b| gap(a).total_cmp(&gap(b)));
++        let must = |how: &&&Lie| match how {
++            // Nearer than this, the rounding of an `f64` at 20 m turns the way by more than a thousandth.
++            Lie::Apart(gap, on_tri, on_shape) if *gap > 1e-11 => {
++                let way = scale(sub(*on_shape, *on_tri), 1.0 / gap);
++                normal_is_off(&self.around, *on_tri, way) <= normal
++            }
++            _ => true,
++        };
++        (
++            sure.iter().find(must).map_or(f64::INFINITY, |how| gap(how)),
++            any,
++        )
++    }
++
++    pub fn meets(&self) -> impl Iterator<Item = (&'g Tri, f64)> + '_ {
++        self.front.iter().filter_map(|(t, how, sure)| match how {
++            Lie::Meets(depth, _) if *sure => Some((*t, *depth)),
++            _ => None,
++        })
++    }
++}
++
++/// What the test knows of a place that it made.
++#[derive(Clone, Copy, Debug)]
++pub struct Known {
++    /// A length by which the shape can be moved out of the whole mesh.
++    pub way_out: Option<f64>,
++    /// Whether it is so deep that one answer need not lead out of the mesh.
++    pub deep: bool,
++}
++
++/// `Err` says what is wrong.
++pub fn judge(
++    scene: &Scene,
++    body: &Body,
++    found: &[Found],
++    limits: &Limits,
++    known: Known,
++) -> Result<Seen, String> {
++    let (sure, any) = scene.gaps(limits.normal);
++    let margin = scene.margin;
++    let mut seen = Seen {
++        near: scene.front.len(),
++        meets: scene.meets().count(),
++        stuck: false,
++        again: false,
++    };
++    if any > margin + limits.of(margin) && !found.is_empty() {
++        return Err(format!(
++            "rule 1: contacts, and the nearest triangle is {any} away"
++        ));
++    }
++    let least = found.iter().map(Found::gap).fold(f64::INFINITY, f64::min);
++    if sure < margin - limits.of(margin) {
++        if found.is_empty() {
++            return Err(format!(
++                "rule 2: no contact, and the nearest triangle is {sure} away"
++            ));
++        }
++        if any > 0.0
++            && !(least >= any - limits.of(any)
++                && least <= sure + limits.of(sure) + limits.face_length)
++        {
++            return Err(format!(
++                "rule 2: the least gap is {least}, the oracle says {sure}"
++            ));
++        }
++        if sure == 0.0 && any == 0.0 && !within(least, limits.of(0.0) + limits.face_length) {
++            return Err(format!(
++                "rule 2: the least gap is {least}, and the shape is in the mesh"
++            ));
++        }
++    }
++    for contact in found {
++        points_are_right(scene, body, contact, margin, limits)?;
++        normal_is_right(scene, contact, limits)?;
++        if let Some(way) = known.way_out
++            && !within(
++                -contact.gap(),
++                3.0 * way.max(0.0) + limits.face(way.max(0.0)),
++            )
++        {
++            return Err(format!(
++                "rule 6: a contact {} deep, and {way} is a way out: {contact:?}",
++                -contact.gap()
++            ));
++        }
++    }
++    if known.deep {
++        return Ok(seen);
++    }
++    let Some(way) = way_out_of(found) else {
++        seen.stuck = true;
++        return Ok(seen);
++    };
++    let out = body.moved(way);
++    let normals: Vec<V3> = found.iter().map(|c| c.normal).collect();
++    let deepest = (-least).max(0.0);
++    for (tri, depth) in scene.meets() {
++        if !clear(&out, tri, &normals, limits.face(deepest)) {
++            if matches!(lie(&out, tri), Lie::Meets(rest, _) if rest < 0.25 * depth) {
++                seen.again = true;
++                continue;
++            }
++            return Err(format!(
++                "rule 5: moved by {way:?} out of all contacts, the shape is still in triangle {}, in which it was \
++                 {depth} deep: {:?}",
++                tri.number,
++                lie(&out, tri)
++            ));
++        }
++    }
++    Ok(seen)
++}
++
++fn points_are_right(
++    scene: &Scene,
++    body: &Body,
++    contact: &Found,
++    margin: f64,
++    limits: &Limits,
++) -> Result<(), String> {
++    if !within((norm(contact.normal) - 1.0).abs(), 1e-6) {
++        return Err(format!(
++            "rule 3: the normal is not of unit length: {contact:?}"
++        ));
++    }
++    if contact.points.is_empty() {
++        return Err("rule 3: a contact without a point".into());
++    }
++    for p in &contact.points {
++        let off = [
++            Ground::off(&scene.around, p.on_mesh),
++            body.to_surface(p.on_shape),
++        ];
++        if !off.iter().all(|off| within(*off, limits.point)) {
++            return Err(format!(
++                "rule 3: {p:?} is {off:?} off the mesh and the shape"
++            ));
++        }
++        let way = sub(
++            sub(p.on_shape, p.on_mesh),
++            scale(contact.normal, p.separation),
++        );
++        if !within(norm(way), limits.point + limits.merged * p.separation.abs()) {
++            return Err(format!(
++                "rule 3: {p:?} has a gap that is not the way along {:?}",
++                contact.normal
++            ));
++        }
++        if !within(p.separation, margin + limits.of(margin)) {
++            return Err(format!("rule 3: {p:?} is beyond the margin"));
++        }
++    }
++    Ok(())
++}
++
++/// How far a normal is from right at a point of the mesh, in radians: from the normal of the nearest triangle
++/// that has it, or by how much the surface around the point rises over the plane.
++pub fn normal_is_off(around: &[&Tri], at: V3, n: V3) -> f64 {
++    /// Triangles this near are at the point: a few steps of an `f32` at 20 m.
++    const AT: f64 = 1.0e-5;
++    let (mut from_a_face, mut rise) = (f64::INFINITY, 0.0f64);
++    for t in around {
++        let nearest = t.flat.closest(at);
++        if norm(sub(nearest, at)) > AT {
++            continue;
++        }
++        from_a_face = from_a_face.min(angle(t.flat.normal, n));
++        for c in &t.flat.corners {
++            let w = sub(*c, nearest);
++            let long = norm(w);
++            if long > 10.0 * AT {
++                rise = rise.max(((dot(n, w) - 0.2 * AT) / long).clamp(-1.0, 1.0).asin());
++            }
++        }
++    }
++    from_a_face.min(rise)
++}
++
++fn normal_is_right(scene: &Scene, contact: &Found, limits: &Limits) -> Result<(), String> {
++    let beside = |at: V3| -> Vec<V3> {
++        let here = scene
++            .around
++            .iter()
++            .filter(|t| norm(sub(t.flat.closest(at), at)) <= 1e-5);
++        here.flat_map(|t| t.flat.corners.iter().map(|c| sub(*c, at)))
++            .filter(|way| norm(*way) > 1e-3)
++            .map(|way| add(at, scale(way, 1e-4 / norm(way))))
++            .collect()
++    };
++    // The choice of four points can leave out the deepest one for one that is up to 0.1 mm less deep
++    // (`docs/spec/MATH.md` 6.6): so the nearest place of the triangle that the contact names is looked at as well.
++    let named = scene
++        .front
++        .iter()
++        .find(|(t, ..)| t.number == contact.triangle);
++    let nearest: Vec<V3> = match named {
++        Some((_, Lie::Apart(_, on_tri, _), _)) => vec![*on_tri],
++        Some((t, Lie::Meets(depth, n), _)) if *depth <= 1e-4 => {
++            let height = |c: &V3| dot(*c, *n);
++            let top = t
++                .flat
++                .corners
++                .iter()
++                .map(height)
++                .fold(f64::NEG_INFINITY, f64::max);
++            t.flat
++                .corners
++                .iter()
++                .filter(|c| height(c) > top - 1e-6)
++                .copied()
++                .collect()
++        }
++        _ => Vec::new(),
++    };
++    let mut off = f64::INFINITY;
++    for at in contact.points.iter().map(|p| p.on_mesh).chain(nearest) {
++        off = off.min(normal_is_off(&scene.around, at, contact.normal));
++        if off > limits.normal {
++            let hairs = beside(at).into_iter();
++            off = hairs
++                .map(|at| normal_is_off(&scene.around, at, contact.normal))
++                .fold(off, f64::min);
++        }
++    }
++    // All points can be those of triangles that were merged with the one that gave the normal.
++    if !within(off, limits.normal + limits.merged) {
++        return Err(format!(
++            "rule 4: the normal is no normal of the surface there, by {:.2} degrees: {contact:?}",
++            off.to_degrees()
++        ));
++    }
++    Ok(())
++}
++
++/// The rules for a shape that was pushed `by` into the mesh along a known way, with [`led_out`] if it is deep.
++/// Gives what was seen, and the rounds.
++pub fn judge_pushed(
++    ground: &Ground,
++    scene: &Scene,
++    (placed, by): (&Placed, f64),
++    found: &[Found],
++    limits: &Limits,
++    ask: impl FnMut(&Placed) -> Vec<Found>,
++) -> Result<(Seen, usize), String> {
++    /// How often a shape may be asked and moved until it is out, if it is deep and if it is not. A tip between two
++    /// steps slides out by a part of the way each time.
++    const ROUNDS: [usize; 2] = [100, 10];
++    let body = Body::new(placed);
++    let deep = by > 0.1 * body.thickness();
++    let known = Known {
++        // Farther in, the best way out can be another one than the way it came.
++        way_out: (!deep && by <= 5e-3).then_some(by + 1e-6),
++        deep,
++    };
++    let seen = judge(scene, &body, found, limits, known)?;
++    let rounds = if known.deep || seen.again {
++        led_out(ground, placed, limits, ROUNDS[usize::from(!deep)], ask)?
++    } else {
++        0
++    };
++    Ok((seen, rounds))
++}
++
++/// Rule 5 for a shape that is deep in the mesh: it is asked and moved out of its contacts, again and again, and
++/// after at most `rounds` it is in no triangle by more than the rule for a contact allows. `ask` gives the contacts of
++/// the shape at a place.
++pub fn led_out(
++    ground: &Ground,
++    start: &Placed,
++    limits: &Limits,
++    rounds: usize,
++    mut ask: impl FnMut(&Placed) -> Vec<Found>,
++) -> Result<usize, String> {
++    let mut at = start.clone();
++    let mut last = String::new();
++    for round in 0..rounds {
++        let body = Body::new(&at);
++        let scene = Scene::new(ground, &body, 0.0);
++        let still = scene.meets().map(|(_, depth)| depth).fold(0.0, f64::max);
++        if still <= limits.face(0.0) {
++            return Ok(round);
++        }
++        let found = ask(&at);
++        let deep = scene.meets().filter(|(_, depth)| *depth > limits.face(0.0));
++        last = deep
++            .map(|(t, depth)| format!(" {} by {depth}", t.number))
++            .collect();
++        if found.is_empty() {
++            return Err(format!(
++                "rule 5: round {round}: {still} deep in a triangle, and no contact"
++            ));
++        }
++        let Some(way) = way_out_of(&found) else {
++            return Ok(round);
++        };
++        at = Placed::new(at.shape.clone(), add(at.pos, way), q4_of(at.rot32));
++    }
++    Err(format!(
++        "rule 5: still in the mesh after {rounds} rounds, now at {:?}, in the triangles{last}",
++        at.pos
++    ))
++}
++
++/// The way out of all contacts together: one after the other, again and again, until none is left. `None` if
++/// they push against each other.
++fn way_out_of(found: &[Found]) -> Option<V3> {
++    let mut way = [0.0; 3];
++    for _ in 0..500 {
++        let mut worst: f64 = 0.0;
++        for contact in found {
++            let rest = -contact.gap() - dot(way, contact.normal);
++            if rest > 0.0 {
++                way = add(way, scale(contact.normal, rest));
++                worst = worst.max(rest);
++            }
++        }
++        if worst < 1e-7 {
++            return Some(way);
++        }
++    }
++    None
++}
++
++// ---------------------------------------------------------------- wrong models
++
++/// The contact of the shape with one triangle for itself: a right answer to a question that nobody asked.
++fn alone(body: &Body, tri: &Tri, how: Lie, margin: f64) -> Option<Found> {
++    let touch = |on_mesh: V3, on_shape: V3, separation: f64| Touch {
++        on_mesh,
++        on_shape,
++        separation,
++        name: (0, 0),
++    };
++    let (normal, point) = match how {
++        Lie::Apart(gap, ..) if gap > margin => return None,
++        Lie::Apart(gap, on_mesh, on_shape) => (
++            scale(sub(on_shape, on_mesh), 1.0 / gap),
++            touch(on_mesh, on_shape, gap),
++        ),
++        Lie::Meets(depth, n) => {
++            // Moved out by a hair more, the two have one closest point each.
++            let by = depth + 1e-7;
++            let Lie::Apart(rest, on_mesh, on_shape) = lie(&body.moved(scale(n, by)), tri) else {
++                return None;
++            };
++            let on_shape = sub(on_shape, scale(n, by));
++            (n, touch(on_mesh, on_shape, rest - by))
++        }
++    };
++    Some(Found {
++        child: tri.number,
++        triangle: tri.number,
++        normal,
++        points: vec![point],
++    })
++}
++
++/// Every triangle for itself: no edge rule.
++pub fn every_triangle(scene: &Scene, body: &Body) -> Vec<Found> {
++    let all = scene.front.iter();
++    all.filter_map(|(t, how, _)| alone(body, t, *how, scene.margin))
++        .collect()
++}
++
++/// Only the triangle that is nearest to the centre of the shape.
++pub fn nearest_triangle(scene: &Scene, body: &Body) -> Vec<Found> {
++    let far = |t: &Tri| norm(sub(t.flat.closest(body.center), body.center));
++    let nearest = scene
++        .front
++        .iter()
++        .min_by(|a, b| far(a.0).total_cmp(&far(b.0)));
++    let nearest = nearest.and_then(|(t, how, _)| alone(body, t, *how, scene.margin));
++    nearest.into_iter().collect()
++}
++
++/// An edge rule that takes away every contact that does not point along its triangle's normal.
++pub fn faces_only(scene: &Scene, body: &Body) -> Vec<Found> {
++    let mut all = every_triangle(scene, body);
++    all.retain(|c| {
++        let own = scene.front.iter().find(|(t, ..)| t.number == c.triangle);
++        own.is_some_and(|(t, ..)| angle(t.flat.normal, c.normal) < 1e-3)
++    });
++    all
++}
+diff --git a/acceptance/tests/support/p07_place.rs b/acceptance/tests/support/p07_place.rs
+new file mode 100644
+index 0000000..a588401
+--- /dev/null
++++ b/acceptance/tests/support/p07_place.rs
+@@ -0,0 +1,117 @@
++//! Places of a shape at a mesh for the Phase 7 tests: it comes through the air to a random spot of the mesh,
++//! touches it, and is pushed on by a known length. So the test knows a way out of the mesh. The times of
++//! contact are the oracle's; nothing here comes from the engine.
++
++use super::ground::{Body, Ground, first_touch, from_behind, is_in, is_near, is_outside};
++use crate::p03::num::*;
++use crate::p03::rng::Rng;
++use crate::p06::shapes::{Form, Kind, Placed, SMALLEST, onto, shape_of};
++
++/// What a shape is thrown at.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Aim {
++    /// A random point of a random triangle.
++    Face,
++    /// A random point of an edge of it, which is where the edge rule has to say something.
++    Edge,
++}
++
++#[derive(Clone, Debug)]
++pub struct Thrown {
++    pub placed: Placed,
++    /// The way it came; unit length.
++    pub way: V3,
++    /// How far it went on after its first touch; below zero, how far before it the shape is.
++    pub by: f64,
++}
++
++/// How far a shape is pushed on: one in four each stays apart, just touches, is a little in the mesh, and is
++/// deep in it.
++fn push(rng: &mut Rng, index: usize, size: f64) -> f64 {
++    match index % 4 {
++        0 => -rng.range(0.0, 0.03),
++        1 => rng.range(-1e-6, 1e-6),
++        2 => rng.log_range(1e-5, (0.02 * size).clamp(2e-5, 5e-3)),
++        _ => rng.range(0.02, 0.5) * size,
++    }
++}
++
++/// `None` if the draw is of no use; the caller draws again. `sizes` are the smallest and the largest shape.
++pub fn throw(
++    rng: &mut Rng,
++    ground: &Ground,
++    (kind, aim): (Kind, Aim),
++    sizes: (f64, f64),
++    index: usize,
++) -> Option<Thrown> {
++    let form = [Form::Plain, Form::Plain, Form::Needle, Form::Plate][rng.int(0, 3) as usize];
++    let size = rng.log_range(sizes.0.max(SMALLEST).min(sizes.1), sizes.1);
++    let shape = shape_of(rng, kind, size, form);
++    let tri = &ground.tris[rng.int(0, ground.tris.len() as i64 - 1) as usize].flat;
++    let (s, t) = (rng.unit(), rng.unit());
++    let (s, t) = match aim {
++        Aim::Edge => (s, 0.0),
++        Aim::Face if s + t > 1.0 => (1.0 - s, 1.0 - t),
++        Aim::Face => (s, t),
++    };
++    let first = rng.int(0, 2) as usize;
++    let [a, b, c] = [0, 1, 2].map(|k| tri.corners[(first + k) % 3]);
++    let to = add(a, add(scale(sub(b, a), s), scale(sub(c, a), t)));
++    // Down on the face, or from the side.
++    let lean = rng.range(0.0, 1.0) * f64::from(rng.int(0, 1) as i32);
++    let way = unit(add(scale(tri.normal, -1.0), scale(rng.unit_vec(), lean)));
++    // One in three lies flat on the triangle.
++    let rot = if rng.int(0, 2) == 0 {
++        let up = match shape.poly() {
++            Some(poly) => poly.faces[rng.int(0, poly.faces.len() as i64 - 1) as usize].normal,
++            None => [1.0, 0.0, 0.0],
++        };
++        let spin = qexp(scale(tri.normal, rng.range(0.0, 6.3)));
++        qmul(spin, onto(up, scale(tri.normal, -1.0)))
++    } else {
++        rng.quat()
++    };
++    let start = Placed::new(shape, to, rot);
++    let (middle, radius) = start.ball();
++    let away = 1.1 * radius + rng.range(0.0, 0.5);
++    let from = add(add(to, sub(to, middle)), scale(way, -away));
++    let start = Placed::new(start.shape, from, rot);
++    let body = Body::new(&start);
++    // It comes from the side from which the mesh is seen, and never through a wall.
++    if is_near(ground, &body, 1e-3) || !is_outside(ground, body.center) {
++        return None;
++    }
++    let touch = first_touch(ground, &body, way, 2.0 * away)?;
++    let by = push(rng, index, size);
++    // Never so deep that the centre of mass is behind the mesh: from there it is not seen.
++    let seen = |by: f64| is_outside(ground, body.moved(scale(way, touch + by)).center);
++    let by = [by, 0.5 * by, 0.25 * by].into_iter().find(|by| seen(*by))?;
++    // A triangle is no wall from behind: a shape that came into one from there is not `by` deep in it.
++    let there = body.moved(scale(way, touch - 1e-3));
++    let end = body.moved(scale(way, touch + by));
++    if from_behind(ground, &there, &end) || by <= -1e-6 && is_in(ground, &end) {
++        return None;
++    }
++    let at = add(start.pos, scale(way, touch + by));
++    Some(Thrown {
++        placed: Placed::new(start.shape, at, rot),
++        way,
++        by,
++    })
++}
++
++/// Draws until there is a place.
++pub fn thrown(
++    rng: &mut Rng,
++    ground: &Ground,
++    what: (Kind, Aim),
++    sizes: (f64, f64),
++    index: usize,
++) -> Thrown {
++    for _ in 0..1_000 {
++        if let Some(found) = throw(rng, ground, what, sizes, index) {
++            return found;
++        }
++    }
++    panic!("the generator finds no place for {what:?}");
++}
+diff --git a/acceptance/tests/support/p07_engine.rs b/acceptance/tests/support/p07_engine.rs
+new file mode 100644
+index 0000000..e0a8ff4
+--- /dev/null
++++ b/acceptance/tests/support/p07_engine.rs
+@@ -0,0 +1,223 @@
++//! Calls into the engine for the Phase 7 tests, and nothing else: it turns the oracles' meshes and shapes into
++//! the engine's, and the engine's answers into `f64` in world axes. It computes no expected value.
++
++use super::ground::Ground;
++use super::soup::Soup;
++use crate::p03::num::*;
++use crate::p06::engine::{Pair, points, v3, vec3};
++use crate::p06::shapes::{Kind, Placed};
++use phys_collision::{
++    Contact, ContactPoint, Frame, Geometry, HullAsset, LimitHits, MeshAsset, MeshContact, MeshRoom,
++    PairError, Posed, mesh_contacts,
++};
++use phys_math::{Quat, Vec3};
++
++/// Triangles that the room of a test is made for. The largest shape on the finest mesh of these tests meets
++/// about as many.
++const ROOM: u32 = 40_000;
++
++/// One contact point, in the world.
++#[derive(Clone, Copy, Debug)]
++pub struct Touch {
++    pub on_mesh: V3,
++    pub on_shape: V3,
++    pub separation: f64,
++    /// The name of the point.
++    pub name: (u32, u32),
++}
++
++/// One contact of a shape with a mesh. The normal goes from the mesh to the shape.
++#[derive(Clone, Debug)]
++pub struct Found {
++    pub child: u32,
++    /// The number, in the list that the engine got, of the triangle with the deepest point.
++    pub triangle: u32,
++    pub normal: V3,
++    pub points: Vec<Touch>,
++}
++
++impl Found {
++    /// The least gap of the points; below zero, the depth.
++    pub fn gap(&self) -> f64 {
++        let all = self.points.iter().map(|p| p.separation);
++        all.fold(f64::INFINITY, f64::min)
++    }
++
++    pub fn deepest(&self) -> Touch {
++        let by_depth = |a: &&Touch, b: &&Touch| a.separation.total_cmp(&b.separation);
++        *self
++            .points
++            .iter()
++            .min_by(by_depth)
++            .expect("a contact has a point")
++    }
++}
++
++pub fn asset(soup: &Soup) -> MeshAsset {
++    let points: Vec<Vec3> = soup.points.iter().map(|p| vec3(*p)).collect();
++    MeshAsset::build(&points, &soup.triangles).expect("a mesh of the generator")
++}
++
++/// The shapes of a test as the engine takes them: hulls are built once.
++pub struct Solids {
++    shapes: Vec<Placed>,
++    hulls: Vec<HullAsset>,
++}
++
++fn quat([x, y, z, w]: [f32; 4]) -> Quat {
++    Quat { x, y, z, w }
++}
++
++impl Solids {
++    pub fn of(placed: &Placed) -> Solids {
++        let hulls = if placed.shape.kind == Kind::Hull {
++            let points: Vec<Vec3> = placed.shape.points.iter().map(|p| vec3(*p)).collect();
++            vec![HullAsset::build(&points).expect("the generator makes valid hulls")]
++        } else {
++            Vec::new()
++        };
++        Solids {
++            shapes: vec![placed.clone()],
++            hulls,
++        }
++    }
++
++    pub fn posed(&self, at: &Placed) -> Posed {
++        let s = self.shapes[0].shape.size;
++        Posed {
++            geometry: match at.shape.kind {
++                Kind::Sphere => Geometry::Sphere { radius: s[0] },
++                Kind::Box => Geometry::Box {
++                    half_extents: vec3(s),
++                },
++                Kind::Capsule => Geometry::Capsule {
++                    half_height: s[0],
++                    radius: s[1],
++                },
++                Kind::Hull => Geometry::Hull { slot: 0 },
++            },
++            frame: Frame::new(vec3(at.pos32), quat(at.rot32)),
++        }
++    }
++
++    pub fn hulls(&self) -> &[HullAsset] {
++        &self.hulls
++    }
++}
++
++/// What a caller of the engine keeps between two calls.
++pub struct Desk {
++    pub room: MeshRoom,
++    pub hits: LimitHits,
++    out: Vec<MeshContact>,
++}
++
++impl Desk {
++    pub fn new() -> Desk {
++        Desk {
++            room: MeshRoom::new(ROOM).expect("room for the triangles of one pair"),
++            hits: LimitHits::default(),
++            out: vec![MeshContact::NONE; 4_096],
++        }
++    }
++
++    /// Every contact of a shape with a mesh.
++    pub fn ask(
++        &mut self,
++        mesh: &MeshAsset,
++        ground: &Ground,
++        solids: &Solids,
++        at: &Placed,
++        margin: f64,
++    ) -> Vec<Found> {
++        let raw = self.raw(mesh, ground, solids, at, margin);
++        let raw = raw.unwrap_or_else(|e| panic!("the contacts of a good pair are refused: {e:?}"));
++        raw.iter().map(|c| found(c, ground, at)).collect()
++    }
++
++    pub fn raw(
++        &mut self,
++        mesh: &MeshAsset,
++        ground: &Ground,
++        solids: &Solids,
++        at: &Placed,
++        margin: f64,
++    ) -> Result<Vec<MeshContact>, PairError> {
++        let frame = Frame::new(vec3(ground.pos32), quat(ground.rot32));
++        let count = mesh_contacts(
++            mesh,
++            &frame,
++            &solids.posed(at),
++            margin,
++            solids.hulls(),
++            &mut self.room,
++            &mut self.hits,
++            &mut self.out,
++        )?;
++        assert!(count <= self.out.len(), "{count} contacts of one pair");
++        let all = self.out[..count].to_vec();
++        // The child is a part of the key of a contact, and the order of the answer.
++        for two in all.windows(2) {
++            assert!(
++                two[0].child < two[1].child,
++                "the children {} and {} follow each other",
++                two[0].child,
++                two[1].child
++            );
++        }
++        all.iter().for_each(|c| names_differ(&c.contact));
++        Ok(all)
++    }
++}
++
++/// The engine's contact of a shape with one convex box, as the contacts with a mesh are given; the box is first.
++pub fn on_a_box(slab: &Placed, at: &Placed, margin: f64) -> Option<Found> {
++    let contact = Pair::new(slab, at).contact(margin, &mut LimitHits::default());
++    let points = points(&contact, slab, at);
++    (!points.is_empty()).then(|| Found {
++        child: 0,
++        triangle: 0,
++        normal: v3(contact.normal),
++        points: points
++            .iter()
++            .map(|p| Touch {
++                on_mesh: p.on_a,
++                on_shape: p.on_b,
++                separation: p.separation,
++                name: (p.feature, 0),
++            })
++            .collect(),
++    })
++}
++
++/// Panics if two points of one contact have the same name: Phase 8 finds the impulse of a point by it.
++pub fn names_differ(contact: &Contact) {
++    let points = &contact.points[..contact.count as usize];
++    for (k, p) in points.iter().enumerate() {
++        let same = |q: &ContactPoint| (q.feature, q.part) == (p.feature, p.part);
++        assert!(
++            !points[..k].iter().any(same),
++            "two points have one name: {contact:?}"
++        );
++    }
++}
++
++/// A contact in the world. Panics if it says it has no point or more than four.
++fn found(c: &MeshContact, ground: &Ground, at: &Placed) -> Found {
++    let count = c.contact.count as usize;
++    assert!((1..=4).contains(&count), "a contact with {count} points");
++    Found {
++        child: c.child,
++        triangle: c.triangle,
++        normal: v3(c.contact.normal),
++        points: c.contact.points[..count]
++            .iter()
++            .map(|p| Touch {
++                on_mesh: ground.to_world(v3(p.on_a)),
++                on_shape: at.to_world(v3(p.on_b)),
++                separation: f64::from(p.separation),
++                name: (p.feature, p.part),
++            })
++            .collect(),
++    }
++}

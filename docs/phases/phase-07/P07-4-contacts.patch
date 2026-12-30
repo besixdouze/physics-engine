@@ -1,0 +1,1671 @@
+P07-4-contacts.patch: the contacts of a shape with a mesh (Phase 7 plan run, 2026-12-30). The fourth of six patches. NONE
+IS APPLIED.
+
+WHAT IT CHANGES (all new, in acceptance/tests/)
+  p07_mesh.rs       AT-07-01 (G7.1): every kind of shape on every kind of mesh, against the oracle
+  p07_seams.rs      AT-07-06 (G7.2, the contacts only; D-064, point 4): flat seams are one floor, and at ridges, valleys,
+                    stairs, corners and borders the contact that is needed is there
+  p07_bad_mesh.rs   AT-07-07: what is wrong with a mesh is told, and what no mesh can be is refused
+
+HOW TO APPLY, after the review: all six together (docs/phases/phase-07/PLAN.md 0.3).
+
+diff --git a/acceptance/tests/p07_mesh.rs b/acceptance/tests/p07_mesh.rs
+new file mode 100644
+index 0000000..7c75e90
+--- /dev/null
++++ b/acceptance/tests/p07_mesh.rs
+@@ -0,0 +1,204 @@
++//! AT-07-01 (gate item G7.1; `docs/spec/ACCEPTANCE.md`, Phase 7): the contacts of every kind of shape with
++//! meshes of 2 to 20,000 triangles against an oracle that looks at every triangle.
++//!
++//! The functions are called directly; nothing is stepped.
++
++#[path = "support/p03.rs"]
++mod p03;
++#[path = "support/p06.rs"]
++mod p06;
++#[path = "support/p07.rs"]
++mod p07;
++
++use p03::num::*;
++use p03::rng::{Rng, seeds};
++use p06::on_all_processors;
++use p06::shapes::*;
++use p07::engine::{Desk, Solids, asset};
++use p07::ground::{Body, Ground};
++use p07::judge::{Limits, Scene, judge_pushed, nearest_triangle};
++use p07::place::{Aim, Thrown, thrown};
++use p07::soup::{self, Soup};
++use phys_collision::SPECULATIVE_MARGIN;
++
++/// AT-06-01, for every number that it names: "distance and depth within 1e-4 relative + 2e-5 m". Reason: `f32`
++/// against `f64` at these sizes.
++const LIMITS: Limits = Limits {
++    share: 1.0e-4,
++    length: 2.0e-5,
++    normal: 0.5 * std::f64::consts::PI / 180.0,
++    point: 1.0e-4,
++    merged: 1.0 * std::f64::consts::PI / 180.0,
++    face_share: 0.05,
++    face_length: 1.0e-4,
++};
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Level {
++    Flat,
++    Ramp,
++    Stairs,
++    Room,
++    Terrain,
++}
++
++const LEVELS: [Level; 5] = [
++    Level::Flat,
++    Level::Ramp,
++    Level::Stairs,
++    Level::Room,
++    Level::Terrain,
++];
++
++/// Meshes of one level for each seed, and places of every kind of shape on each.
++const MESHES: usize = 10;
++const PLACES: usize = 8;
++
++/// A mesh of the level, and the largest shape that has room in it.
++fn level(rng: &mut Rng, level: Level, index: usize) -> (Soup, f64) {
++    // The first two are the ends of both ranges: 2 triangles of 5 m, 20,000 of 5 cm.
++    let side = match index {
++        0 => 5.0,
++        1 => 0.05,
++        _ => rng.log_range(0.05, 5.0),
++    };
++    let squares = match index {
++        0 => 1,
++        1 => 10_000,
++        _ => rng.log_int(1, 10_000),
++    };
++    let n = (squares as f64).sqrt().round() as i32;
++    let cube = soup::cubes(side);
++    match level {
++        Level::Flat | Level::Ramp => {
++            let long = rng.int(1, 3) as i32;
++            let floor = soup::floor(rng, ((n / long).max(1), n * long), side, 0.2);
++            if level == Level::Flat {
++                return (floor, LARGEST);
++            }
++            let turn = qexp([0.0, 0.0, rng.range(0.1, 1.2)]);
++            (floor.baked(turn, scale(rng.unit_vec(), 3.0)), LARGEST)
++        }
++        Level::Stairs => {
++            let sizes = (rng.int(1, 3) as i32, rng.int(1, 3) as i32, (n / 2).max(1));
++            let steps = (squares as i32 / (sizes.2 * (sizes.0 + sizes.1))).clamp(1, 40);
++            (soup::stairs(rng, steps, sizes, &cube), LARGEST)
++        }
++        Level::Room => {
++            let n = (n / 3).clamp(2, 40);
++            let sizes = (n, (n / 2).max(2), n);
++            let door = (n / 4).max(1);
++            let room = soup::room(rng, sizes, (door, n), &cube);
++            (room, LARGEST.min(0.6 * side * f64::from(door)))
++        }
++        Level::Terrain => {
++            let lean = rng.log_range(0.05, 1.0);
++            (soup::hills(rng, (n, n), side, lean), LARGEST)
++        }
++    }
++}
++
++#[derive(Clone, Copy, Debug, Default)]
++struct Tally {
++    pairs: usize,
++    meets: usize,
++    most: usize,
++    stuck: usize,
++    /// The most rounds that a shape deep in the mesh needed until it was out.
++    rounds: usize,
++    contacts: usize,
++    nearest_refused: usize,
++}
++
++#[test]
++fn at_07_01_every_shape_on_every_mesh_against_the_oracle() {
++    let mut jobs = Vec::new();
++    for seed in seeds() {
++        for (l, level) in LEVELS.into_iter().enumerate() {
++            jobs.extend((0..MESHES).map(|k| (seed, l, level, k)));
++        }
++    }
++    let found = on_all_processors(jobs.len(), |k| {
++        let (seed, l, kind_of_level, index) = jobs[k];
++        let mut rng = Rng::new(seed, 0x0701 << 16 | (l as u64) << 8 | index as u64);
++        let (soup, most) = level(&mut rng, kind_of_level, index);
++        let mesh = asset(&soup);
++        let ground = Ground::new(&soup, scale(rng.unit_vec(), 10.0), rng.quat());
++        let mut desk = Desk::new();
++        let mut tally = Tally::default();
++        let mut bad = Vec::new();
++        for (kind, number) in KINDS.iter().flat_map(|k| (0..PLACES).map(move |p| (*k, p))) {
++            let Thrown { placed, way, by } = thrown(
++                &mut rng,
++                &ground,
++                (kind, Aim::Face),
++                (SMALLEST, most),
++                number,
++            );
++            let body = Body::new(&placed);
++            let scene = Scene::new(&ground, &body, SPECULATIVE_MARGIN);
++            let solids = Solids::of(&placed);
++            let answer = desk.ask(&mesh, &ground, &solids, &placed, SPECULATIVE_MARGIN);
++            tally.pairs += 1;
++            tally.contacts += answer.len();
++            let ask = |at: &Placed| desk.ask(&mesh, &ground, &solids, at, 0.0);
++            match judge_pushed(&ground, &scene, (&placed, by), &answer, &LIMITS, ask) {
++                Ok((seen, rounds)) => {
++                    tally.meets += usize::from(seen.meets > 0);
++                    tally.most = tally.most.max(seen.near);
++                    tally.stuck += usize::from(seen.stuck);
++                    tally.rounds = tally.rounds.max(rounds);
++                }
++                Err(wrong) => bad.push(format!(
++                    "seed {seed:#x}, {kind_of_level:?} {index} ({} triangles), {kind:?}, place {number}, pushed \
++                     {by} along {way:?}, size {:?}: {wrong}",
++                    soup.triangles.len(),
++                    placed.shape.size
++                )),
++            }
++            // The negative check: the same rules, and the contact with the triangle nearest to the centre only.
++            let model = nearest_triangle(&scene, &body);
++            let ask = |at: &Placed| {
++                let body = Body::new(at);
++                nearest_triangle(&Scene::new(&ground, &body, 0.0), &body)
++            };
++            let judged = judge_pushed(&ground, &scene, (&placed, by), &model, &LIMITS, ask);
++            tally.nearest_refused += usize::from(judged.is_err());
++        }
++        (tally, bad)
++    });
++    for level in LEVELS {
++        let mut t = Tally::default();
++        let mut bad = 0;
++        for (_, (one, b)) in jobs.iter().zip(&found).filter(|(j, _)| j.2 == level) {
++            t.pairs += one.pairs;
++            t.meets += one.meets;
++            t.most = t.most.max(one.most);
++            t.stuck += one.stuck;
++            t.rounds = t.rounds.max(one.rounds);
++            t.contacts += one.contacts;
++            t.nearest_refused += one.nearest_refused;
++            bad += b.len();
++        }
++        println!("AT-07-01, {level:?}: {t:?}, bad {bad}");
++        // On one flat plane every triangle gives the same plane, and still its own points only.
++        assert!(
++            t.nearest_refused * 20 > t.pairs,
++            "only the nearest triangle passes on {level:?}: the test does not see it"
++        );
++        assert!(
++            t.meets * 3 > t.pairs,
++            "too few shapes are in the mesh: {t:?}"
++        );
++    }
++    let bad: Vec<&String> = found.iter().flat_map(|(_, bad)| bad).collect();
++    for one in bad.iter().take(12) {
++        println!("{one}");
++    }
++    assert!(
++        bad.is_empty(),
++        "{} contacts are wrong; the first: {}",
++        bad.len(),
++        bad[0]
++    );
++}
+diff --git a/acceptance/tests/p07_seams.rs b/acceptance/tests/p07_seams.rs
+new file mode 100644
+index 0000000..44f1125
+--- /dev/null
++++ b/acceptance/tests/p07_seams.rs
+@@ -0,0 +1,674 @@
++//! AT-07-06 (gate items G7.2, the contacts only, and G7.1; `docs/spec/ACCEPTANCE.md`, Phase 7): contacts at the
++//! seams between triangles. A floor of many triangles is one floor, and at a real ridge, valley, stair, corner
++//! or border the contact that a body needs is there.
++//!
++//! The functions are called directly; nothing is stepped. AT-07-02 judges the motion, in Phase 8.
++
++#[path = "support/p03.rs"]
++mod p03;
++#[path = "support/p06.rs"]
++mod p06;
++#[path = "support/p07.rs"]
++mod p07;
++
++use p03::num::*;
++use p03::rng::{Rng, seeds};
++use p06::on_all_processors;
++use p06::region::{face_along, hull_area, region};
++use p06::shapes::*;
++use p07::engine::{Desk, Found, Solids, asset, on_a_box};
++use p07::ground::{Body, Ground};
++use p07::judge::{Limits, Scene, every_triangle, faces_only, judge_pushed};
++use p07::place::{Aim, Thrown, thrown};
++use p07::soup::{self, Soup};
++use phys_collision::SPECULATIVE_MARGIN;
++use std::f64::consts::PI;
++
++/// AT-06-01's tolerances, and the reasons given there. `merged` is this plan's: contacts of triangles that lean by
++/// less than a degree are one.
++const LIMITS: Limits = Limits {
++    share: 1.0e-4,
++    length: 2.0e-5,
++    normal: 0.5 * PI / 180.0,
++    point: 1.0e-4,
++    merged: PI / 180.0,
++    face_share: 0.05,
++    face_length: 1.0e-4,
++};
++
++/// What the floor is made of. All are one flat plane.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Floor {
++    /// Corners moved about in the plane, and random diagonals: seams in every direction.
++    Shared,
++    /// The same, and no two triangles share a corner number, as a game's model has it at a hard edge.
++    Split,
++    /// Two halves with squares of different size: the corners of one lie on the edges of the other.
++    Tee,
++    /// Turned and moved before its corners are rounded to `f32`: flat only as far as that goes.
++    Baked,
++}
++
++const FLOORS: [Floor; 4] = [Floor::Shared, Floor::Split, Floor::Tee, Floor::Baked];
++/// Sides of the triangles, in metres.
++const SIDES: [f64; 3] = [0.05, 0.5, 5.0];
++const PATHS: usize = 4;
++const STEPS: usize = 24;
++
++/// How far the normal of a contact may be from the floor's, in radians.
++///
++/// The corners of a baked floor are rounded to `f32`: each is off its plane by at most half a step `u` in each of
++/// three directions, `sqrt(3) / 2 * u`. A plane through three such corners leans by at most twice that over the least
++/// height of the triangle. An `f32` normal that was turned by an `f32` quaternion adds less than 1e-6. The other
++/// floors are flat to the last bit and have that alone.
++fn lean(floor: &Laid) -> f64 {
++    let rounded = 2.0 * 0.866_1 * floor.step / floor.least;
++    1.0e-6
++        + if floor.kind == Floor::Baked {
++            rounded
++        } else {
++            0.0
++        }
++}
++
++/// How far a depth may be from the plane's, in metres: the rounding of the corners and of the places that the
++/// engine gives back, of two poses each up to 25 m out (four steps), and what the lean does over the length of the
++/// shape.
++fn length(floor: &Laid, size: f64) -> f64 {
++    4.0 * floor.step.max(1.0 / (1u64 << 20) as f64) + 2.0 * size * lean(floor)
++}
++
++/// A floor in the frame of its mesh.
++struct Laid {
++    kind: Floor,
++    soup: Soup,
++    /// The step of an `f32` at its largest coordinate.
++    step: f64,
++    /// Half its length.
++    half: f64,
++    /// The least height of its triangles.
++    least: f64,
++    /// Where its middle is, and how it is turned.
++    turn: Q4,
++    shift: V3,
++}
++
++fn floor_of(rng: &mut Rng, floor: Floor, side: f64) -> Laid {
++    // At least 6 m long, and a multiple of 6 squares.
++    let n = 6 * ((1.0 / side).ceil() as i32).clamp(1, 20);
++    let half = 0.5 * side * f64::from(n);
++    let (mut turn, mut shift) = ([0.0, 0.0, 0.0, 1.0], [0.0; 3]);
++    let soup = match floor {
++        Floor::Shared => soup::floor(rng, (n, n), side, 0.2),
++        Floor::Split => soup::floor(rng, (n, n), side, 0.2).split(),
++        Floor::Tee => soup::tee_floor(rng, n, side),
++        Floor::Baked => {
++            (turn, shift) = (rng.quat(), scale(rng.unit_vec(), 3.0));
++            soup::floor(rng, (n, n), side, 0.2).baked(turn, shift)
++        }
++    };
++    let least = (0..soup.triangles.len()).map(|t| {
++        let [a, b, c] = [0, 1, 2].map(|k| soup.corner(t, k));
++        let long = [sub(b, a), sub(c, b), sub(a, c)].map(norm);
++        norm(cross(sub(b, a), sub(c, a))) / long.into_iter().fold(0.0, f64::max)
++    });
++    let least = least.fold(f64::INFINITY, f64::min);
++    // Two corners that move by a fifth of a square leave a triangle at least this high.
++    assert!(
++        least > 0.15 * side,
++        "a sliver in the floor: {least} of {side}"
++    );
++    let largest = soup
++        .points
++        .iter()
++        .flatten()
++        .fold(0.0f32, |most, x| most.max(x.abs()));
++    Laid {
++        kind: floor,
++        step: f64::from(f32::from_bits(largest.to_bits() + 1) - largest),
++        soup,
++        half,
++        least,
++        turn,
++        shift,
++    }
++}
++
++/// The plane of a floor in the world: a point of it, its normal, and what is allowed there.
++struct Plane {
++    at: V3,
++    n: V3,
++    lean: f64,
++    length: f64,
++}
++
++/// What one contact with one large flat box would be, by the oracle; `slab` is that box.
++fn is_the_floors(
++    plane: &Plane,
++    slab: &Placed,
++    placed: &Placed,
++    found: &[Found],
++) -> Result<(), String> {
++    let body = Body::new(placed);
++    let gap = body.low(plane.n) - dot(plane.at, plane.n);
++    if gap > SPECULATIVE_MARGIN + plane.length {
++        return if found.is_empty() {
++            Ok(())
++        } else {
++            Err(format!("a contact, and the floor is {gap} away"))
++        };
++    }
++    if gap > SPECULATIVE_MARGIN - plane.length && found.is_empty() {
++        return Ok(());
++    }
++    let [contact] = found else {
++        return Err(format!(
++            "{} contacts with one flat floor, {gap} away: {found:?}",
++            found.len()
++        ));
++    };
++    let off = p06::overlap::angle(contact.normal, plane.n);
++    if !within(off, plane.lean) {
++        return Err(format!("the normal is {off} off the floor's: {contact:?}"));
++    }
++    if !(contact.gap() >= gap - plane.length && contact.gap() <= gap + AS_DEEP + plane.length) {
++        return Err(format!(
++            "the gap is {}, and the floor is {gap} away: {contact:?}",
++            contact.gap()
++        ));
++    }
++    for p in &contact.points {
++        let height = |x: V3| dot(sub(x, plane.at), plane.n);
++        let off = [
++            height(p.on_mesh),
++            height(p.on_shape) - p.separation,
++            body.to_surface(p.on_shape),
++        ];
++        if !off.iter().all(|off| within(off.abs(), plane.length)) {
++            return Err(format!(
++                "{p:?} is {off:?} off the floor, its height and the shape"
++            ));
++        }
++    }
++    carries(plane, slab, placed, contact, gap)
++}
++
++/// The choice of four points may leave out one that is this much deeper than those it keeps (`docs/spec/MATH.md`
++/// 6.6, and AT-06-02, which allows it): so the points on a floor may be that much less deep, and no more.
++const AS_DEEP: f64 = 1.0e-4;
++
++/// The support: the points carry the shape as well as those on one box would. AT-06-02's rule: the points cover
++/// at least 90 % of the best four corners of the true contact polygon.
++const COVER: f64 = 0.90;
++
++fn carries(
++    plane: &Plane,
++    slab: &Placed,
++    placed: &Placed,
++    contact: &Found,
++    gap: f64,
++) -> Result<(), String> {
++    let spread = |c: &Found| {
++        let far =
++            |p: &p07::engine::Touch, q: &p07::engine::Touch| norm(sub(p.on_shape, q.on_shape));
++        let pairs = c
++            .points
++            .iter()
++            .flat_map(|p| c.points.iter().map(move |q| far(p, q)));
++        pairs.fold(0.0, f64::max)
++    };
++    // Against the oracle, where the shape lies on a face or along its side.
++    let lies = 0.1 * PI / 180.0;
++    if let Some((face, off)) = face_along(placed, scale(plane.n, -1.0))
++        && off < lies
++    {
++        let top = face_along(slab, plane.n).expect("a box has faces").0;
++        if let Some(whole) = region((slab, top), (placed, face), SPECULATIVE_MARGIN) {
++            let flat: Vec<[f64; 2]> = contact
++                .points
++                .iter()
++                .map(|p| whole.flat(p.on_mesh))
++                .collect();
++            let (own, best) = (hull_area(&flat), whole.best_four());
++            if own < COVER * best {
++                return Err(format!(
++                    "the points cover {own} of {best} square metres: {contact:?}"
++                ));
++            }
++        }
++    }
++    if placed.shape.kind == Kind::Capsule {
++        let [a, b] = [placed.core()[0], placed.core()[1]];
++        let long = norm(sub(a, b));
++        let rise = dot(sub(a, b), plane.n).abs();
++        if rise <= lies * long
++            && gap + rise < SPECULATIVE_MARGIN - plane.length
++            && spread(contact) < COVER * long
++        {
++            return Err(format!(
++                "the points of a capsule of {long} m are {} apart",
++                spread(contact)
++            ));
++        }
++    }
++    // Against the engine's own contact with a box: as wide, in every pose.
++    let Some(on_box) = on_a_box(slab, placed, SPECULATIVE_MARGIN) else {
++        return Ok(());
++    };
++    let (x, y) = across(plane.n);
++    let area = |c: &Found| {
++        let flat: Vec<[f64; 2]> = c
++            .points
++            .iter()
++            .map(|p| [dot(p.on_shape, x), dot(p.on_shape, y)])
++            .collect();
++        hull_area(&flat)
++    };
++    // An area that is narrower than a millimetre is a line, and there its length is as good.
++    let (own, other) = (area(contact), area(&on_box));
++    let wide = spread(&on_box);
++    let covers = own >= COVER * other - 1e-3 * wide && other > 1e-3 * wide;
++    let as_wide =
++        other <= 1e-3 * wide && (own >= COVER * other || spread(contact) >= COVER * wide - 1e-3);
++    if !covers && !as_wide {
++        return Err(format!(
++            "the points cover {own}, {} apart; on one box they cover {other} square metres, {wide} apart: \
++             {contact:?} {on_box:?}",
++            spread(contact)
++        ));
++    }
++    Ok(())
++}
++
++/// Two directions across `n`.
++fn across(n: V3) -> (V3, V3) {
++    let least = if n[0].abs() < 0.6 {
++        [1.0, 0.0, 0.0]
++    } else {
++        [0.0, 1.0, 0.0]
++    };
++    let x = unit(cross(n, least));
++    (x, cross(n, x))
++}
++
++#[derive(Clone, Copy, Debug, Default)]
++struct Slid {
++    places: usize,
++    touching: usize,
++    /// Places with triangles that the shape could take a wrong normal from, and how many such normals the model
++    /// without an edge rule gives.
++    seams: usize,
++    off_normal: usize,
++    /// Points after a step of at most 1 mm, and those whose name and child are those of a point before it.
++    after: usize,
++    kept: usize,
++    most: usize,
++}
++
++#[test]
++fn at_07_06_flat_seams_are_one_floor() {
++    let mut jobs = Vec::new();
++    for seed in seeds() {
++        for (f, floor) in FLOORS.into_iter().enumerate() {
++            for (s, side) in SIDES.into_iter().enumerate() {
++                jobs.extend(
++                    KINDS
++                        .iter()
++                        .map(|kind| (seed, (f, floor), (s, side), *kind)),
++                );
++            }
++        }
++    }
++    let found = on_all_processors(jobs.len(), |k| {
++        let (seed, (f, floor), (s, side), kind) = jobs[k];
++        let mut rng = Rng::new(
++            seed,
++            0x0706 << 16 | (f as u64) << 8 | (s as u64) << 4 | kind as u64,
++        );
++        let own = floor_of(&mut rng, floor, side);
++        let mesh = asset(&own.soup);
++        // One in two lies as it is.
++        let turned = rng.int(0, 1) == 1;
++        let (pos, rot) = if turned {
++            (scale(rng.unit_vec(), 4.0), rng.quat())
++        } else {
++            ([0.0; 3], [0.0, 0.0, 0.0, 1.0])
++        };
++        let ground = Ground::new(&own.soup, pos, rot);
++        let up = qrot(own.turn, [0.0, 1.0, 0.0]);
++        let slab_turn = qmul(q4_of(ground.rot32), own.turn);
++        let below = add(own.shift, scale(up, -1.0));
++        let slab = Placed::new(
++            Shape::cuboid([20.0, 1.0, 20.0]),
++            ground.to_world(below),
++            slab_turn,
++        );
++        let mut desk = Desk::new();
++        let mut slid = Slid::default();
++        let mut bad = Vec::new();
++        for path in 0..PATHS * 3 {
++            let form =
++                [Form::Plain, Form::Plain, Form::Needle, Form::Plate][rng.int(0, 3) as usize];
++            let size = rng.log_range(0.02, 1.0);
++            let shape = shape_of(&mut rng, kind, size, form);
++            let n = qrot(slab_turn, [0.0, 1.0, 0.0]);
++            // Two in three lie on a face; the others as they come.
++            let rot = if path % 3 == 2 {
++                rng.quat()
++            } else {
++                let down = match shape.poly() {
++                    Some(poly) => {
++                        poly.faces[rng.int(0, poly.faces.len() as i64 - 1) as usize].normal
++                    }
++                    None => [1.0, 0.0, 0.0],
++                };
++                qmul(
++                    qexp(scale(n, rng.range(0.0, 6.3))),
++                    onto(down, scale(n, -1.0)),
++                )
++            };
++            let start = Placed::new(shape, [0.0; 3], rot);
++            let (middle, radius) = start.ball();
++            // From its origin, which it is placed by: a hull's need not be in its middle.
++            let reach = norm(middle) + radius;
++            let plane = Plane {
++                at: ground.to_world(own.shift),
++                n,
++                lean: lean(&own),
++                length: length(&own, reach),
++            };
++            let room = (own.half - reach - 0.05).max(0.0);
++            // Along the borders, so that no shape comes to one.
++            let (x, y) = (
++                qrot(slab_turn, [1.0, 0.0, 0.0]),
++                qrot(slab_turn, [0.0, 0.0, 1.0]),
++            );
++            let mut at = [rng.range(-room, room), rng.range(-room, room)];
++            let mut before: Option<(f64, Vec<Found>)> = None;
++            let mut children = std::collections::BTreeSet::new();
++            let mut parts = 0;
++            for step in 0..STEPS {
++                let far = rng.log_range(1e-5, 0.3);
++                let turn = rng.range(0.0, std::f64::consts::TAU);
++                let next = [at[0] + far * turn.cos(), at[1] + far * turn.sin()];
++                if next.iter().any(|x| x.abs() > room) {
++                    continue;
++                }
++                at = next;
++                // Resting, a little deep, a little above: the same for a whole path in one case of two. Never so
++                // deep that the centre of mass is under the floor.
++                let own = Body::new(&start);
++                let low = own.low(n);
++                let deepest = 0.01_f64.min(0.5 * (dot(own.center, n) - low));
++                let gap = match (path + if path % 2 == 0 { step } else { 0 }) % 4 {
++                    0 => rng.range(-1e-6, 1e-6),
++                    1 => -rng.log_range(1e-5_f64.min(0.5 * deepest), deepest),
++                    2 => rng.range(0.0, 1.05 * SPECULATIVE_MARGIN),
++                    _ => 0.0,
++                };
++                let over = add(plane.at, add(scale(x, at[0]), scale(y, at[1])));
++                let placed = Placed::new(start.shape.clone(), add(over, scale(n, gap - low)), rot);
++                let solids = Solids::of(&placed);
++                let answer = desk.ask(&mesh, &ground, &solids, &placed, SPECULATIVE_MARGIN);
++                children.extend(answer.iter().map(|c| c.child));
++                parts += answer
++                    .iter()
++                    .flat_map(|c| &c.points)
++                    .filter(|p| p.name.1 != 0)
++                    .count();
++                slid.places += 1;
++                slid.touching += usize::from(!answer.is_empty());
++                if let Err(wrong) = is_the_floors(&plane, &slab, &placed, &answer) {
++                    bad.push(format!(
++                        "seed {seed:#x}, {floor:?} floor, triangles of {side} m, {kind:?}, path {path}, step {step}, size \
++                         {:?}: {wrong}",
++                        placed.shape.size
++                    ));
++                }
++                if let Some((_, old)) = before.take_if(|_| far <= 1e-3)
++                    && path % 2 == 1
++                {
++                    let names = |all: &[Found]| -> Vec<(u32, (u32, u32))> {
++                        all.iter()
++                            .flat_map(|c| c.points.iter().map(|p| (c.child, p.name)))
++                            .collect()
++                    };
++                    let old = names(&old);
++                    let new = names(&answer);
++                    slid.after += new.len();
++                    slid.kept += new.iter().filter(|name| old.contains(name)).count();
++                }
++                before = Some((gap, answer));
++                // The negative check: no edge rule.
++                let body = Body::new(&placed);
++                let scene = Scene::new(&ground, &body, SPECULATIVE_MARGIN);
++                let model = every_triangle(&scene, &body);
++                slid.most = slid.most.max(model.len());
++                slid.seams += usize::from(model.len() > 1);
++                let off = model
++                    .iter()
++                    .any(|c| p06::overlap::angle(c.normal, n) > 0.01);
++                slid.off_normal += usize::from(off);
++                if off {
++                    assert!(
++                        is_the_floors(&plane, &slab, &placed, &model).is_err(),
++                        "the test passes a normal that leans"
++                    );
++                }
++            }
++            // One plane is one part of the mesh, and nothing in the middle of it has a name (`MATH.md` 7.3).
++            if floor != Floor::Tee && (children.len() > 1 || parts > 0) {
++                bad.push(format!(
++                    "seed {seed:#x}, {floor:?} floor, triangles of {side} m, {kind:?}, path {path}: one plane was the parts \
++                     {children:?} of the mesh, and {parts} points are named by its seams"
++                ));
++            }
++        }
++        (slid, bad)
++    });
++    for (s, side) in SIDES.into_iter().enumerate() {
++        let mut t = Slid::default();
++        for (_, (one, _)) in jobs.iter().zip(&found).filter(|(j, _)| j.2.0 == s) {
++            t.places += one.places;
++            t.touching += one.touching;
++            t.seams += one.seams;
++            t.off_normal += one.off_normal;
++            t.after += one.after;
++            t.kept += one.kept;
++            t.most = t.most.max(one.most);
++        }
++        println!("AT-07-06, flat, triangles of {side} m: {t:?}");
++        assert!(t.off_normal * 10 > t.seams, "no edge rule passes: {t:?}");
++        assert!(
++            t.kept as f64 >= 0.95 * t.after as f64,
++            "the IDs do not come back: {t:?}"
++        );
++    }
++    let bad: Vec<&String> = found.iter().flat_map(|(_, bad)| bad).collect();
++    for one in bad.iter().take(12) {
++        println!("{one}");
++    }
++    assert!(
++        bad.is_empty(),
++        "{} contacts are wrong; the first: {}",
++        bad.len(),
++        bad[0]
++    );
++}
++
++// ---------------------------------------------------------------- where the surface does bend
++
++#[derive(Clone, Copy, Debug, PartialEq)]
++enum Bend {
++    /// Two flat halves that lean by this many degrees; below zero they are a valley.
++    Fold(f64),
++    Stairs,
++    /// The inner corners of a room, and the outer ones at its door.
++    Room,
++    /// A closed block, from outside: every edge and corner is an outer one.
++    Block,
++    /// Hills with about 5 degrees between neighbours.
++    Hills,
++    /// A small floor that ends in the air: from above and from the side.
++    Border,
++}
++
++const BENDS: [Bend; 15] = [
++    Bend::Fold(2.0),
++    Bend::Fold(5.0),
++    Bend::Fold(10.0),
++    Bend::Fold(30.0),
++    Bend::Fold(70.0),
++    Bend::Fold(-2.0),
++    Bend::Fold(-5.0),
++    Bend::Fold(-10.0),
++    Bend::Fold(-30.0),
++    Bend::Fold(-70.0),
++    Bend::Stairs,
++    Bend::Room,
++    Bend::Block,
++    Bend::Hills,
++    Bend::Border,
++];
++
++/// The mesh and the largest shape that has room at it.
++fn bent(rng: &mut Rng, bend: Bend, side: f64) -> (Soup, f64) {
++    let cube = soup::cubes(side);
++    match bend {
++        Bend::Fold(degrees) => {
++            // The angle between the two planes is shared by both halves.
++            let half = 0.5 * degrees * PI / 180.0;
++            (soup::fold(rng, (3, 6), side, half), 2.0)
++        }
++        Bend::Stairs => (soup::stairs(rng, 6, (2, 1, 4), &cube), 2.0),
++        Bend::Room => (
++            soup::room(rng, (6, 4, 6), (2, 4), &cube),
++            2.0_f64.min(1.2 * side),
++        ),
++        Bend::Block => (soup::block(rng, 2, &cube), 2.0),
++        Bend::Hills => (soup::hills(rng, (12, 12), side, 0.3), 2.0),
++        Bend::Border => (soup::floor(rng, (2, 2), side, 0.2), 2.0),
++    }
++}
++
++#[derive(Clone, Copy, Debug, Default)]
++struct Met {
++    places: usize,
++    touching: usize,
++    meets: usize,
++    stuck: usize,
++    rounds: usize,
++    contacts: usize,
++    /// Places at which the models are refused.
++    no_rule: usize,
++    faces_only: usize,
++}
++
++const THROWS: usize = 32;
++
++#[test]
++fn at_07_06_a_needed_contact_is_there() {
++    let mut jobs = Vec::new();
++    for seed in seeds() {
++        for (b, bend) in BENDS.into_iter().enumerate() {
++            for (s, side) in SIDES.into_iter().enumerate() {
++                jobs.extend(KINDS.iter().map(|kind| (seed, (b, bend), (s, side), *kind)));
++            }
++        }
++    }
++    let found = on_all_processors(jobs.len(), |k| {
++        let (seed, (b, bend), (s, side), kind) = jobs[k];
++        let mut rng = Rng::new(
++            seed,
++            0x0716 << 16 | (b as u64) << 8 | (s as u64) << 4 | kind as u64,
++        );
++        let (soup, most) = bent(&mut rng, bend, side);
++        // One in two has its own corners at every triangle.
++        let soup = if rng.int(0, 1) == 1 {
++            soup.split()
++        } else {
++            soup
++        };
++        let mesh = asset(&soup);
++        let ground = Ground::new(&soup, scale(rng.unit_vec(), 4.0), rng.quat());
++        let mut desk = Desk::new();
++        let mut met = Met::default();
++        let mut bad = Vec::new();
++        for number in 0..THROWS {
++            let Thrown { placed, way, by } = thrown(
++                &mut rng,
++                &ground,
++                (kind, Aim::Edge),
++                (SMALLEST, most),
++                number,
++            );
++            let body = Body::new(&placed);
++            let scene = Scene::new(&ground, &body, SPECULATIVE_MARGIN);
++            let solids = Solids::of(&placed);
++            let answer = desk.ask(&mesh, &ground, &solids, &placed, SPECULATIVE_MARGIN);
++            met.places += 1;
++            met.touching += usize::from(!answer.is_empty());
++            met.contacts += answer.len();
++            let ask = |at: &Placed| desk.ask(&mesh, &ground, &solids, at, 0.0);
++            match judge_pushed(&ground, &scene, (&placed, by), &answer, &LIMITS, ask) {
++                Ok((seen, rounds)) => {
++                    met.meets += usize::from(seen.meets > 0);
++                    met.stuck += usize::from(seen.stuck);
++                    met.rounds = met.rounds.max(rounds);
++                }
++                Err(wrong) => bad.push(format!(
++                    "seed {seed:#x}, {bend:?}, triangles of {side} m, {kind:?}, throw {number}, pushed {by} along {way:?}, size \
++                     {:?}: {wrong}",
++                    placed.shape.size
++                )),
++            }
++            // The negative checks: no edge rule, and one that lets only the normals of triangles through.
++            type Model = fn(&Scene, &Body) -> Vec<Found>;
++            let refused = |model: Model| {
++                let ask = |at: &Placed| {
++                    let body = Body::new(at);
++                    model(&Scene::new(&ground, &body, 0.0), &body)
++                };
++                let answer = model(&scene, &body);
++                judge_pushed(&ground, &scene, (&placed, by), &answer, &LIMITS, ask).is_err()
++            };
++            met.no_rule += usize::from(refused(every_triangle));
++            met.faces_only += usize::from(refused(faces_only));
++        }
++        (met, bad)
++    });
++    for (b, bend) in BENDS.into_iter().enumerate() {
++        let mut t = Met::default();
++        for (_, (one, _)) in jobs.iter().zip(&found).filter(|(j, _)| j.1.0 == b) {
++            t.places += one.places;
++            t.touching += one.touching;
++            t.meets += one.meets;
++            t.stuck += one.stuck;
++            t.rounds = t.rounds.max(one.rounds);
++            t.contacts += one.contacts;
++            t.no_rule += one.no_rule;
++            t.faces_only += one.faces_only;
++        }
++        println!("AT-07-06, {bend:?}: {t:?}");
++        assert!(
++            t.no_rule * 10 > t.places,
++            "no edge rule passes at {bend:?}: {t:?}"
++        );
++        // In a valley every contact is one of a face, or nearly.
++        let ridge = !matches!(bend, Bend::Fold(degrees) if degrees < 5.0);
++        assert!(
++            !ridge || t.faces_only * 20 > t.places,
++            "a rule that takes away what a ridge needs passes at {bend:?}: {t:?}"
++        );
++    }
++    let bad: Vec<&String> = found.iter().flat_map(|(_, bad)| bad).collect();
++    for one in bad.iter().take(12) {
++        println!("{one}");
++    }
++    assert!(
++        bad.is_empty(),
++        "{} contacts are wrong; the first: {}",
++        bad.len(),
++        bad[0]
++    );
++}
+diff --git a/acceptance/tests/p07_bad_mesh.rs b/acceptance/tests/p07_bad_mesh.rs
+new file mode 100644
+index 0000000..27d790f
+--- /dev/null
++++ b/acceptance/tests/p07_bad_mesh.rs
+@@ -0,0 +1,764 @@
++//! AT-07-07 (`docs/spec/ACCEPTANCE.md`, Phase 7): real game meshes. What is wrong with a mesh is refused, or left out,
++//! or taken as it is, and each time the developer is told; and the order of the lists changes nothing.
++
++#[path = "support/p03.rs"]
++mod p03;
++#[path = "support/p06.rs"]
++mod p06;
++#[path = "support/p07.rs"]
++mod p07;
++
++use p03::num::*;
++use p03::rng::{Rng, seeds};
++use p03::scenes as base;
++use p06::on_all_processors;
++use p06::shapes::*;
++use p07::engine::{Desk, Solids, asset};
++use p07::ground::{Body, Ground};
++use p07::place::{Aim, Thrown, thrown};
++use p07::soup::{self, Soup};
++use p07::world::lists;
++use phys_collision::{MeshAsset, MeshContact, MeshRoom, PairError, SPECULATIVE_MARGIN};
++use phys_world::{AssetTable, Finding, MeshReport, NO_TRIANGLE, PhysError, Vec3};
++use std::collections::BTreeMap;
++
++const MESHES: usize = 60;
++
++// ---------------------------------------------------------------- what is in a mesh, by the test's own count
++
++/// A position; both zeros are one.
++type Key = [u32; 3];
++
++fn key(p: [f32; 3]) -> Key {
++    p.map(|x| if x == 0.0 { 0 } else { x.to_bits() })
++}
++
++#[derive(Default)]
++struct Count {
++    count: u32,
++    first: Option<u32>,
++}
++
++impl Count {
++    fn add(&mut self, triangle: usize) {
++        self.count += 1;
++        let t = triangle as u32;
++        self.first = Some(self.first.map_or(t, |f| f.min(t)));
++    }
++
++    fn finding(&self) -> Finding {
++        Finding {
++            count: self.count,
++            first: self.first.unwrap_or(NO_TRIANGLE),
++        }
++    }
++}
++
++/// The report by its definitions (`docs/phases/phase-07/PLAN.md` section 4.2), triangle by triangle: slow, and with
++/// nothing from the engine. `None` if a length in it is so near a limit that rounding decides.
++fn own_report(soup: &Soup) -> Option<MeshReport> {
++    let at = |k: u32| soup.points[k as usize];
++    let mut kept: Vec<(usize, [Key; 3], [V3; 3])> = Vec::new();
++    let (mut no_area, mut twice) = (Count::default(), Count::default());
++    let mut there: BTreeMap<[Key; 3], usize> = BTreeMap::new();
++    for (number, t) in soup.triangles.iter().enumerate() {
++        let keys = t.map(|k| key(at(k)));
++        let c = t.map(|k| v3_of(at(k)));
++        let sides = [sub(c[1], c[0]), sub(c[2], c[1]), sub(c[0], c[2])];
++        let long = sides.iter().map(|s| norm(*s)).fold(0.0, f64::max);
++        let far = c.iter().flatten().fold(0.0f64, |m, x| m.max(x.abs()));
++        let height = if long > 0.0 {
++            norm(cross(sides[0], sides[1])) / long
++        } else {
++            0.0
++        };
++        let limit = far * 2.0f64.powi(-22);
++        if (0.9 * limit..1.1 * limit).contains(&height) && limit > 0.0 {
++            return None;
++        }
++        if height <= limit {
++            no_area.add(number);
++            continue;
++        }
++        // The same triangle whichever corner it begins at; turned over it is another one.
++        let same = (0..3)
++            .map(|k| [keys[k], keys[(k + 1) % 3], keys[(k + 2) % 3]])
++            .min();
++        let same = same.expect("three ways to begin");
++        if there.insert(same, number).is_some() {
++            twice.add(number);
++            continue;
++        }
++        kept.push((number, keys, c));
++    }
++
++    // Every side of every triangle, by the two positions at its ends.
++    let mut sides: BTreeMap<[Key; 2], Vec<(usize, usize, bool)>> = BTreeMap::new();
++    for (own, (_, keys, _)) in kept.iter().enumerate() {
++        for k in 0..3 {
++            let (p, q) = (keys[k], keys[(k + 1) % 3]);
++            sides
++                .entry([p.min(q), p.max(q)])
++                .or_default()
++                .push((own, k, p < q));
++        }
++    }
++    let (mut open, mut crowded, mut turned) =
++        (Count::default(), Count::default(), Count::default());
++    let mut open_sides: Vec<(usize, usize)> = Vec::new();
++    for group in sides.values() {
++        let mut joined = vec![false; group.len()];
++        match group.as_slice() {
++            [_] => {}
++            [a, b] if a.2 != b.2 => joined = vec![true; 2],
++            [a, b] => [a, b].iter().for_each(|s| turned.add(kept[s.0].0)),
++            _ => {
++                group.iter().for_each(|s| crowded.add(kept[s.0].0));
++                // Around the edge: two are neighbours if they look at each other and nothing is between them.
++                let (own, k, up) = group[0];
++                let c = kept[own].2;
++                let (p, q) = if up {
++                    (c[k], c[(k + 1) % 3])
++                } else {
++                    (c[(k + 1) % 3], c[k])
++                };
++                let axis = unit(sub(q, p));
++                let x = unit(cross(
++                    axis,
++                    if axis[0].abs() < 0.9 {
++                        [1.0, 0.0, 0.0]
++                    } else {
++                        [0.0, 1.0, 0.0]
++                    },
++                ));
++                let y = cross(axis, x);
++                let angle = |s: &(usize, usize, bool)| {
++                    let way = sub(kept[s.0].2[(s.1 + 2) % 3], p);
++                    dot(way, y).atan2(dot(way, x))
++                };
++                let mut around: Vec<(f64, usize)> = group
++                    .iter()
++                    .enumerate()
++                    .map(|(k, s)| (angle(s), k))
++                    .collect();
++                around.sort_by(|a, b| a.0.total_cmp(&b.0));
++                // Two that lie on each other: first the one whose back is towards the other one's.
++                let gap = |a: f64, b: f64| (b - a).rem_euclid(std::f64::consts::TAU);
++                for k in 0..around.len() {
++                    let next = (k + 1) % around.len();
++                    let far = gap(around[k].0, around[next].0);
++                    let on_each_other = far < 1e-6 || far > std::f64::consts::TAU - 1e-6;
++                    if on_each_other && group[around[k].1].2 && !group[around[next].1].2 {
++                        around.swap(k, next);
++                    } else if !on_each_other && far < 1e-3 {
++                        return None;
++                    }
++                }
++                for k in 0..around.len() {
++                    let (this, next) = (around[k].1, around[(k + 1) % around.len()].1);
++                    if group[this].2 && !group[next].2 {
++                        (joined[this], joined[next]) = (true, true);
++                    }
++                }
++            }
++        }
++        for (s, joined) in group.iter().zip(joined) {
++            if !joined {
++                open.add(kept[s.0].0);
++                open_sides.push((s.0, s.1));
++            }
++        }
++    }
++    let mut loose = Count::default();
++    for (own, k) in open_sides {
++        let c = kept[own].2;
++        let middle = scale(add(c[k], c[(k + 1) % 3]), 0.5);
++        let mut near = f64::INFINITY;
++        for (other, (_, _, c)) in kept.iter().enumerate() {
++            let ball = norm(sub(c[1], c[0])).max(norm(sub(c[2], c[0])));
++            if other == own || norm(sub(c[0], middle)) > ball + 0.01 {
++                continue;
++            }
++            let flat = p07::ground::Flat {
++                normal: unit(cross(sub(c[1], c[0]), sub(c[2], c[0]))),
++                corners: c.to_vec(),
++            };
++            near = near.min(norm(sub(flat.closest(middle), middle)));
++        }
++        if (0.99e-4..1.01e-4).contains(&near) {
++            return None;
++        }
++        if near <= 1e-4 {
++            loose.add(kept[own].0);
++        }
++    }
++    let volume: f64 = kept
++        .iter()
++        .map(|(_, _, c)| {
++            let [a, b, c] = c.map(|p| sub(p, kept[0].2[0]));
++            dot(a, cross(b, c))
++        })
++        .sum();
++    Some(MeshReport {
++        triangles: kept.len() as u32,
++        no_area: no_area.finding(),
++        twice: twice.finding(),
++        open_edges: open.finding(),
++        loose_edges: loose.finding(),
++        crowded_edges: crowded.finding(),
++        turned_edges: turned.finding(),
++        inside_out: open.count == 0 && volume < 0.0,
++    })
++}
++
++// ---------------------------------------------------------------- damage
++
++/// What can be wrong with a mesh.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Damage {
++    /// Triangles with no area: two corners at one place, or three on one line.
++    NoArea,
++    /// The same triangle again, begun at another corner, sometimes by other numbers.
++    Twice,
++    /// The same triangle again, turned over: a leaf that is to be seen from both sides.
++    BothSides,
++    /// A third triangle on an edge.
++    Fin,
++    /// A triangle turned over in its place.
++    Turned,
++    /// A triangle taken away.
++    Hole,
++    /// Every triangle turned over.
++    InsideOut,
++}
++
++const DAMAGES: [Damage; 7] = [
++    Damage::NoArea,
++    Damage::Twice,
++    Damage::BothSides,
++    Damage::Fin,
++    Damage::Turned,
++    Damage::Hole,
++    Damage::InsideOut,
++];
++
++fn damage(rng: &mut Rng, soup: &mut Soup, what: Damage) {
++    let any = |rng: &mut Rng, soup: &Soup| rng.int(0, soup.triangles.len() as i64 - 1) as usize;
++    let t = any(rng, soup);
++    let place = any(rng, soup);
++    let new_point = |soup: &mut Soup, p: [f32; 3]| {
++        soup.points.push(p);
++        soup.points.len() as u32 - 1
++    };
++    let [a, b, c] = soup.triangles[t];
++    match what {
++        Damage::NoArea => {
++            let more = match rng.int(0, 2) {
++                0 => [a, b, b],
++                1 => {
++                    let again = soup.points[a as usize];
++                    [a, new_point(soup, again), c]
++                }
++                _ => {
++                    let (p, q) = (soup.points[a as usize], soup.points[b as usize]);
++                    let between = [0, 1, 2].map(|k| 0.5 * (p[k] + q[k]));
++                    [a, b, new_point(soup, between)]
++                }
++            };
++            soup.triangles.insert(place, more);
++        }
++        Damage::Twice => {
++            let mut again = [a, b, c];
++            again.rotate_left(rng.int(0, 2) as usize);
++            if rng.int(0, 1) == 0 {
++                again = again.map(|k| {
++                    let p = soup.points[k as usize];
++                    new_point(soup, p)
++                });
++            }
++            soup.triangles.insert(place, again);
++        }
++        Damage::BothSides => soup.triangles.insert(place, [a, c, b]),
++        Damage::Fin => {
++            let (p, q) = (
++                v3_of(soup.points[a as usize]),
++                v3_of(soup.points[b as usize]),
++            );
++            let up = add(
++                scale(add(p, q), 0.5),
++                scale(rng.unit_vec(), norm(sub(q, p))),
++            );
++            let up = new_point(soup, v3_to_f32(up));
++            let fin = if rng.int(0, 1) == 0 {
++                [a, b, up]
++            } else {
++                [b, a, up]
++            };
++            soup.triangles.insert(place, fin);
++        }
++        Damage::Turned => soup.triangles[t] = [a, c, b],
++        Damage::Hole if soup.triangles.len() > 2 => {
++            soup.triangles.remove(t);
++        }
++        Damage::Hole => {}
++        Damage::InsideOut => soup.triangles.iter_mut().for_each(|t| t.swap(1, 2)),
++    }
++}
++
++/// A mesh with nothing wrong but its borders; two in six are closed.
++fn a_mesh(rng: &mut Rng, index: usize) -> Soup {
++    let side = rng.log_range(0.05, 5.0);
++    let cube = soup::cubes(side);
++    match index % 6 {
++        0 => {
++            let size = (rng.int(1, 8) as i32, rng.int(1, 8) as i32);
++            soup::floor(rng, size, side, 0.2)
++        }
++        1 => soup::hills(rng, (7, 6), side, 0.6),
++        2 => {
++            let n = rng.int(1, 4) as i32;
++            soup::block(rng, n, &cube)
++        }
++        3 => soup::tee_floor(rng, 6, side),
++        4 => soup::room(rng, (5, 4, 5), (2, 3), &cube),
++        _ => soup::box_soup([side as f32, 0.7 * side as f32, 0.4 * side as f32]),
++    }
++}
++
++// Catches: a mesh taken without a word that has holes, triangles turned over, or the inside outside; a count that
++// depends on how the host numbers its corners; the number of a triangle that is not the host's.
++// Negative check (N-oracle): each damage changes the report of the test's own count.
++#[test]
++fn at_07_07_the_report_says_what_is_wrong_with_a_mesh() {
++    let jobs: Vec<(u64, usize)> = seeds()
++        .into_iter()
++        .flat_map(|s| (0..MESHES).map(move |k| (s, k)))
++        .collect();
++    let seen = on_all_processors(jobs.len(), |j| {
++        let (seed, index) = jobs[j];
++        let mut rng = Rng::new(seed, 0x0707_0000 + index as u64);
++        let whole = a_mesh(&mut rng, index);
++        let mut told = [0usize; DAMAGES.len() + 1];
++        for (d, what) in DAMAGES.into_iter().map(Some).chain([None]).enumerate() {
++            let mut soup = whole.clone();
++            match what {
++                // One kind of damage, a few times.
++                Some(Damage::InsideOut) => damage(&mut rng, &mut soup, Damage::InsideOut),
++                Some(one) => (0..rng.int(1, 4)).for_each(|_| damage(&mut rng, &mut soup, one)),
++                // Everything together.
++                None => {
++                    for _ in 0..rng.int(3, 12) {
++                        let one = DAMAGES[rng.int(0, 5) as usize];
++                        damage(&mut rng, &mut soup, one);
++                    }
++                }
++            }
++            if rng.int(0, 1) == 0 {
++                soup = soup.split();
++            }
++            let Some(want) = own_report(&soup) else {
++                continue;
++            };
++            let (points, triangles) = lists(&soup);
++            let mut table = AssetTable::new(1).expect("an asset table");
++            table
++                .register_mesh(1, &points, triangles)
++                .expect("a mesh with some good triangles");
++            let got = table.mesh_report(1).expect("its report");
++            assert_eq!(
++                got,
++                want,
++                "seed {seed:#x}, mesh {index}, {what:?}, {} triangles",
++                triangles.len()
++            );
++            let clean = own_report(&whole);
++            told[d] += usize::from(clean.is_some_and(|clean| {
++                MeshReport {
++                    triangles: want.triangles,
++                    ..clean
++                } != want
++            }));
++        }
++        told
++    });
++    let mut told = [0usize; DAMAGES.len() + 1];
++    for one in &seen {
++        told.iter_mut().zip(one).for_each(|(a, b)| *a += b);
++    }
++    println!(
++        "AT-07-07, the report changes in this many of {} meshes: {DAMAGES:?} and all together: {told:?}",
++        jobs.len()
++    );
++    // A sheet that is turned over as a whole is a sheet; the report cannot know.
++    for (d, count) in told.iter().enumerate() {
++        let least = if DAMAGES.get(d) == Some(&Damage::InsideOut) {
++            jobs.len() / 4
++        } else {
++            jobs.len() * 3 / 4
++        };
++        assert!(
++            *count >= least,
++            "N-oracle: damage {d} is not seen in the test's own report: {told:?}"
++        );
++    }
++}
++
++// Catches: an order of the triangles, of the corners or of the first corner of a triangle that changes a contact; a
++// neighbour found by its number and not by its place; a triangle with no area, or one that is there twice, that adds,
++// moves or takes away a contact.
++// Negative check (N-oracle): the same mesh without the triangle that a contact names gives another answer.
++#[test]
++fn at_07_07_the_lists_may_be_in_any_order_and_hold_rubbish() {
++    let jobs: Vec<(u64, usize)> = seeds()
++        .into_iter()
++        .flat_map(|s| (0..MESHES).map(move |k| (s, k)))
++        .collect();
++    let seen = on_all_processors(jobs.len(), |j| {
++        let (seed, index) = jobs[j];
++        let mut rng = Rng::new(seed, 0x0707_1000 + index as u64);
++        // Its triangles about as large as the shapes, so that a shape lies on several.
++        let side = rng.log_range(0.1, 1.0);
++        let cube = soup::cubes(side);
++        let plain = match index % 4 {
++            0 => soup::floor(&mut rng, (8, 8), side, 0.2),
++            1 => soup::hills(&mut rng, (8, 8), side, 0.5),
++            2 => soup::stairs(&mut rng, 4, (1, 1, 5), &cube),
++            _ => soup::tee_floor(&mut rng, 12, side),
++        };
++        let (mut other, _) = plain.shuffled(&mut rng);
++        if rng.int(0, 1) == 0 {
++            other = other.split();
++        }
++        for _ in 0..rng.int(0, 5) {
++            damage(&mut rng, &mut other, Damage::NoArea);
++            damage(&mut rng, &mut other, Damage::Twice);
++        }
++        let (a, b) = (asset(&plain), asset(&other));
++        let ground = Ground::new(&plain, scale(rng.unit_vec(), 10.0), rng.quat());
++        let mut desk = Desk::new();
++        let (mut touching, mut noticed) = (0, 0);
++        for number in 0..16 {
++            let what = (KINDS[number % 4], [Aim::Face, Aim::Edge][number / 4 % 2]);
++            let Thrown { placed, .. } = thrown(&mut rng, &ground, what, (0.05, 3.0), number / 4);
++            let solids = Solids::of(&placed);
++            let mut ask = |mesh: &MeshAsset| -> Vec<MeshContact> {
++                let all = desk.raw(mesh, &ground, &solids, &placed, SPECULATIVE_MARGIN);
++                all.expect("the contacts of a good pair")
++            };
++            let (first, second) = (ask(&a), ask(&b));
++            let at = format!("seed {seed:#x}, mesh {index}, {:?} number {number}", what.0);
++            assert_eq!(
++                first.len(),
++                second.len(),
++                "{at}: another number of contacts"
++            );
++            for (one, two) in first.iter().zip(&second) {
++                // Everything to the bit, but the number of the triangle, which is the host's.
++                assert_eq!((one.child, one.contact), (two.child, two.contact), "{at}");
++                let place = |soup: &Soup, t: u32| {
++                    let mut keys = soup.triangles[t as usize].map(|k| key(soup.points[k as usize]));
++                    keys.sort_unstable();
++                    keys
++                };
++                assert_eq!(
++                    place(&plain, one.triangle),
++                    place(&other, two.triangle),
++                    "{at}: it names another triangle"
++                );
++            }
++            touching += usize::from(!first.is_empty());
++            if let Some(c) = first.first() {
++                let mut less = plain.clone();
++                less.triangles.remove(c.triangle as usize);
++                let less = ask(&asset(&less));
++                let same = |x: &MeshContact, y: &MeshContact| x.contact == y.contact;
++                noticed += usize::from(
++                    less.len() != first.len() || !less.iter().zip(&first).all(|(x, y)| same(x, y)),
++                );
++            }
++        }
++        (touching, noticed)
++    });
++    let touching: usize = seen.iter().map(|s| s.0).sum();
++    let noticed: usize = seen.iter().map(|s| s.1).sum();
++    println!(
++        "AT-07-07, any order: {touching} shapes touch, {noticed} notice a triangle that is gone"
++    );
++    assert!(
++        noticed * 2 > touching && touching > jobs.len(),
++        "N-oracle: {noticed} of {touching}"
++    );
++}
++
++// Catches: a mesh with a hole in its numbers that is taken; one that is refused and half registered.
++#[test]
++fn at_07_07_what_no_mesh_can_be_is_refused() {
++    /// What is wrong, and the two lists.
++    type Lists = (&'static str, Vec<Vec3>, Vec<[u32; 3]>);
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0707_2000);
++        for index in 0..MESHES {
++            let soup = a_mesh(&mut rng, index);
++            let (points, triangles) = lists(&soup);
++            let corner = triangles[rng.int(0, triangles.len() as i64 - 1) as usize][1] as usize;
++            let axis = rng.int(0, 2) as usize;
++            let with = |x: f32| {
++                let mut points = points.clone();
++                let p = &mut points[corner];
++                *[&mut p.x, &mut p.y, &mut p.z][axis] = x;
++                points
++            };
++            let mut wrong_number = triangles.to_vec();
++            let t = rng.int(0, triangles.len() as i64 - 1) as usize;
++            wrong_number[t][rng.int(0, 2) as usize] = points.len() as u32;
++            let mut far_number = triangles.to_vec();
++            far_number[t][0] = u32::MAX;
++            let flat: Vec<Vec3> = points.iter().map(|p| Vec3::new(p.x, 0.0, 0.0)).collect();
++            let cases: [Lists; 9] = [
++                ("a NaN", with(f32::NAN), triangles.to_vec()),
++                (
++                    "an infinite coordinate",
++                    with(f32::INFINITY),
++                    triangles.to_vec(),
++                ),
++                (
++                    "a coordinate of minus infinity",
++                    with(f32::NEG_INFINITY),
++                    triangles.to_vec(),
++                ),
++                ("a corner number one too high", points.clone(), wrong_number),
++                ("the highest corner number", points.clone(), far_number),
++                ("no triangles", points.clone(), Vec::new()),
++                ("nothing at all", Vec::new(), Vec::new()),
++                ("no points", Vec::new(), triangles.to_vec()),
++                ("all on one line", flat, triangles.to_vec()),
++            ];
++            let mut world = base::new_world(&base::config(
++                base::tick_nanos(60),
++                None,
++                [0.0; 3],
++                base::capacities(2, 2, 2),
++            ));
++            let before = base::image_of(&world);
++            for (what, points, triangles) in cases {
++                let at = format!("seed {seed:#x}, mesh {index}: {what}");
++                assert_eq!(
++                    world.register_mesh(1, &points, &triangles),
++                    Err(PhysError::InvalidArgument),
++                    "{at}"
++                );
++                assert!(
++                    base::image_of(&world) == before,
++                    "{at}: the refused mesh changed the world"
++                );
++                assert_eq!(
++                    world.mesh_report(1),
++                    Err(PhysError::AssetMissing),
++                    "{at}: and it has a report"
++                );
++            }
++            world
++                .register_mesh(1, &points, triangles)
++                .expect("N-oracle: the mesh without the fault");
++        }
++    }
++}
++
++// Catches: a sheet that holds from behind; a crate with its inside outside that is taken without a word, and then holds
++// what is in it and not what falls on it.
++// Negative check (N-oracle): the same shapes on the same sheet turned over: the answers change places.
++#[test]
++fn at_07_07_a_triangle_is_seen_from_one_side() {
++    /// A height at which the centre is on one side for sure.
++    const SURE: f64 = 1.0e-4;
++    let mut seen = [0usize; 2];
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0707_3000);
++        for index in 0..4 * MESHES {
++            let side = rng.log_range(0.05, 2.0);
++            let n = ((4.0 / side).ceil() as i32).min(40);
++            let sheet = soup::floor(&mut rng, (n, n), side, 0.2);
++            let mut over = sheet.clone();
++            damage(&mut rng, &mut over, Damage::InsideOut);
++            let mut both = sheet.clone();
++            both.triangles.extend(&over.triangles);
++            let ground = Ground::new(&sheet, scale(rng.unit_vec(), 10.0), rng.quat());
++            let up = ground.tris[0].flat.normal;
++            // A shape at any height that goes through the sheet or is near it; one in three is a thin plate.
++            let kind = KINDS[index % 4];
++            let form = [Form::Plain, Form::Needle, Form::Plate][index / 4 % 3];
++            let size = rng.log_range(0.05, (0.3 * side * f64::from(n)).max(0.06));
++            let shape = shape_of(&mut rng, kind, size, form);
++            let turn = rng.quat();
++            let plain = Placed::new(shape.clone(), [0.0; 3], turn);
++            let body = Body::new(&plain);
++            let (low, high) = (dot(body.center, up) - body.low(up), {
++                let down = scale(up, -1.0);
++                -body.low(down) - dot(body.center, up)
++            });
++            let height = rng.range(-1.2 * high, 1.2 * low);
++            if height.abs() < SURE {
++                continue;
++            }
++            let middle = add(ground.to_world([0.0; 3]), scale(up, height));
++            let placed = Placed::new(shape, sub(middle, body.center), turn);
++            let body = Body::new(&placed);
++            let height = dot(up, sub(body.center, ground.to_world([0.0; 3])));
++            let solids = Solids::of(&placed);
++            let mut desk = Desk::new();
++            let mut ask =
++                |soup: &Soup| desk.ask(&asset(soup), &ground, &solids, &placed, SPECULATIVE_MARGIN);
++            let (one, other, two) = (ask(&sheet), ask(&over), ask(&both));
++            let at = format!(
++                "seed {seed:#x}, case {index}: a {kind:?} of {size} m, its centre {height} over a sheet of {side} m"
++            );
++            // The way that leads the shape to the side its centre is on, and how far it is.
++            let (own, way) = if height > 0.0 {
++                (&one, up)
++            } else {
++                (&other, scale(up, -1.0))
++            };
++            let back = if height > 0.0 { &other } else { &one };
++            let gap = body.low(way) - dot(way, ground.to_world([0.0; 3]));
++            assert!(back.is_empty(), "{at}: a contact from behind: {back:?}");
++            seen[usize::from(height > 0.0)] += 1;
++            for (what, all) in [("the sheet", own), ("two sheets back to back", &two)] {
++                if gap > SPECULATIVE_MARGIN + 1e-4 {
++                    assert!(
++                        all.is_empty(),
++                        "{at}: {what}: a contact, and it is {gap} away"
++                    );
++                    continue;
++                }
++                if gap > SPECULATIVE_MARGIN - 1e-4 {
++                    continue;
++                }
++                assert_eq!(all.len(), 1, "{at}: {what}: {all:?}");
++                let c = &all[0];
++                let limit = 1e-4 * gap.abs() + 2e-5;
++                assert!(
++                    norm(sub(c.normal, way)) < 1e-6,
++                    "{at}: {what}: the normal is {:?}",
++                    c.normal
++                );
++                assert!(
++                    c.gap() >= gap - limit && c.gap() <= gap + limit + 1e-4,
++                    "{at}: {what}: a gap of {}, the plane says {gap}",
++                    c.gap()
++                );
++            }
++        }
++    }
++    // Its middle exactly on the sheet, which a mesh along the axes makes exact: held, wherever the last bit falls.
++    let mut held = 0;
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0707_3100);
++        for index in 0..MESHES {
++            let side = rng.log_range(0.1, 1.0);
++            let sheet = soup::floor(&mut rng, (10, 10), side, 0.2);
++            let turned = index % 2 == 1;
++            let turn = if turned { rng.quat() } else { IDENTITY_Q };
++            let ground = Ground::new(
++                &sheet,
++                scale(rng.unit_vec(), if turned { 10.0 } else { 0.0 }),
++                turn,
++            );
++            let half = [0, 1, 2].map(|_: i32| rng.log_range(0.05, 2.0 * side));
++            let shape = [
++                Shape::cuboid(half),
++                Shape::sphere(half[0]),
++                Shape::capsule(half[0], half[1]),
++            ][index % 3]
++                .clone();
++            let placed = Placed::new(shape, ground.to_world([0.0; 3]), turn);
++            let solids = Solids::of(&placed);
++            let found = Desk::new().ask(
++                &asset(&sheet),
++                &ground,
++                &solids,
++                &placed,
++                SPECULATIVE_MARGIN,
++            );
++            let at = format!(
++                "seed {seed:#x}, a shape of {half:?} m with its middle on a sheet of {side} m"
++            );
++            assert_eq!(found.len(), 1, "{at}: {found:?}");
++            assert!(
++                norm(sub(found[0].normal, ground.tris[0].flat.normal)) < 1e-6,
++                "{at}: {found:?}"
++            );
++            held += 1;
++        }
++    }
++    println!(
++        "AT-07-07, from in front {}, from behind {}, middle on the sheet {held}",
++        seen[1], seen[0]
++    );
++    assert!(seen.iter().all(|n| *n > MESHES), "N-oracle: {seen:?}");
++}
++
++// Catches: a list of contacts or of triangles that is cut off where the room ends.
++// Negative check (N-oracle): the count that is asked for is enough, and one less is not.
++#[test]
++fn at_07_07_a_full_room_is_reported_and_nothing_is_left_out() {
++    let mut refused = 0;
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0707_4000);
++        for index in 0..MESHES {
++            let side = rng.log_range(0.02, 0.2);
++            let n = 40;
++            let soup = if index % 2 == 0 {
++                soup::floor(&mut rng, (n, n), side, 0.2)
++            } else {
++                soup::hills(&mut rng, (n, n), side, 0.5)
++            };
++            let ground = Ground::new(&soup, scale(rng.unit_vec(), 5.0), rng.quat());
++            let mesh = asset(&soup);
++            let size = 20.0 * side;
++            let what = (KINDS[index % 4], Aim::Face);
++            let Thrown { placed, .. } =
++                thrown(&mut rng, &ground, what, (0.5 * size, size), 1 + index % 2);
++            let solids = Solids::of(&placed);
++            let mut desk = Desk::new();
++            let mut ask = |room: MeshRoom| {
++                desk.room = room;
++                desk.raw(&mesh, &ground, &solids, &placed, SPECULATIVE_MARGIN)
++            };
++            let room = |n: u32| MeshRoom::new(n).expect("room for a few triangles");
++            let all = ask(room(20_000)).expect("room enough");
++            let at = format!("seed {seed:#x}, mesh {index}, {:?}", what.0);
++            // From the least there is, always with what the refusal asks for.
++            let mut have = 1;
++            let mut rounds = 0;
++            let found = loop {
++                match ask(room(have)) {
++                    Ok(found) => break found,
++                    Err(PairError::NoRoom { needed }) => {
++                        assert!(
++                            needed > have,
++                            "{at}: room for {have}, and {needed} is asked for"
++                        );
++                        have = needed;
++                        refused += 1;
++                    }
++                    Err(other) => panic!("{at}: {other:?}"),
++                }
++                rounds += 1;
++                assert!(
++                    rounds <= 2,
++                    "{at}: the count that is asked for is not enough"
++                );
++            };
++            assert_eq!(found, all, "{at}: other contacts with room for {have}");
++            if rounds > 0 {
++                let less = ask(room(have - 1));
++                assert!(
++                    matches!(less, Err(PairError::NoRoom { .. })),
++                    "N-oracle, {at}: one less is enough too"
++                );
++            }
++        }
++    }
++    println!("AT-07-07, a full room was reported {refused} times");
++    assert!(refused > MESHES, "N-oracle: the room is never full");
++}

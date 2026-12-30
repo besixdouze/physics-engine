@@ -1,0 +1,1305 @@
+P07-3-worlds.patch: the meshes and worlds of the tests, and the tests of gate items E5 and E6 (Phase 7 plan run,
+2026-12-30). The third of six patches. NONE IS APPLIED.
+
+WHAT IT CHANGES (all new, in acceptance/tests/)
+  support/p07_soup.rs    makes the meshes: floors, ramps, stairs, rooms, hills, with a corner number for every corner
+  support/p07_scene.rs   worlds with meshes, moving shapes and commands
+  support/p07_world.rs   calls into the world, and nothing else
+  p07_determinism.rs     E5: the same bits in two runs; writes target/tmp/p07-hashes-<system>.txt
+  p07_alloc.rs           E6: no memory is taken in a step, a query or a contact
+
+HOW TO APPLY, after the review: all six together (docs/phases/phase-07/PLAN.md 0.3).
+
+diff --git a/acceptance/tests/support/p07_soup.rs b/acceptance/tests/support/p07_soup.rs
+new file mode 100644
+index 0000000..fc8d7c6
+--- /dev/null
++++ b/acceptance/tests/support/p07_soup.rs
+@@ -0,0 +1,310 @@
++//! The meshes of the Phase 7 tests: lists of corners and of triangles, as a game hands them over. Nothing here
++//! comes from the engine.
++//!
++//! Every level is made of flat sheets on a lattice of whole numbers, and one function puts a lattice point
++//! into space. So two sheets that meet have corners at the same place, to the last bit, but **not the same
++//! corner number**: that is how a game's mesh looks at a hard edge (`docs/phases/phase-07/PLAN.md`, 4.2).
++//! A triangle is seen from the side from which its corners go round counter-clockwise (`docs/spec/MATH.md`
++//! 7.1).
++
++use crate::p03::num::*;
++use crate::p03::rng::Rng;
++
++/// A point of the lattice.
++pub type At = [i32; 3];
++
++#[derive(Clone, Debug, Default)]
++pub struct Soup {
++    pub points: Vec<[f32; 3]>,
++    pub triangles: Vec<[u32; 3]>,
++}
++
++impl Soup {
++    /// A sheet of `n` by `m` squares, `at + i u + j v`, seen from `u x v`. Each square is cut along one of its
++    /// two diagonals, by chance.
++    pub fn sheet(
++        &mut self,
++        rng: &mut Rng,
++        (at, u, v): (At, At, At),
++        (n, m): (i32, i32),
++        place: &dyn Fn(At) -> V3,
++    ) {
++        let base = self.points.len() as u32;
++        for i in 0..=n {
++            for j in 0..=m {
++                let p = [0, 1, 2].map(|k| at[k] + i * u[k] + j * v[k]);
++                self.points.push(v3_to_f32(place(p)));
++            }
++        }
++        let number = |i: i32, j: i32| base + (i * (m + 1) + j) as u32;
++        for i in 0..n {
++            for j in 0..m {
++                let [a, b, c, d] = [
++                    number(i, j),
++                    number(i + 1, j),
++                    number(i + 1, j + 1),
++                    number(i, j + 1),
++                ];
++                if rng.int(0, 1) == 0 {
++                    self.triangles.extend([[a, b, c], [a, c, d]]);
++                } else {
++                    self.triangles.extend([[a, b, d], [b, c, d]]);
++                }
++            }
++        }
++    }
++
++    pub fn corner(&self, triangle: usize, k: usize) -> V3 {
++        v3_of(self.points[self.triangles[triangle][k] as usize])
++    }
++
++    /// The same surface as another list: the corners and the triangles in another order, and every triangle
++    /// begun at another corner. Gives the old number of each new triangle too.
++    pub fn shuffled(&self, rng: &mut Rng) -> (Soup, Vec<u32>) {
++        let order = |rng: &mut Rng, n: usize| -> Vec<usize> {
++            let mut all: Vec<usize> = (0..n).collect();
++            for k in (1..n).rev() {
++                all.swap(k, rng.int(0, k as i64) as usize);
++            }
++            all
++        };
++        let corners = order(rng, self.points.len());
++        let mut new_number = vec![0; corners.len()];
++        for (new, old) in corners.iter().enumerate() {
++            new_number[*old] = new as u32;
++        }
++        let old_of = order(rng, self.triangles.len());
++        let triangles = old_of.iter().map(|t| {
++            let mut own = self.triangles[*t].map(|k| new_number[k as usize]);
++            own.rotate_left(rng.int(0, 2) as usize);
++            own
++        });
++        let triangles = triangles.collect();
++        let points = corners.iter().map(|k| self.points[*k]).collect();
++        let soup = Soup { points, triangles };
++        (soup, old_of.iter().map(|t| *t as u32).collect())
++    }
++
++    /// The same surface with three corners of its own for every triangle: a mesh whose every edge is a seam
++    /// of the texture or of the shading.
++    pub fn split(&self) -> Soup {
++        let points = self.triangles.iter().flatten();
++        Soup {
++            points: points.map(|k| self.points[*k as usize]).collect(),
++            triangles: (0..self.triangles.len() as u32)
++                .map(|t| [3 * t, 3 * t + 1, 3 * t + 2])
++                .collect(),
++        }
++    }
++
++    /// Every corner turned by `turn` and moved, and rounded to `f32` again: the surface baked into the lists
++    /// at another place, as a level editor does it.
++    pub fn baked(&self, turn: Q4, shift: V3) -> Soup {
++        let moved = |p: &[f32; 3]| v3_to_f32(add(qrot(turn, v3_of(*p)), shift));
++        Soup {
++            points: self.points.iter().map(moved).collect(),
++            triangles: self.triangles.clone(),
++        }
++    }
++}
++
++const X: At = [1, 0, 0];
++const Y: At = [0, 1, 0];
++const Z: At = [0, 0, 1];
++
++fn back(a: At) -> At {
++    a.map(|x| -x)
++}
++
++/// A lattice of cubes with this side.
++pub fn cubes(side: f64) -> impl Fn(At) -> V3 {
++    move |p| p.map(|k| side * f64::from(k))
++}
++
++/// A flat floor at the height 0, around the origin: `n` by `m` squares. The corners inside are moved about in
++/// the plane by up to `jitter` of a square, so that there are seams in every direction.
++pub fn floor(rng: &mut Rng, (n, m): (i32, i32), side: f64, jitter: f64) -> Soup {
++    // Twice the area of a triangle is at least `1 - 4 jitter` squares: with more, one may be turned over.
++    assert!(jitter < 0.24, "a floor with a fold in it is not flat");
++    let own = rng.next_u64();
++    let place = |p: At| {
++        let (i, j) = (p[0], -p[2]);
++        let mut rng = Rng::new(own, (i as u64) << 32 | j as u64);
++        let inside = i > 0 && i < n && j > 0 && j < m;
++        let mut off = || {
++            let x = rng.range(-jitter, jitter);
++            if inside { x } else { 0.0 }
++        };
++        let x = f64::from(i) + off() - 0.5 * f64::from(n);
++        let z = -f64::from(j) + off() + 0.5 * f64::from(m);
++        [side * x, 0.0, side * z]
++    };
++    let mut soup = Soup::default();
++    soup.sheet(rng, ([0; 3], X, back(Z)), (n, m), &place);
++    soup
++}
++
++/// A flat floor of `n` by `n` squares, `n` a multiple of 6: in the half `x > 0` there are two squares for three. So
++/// corners of each half lie on the edges of the other, and there is no triangle that both halves know.
++pub fn tee_floor(rng: &mut Rng, n: i32, side: f64) -> Soup {
++    assert!(n % 6 == 0);
++    let long = 0.5 * side * f64::from(n);
++    let fine = |p: At| {
++        [
++            side * f64::from(p[0]) - long,
++            0.0,
++            side * f64::from(p[2]) + long,
++        ]
++    };
++    let coarse = |p: At| {
++        [
++            1.5 * side * f64::from(p[0]),
++            0.0,
++            1.5 * side * f64::from(p[2]) + long,
++        ]
++    };
++    let mut soup = Soup::default();
++    soup.sheet(rng, ([0; 3], X, back(Z)), (n / 2, n), &fine);
++    soup.sheet(rng, ([0; 3], X, back(Z)), (n / 3, n / 3 * 2), &coarse);
++    soup
++}
++
++/// A ground of hills: a floor whose corners have heights. `lean` is about how steep it is, as a part of 1.
++pub fn hills(rng: &mut Rng, (n, m): (i32, i32), side: f64, lean: f64) -> Soup {
++    let waves: Vec<(f64, f64, f64, f64)> = (0..5)
++        .map(|_| {
++            let long = side * rng.log_range(6.0, 40.0);
++            let way = rng.range(0.0, std::f64::consts::TAU);
++            let start = rng.range(0.0, std::f64::consts::TAU);
++            let k = std::f64::consts::TAU / long;
++            (k * way.cos(), k * way.sin(), start, 0.5 * lean / k)
++        })
++        .collect();
++    let rough = 0.15 * lean * side;
++    let mut soup = floor(rng, (n, m), side, 0.2);
++    for p in &mut soup.points {
++        let (x, z) = (f64::from(p[0]), f64::from(p[2]));
++        let height: f64 = waves
++            .iter()
++            .map(|(kx, kz, start, high)| high * (kx * x + kz * z + start).sin())
++            .sum();
++        p[1] = (height + rough * rng.range(-1.0, 1.0)) as f32;
++    }
++    soup
++}
++
++/// Two half planes that meet in the line `x = 0, y = 0` along Z: a ridge that falls by `angle` (radians) on
++/// both sides; below 0 a valley.
++pub fn fold(rng: &mut Rng, (n, m): (i32, i32), side: f64, angle: f64) -> Soup {
++    let (s, c) = angle.sin_cos();
++    let place = |p: At| {
++        let far = side * f64::from(p[0]);
++        [
++            far * c,
++            -far.abs() * s,
++            side * (f64::from(p[2]) + 0.5 * f64::from(m)),
++        ]
++    };
++    let mut soup = Soup::default();
++    soup.sheet(rng, ([-n, 0, 0], X, back(Z)), (n, m), &place);
++    soup.sheet(rng, ([0, 0, 0], X, back(Z)), (n, m), &place);
++    soup
++}
++
++/// Stairs that go up along X: steps `run` squares deep and `rise` squares high, `wide` squares wide, with a
++/// floor before the first and behind the last one.
++pub fn stairs(
++    rng: &mut Rng,
++    steps: i32,
++    (run, rise, wide): (i32, i32, i32),
++    place: &dyn Fn(At) -> V3,
++) -> Soup {
++    let mut soup = Soup::default();
++    let front = wide / 2;
++    for k in 0..=steps {
++        let long = if k == 0 || k == steps { 2 * run } else { run };
++        let x = if k == 0 { -2 * run } else { (k - 1) * run };
++        let y = k * rise;
++        soup.sheet(rng, ([x, y, front], X, back(Z)), (long, wide), place);
++        if k < steps {
++            // The rise in front of the next step looks to -X.
++            let foot = [k * run, y, front];
++            soup.sheet(rng, (foot, Y, back(Z)), (rise, wide), place);
++        }
++    }
++    soup
++}
++
++/// A room with a corridor, seen from inside. The floor of the room goes from the origin to `wide` along X and
++/// `deep` along Z; the corridor leaves through the wall at `x = wide`, `door` squares wide and high, and is
++/// `long` squares long.
++pub fn room(
++    rng: &mut Rng,
++    (wide, high, deep): (i32, i32, i32),
++    (door, long): (i32, i32),
++    place: &dyn Fn(At) -> V3,
++) -> Soup {
++    let mut soup = Soup::default();
++    let start = (deep - door) / 2;
++    let mut add = |at: At, u: At, v: At, n: i32, m: i32| {
++        if n > 0 && m > 0 {
++            soup.sheet(rng, (at, u, v), (n, m), place);
++        }
++    };
++    // Floors look up (Z x X = Y), ceilings down.
++    add([0, 0, 0], Z, X, deep, wide);
++    add([wide, 0, start], Z, X, door, long);
++    add([0, high, 0], X, Z, wide, deep);
++    add([wide, door, start], X, Z, long, door);
++    // The walls that look along +X, +Z and -Z.
++    add([0, 0, 0], Y, Z, high, deep);
++    add([0, 0, 0], X, Y, wide, high);
++    add([0, 0, deep], Y, X, high, wide);
++    // The wall with the door looks along -X.
++    add([wide, 0, 0], Z, Y, start, high);
++    add([wide, 0, start + door], Z, Y, deep - start - door, high);
++    add([wide, door, start], Z, Y, door, high - door);
++    // The corridor.
++    add([wide, 0, start], X, Y, long, door);
++    add([wide, 0, start + door], Y, X, door, long);
++    add([wide + long, 0, start], Z, Y, door, door);
++    soup
++}
++
++/// A block of `n` squares along each side, seen from outside; one corner at the origin, the block in the
++/// directions -X, -Y and -Z.
++pub fn block(rng: &mut Rng, n: i32, place: &dyn Fn(At) -> V3) -> Soup {
++    let mut soup = Soup::default();
++    let low = [-n, -n, -n];
++    for (at, u, v) in [
++        ([-n, 0, -n], Z, X),
++        (low, X, Z),
++        ([0, -n, -n], Y, Z),
++        (low, Z, Y),
++        ([-n, -n, 0], X, Y),
++        (low, Y, X),
++    ] {
++        soup.sheet(rng, (at, u, v), (n, n), place);
++    }
++    soup
++}
++
++/// A closed shape of `f32` points and triangles: one box.
++pub fn box_soup(half: [f32; 3]) -> Soup {
++    let corner = |k: usize| [0, 1, 2].map(|i| if k >> i & 1 == 0 { -half[i] } else { half[i] });
++    let quads = [
++        [0, 4, 6, 2],
++        [1, 3, 7, 5],
++        [0, 1, 5, 4],
++        [2, 6, 7, 3],
++        [0, 2, 3, 1],
++        [4, 5, 7, 6],
++    ];
++    Soup {
++        points: (0..8).map(corner).collect(),
++        triangles: quads
++            .iter()
++            .flat_map(|q: &[u32; 4]| [[q[0], q[1], q[2]], [q[0], q[2], q[3]]])
++            .collect(),
++    }
++}
+diff --git a/acceptance/tests/support/p07_scene.rs b/acceptance/tests/support/p07_scene.rs
+new file mode 100644
+index 0000000..df1f531
+--- /dev/null
++++ b/acceptance/tests/support/p07_scene.rs
+@@ -0,0 +1,290 @@
++//! A world with everything Phase 7 adds, for the tests of the state, the heap and the hashes: a mesh that stands, one
++//! on a kinematic body that moves and turns, and dynamic bodies of one to four shapes that fly over and through both.
++//! (Nothing pushes them back before Phase 8.) It computes no expected value.
++//!
++//! Every number is drawn with `+`, `-`, `*`, `/` and `sqrt` only, which IEEE 754 rounds the same way everywhere, so a
++//! difference between two platforms is never the test's own.
++
++use super::soup::{self, Soup};
++use super::world::{Child, body_of, contacts, lists};
++use crate::p03::num::*;
++use crate::p03::rng::Rng;
++use crate::p03::scenes as base;
++use crate::p06::shapes::{KINDS, Kind, Shape};
++use phys_world::{
++    AssetId, AssetTable, BodyDesc, BodyHandle, BodyType, Capacities, DebugContact, MeshDesc,
++    PhysError, QueryFilter, Ray, RayHit, ShapeHandle, ShapeKind, Vec3, World,
++};
++
++pub fn direction(rng: &mut Rng) -> V3 {
++    loop {
++        let v = [0; 3].map(|_: i32| rng.range(-1.0, 1.0));
++        let squared = dot(v, v);
++        if squared > 0.01 && squared <= 1.0 {
++            return scale(v, 1.0 / squared.sqrt());
++        }
++    }
++}
++
++pub fn rotation(rng: &mut Rng) -> Q4 {
++    loop {
++        let q = [0; 4].map(|_: i32| rng.range(-1.0, 1.0));
++        let squared: f64 = q.iter().map(|x| x * x).sum();
++        if squared > 0.01 && squared <= 1.0 {
++            return q.map(|x| x / squared.sqrt());
++        }
++    }
++}
++
++/// A shape that reaches about `size` from its middle.
++pub fn shape(rng: &mut Rng, kind: Kind, size: f64) -> Shape {
++    let half = [0; 3].map(|_: i32| size * rng.range(0.2, 0.7));
++    match kind {
++        Kind::Sphere => Shape::sphere(0.7 * size),
++        Kind::Box => Shape::cuboid(half),
++        Kind::Capsule => Shape::capsule(half[0], half[1]),
++        Kind::Hull => {
++            let corners: Vec<V3> = (0..rng.int(8, 20))
++                .map(|_| {
++                    let d = direction(rng);
++                    [half[0] * d[0], half[1] * d[1], half[2] * d[2]]
++                })
++                .collect();
++            Shape::hull(&corners)
++        }
++    }
++}
++
++/// A mesh about 8 m wide with its middle near the origin: a flat floor, hills, stairs or a block.
++pub fn mesh(rng: &mut Rng, index: usize) -> Soup {
++    let side = rng.range(0.2, 0.8);
++    let n = (8.0 / side) as i32;
++    let cube = soup::cubes(side);
++    let mut made = match index % 4 {
++        0 | 1 => soup::floor(rng, (n, n), side, 0.2),
++        2 => soup::stairs(rng, n / 4, (2, 1, n / 2), &cube),
++        _ => soup::block(rng, (n / 3).max(1), &cube),
++    };
++    if index % 4 == 1 {
++        for p in &mut made.points {
++            p[1] = (side * rng.range(-0.3, 0.3)) as f32;
++        }
++    }
++    let middle = made.points.iter().fold([0.0; 3], |s, p| add(s, v3_of(*p)));
++    let middle = scale(middle, 1.0 / made.points.len() as f64);
++    for p in &mut made.points {
++        *p = v3_to_f32(sub(v3_of(*p), middle));
++    }
++    made
++}
++
++pub const STANDS: AssetId = 1;
++pub const MOVES: AssetId = 2;
++/// Hulls get the numbers from here on.
++const HULLS: AssetId = 100;
++
++pub struct MeshScene {
++    pub world: World,
++    /// What a loader of the world's image needs.
++    pub assets: AssetTable,
++    pub caps: Capacities,
++    pub standing: (BodyHandle, ShapeHandle),
++    pub moving: (BodyHandle, ShapeHandle),
++    pub bodies: Vec<BodyHandle>,
++    pub rays: Vec<Ray>,
++    /// Two volumes that are asked for with `overlap`.
++    pub volumes: Vec<(ShapeKind, V3)>,
++}
++
++/// Everything the world shows of one tick.
++#[derive(Clone, Debug, PartialEq)]
++pub struct Look {
++    pub hash: u64,
++    pub contacts: Vec<DebugContact>,
++    pub rays: Vec<Option<RayHit>>,
++    pub volumes: Vec<Vec<ShapeHandle>>,
++}
++
++impl MeshScene {
++    pub fn new(rng: &mut Rng, case: usize) -> MeshScene {
++        let caps = base::capacities(16, 48, 64);
++        let config = base::config(base::tick_nanos(60), None, [0.0, -9.81, 0.0], caps);
++        let mut world = base::new_world(&config);
++        let mut assets = AssetTable::new(64).expect("an asset table");
++        let mut put = |world: &mut World, id, soup: &Soup, body_type, at: V3, speed: f64| {
++            let (points, triangles) = lists(soup);
++            let first = world.register_mesh(id, &points, triangles);
++            assert_eq!(
++                first,
++                assets.register_mesh(id, &points, triangles),
++                "the world and the table"
++            );
++            let desc = BodyDesc {
++                body_type,
++                position: base::vec3(at),
++                rotation: base::quat(rotation(rng)),
++                linear_velocity: base::vec3(scale(direction(rng), speed)),
++                angular_velocity: base::vec3(scale(direction(rng), speed)),
++                ..BodyDesc::default()
++            };
++            let body = world
++                .create_body(&desc)
++                .expect("create_body refused a valid body");
++            let desc = MeshDesc {
++                asset: id,
++                local_position: base::vec3(scale(direction(rng), 0.5)),
++                local_rotation: base::quat(rotation(rng)),
++                ..MeshDesc::default()
++            };
++            (
++                body,
++                world
++                    .create_mesh(body, &desc)
++                    .expect("create_mesh refused a registered mesh"),
++            )
++        };
++        // The seeds of the two meshes are drawn first: `put` holds the generator.
++        let mut other = Rng::new(0x0707_5CEE ^ case as u64, case as u64);
++        let (still, guided) = (mesh(&mut other, case), mesh(&mut other, case + 2));
++        let standing = put(&mut world, STANDS, &still, BodyType::Static, [0.0; 3], 0.0);
++        let moving = put(
++            &mut world,
++            MOVES,
++            &guided,
++            BodyType::Kinematic,
++            [3.0, 1.0, 0.0],
++            1.0,
++        );
++
++        let mut next = HULLS;
++        let mut bodies = Vec::new();
++        for k in 0..10 {
++            let children: Vec<Child> = (0..rng.int(1, 4))
++                .map(|j| {
++                    let kind = KINDS[(k + j as usize) % 4];
++                    let size = rng.range(0.1, 1.0);
++                    let at = scale(
++                        direction(rng),
++                        if j == 0 { 0.0 } else { rng.range(0.2, 1.0) },
++                    );
++                    Child::new(shape(rng, kind, size), at, rotation(rng), 1000.0)
++                })
++                .collect();
++            let mut id = next;
++            for c in children.iter().filter(|c| c.shape.kind == Kind::Hull) {
++                let points: Vec<Vec3> = c
++                    .shape
++                    .points
++                    .iter()
++                    .map(|p| base::vec3(v3_of(*p)))
++                    .collect();
++                assets
++                    .register_hull(id, &points)
++                    .expect("a hull of the generator");
++                id += 1;
++            }
++            let at = [
++                rng.range(-3.0, 3.0),
++                rng.range(-1.0, 4.0),
++                rng.range(-3.0, 3.0),
++            ];
++            let pose = (at, rotation(rng));
++            let (body, _) = body_of(&mut world, BodyType::Dynamic, &children, pose, &mut next);
++            assert_eq!(
++                id, next,
++                "the hulls of the table have other numbers than the world's"
++            );
++            bodies.push(body);
++        }
++        let rays = (0..12)
++            .map(|_| {
++                let from = scale(direction(rng), 6.0);
++                let to = scale(direction(rng), rng.range(0.0, 3.0));
++                Ray {
++                    origin: base::vec3(from),
++                    direction: base::vec3(unit(sub(to, from))),
++                    max_distance: 15.0,
++                }
++            })
++            .collect();
++        let volumes = (0..4)
++            .map(|k| {
++                let half = [0; 3].map(|_: i32| rng.range(0.1, 1.0));
++                let kind = if k % 2 == 0 {
++                    ShapeKind::Box {
++                        half_extents: base::vec3(half),
++                    }
++                } else {
++                    ShapeKind::Capsule {
++                        half_height: half[0] as f32,
++                        radius: half[1] as f32,
++                    }
++                };
++                (kind, scale(direction(rng), rng.range(0.0, 4.0)))
++            })
++            .collect();
++        MeshScene {
++            world,
++            assets,
++            caps,
++            standing,
++            moving,
++            bodies,
++            rays,
++            volumes,
++        }
++    }
++
++    /// Everything that a world shows, asked for in the ways a host has.
++    pub fn look(&self, world: &World) -> Look {
++        let all = QueryFilter::default();
++        let volume = |(kind, at): &(ShapeKind, V3)| {
++            let mut out = [ShapeHandle::NONE; 48];
++            let count = world.overlap(
++                kind,
++                base::vec3(*at),
++                phys_world::Quat::IDENTITY,
++                &all,
++                &mut out,
++            );
++            out[..count.expect("a good volume") as usize].to_vec()
++        };
++        Look {
++            hash: base::hash_of(world),
++            contacts: contacts(world),
++            rays: self
++                .rays
++                .iter()
++                .map(|r| world.ray_cast(r, &all).expect("a good ray"))
++                .collect(),
++            volumes: self.volumes.iter().map(volume).collect(),
++        }
++    }
++
++    /// How many contacts of a look are with this mesh.
++    pub fn with(&self, look: &Look, mesh: ShapeHandle) -> usize {
++        look.contacts
++            .iter()
++            .filter(|c| c.pair.a == mesh || c.pair.b == mesh)
++            .count()
++    }
++
++    /// What a host does now and then: it pushes a body and turns the way of the moving mesh.
++    pub fn inputs(&self, world: &mut World, tick: u64) -> Result<(), PhysError> {
++        let body = self.bodies[(tick / 7) as usize % self.bodies.len()];
++        if tick.is_multiple_of(7) {
++            world.apply_impulse(
++                body,
++                Vec3::new(5.0, 40.0, -3.0),
++                world.body_state(body)?.position,
++            )?;
++        }
++        if tick.is_multiple_of(20) {
++            let mut state = world.body_state(self.moving.0)?;
++            let v = state.linear_velocity;
++            state.linear_velocity = Vec3::new(-v.z, v.y, v.x);
++            world.set_body_state(self.moving.0, &state, phys_world::WakeMode::Wake)?;
++        }
++        Ok(())
++    }
++}
+diff --git a/acceptance/tests/support/p07_world.rs b/acceptance/tests/support/p07_world.rs
+new file mode 100644
+index 0000000..fc455fd
+--- /dev/null
++++ b/acceptance/tests/support/p07_world.rs
+@@ -0,0 +1,211 @@
++//! Worlds with meshes and compounds for the Phase 7 tests: it calls the public interface of `phys_world` and
++//! turns its answers into the oracles' form. It computes no expected value of a contact.
++
++use super::engine::{Found, Touch};
++use super::ground::Ground;
++use super::soup::Soup;
++use crate::p03::mass::{Geom, Part};
++use crate::p03::num::*;
++use crate::p03::scenes as base;
++use crate::p06::engine::{v3, vec3};
++use crate::p06::shapes::{Kind, Placed, Shape};
++use phys_world::{
++    AssetId, BodyDesc, BodyHandle, BodyType, DebugContact, MeshDesc, PhysError, Quat, ShapeHandle,
++    Vec3, World,
++};
++
++/// The lists of a mesh as the engine takes them.
++pub fn lists(soup: &Soup) -> (Vec<Vec3>, &[[u32; 3]]) {
++    (
++        soup.points.iter().map(|p| vec3(*p)).collect(),
++        &soup.triangles,
++    )
++}
++
++pub fn quat([x, y, z, w]: [f32; 4]) -> Quat {
++    Quat { x, y, z, w }
++}
++
++/// A shape on a body: where it is in the body's frame, in numbers that `f32` holds.
++#[derive(Clone, Debug)]
++pub struct Child {
++    pub shape: Shape,
++    pub at: V3,
++    pub turn: Q4,
++    pub density: f64,
++}
++
++impl Child {
++    pub fn new(shape: Shape, at: V3, turn: Q4, density: f64) -> Child {
++        Child {
++            shape,
++            at: v3_of(v3_to_f32(at)),
++            turn: q4_of(q4_to_f32(turn)),
++            density: f64::from(density as f32),
++        }
++    }
++
++    /// What the mass oracle of Phase 3 takes.
++    pub fn part(&self) -> Part {
++        let s = self.shape.size.map(f64::from);
++        let geom = match self.shape.kind {
++            Kind::Sphere => Geom::Sphere { radius: s[0] },
++            Kind::Box => Geom::Box { half: s },
++            Kind::Capsule => Geom::Capsule {
++                half_height: s[0],
++                radius: s[1],
++            },
++            Kind::Hull => Geom::Hull {
++                points: self.shape.points.iter().map(|p| v3_of(*p)).collect(),
++            },
++        };
++        Part {
++            geom,
++            pos: self.at,
++            rot: self.turn,
++            density: self.density,
++        }
++    }
++
++    /// Where it is in the world if its body is at `pos`, turned by `rot`. Not rounded to `f32`: no call of the
++    /// engine takes this place, it follows from two that one takes.
++    pub fn placed(&self, (pos, rot): (V3, Q4)) -> Placed {
++        let body = qmat(qnormalize(rot));
++        let turn = qmat(qnormalize(self.turn));
++        let at = add(pos, mat_vec(body, self.at));
++        Placed {
++            shape: self.shape.clone(),
++            pos: at,
++            rot: mat_mul(body, turn),
++            pos32: v3_to_f32(at),
++            rot32: q4_to_f32(qmul(rot, self.turn)),
++        }
++    }
++}
++
++/// A body with these shapes at a pose of `f32` numbers.
++pub fn body_of(
++    world: &mut World,
++    body_type: BodyType,
++    children: &[Child],
++    (pos, rot): (V3, Q4),
++    next_asset: &mut AssetId,
++) -> (BodyHandle, Vec<ShapeHandle>) {
++    let body = world
++        .create_body(&BodyDesc {
++            body_type,
++            position: vec3(v3_to_f32(pos)),
++            rotation: quat(q4_to_f32(rot)),
++            ..BodyDesc::default()
++        })
++        .expect("create_body refused a valid body");
++    let parts: Vec<Part> = children.iter().map(Child::part).collect();
++    let shapes = base::attach(world, body, &parts, next_asset);
++    (body, shapes)
++}
++
++/// Registers a mesh and puts it on a new body of the type: at `ground`'s pose, of which `local` is on the shape
++/// and the rest on the body.
++pub fn mesh_body(
++    world: &mut World,
++    id: AssetId,
++    soup: &Soup,
++    body_type: BodyType,
++    (pos, rot): (V3, Q4),
++) -> (BodyHandle, ShapeHandle) {
++    let (points, triangles) = lists(soup);
++    world
++        .register_mesh(id, &points, triangles)
++        .expect("register_mesh refused a mesh of the generator");
++    let body = world
++        .create_body(&BodyDesc {
++            body_type,
++            position: vec3(v3_to_f32(pos)),
++            rotation: quat(q4_to_f32(rot)),
++            ..BodyDesc::default()
++        })
++        .expect("create_body refused a valid body");
++    let desc = MeshDesc {
++        asset: id,
++        ..MeshDesc::default()
++    };
++    let shape = world
++        .create_mesh(body, &desc)
++        .expect("create_mesh refused a registered mesh");
++    (body, shape)
++}
++
++/// Every contact of the world, through the two calls that a host makes: one with no room, which must say how much
++/// is needed, and one with exactly that much.
++pub fn contacts(world: &World) -> Vec<DebugContact> {
++    let needed = match world.debug_contacts(&mut []) {
++        Ok(0) => return Vec::new(),
++        Err(PhysError::BufferTooSmall { needed }) => needed as usize,
++        other => panic!("debug_contacts with no room gave {other:?}"),
++    };
++    let mut all = vec![DebugContact::NONE; needed];
++    let count = world
++        .debug_contacts(&mut all)
++        .expect("debug_contacts with the room it asked for");
++    assert_eq!(
++        count, needed,
++        "debug_contacts gave another number than it asked room for"
++    );
++    // A pair may have several contacts with one mesh. Then the child tells them apart.
++    for two in all.windows(2) {
++        assert!(
++            two[0].pair != two[1].pair || two[0].child < two[1].child,
++            "two contacts of one pair: {two:?}"
++        );
++    }
++    all
++}
++
++/// One contact as seen from the shape `first`: the normal goes away from it. `places` turn a point of either
++/// shape's frame into the world.
++pub fn seen_from(
++    contact: &DebugContact,
++    first: ShapeHandle,
++    first_to_world: &dyn Fn(V3) -> V3,
++    second_to_world: &dyn Fn(V3) -> V3,
++) -> Found {
++    let count = contact.contact.count as usize;
++    assert!((1..=4).contains(&count), "a contact with {count} points");
++    let turned = contact.pair.a != first;
++    let normal = v3(contact.contact.normal);
++    let touch = |p: &phys_world::ContactPoint| {
++        let (own, other) = if turned {
++            (p.on_b, p.on_a)
++        } else {
++            (p.on_a, p.on_b)
++        };
++        Touch {
++            on_mesh: first_to_world(v3(own)),
++            on_shape: second_to_world(v3(other)),
++            separation: f64::from(p.separation),
++            name: (p.feature, p.part),
++        }
++    };
++    Found {
++        child: contact.child,
++        triangle: contact.triangle,
++        normal: if turned { scale(normal, -1.0) } else { normal },
++        points: contact.contact.points[..count].iter().map(touch).collect(),
++    }
++}
++
++/// The contacts of one shape with a mesh, as the judge of the meshes takes them.
++pub fn on_the_mesh(
++    all: &[DebugContact],
++    mesh: ShapeHandle,
++    ground: &Ground,
++    shape: ShapeHandle,
++    at: &Placed,
++) -> Vec<Found> {
++    let of_them = |c: &&DebugContact| {
++        (c.pair.a, c.pair.b) == (mesh, shape) || (c.pair.a, c.pair.b) == (shape, mesh)
++    };
++    let own = all.iter().filter(of_them);
++    own.map(|c| seen_from(c, mesh, &|p| ground.to_world(p), &|p| at.to_world(p)))
++        .collect()
++}
+diff --git a/acceptance/tests/p07_determinism.rs b/acceptance/tests/p07_determinism.rs
+new file mode 100644
+index 0000000..0b48366
+--- /dev/null
++++ b/acceptance/tests/p07_determinism.rs
+@@ -0,0 +1,282 @@
++//! Gate item E5 in Phase 7: "AT-03-09's CI hash comparison, with each phase's scenes added" (`docs/ROADMAP.md`, "Every
++//! gate"; `docs/spec/ACCEPTANCE.md` AT-03-09).
++//!
++//! On one platform, in one build profile, the test:
++//! 1. builds the same meshes and worlds twice, asks everything twice and compares;
++//! 2. holds the contacts to the oracle of AT-07-01, a triangle at a time, so that the hashes are of right answers;
++//! 3. writes the hashes as text lines to `target/tmp/p07-hashes-<os>-<arch>-<profile>.txt` and to standard output, in the
++//!    form of the files of Phases 3 to 6.
++//!
++//! What it cannot do alone: compare platforms. The CI job `hashes` does that once the user has applied
++//! `docs/phases/phase-07/P07-ci-hashes.patch`.
++//!
++//! Every number is drawn with `+`, `-`, `*`, `/` and `sqrt` only (`support/p07_scene.rs`).
++
++#[path = "support/p03.rs"]
++mod p03;
++#[path = "support/p06.rs"]
++mod p06;
++#[path = "support/p07.rs"]
++mod p07;
++
++use p03::num::*;
++use p03::rng::{Rng, seeds};
++use p03::scenes as base;
++use p06::shapes::{KINDS, Placed};
++use p07::engine::{Desk, Solids, asset};
++use p07::ground::{Body, Ground, Lie, Tri, is_outside, lie};
++use p07::scene::{MeshScene, direction, mesh, rotation, shape};
++use phys_collision::SPECULATIVE_MARGIN;
++use phys_math::Vec3;
++use std::io::Write;
++
++/// Four kinds of mesh, twice.
++const CASES: usize = 8;
++const SHAPES: usize = 80;
++const TICKS: u64 = 60;
++const LINES: [&str; 3] = ["at-07-build", "at-07-contacts", "at-07-world"];
++
++#[derive(Default)]
++struct Bits(Vec<u8>);
++
++impl Bits {
++    fn int(&mut self, x: u32) {
++        self.0.extend(x.to_le_bytes());
++    }
++
++    fn real(&mut self, x: f32) {
++        self.int(x.to_bits());
++    }
++
++    fn vector(&mut self, v: Vec3) {
++        [v.x, v.y, v.z].into_iter().for_each(|x| self.real(x));
++    }
++
++    fn contact(&mut self, c: &phys_collision::Contact) {
++        self.vector(c.normal);
++        self.int(u32::from(c.limit_hit));
++        self.int(c.count);
++        for p in &c.points[..c.count as usize] {
++            self.vector(p.on_a);
++            self.vector(p.on_b);
++            self.real(p.separation);
++            self.int(p.feature);
++            self.int(p.part);
++        }
++    }
++}
++
++/// The rule that every contact of AT-07-01 rests on: a shape that is in a triangle, seen from its front, has a contact, and
++/// one that is near none has none. The limit is AT-06-01's, twice: the place of the mesh is rounded as well.
++fn must_touch(ground: &Ground, body: &Body) -> Option<bool> {
++    let limit = 4.0e-5;
++    let near = ground.near(body, 2.0 * SPECULATIVE_MARGIN);
++    let is_in = |t: &&&Tri| matches!(lie(body, t), Lie::Meets(depth, _) if depth > limit);
++    // From behind the surface no triangle is seen, but one across a corner may be: nothing is known then.
++    let seen = is_outside(ground, body.center) && Ground::off(&near, body.center) > limit;
++    if seen
++        && near
++            .iter()
++            .filter(|t| t.flat.height(body.center) > limit)
++            .any(|t| is_in(&t))
++    {
++        return Some(true);
++    }
++    // A centre in the plane of a triangle is on neither side of it for sure.
++    let may = |t: &&&Tri| !matches!(lie(body, t), Lie::Apart(gap, ..) if gap > SPECULATIVE_MARGIN + limit);
++    let none = !near
++        .iter()
++        .filter(|t| t.flat.height(body.center) > -limit)
++        .any(|t| may(&t));
++    none.then_some(false)
++}
++
++/// A step of an `f32` at 8 m. Half of the numbers of these meshes are smaller.
++const STEP: f32 = 1.0 / (1 << 20) as f32;
++
++/// The bytes of everything that is said in one case. With `nudge` the meshes are one step higher, and the shapes stay where
++/// they are: the N-oracle.
++fn run(seed: u64, case: usize, nudge: bool) -> [Vec<u8>; 3] {
++    let mut rng = Rng::new(seed, 0x0309_0700 + case as u64);
++    let [mut build, mut touch, mut world_says] =
++        [Bits::default(), Bits::default(), Bits::default()];
++
++    let mut soup = mesh(&mut rng, case);
++    let ground = Ground::new(
++        &soup,
++        scale(direction(&mut rng), rng.range(0.0, 10.0)),
++        rotation(&mut rng),
++    );
++    if nudge {
++        soup.points.iter_mut().for_each(|p| p[1] += STEP);
++    }
++    let built = asset(&soup);
++    let r = built.report();
++    build.0.extend(built.content_hash().to_le_bytes());
++    build.int(r.triangles);
++    for f in [
++        r.no_area,
++        r.twice,
++        r.open_edges,
++        r.loose_edges,
++        r.crowded_edges,
++        r.turned_edges,
++    ] {
++        build.int(f.count);
++        build.int(f.first);
++    }
++    build.int(u32::from(r.inside_out));
++
++    let mut desk = Desk::new();
++    let mut touching = 0;
++    for number in 0..SHAPES {
++        let share = rng.range(0.0, 1.0);
++        let size = 0.05 + 2.0 * share * share;
++        let solid = shape(&mut rng, KINDS[number % 4], size);
++        let t = &ground.tris[rng.int(0, ground.tris.len() as i64 - 1) as usize];
++        // Over the middle of a triangle, or exactly over a corner, where several triangles are equally near.
++        let to = if number % 3 == 0 {
++            t.flat.corners[0]
++        } else {
++            t.middle
++        };
++        let at = add(to, scale(t.flat.normal, size * rng.range(0.0, 1.3)));
++        let turn = if number % 5 == 0 {
++            IDENTITY_Q
++        } else {
++            rotation(&mut rng)
++        };
++        let placed = Placed::new(solid, at, turn);
++        let found = desk
++            .raw(
++                &built,
++                &ground,
++                &Solids::of(&placed),
++                &placed,
++                SPECULATIVE_MARGIN,
++            )
++            .expect("the contacts of a good pair");
++        if let Some(want) = must_touch(&ground, &Body::new(&placed)) {
++            assert_eq!(
++                !found.is_empty(),
++                want,
++                "seed {seed:#x}, case {case}, shape {number}: {placed:?}"
++            );
++        }
++        touching += usize::from(!found.is_empty());
++        touch.int(found.len() as u32);
++        for c in &found {
++            touch.int(c.child);
++            touch.int(c.triangle);
++            touch.contact(&c.contact);
++        }
++    }
++    let hits = desk.hits;
++    [hits.distance, hits.cast, hits.fallback]
++        .into_iter()
++        .for_each(|n| touch.0.extend(n.to_le_bytes()));
++    assert!(
++        touching * 4 > SHAPES,
++        "N-oracle: {touching} of {SHAPES} shapes touch"
++    );
++
++    let mut scene = MeshScene::new(&mut rng, case);
++    let empty = base::new_world(&base::config(
++        base::tick_nanos(60),
++        None,
++        [0.0; 3],
++        base::capacities(1, 1, 1),
++    ));
++    let mut world = std::mem::replace(&mut scene.world, empty);
++    if nudge {
++        let mut state = world.body_state(scene.standing.0).expect("body_state");
++        state.position.y += STEP;
++        world
++            .set_body_state(scene.standing.0, &state, phys_world::WakeMode::Wake)
++            .expect("a good place");
++    }
++    for tick in 0..TICKS {
++        scene
++            .inputs(&mut world, tick)
++            .expect("the inputs of the scene");
++        base::plain_step(&mut world);
++        let look = scene.look(&world);
++        world_says.0.extend(look.hash.to_le_bytes());
++        world_says.int(look.contacts.len() as u32);
++        for c in &look.contacts {
++            [c.pair.a.index(), c.pair.b.index(), c.child, c.triangle]
++                .into_iter()
++                .for_each(|n| world_says.int(n));
++            world_says.contact(&c.contact);
++        }
++        for hit in look.rays.iter().flatten() {
++            world_says.int(hit.shape.index());
++            world_says.real(hit.distance);
++            world_says.vector(hit.point);
++            world_says.vector(hit.normal);
++        }
++        for shapes in &look.volumes {
++            shapes.iter().for_each(|s| world_says.int(s.index()));
++        }
++    }
++    [build.0, touch.0, world_says.0]
++}
++
++// Catches: an answer that depends on what was asked before, on the address of something or on memory that was not written;
++// with the CI job, which reads this file: a function of the platform's library, or a multiplication and an addition fused
++// into one, in the building of a mesh, in its tree or on its edges; a choice between two equally near triangles that the
++// last bit decides; and a difference between debug and release.
++// Negative check (N-oracle): a mesh that is a thousandth of a millimetre higher changes every line.
++#[test]
++fn at_03_09_same_hashes_run_against_run_on_the_meshes_of_phase_7() {
++    let mut text = String::from("p07-hashes format 1\n");
++    for seed in seeds() {
++        for case in 0..CASES {
++            let (first, again, nudged) = (
++                run(seed, case, false),
++                run(seed, case, false),
++                run(seed, case, true),
++            );
++            for (k, line) in LINES.iter().enumerate() {
++                assert!(
++                    first[k] == again[k],
++                    "{line}, seed {seed:#x}, case {case}: two runs differ"
++                );
++                assert!(
++                    first[k] != nudged[k],
++                    "N-oracle, {line}, seed {seed:#x}, case {case}: a mesh a step higher gives the same"
++                );
++                text.push_str(&format!(
++                    "{line} seed={seed:#018x} case={case} all={:016x}\n",
++                    fnv1a(&first[k])
++                ));
++            }
++        }
++    }
++
++    let profile = if cfg!(debug_assertions) {
++        "debug"
++    } else {
++        "release"
++    };
++    let platform = format!(
++        "{}-{}-{profile}",
++        std::env::consts::OS,
++        std::env::consts::ARCH
++    );
++    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
++        .join(format!("p07-hashes-{platform}.txt"));
++    std::fs::write(&path, &text).unwrap_or_else(|e| panic!("cannot write {}: {e}", path.display()));
++
++    // Directly, because the harness captures `println!` of a passing test, and the CI log must show these lines.
++    let note = format!(
++        "p07-hashes platform={platform} lines={} file={}\np07-hashes not run by this job: wasm32 (no test runner in \
++         CI)\n",
++        text.lines().count(),
++        path.display()
++    );
++    let mut out = std::io::stdout().lock();
++    out.write_all(note.as_bytes())
++        .and_then(|()| out.write_all(text.as_bytes()))
++        .expect("standard output");
++}
+diff --git a/acceptance/tests/p07_alloc.rs b/acceptance/tests/p07_alloc.rs
+new file mode 100644
+index 0000000..74bff5c
+--- /dev/null
++++ b/acceptance/tests/p07_alloc.rs
+@@ -0,0 +1,170 @@
++//! Gate item E6 in Phase 7: "No heap allocation inside `World::step()` after warm-up" (`docs/ROADMAP.md`, "Every gate"),
++//! with meshes and compounds in the world. The step does not ask for contacts before Phase 8, so the function that finds
++//! them on a mesh is watched here by itself, with the room it is given; and so are the rays and the overlaps, which a game
++//! asks for many times in a tick.
++//!
++//! A test binary of its own with one test in it: `support/p04_counting.rs` replaces the global allocator.
++
++#[path = "support/p04_counting.rs"]
++mod counting;
++#[path = "support/p03.rs"]
++mod p03;
++#[path = "support/p06.rs"]
++mod p06;
++#[path = "support/p07.rs"]
++mod p07;
++
++use counting::{NOTHING, watch};
++use p03::num::*;
++use p03::rng::{Rng, seeds};
++use p03::scenes as base;
++use p06::engine::vec3;
++use p06::shapes::KINDS;
++use p07::engine::{Solids, asset};
++use p07::ground::Ground;
++use p07::place::{Aim, thrown};
++use p07::scene::MeshScene;
++use p07::soup;
++use p07::world::{lists, quat};
++use phys_collision::{Frame, LimitHits, MeshContact, MeshRoom, SPECULATIVE_MARGIN, mesh_contacts};
++use phys_world::{BodyHandle, QueryFilter, RayHit, ShapeHandle};
++
++const CASES: usize = 4;
++const TICKS: u64 = 300;
++const SHAPES: usize = 24;
++
++// Catches: a list of triangles, of points or of an outline in a `Vec`; a stack for the walk through the tree of the mesh
++// that is made for each call; a room that grows where nobody can see it; a mesh that is copied when it is asked.
++// Negative checks (N-oracle): the counter counts (`check_the_counter`); the building of a mesh is counted; and there are
++// contacts, rays that hit a mesh and volumes that touch one.
++#[test]
++fn e6_nothing_is_allocated_with_meshes() {
++    counting::check_the_counter();
++    let (mut touching, mut hits, mut overlaps, mut points, mut built) = (0, 0, 0, 0, 0);
++    let nothing = RayHit {
++        shape: ShapeHandle::NONE,
++        body: BodyHandle::NONE,
++        distance: 0.0,
++        point: phys_world::Vec3::ZERO,
++        normal: phys_world::Vec3::ZERO,
++    };
++    for seed in seeds() {
++        for case in 0..CASES {
++            let mut rng = Rng::new(seed, 0x0707_0600 + case as u64);
++            let mut scene = MeshScene::new(&mut rng, case);
++            let is_mesh = [scene.standing.1, scene.moving.1];
++            let (mut found, mut shapes) = ([nothing; 48], [ShapeHandle::NONE; 48]);
++            let all = QueryFilter::default();
++            for tick in 0..TICKS {
++                let mut world = std::mem::replace(
++                    &mut scene.world,
++                    base::new_world(&base::config(
++                        base::tick_nanos(60),
++                        None,
++                        [0.0; 3],
++                        base::capacities(1, 1, 1),
++                    )),
++                );
++                scene
++                    .inputs(&mut world, tick)
++                    .expect("the inputs of the scene");
++                let ((), counts) = watch(|| base::plain_step(&mut world));
++                assert_eq!(
++                    counts, NOTHING,
++                    "seed {seed:#x}, case {case}, tick {tick}: the step [new, freed, grown]"
++                );
++                let ray = &scene.rays[tick as usize % scene.rays.len()];
++                let (kind, at) = &scene.volumes[tick as usize % scene.volumes.len()];
++                let ((ray, volume), counts) = watch(|| {
++                    std::hint::black_box(world.ray_cast(ray, &all)).expect("a good ray");
++                    (
++                        world
++                            .ray_cast_all(ray, &all, &mut found)
++                            .expect("a good ray"),
++                        world
++                            .overlap(
++                                kind,
++                                base::vec3(*at),
++                                phys_world::Quat::IDENTITY,
++                                &all,
++                                &mut shapes,
++                            )
++                            .expect("a good volume"),
++                    )
++                });
++                assert_eq!(
++                    counts, NOTHING,
++                    "seed {seed:#x}, case {case}, tick {tick}: the queries [new, freed, grown]"
++                );
++                hits += found[..ray as usize]
++                    .iter()
++                    .filter(|h| is_mesh.contains(&h.shape))
++                    .count();
++                overlaps += shapes[..volume as usize]
++                    .iter()
++                    .filter(|s| is_mesh.contains(s))
++                    .count();
++                scene.world = world;
++            }
++
++            // The contacts, with a room and a list that are made once.
++            let side = rng.range(0.05, 0.5);
++            let soup = match case {
++                0 => soup::floor(&mut rng, (30, 30), side, 0.2),
++                1 => soup::hills(&mut rng, (30, 30), side, 0.5),
++                2 => soup::tee_floor(&mut rng, 30, side),
++                _ => soup::stairs(&mut rng, 6, (2, 2, 10), &soup::cubes(side)),
++            };
++            let ground = Ground::new(&soup, scale(rng.unit_vec(), 5.0), rng.quat());
++            let (list, triangles) = lists(&soup);
++            let (mesh, counts) = watch(|| phys_collision::MeshAsset::build(&list, triangles));
++            built += counts[0];
++            drop(mesh);
++            let mesh = asset(&soup);
++            let frame = Frame::new(vec3(ground.pos32), quat(ground.rot32));
++            let mut room = MeshRoom::new(4_000).expect("room for one pair");
++            let mut out = vec![MeshContact::NONE; 1_000];
++            let mut limits = LimitHits::default();
++            for number in 0..SHAPES {
++                let what = (KINDS[number % 4], [Aim::Face, Aim::Edge][number / 4 % 2]);
++                let placed = thrown(&mut rng, &ground, what, (side, 8.0 * side), number / 4).placed;
++                let solids = Solids::of(&placed);
++                let posed = solids.posed(&placed);
++                let (count, counts) = watch(|| {
++                    mesh_contacts(
++                        &mesh,
++                        &frame,
++                        &posed,
++                        SPECULATIVE_MARGIN,
++                        solids.hulls(),
++                        &mut room,
++                        &mut limits,
++                        &mut out,
++                    )
++                });
++                let count = count.expect("the contacts of a good pair");
++                assert_eq!(
++                    counts, NOTHING,
++                    "seed {seed:#x}, case {case}, {what:?}: the contacts [new, freed, grown]"
++                );
++                touching += usize::from(count > 0);
++                points += out[..count]
++                    .iter()
++                    .map(|c| c.contact.count as usize)
++                    .sum::<usize>();
++            }
++        }
++    }
++    println!(
++        "E6: {touching} shapes touch with {points} points, {hits} rays hit a mesh, {overlaps} volumes touch one; a \
++         build allocates {built} times in all"
++    );
++    assert!(
++        built > 0,
++        "N-oracle: building a mesh is not counted as allocating"
++    );
++    assert!(
++        touching > SHAPES && points > touching && hits > 100 && overlaps > 100,
++        "N-oracle: too little is asked"
++    );
++}

@@ -1,0 +1,1699 @@
+P07-5-assets.patch: meshes as assets, in saves and in queries (Phase 7 plan run, 2026-12-30). The fifth of six patches.
+NONE IS APPLIED.
+
+WHAT IT CHANGES (all new, in acceptance/tests/)
+  p07_assets.rs    AT-07-04 (G7.4) and AT-07-05: ID and content hash, a mesh is no hull, one asset too many, hulls of more
+                   than 64 corners, 2^24 + 1 triangles
+  p07_state.rs     AT-07-09 (E4): a world with meshes after a rollback and after an image; images that cannot be
+  p07_queries.rs   AT-07-08: rays and overlaps against meshes
+
+HOW TO APPLY, after the review: all six together (docs/phases/phase-07/PLAN.md 0.3).
+
+diff --git a/acceptance/tests/p07_assets.rs b/acceptance/tests/p07_assets.rs
+new file mode 100644
+index 0000000..85bbd66
+--- /dev/null
++++ b/acceptance/tests/p07_assets.rs
+@@ -0,0 +1,642 @@
++//! AT-07-04 and AT-07-05 (gate item G7.4; `docs/spec/ACCEPTANCE.md`, Phase 7): a world names a mesh by its ID and the
++//! hash of its content, and never holds the mesh in an image; and what is too many or too large is refused, and
++//! changes nothing.
++
++#[path = "support/p03.rs"]
++mod p03;
++#[path = "support/p06.rs"]
++mod p06;
++#[path = "support/p07.rs"]
++mod p07;
++
++use p03::num::*;
++use p03::rng::{Rng, seeds};
++use p03::scenes as base;
++use p06::on_all_processors;
++use p06::shapes::{Kind, Shape};
++use p07::soup::{self, Soup};
++use p07::world::{Child, body_of, lists};
++use phys_world::{
++    AssetId, AssetTable, BodyDesc, BodyType, Capacities, CapacityKind, MeshDesc, PhysError, Vec3,
++    World,
++};
++
++const MESHES: usize = 24;
++
++fn world_with(assets: u32) -> World {
++    base::new_world(&base::config(
++        base::tick_nanos(60),
++        None,
++        [0.0, -9.81, 0.0],
++        base::capacities(8, 8, assets),
++    ))
++}
++
++/// The content hash as `docs/spec/NETCODE.md` 4 has it, made here from its text: FNV-1a over the version of the
++/// builder (`u32`), the number of vertices (`u64`), the bits of every coordinate, the number of triangles (`u64`)
++/// and every index (`u32`), all little-endian, in the order of the host's lists.
++fn own_hash(points: &[Vec3], triangles: &[[u32; 3]], version: u32) -> u64 {
++    let mut bytes = Vec::with_capacity(20 + 12 * (points.len() + triangles.len()));
++    bytes.extend(version.to_le_bytes());
++    bytes.extend((points.len() as u64).to_le_bytes());
++    for x in points.iter().flat_map(|p| [p.x, p.y, p.z]) {
++        bytes.extend(x.to_bits().to_le_bytes());
++    }
++    bytes.extend((triangles.len() as u64).to_le_bytes());
++    for k in triangles.iter().flatten() {
++        bytes.extend(k.to_le_bytes());
++    }
++    fnv1a(&bytes)
++}
++
++/// A mesh of 2 to 100,000 triangles; the first two are the ends of the range.
++fn mesh(rng: &mut Rng, index: usize) -> Soup {
++    let squares = match index {
++        0 => 1,
++        1 => 50_000,
++        _ => rng.log_int(1, 50_000) as i32,
++    };
++    let n = f64::from(squares).sqrt().floor().max(1.0) as i32;
++    let side = rng.log_range(0.05, 5.0);
++    match index % 3 {
++        2 => soup::hills(rng, (n, squares / n), side, 0.5),
++        _ => soup::floor(rng, (n, squares / n), side, 0.2),
++    }
++}
++
++/// The next `f32` away from zero.
++fn one_step(x: f32) -> f32 {
++    f32::from_bits(x.to_bits() + 1)
++}
++
++fn put(v: &mut Vec3, axis: usize, f: impl Fn(f32) -> f32) {
++    let x = [&mut v.x, &mut v.y, &mut v.z];
++    let [a, b, c] = x;
++    let one = [a, b, c];
++    let place = one.into_iter().nth(axis).expect("an axis");
++    *place = f(*place);
++}
++
++// Catches: a snapshot that silently binds to different geometry; a hash over the built tree, over a part of the data
++// or without the indices; a loader or a table that compares the ID only; one that compares the hash and not the kind.
++// Negative check: N-mutation, "compare the ID only", in the proof of `docs/phases/phase-07/PLAN.md`. Here (N-oracle):
++// the changed copy has another hash by the test's own computation, and the unchanged one loads.
++#[test]
++fn at_07_04_an_image_loads_only_with_the_same_mesh() {
++    let jobs: Vec<(u64, usize)> = seeds()
++        .into_iter()
++        .flat_map(|s| (0..MESHES).map(move |k| (s, k)))
++        .collect();
++    on_all_processors(jobs.len(), |j| {
++        let (seed, index) = jobs[j];
++        let mut rng = Rng::new(seed, 0x0704_0000 + index as u64);
++        let soup = mesh(&mut rng, index);
++        let (points, triangles) = lists(&soup);
++        let at = format!(
++            "seed {seed:#x}, mesh {index} of {} triangles",
++            triangles.len()
++        );
++        let id: AssetId = rng.next_u64();
++        let mut world = world_with(2);
++        let hash = world
++            .register_mesh(id, &points, triangles)
++            .expect("a mesh of the generator");
++        assert_eq!(
++            hash,
++            own_hash(&points, triangles, phys_collision::MESH_BUILDER_VERSION),
++            "{at}: the content hash is not the one of NETCODE.md 4"
++        );
++        let body = world
++            .create_body(&BodyDesc {
++                body_type: [BodyType::Static, BodyType::Kinematic][index % 2],
++                position: base::vec3(scale(rng.unit_vec(), 5.0)),
++                ..BodyDesc::default()
++            })
++            .expect("create_body refused a valid body");
++        let desc = MeshDesc {
++            asset: id,
++            local_position: base::vec3(scale(rng.unit_vec(), 2.0)),
++            local_rotation: base::quat(rng.quat()),
++            material: base::material(0.7, 0.5, 0.25),
++        };
++        world
++            .create_mesh(body, &desc)
++            .expect("create_mesh refused a registered mesh");
++        for _ in 0..rng.int(0, 3) {
++            base::plain_step(&mut world);
++        }
++        let image = base::image_of(&world);
++        let state = base::hash_of(&world);
++        assert!(
++            image.len() < 4_096,
++            "{at}: an image of {} bytes for one body and one shape: is the mesh in it?",
++            image.len()
++        );
++        let limits = base::capacities(8, 8, 2);
++        let table = |id: AssetId, points: &[Vec3], triangles: &[[u32; 3]]| {
++            let mut table = AssetTable::new(2).expect("an asset table");
++            table
++                .register_mesh(id, points, triangles)
++                .expect("a mesh of the generator");
++            table
++        };
++        let same = World::read_image(&image, &table(id, &points, triangles), &limits)
++            .unwrap_or_else(|e| {
++                panic!("{at}: the same mesh is there, and the image is refused: {e:?}")
++            });
++        assert!(
++            base::image_of(&same) == image,
++            "{at}: the loaded world writes another image"
++        );
++        assert_eq!(
++            base::hash_of(&same),
++            state,
++            "{at}: the loaded world has another state hash"
++        );
++
++        let refused = |what: &str, table: &AssetTable, want: PhysError| match World::read_image(
++            &image, table, &limits,
++        ) {
++            Err(e) if e == want => {}
++            other => panic!(
++                "{at}: {what}: {:?}, expected {want:?}",
++                other.map(|_| "a world")
++            ),
++        };
++        // Not there: an empty table, and the same mesh by another ID.
++        refused(
++            "no asset",
++            &AssetTable::new(2).expect("an asset table"),
++            PhysError::AssetMissing,
++        );
++        refused(
++            "another ID",
++            &table(id ^ 1, &points, triangles),
++            PhysError::AssetMissing,
++        );
++
++        // The same ID and other content, each by the smallest change there is.
++        let used =
++            triangles[rng.int(0, triangles.len() as i64 - 1) as usize][rng.int(0, 2) as usize];
++        let axis = rng.int(0, 2) as usize;
++        let mut moved = points.clone();
++        put(&mut moved[used as usize], axis, one_step);
++        let mut turned = triangles.to_vec();
++        turned[rng.int(0, triangles.len() as i64 - 1) as usize].swap(1, 2);
++        let mut other_order = triangles.to_vec();
++        other_order.rotate_left(1);
++        type Changed<'a> = (&'a str, &'a [Vec3], &'a [[u32; 3]]);
++        let changed: [Changed; 3] = [
++            ("one vertex one f32 step off", &moved, triangles),
++            ("one triangle turned over", &points, &turned),
++            ("the triangles in another order", &points, &other_order),
++        ];
++        for (what, points, triangles) in changed {
++            assert_ne!(
++                own_hash(points, triangles, 1),
++                own_hash(&lists(&soup).0, &soup.triangles, 1),
++                "oracle"
++            );
++            refused(
++                what,
++                &table(id, points, triangles),
++                PhysError::AssetMismatch,
++            );
++            // And a world that has the mesh does not take the other one for it.
++            let got = world.register_mesh(id, points, triangles);
++            assert_eq!(
++                got,
++                Err(PhysError::AssetMismatch),
++                "{at}: {what}, registered with the same ID"
++            );
++            assert!(
++                base::image_of(&world) == image,
++                "{at}: {what}: the refused mesh changed the world"
++            );
++            assert_eq!(
++                base::hash_of(&world),
++                state,
++                "{at}: {what}: the refused mesh changed the state"
++            );
++        }
++        // The same mesh again is no second asset.
++        assert_eq!(
++            world.register_mesh(id, &points, triangles),
++            Ok(hash),
++            "{at}: registered twice"
++        );
++        assert!(
++            base::image_of(&world) == image,
++            "{at}: registered twice, it changed the world"
++        );
++    });
++}
++
++// Catches: a mesh taken for a hull with the same ID, or the other way round; a shape made of an asset of another kind; a
++// mesh on a body that moves by forces.
++#[test]
++fn at_07_04_a_mesh_is_no_hull() {
++    let corners = [
++        [-1.0, -1.0, -1.0],
++        [1.0, -1.0, -1.0],
++        [-1.0, 1.0, -1.0],
++        [-1.0, -1.0, 1.0],
++    ];
++    let hull: Vec<Vec3> = corners.map(base::vec3).to_vec();
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0704_1000);
++        let soup = mesh(&mut rng, 5);
++        let (points, triangles) = lists(&soup);
++        let mut world = world_with(4);
++        world
++            .register_mesh(1, &points, triangles)
++            .expect("a mesh of the generator");
++        world.register_hull(2, &hull).expect("a tetrahedron");
++        let mut body = |body_type| {
++            let desc = BodyDesc {
++                body_type,
++                ..BodyDesc::default()
++            };
++            world
++                .create_body(&desc)
++                .expect("create_body refused a valid body")
++        };
++        let still = body(BodyType::Static);
++        let moving = body(BodyType::Dynamic);
++        let guided = body(BodyType::Kinematic);
++        let before = base::image_of(&world);
++        let mesh_of = |asset| MeshDesc {
++            asset,
++            ..MeshDesc::default()
++        };
++        let hull_of = |asset| phys_world::ShapeDesc {
++            kind: phys_world::ShapeKind::Hull { asset },
++            ..base::default_shape()
++        };
++        let refused = [
++            (
++                "a mesh with the ID of a hull",
++                world.register_mesh(2, &points, triangles).err(),
++                PhysError::AssetMismatch,
++            ),
++            (
++                "a hull with the ID of a mesh",
++                world.register_hull(1, &hull).err(),
++                PhysError::AssetMismatch,
++            ),
++            (
++                "a mesh shape of a hull",
++                world.create_mesh(still, &mesh_of(2)).err(),
++                PhysError::AssetMissing,
++            ),
++            (
++                "a mesh shape of nothing",
++                world.create_mesh(still, &mesh_of(3)).err(),
++                PhysError::AssetMissing,
++            ),
++            (
++                "a hull shape of a mesh",
++                world.create_shape(still, &hull_of(1)).err(),
++                PhysError::AssetMissing,
++            ),
++            (
++                "a mesh on a dynamic body",
++                world.create_mesh(moving, &mesh_of(1)).err(),
++                PhysError::Unsupported,
++            ),
++            (
++                "the report of a hull",
++                world.mesh_report(2).err(),
++                PhysError::AssetMissing,
++            ),
++            (
++                "the report of nothing",
++                world.mesh_report(3).err(),
++                PhysError::AssetMissing,
++            ),
++        ];
++        for (what, got, want) in refused {
++            assert_eq!(got, Some(want), "seed {seed:#x}: {what}");
++        }
++        assert!(
++            base::image_of(&world) == before,
++            "seed {seed:#x}: a refused call changed the world"
++        );
++        // Bad numbers in the place of a mesh.
++        for (what, position, rotation) in [
++            (
++                "a NaN in the place",
++                [f32::NAN, 0.0, 0.0],
++                [0.0, 0.0, 0.0, 1.0],
++            ),
++            (
++                "an infinite place",
++                [0.0, f32::INFINITY, 0.0],
++                [0.0, 0.0, 0.0, 1.0],
++            ),
++            ("a turn that is none", [0.0; 3], [0.0; 4]),
++        ] {
++            let desc = MeshDesc {
++                local_position: p06::engine::vec3(position),
++                local_rotation: p07::world::quat(rotation),
++                ..mesh_of(1)
++            };
++            let got = world.create_mesh(guided, &desc).err();
++            assert_eq!(
++                got,
++                Some(PhysError::InvalidArgument),
++                "seed {seed:#x}: {what}"
++            );
++        }
++        let bad = MeshDesc {
++            material: base::material(-1.0, 0.0, 0.0),
++            ..mesh_of(1)
++        };
++        assert_eq!(
++            world.create_mesh(guided, &bad).err(),
++            Some(PhysError::InvalidArgument),
++            "seed {seed:#x}: friction -1"
++        );
++        assert!(
++            base::image_of(&world) == before,
++            "seed {seed:#x}: a refused call changed the world"
++        );
++        // What is right is taken, and then the body cannot be made one that forces move.
++        for body in [still, guided] {
++            world
++                .create_mesh(body, &mesh_of(1))
++                .expect("create_mesh refused a registered mesh");
++            let before = base::image_of(&world);
++            let got = world.set_body_type(body, BodyType::Dynamic).err();
++            assert_eq!(
++                got,
++                Some(PhysError::Unsupported),
++                "seed {seed:#x}: a body with a mesh made dynamic"
++            );
++            assert!(
++                base::image_of(&world) == before,
++                "seed {seed:#x}: the refused type changed the world"
++            );
++        }
++    }
++}
++
++/// `count` points of a sphere of 0.5 m, none nearer than 0.15 rad to another (AT-07-05): every one is a corner of
++/// their hull, 5.6 mm outside the hull of the others.
++fn on_a_sphere(rng: &mut Rng, count: usize) -> Vec<Vec3> {
++    let mut kept: Vec<V3> = Vec::new();
++    while kept.len() < count {
++        let p = rng.unit_vec();
++        if kept.iter().all(|q| dot(p, *q) < 0.15f64.cos()) {
++            kept.push(p);
++        }
++    }
++    kept.iter().map(|p| base::vec3(scale(*p, 0.5))).collect()
++}
++
++/// A world and an asset table are filled by the same rules.
++trait Assets {
++    fn hull(&mut self, id: AssetId, points: &[Vec3]) -> Result<u64, PhysError>;
++    fn mesh(
++        &mut self,
++        id: AssetId,
++        points: &[Vec3],
++        triangles: &[[u32; 3]],
++    ) -> Result<u64, PhysError>;
++}
++
++impl Assets for World {
++    fn hull(&mut self, id: AssetId, points: &[Vec3]) -> Result<u64, PhysError> {
++        self.register_hull(id, points)
++    }
++    fn mesh(
++        &mut self,
++        id: AssetId,
++        points: &[Vec3],
++        triangles: &[[u32; 3]],
++    ) -> Result<u64, PhysError> {
++        self.register_mesh(id, points, triangles)
++    }
++}
++
++impl Assets for AssetTable {
++    fn hull(&mut self, id: AssetId, points: &[Vec3]) -> Result<u64, PhysError> {
++        self.register_hull(id, points)
++    }
++    fn mesh(
++        &mut self,
++        id: AssetId,
++        points: &[Vec3],
++        triangles: &[[u32; 3]],
++    ) -> Result<u64, PhysError> {
++        self.register_mesh(id, points, triangles)
++    }
++}
++
++// Catches: an asset table that grows by itself or drops an entry; a call that is refused and leaves something behind.
++// Negative check (N-oracle): the same call is taken once there is room, and then changes the world.
++#[test]
++fn at_07_05_one_asset_too_many_is_refused_with_the_number_needed() {
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0705_0000);
++        for capacity in [1, 2, rng.int(3, 63) as u32, 64] {
++            let at = format!("seed {seed:#x}, room for {capacity} assets");
++            let mut world = world_with(capacity);
++            let mut table = AssetTable::new(capacity).expect("an asset table");
++            // ID, points, triangles of a mesh, hash.
++            type Asset = (AssetId, Vec<Vec3>, Option<Vec<[u32; 3]>>, u64);
++            let mut all: Vec<Asset> = Vec::new();
++            for k in 0..=u64::from(capacity) {
++                let id = rng.next_u64() << 8 | k;
++                let (points, triangles) = if rng.int(0, 1) == 0 {
++                    let count = rng.int(4, 64) as usize;
++                    (on_a_sphere(&mut rng, count), None)
++                } else {
++                    let index = rng.int(2, 9);
++                    let n = rng.int(1, 6) as i32;
++                    let soup = if index % 2 == 0 {
++                        soup::floor(&mut rng, (n, n), 0.5, 0.2)
++                    } else {
++                        soup::hills(&mut rng, (n, n), 0.5, 0.4)
++                    };
++                    let (points, triangles) = lists(&soup);
++                    (points, Some(triangles.to_vec()))
++                };
++                let register = |to: &mut dyn Assets| match &triangles {
++                    None => to.hull(id, &points),
++                    Some(triangles) => to.mesh(id, &points, triangles),
++                };
++                if k < u64::from(capacity) {
++                    let hash =
++                        register(&mut world).unwrap_or_else(|e| panic!("{at}: asset {k}: {e:?}"));
++                    assert_eq!(register(&mut table), Ok(hash), "{at}: asset {k} in a table");
++                    all.push((id, points, triangles, hash));
++                    continue;
++                }
++                let full = Err(PhysError::CapacityExceeded {
++                    kind: CapacityKind::Assets,
++                    needed: capacity + 1,
++                });
++                let (image, state) = (base::image_of(&world), base::hash_of(&world));
++                assert_eq!(register(&mut world), full, "{at}: one more");
++                assert_eq!(register(&mut table), full, "{at}: one more in a table");
++                assert!(
++                    base::image_of(&world) == image,
++                    "{at}: the refused asset changed the image"
++                );
++                assert_eq!(
++                    base::hash_of(&world),
++                    state,
++                    "{at}: the refused asset changed the state"
++                );
++                // Each of the others is still there, with its hash.
++                for (id, points, triangles, hash) in &all {
++                    let again = match triangles {
++                        None => world.register_hull(*id, points),
++                        Some(triangles) => world.register_mesh(*id, points, triangles),
++                    };
++                    assert_eq!(again, Ok(*hash), "{at}: asset {id:#x} after the refusal");
++                }
++                assert!(
++                    base::image_of(&world) == image,
++                    "{at}: an asset registered again changed the image"
++                );
++                world
++                    .reserve(CapacityKind::Assets, capacity + 1)
++                    .expect("reserve refused one asset more");
++                let hash = register(&mut world);
++                assert!(hash.is_ok(), "{at}: refused after reserve: {hash:?}");
++                assert!(
++                    base::image_of(&world) != image,
++                    "N-oracle, {at}: a new asset does not change the image"
++                );
++            }
++        }
++    }
++}
++
++// Catches: a hull cut down to 64 corners without a word.
++// Negative check: N-mutation, "keep the first 64 points", in the proof of `docs/phases/phase-07/PLAN.md`: the 65-point
++// case fails. Here (N-oracle): 64 points of the same kind are taken, and the hull has the weight of all of them.
++#[test]
++fn at_07_05_a_hull_of_more_than_64_corners_is_refused() {
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0705_1000);
++        for count in [64, 65, 66, 100, 128, rng.int(67, 255) as usize, 256] {
++            let at = format!("seed {seed:#x}, {count} points on a sphere");
++            let points = on_a_sphere(&mut rng, count);
++            let mut world = world_with(2);
++            let before = base::image_of(&world);
++            let got = world.register_hull(7, &points);
++            if count > 64 {
++                assert_eq!(got, Err(PhysError::InvalidArgument), "{at}");
++                assert!(
++                    base::image_of(&world) == before,
++                    "{at}: the refused hull changed the world"
++                );
++                continue;
++            }
++            got.unwrap_or_else(|e| panic!("{at}: refused with {e:?}"));
++            let shape = Shape {
++                kind: Kind::Hull,
++                points: points.iter().map(|p| [p.x, p.y, p.z]).collect(),
++                ..Shape::cuboid([1.0; 3])
++            };
++            let child = Child::new(shape, [0.0; 3], IDENTITY_Q, 1000.0);
++            let (body, _) = body_of(
++                &mut world,
++                BodyType::Dynamic,
++                std::slice::from_ref(&child),
++                ([0.0; 3], IDENTITY_Q),
++                &mut 8,
++            );
++            let want = p03::mass::body_props(&[child.part()]).mass;
++            let got = base::reported(&world, body).mass;
++            assert!(
++                within((got - want).abs(), 1e-4 * want),
++                "{at}: the hull weighs {got}, its corners say {want}"
++            );
++        }
++    }
++}
++
++// Catches: a number of triangles that wraps at 24 bits; a builder that takes the memory first and counts later.
++// Negative check (N-oracle): the same list, shorter, is taken.
++#[test]
++fn at_07_05_a_mesh_of_2_24_and_one_triangles_is_refused() {
++    const MOST: usize = 1 << 24;
++    let points = [
++        [0.0, 0.0, 0.0],
++        [1.0, 0.0, 0.0],
++        [0.0, 0.0, -1.0],
++        [1.0, 0.0, -1.0],
++    ]
++    .map(base::vec3);
++    let mut list: Vec<[u32; 3]> = Vec::new();
++    if list.try_reserve_exact(MOST + 1).is_err() {
++        // `docs/spec/ACCEPTANCE.md`: a limit of the machine, and no pass.
++        println!("NOT RUN: the host gave no memory for the index list");
++        return;
++    }
++    list.extend((0..=MOST).map(|k| if k % 2 == 0 { [0, 1, 2] } else { [1, 3, 2] }));
++    let mut world = world_with(2);
++    let mut table = AssetTable::new(2).expect("an asset table");
++    let before = base::image_of(&world);
++    assert_eq!(
++        world.register_mesh(1, &points, &list),
++        Err(PhysError::InvalidArgument),
++        "2^24 + 1 triangles"
++    );
++    assert_eq!(
++        table.register_mesh(1, &points, &list),
++        Err(PhysError::InvalidArgument),
++        "2^24 + 1, in a table"
++    );
++    assert!(
++        base::image_of(&world) == before,
++        "the refused mesh changed the world"
++    );
++    world
++        .register_mesh(1, &points, &list[..1_000])
++        .expect("the first 1,000 of them");
++    let report = world.mesh_report(1).expect("its report");
++    assert_eq!(
++        (report.triangles, report.twice.count),
++        (2, 998),
++        "two triangles, 500 times each"
++    );
++}
++
++/// The limits of a world are not those of the image that it reads.
++#[test]
++fn at_07_05_an_image_with_more_assets_than_there_is_room_for() {
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0705_2000);
++        let count = rng.int(2, 8) as u32;
++        let mut world = world_with(count);
++        let mut table = AssetTable::new(count).expect("an asset table");
++        for k in 0..count {
++            let soup = soup::floor(&mut rng, (2, 2), 0.5, 0.2);
++            let (points, triangles) = lists(&soup);
++            world
++                .register_mesh(u64::from(k), &points, triangles)
++                .expect("a mesh of the generator");
++            table
++                .register_mesh(u64::from(k), &points, triangles)
++                .expect("a mesh of the generator");
++        }
++        let image = base::image_of(&world);
++        let limits = |assets| -> Capacities { base::capacities(8, 8, assets) };
++        World::read_image(&image, &table, &limits(count)).expect("room for all");
++        let got = World::read_image(&image, &table, &limits(count - 1)).err();
++        let want = PhysError::CapacityExceeded {
++            kind: CapacityKind::Assets,
++            needed: count,
++        };
++        assert_eq!(
++            got,
++            Some(want),
++            "seed {seed:#x}: {count} assets, room for one less"
++        );
++    }
++}
+diff --git a/acceptance/tests/p07_state.rs b/acceptance/tests/p07_state.rs
+new file mode 100644
+index 0000000..4fefac5
+--- /dev/null
++++ b/acceptance/tests/p07_state.rs
+@@ -0,0 +1,346 @@
++//! AT-07-09 (`docs/spec/ACCEPTANCE.md`, Phase 7): a world with meshes is saved and restored, in the process and through
++//! the portable image, and goes on bit for bit; and a loader takes no image in which a mesh is where none can be.
++
++#[path = "support/p03.rs"]
++mod p03;
++#[path = "support/p06.rs"]
++mod p06;
++#[path = "support/p07.rs"]
++mod p07;
++
++use p03::image::{self, FieldAt};
++use p03::rng::{Rng, seeds};
++use p03::scenes as base;
++use p06::on_all_processors;
++use p07::scene::{Look, MOVES, MeshScene, STANDS, mesh};
++use p07::world::lists;
++use phys_world::{AssetTable, PhysError, RollbackSnapshot, World};
++
++const CASES: usize = 8;
++/// Ticks that are run, thrown away and run again.
++const AGAIN: u64 = 60;
++
++/// Runs a world for some ticks with the host's inputs and writes down what it shows after each.
++fn run(scene: &MeshScene, world: &mut World, from: u64, ticks: u64) -> Vec<Look> {
++    (from..from + ticks)
++        .map(|tick| {
++            scene.inputs(world, tick).expect("the inputs of the scene");
++            base::plain_step(world);
++            scene.look(world)
++        })
++        .collect()
++}
++
++fn same(want: &[Look], got: &[Look], at: &str) {
++    for (k, (a, b)) in want.iter().zip(got).enumerate() {
++        assert_eq!(
++            a.hash, b.hash,
++            "{at}: the state hash, {k} ticks after the restore"
++        );
++        assert!(
++            a == b,
++            "{at}: the same state shows other contacts, rays or overlaps, {k} ticks after the restore"
++        );
++    }
++}
++
++// Catches: a mesh, its place or its material that is not in the snapshot; a pair or a contact that depends on what the
++// world did before the restore; a mesh registered after the save that is still there.
++// Negative check (N-oracle): the same ticks with the standing mesh one `f32` further along show other contacts, and with
++// the two meshes there are contacts with them at all.
++#[test]
++fn at_07_09_a_world_with_meshes_goes_on_after_a_restore() {
++    let jobs: Vec<(u64, usize)> = seeds()
++        .into_iter()
++        .flat_map(|s| (0..CASES).map(move |k| (s, k)))
++        .collect();
++    let met = on_all_processors(jobs.len(), |j| {
++        let (seed, case) = jobs[j];
++        let mut rng = Rng::new(seed, 0x0709_0000 + case as u64);
++        let mut scene = MeshScene::new(&mut rng, case);
++        let mut world = std::mem::replace(
++            &mut scene.world,
++            base::new_world(&base::config(
++                base::tick_nanos(60),
++                None,
++                [0.0; 3],
++                base::capacities(1, 1, 1),
++            )),
++        );
++        let at = format!("seed {seed:#x}, case {case}");
++        let start = rng.int(0, 40) as u64;
++        run(&scene, &mut world, 0, start);
++
++        let mut saved = RollbackSnapshot::new();
++        world.save_rollback(&mut saved).expect("save_rollback");
++        let bytes = base::image_of(&world);
++        let now = scene.look(&world);
++        let hash = image::independent_hash(&bytes);
++        assert_eq!(
++            hash,
++            Ok(now.hash),
++            "{at}: the state hash is not FNV-1a over sections 2 to 10 of the image"
++        );
++
++        let first = run(&scene, &mut world, start, AGAIN);
++        // A mesh that comes after the save. It is part of the state: the list of the assets is in the hash.
++        let late = mesh(&mut rng, case + 1);
++        let (points, triangles) = lists(&late);
++        let before = base::hash_of(&world);
++        world
++            .register_mesh(77, &points, triangles)
++            .expect("a mesh of the generator");
++        assert_ne!(
++            base::hash_of(&world),
++            before,
++            "{at}: a new mesh is not in the hash"
++        );
++
++        world.restore_rollback(&saved).expect("restore_rollback");
++        assert!(
++            base::image_of(&world) == bytes,
++            "{at}: after the rollback the image is another one"
++        );
++        assert_eq!(
++            world.mesh_report(77),
++            Err(PhysError::AssetMissing),
++            "{at}: the late mesh is still there"
++        );
++        assert!(
++            world.mesh_report(STANDS).is_ok() && world.mesh_report(MOVES).is_ok(),
++            "{at}: a mesh is gone"
++        );
++        assert!(
++            scene.look(&world) == now,
++            "{at}: the restored state shows something else"
++        );
++        same(
++            &first,
++            &run(&scene, &mut world, start, AGAIN),
++            &format!("{at}, rollback"),
++        );
++        // Its number is free again, for a mesh with another content.
++        let other = mesh(&mut rng, case + 3);
++        let (points, triangles) = lists(&other);
++        world
++            .register_mesh(77, &points, triangles)
++            .expect("the number of a mesh that is not there");
++
++        let mut loaded = World::read_image(&bytes, &scene.assets, &scene.caps)
++            .expect("read_image of the saved image");
++        assert!(
++            base::image_of(&loaded) == bytes,
++            "{at}: the loaded world has another image"
++        );
++        assert!(
++            scene.look(&loaded) == now,
++            "{at}: the loaded state shows something else"
++        );
++        assert_eq!(
++            loaded.mesh_report(STANDS),
++            world.mesh_report(STANDS),
++            "{at}: the report of the loaded mesh"
++        );
++        same(
++            &first,
++            &run(&scene, &mut loaded, start, AGAIN),
++            &format!("{at}, image"),
++        );
++
++        // N-oracle: the place of a mesh matters to what is compared.
++        let mut moved = World::read_image(&bytes, &scene.assets, &scene.caps)
++            .expect("read_image of the saved image");
++        let mut state = moved.body_state(scene.standing.0).expect("body_state");
++        state.position.y += 1.0e-3;
++        moved
++            .set_body_state(scene.standing.0, &state, phys_world::WakeMode::Wake)
++            .expect("a good place");
++        let other = run(&scene, &mut moved, start, AGAIN);
++        let with = |mesh| first.iter().map(|l| scene.with(l, mesh)).sum::<usize>();
++        let (standing, moving) = (with(scene.standing.1), with(scene.moving.1));
++        assert!(
++            standing == 0
++                || first
++                    .iter()
++                    .zip(&other)
++                    .any(|(a, b)| a.contacts != b.contacts),
++            "N-oracle, {at}: a mesh that is a millimetre higher makes the same contacts"
++        );
++        standing + moving
++    });
++    println!("AT-07-09, contacts with a mesh in the {AGAIN} ticks of each case: {met:?}");
++    assert!(
++        met.iter().filter(|n| **n > 30).count() * 4 > 3 * met.len(),
++        "N-oracle: too few contacts: {met:?}"
++    );
++}
++
++/// The fields of the image by part and name.
++struct Fields {
++    all: Vec<FieldAt>,
++    bytes: Vec<u8>,
++}
++
++impl Fields {
++    fn at(&self, part: &str, record: usize, name: &str) -> usize {
++        let of = |f: &&FieldAt| f.part == part && f.record == record && f.name == name;
++        self.all
++            .iter()
++            .find(of)
++            .unwrap_or_else(|| panic!("no field {part}[{record}].{name}"))
++            .at
++    }
++
++    fn read(&self, part: &str, record: usize, name: &str) -> u32 {
++        image::read_u32(&self.bytes, self.at(part, record, name))
++    }
++
++    fn records(&self, part: &str) -> usize {
++        self.all
++            .iter()
++            .filter(|f| f.part == part)
++            .map(|f| f.record + 1)
++            .max()
++            .unwrap_or(0)
++    }
++}
++
++// Catches: a loader that takes a shape of one kind with an asset of the other, a mesh on a body that forces move, or a
++// kind of asset that it does not know; one that names the wrong place.
++// Negative check (N-oracle): the image without the change loads.
++#[test]
++fn at_07_09_a_mesh_where_none_can_be_is_refused_at_its_field() {
++    /// The kinds of `docs/spec/SNAPSHOT.md` 3 and 4: an asset that is a hull or a mesh, and the shape that is one.
++    const HULL: u32 = 0;
++    const MESH: u32 = 1;
++    const HULL_SHAPE: u32 = 3;
++    const MESH_SHAPE: u32 = 4;
++    let mut tried = 0;
++    for seed in seeds() {
++        for case in 0..CASES {
++            let mut rng = Rng::new(seed, 0x0709_1000 + case as u64);
++            let scene = MeshScene::new(&mut rng, case);
++            let bytes = base::image_of(&scene.world);
++            let fields = Fields {
++                all: image::walk(&bytes, phys_world::image_schema())
++                    .expect("the image by its schema"),
++                bytes: bytes.clone(),
++            };
++            let at = format!("seed {seed:#x}, case {case}");
++            let load = |bytes: &[u8], table: &AssetTable| {
++                World::read_image(bytes, table, &scene.caps).err()
++            };
++            assert_eq!(
++                load(&bytes, &scene.assets),
++                None,
++                "N-oracle, {at}: the image without a change"
++            );
++
++            let assets: Vec<u32> = (0..fields.records("assets"))
++                .map(|k| fields.read("assets", k, "kind"))
++                .collect();
++            assert_eq!(
++                assets.iter().filter(|k| **k == MESH).count(),
++                2,
++                "{at}: the kinds of the assets {assets:?}"
++            );
++            let shapes: Vec<(u32, u32)> = (0..fields.records("shapes"))
++                .map(|k| {
++                    (
++                        fields.read("shapes", k, "kind"),
++                        fields.read("shapes", k, "asset_slot"),
++                    )
++                })
++                .collect();
++            let meshes: Vec<usize> = (0..shapes.len())
++                .filter(|k| shapes[*k].0 == MESH_SHAPE)
++                .collect();
++            assert_eq!(meshes.len(), 2, "{at}: the kinds of the shapes {shapes:?}");
++            let of_a_hull = (0..shapes.len()).find(|k| {
++                shapes[*k].0 != MESH_SHAPE && assets.get(shapes[*k].1 as usize) == Some(&HULL)
++            });
++
++            let mut refused = |what: &str, change: &dyn Fn(&mut Vec<u8>), want: PhysError| {
++                let mut changed = bytes.clone();
++                change(&mut changed);
++                assert!(
++                    changed != bytes,
++                    "N-oracle, {at}: {what}: nothing is changed"
++                );
++                assert_eq!(load(&changed, &scene.assets), Some(want), "{at}: {what}");
++                tried += 1;
++            };
++            let bad = |offset: usize| PhysError::BadImage {
++                offset: offset as u64,
++            };
++            let mesh_slot = shapes[meshes[0]].1;
++            let field = fields.at("shapes", meshes[0], "asset_slot");
++            if let Some(hull) = of_a_hull {
++                let slot = shapes[hull].1;
++                refused(
++                    "a mesh shape with a hull",
++                    &|b| image::write_u32(b, field, slot),
++                    bad(field),
++                );
++                let field = fields.at("shapes", hull, "asset_slot");
++                refused(
++                    "a hull shape with a mesh",
++                    &|b| image::write_u32(b, field, mesh_slot),
++                    bad(field),
++                );
++                // The hull shape is on a dynamic body: made a mesh with everything a mesh has.
++                let kind = fields.at("shapes", hull, "kind");
++                let density = fields.at("shapes", hull, "density");
++                let on_dynamic = |b: &mut Vec<u8>| {
++                    image::write_u32(b, kind, MESH_SHAPE);
++                    image::write_u32(b, field, mesh_slot);
++                    image::write_f32(b, density, 0.0);
++                };
++                refused("a mesh on a body that forces move", &on_dynamic, bad(kind));
++            }
++            let past = assets.len() as u32;
++            refused(
++                "a mesh shape with no asset",
++                &|b| image::write_u32(b, field, past),
++                bad(field),
++            );
++            let kind = fields.at("shapes", meshes[0], "kind");
++            refused(
++                "a kind of shape that is none",
++                &|b| image::write_u32(b, kind, 5),
++                bad(kind),
++            );
++            let density = fields.at("shapes", meshes[0], "density");
++            refused(
++                "a mesh with a density",
++                &|b| image::write_f32(b, density, 1.0),
++                bad(density),
++            );
++            let kind = fields.at("assets", mesh_slot as usize, "kind");
++            refused(
++                "a kind of asset that is none",
++                &|b| image::write_u32(b, kind, 2),
++                bad(kind),
++            );
++            // An image that contradicts itself is wrong, whatever the table holds; the shape is where it shows.
++            refused(
++                "a mesh said to be a hull",
++                &|b| image::write_u32(b, kind, HULL),
++                bad(field),
++            );
++            // One that does not, but says that the mesh of the table is a hull.
++            let shape = fields.at("shapes", meshes[0], "kind");
++            let both = |b: &mut Vec<u8>| {
++                image::write_u32(b, kind, HULL);
++                image::write_u32(b, shape, HULL_SHAPE);
++                image::write_f32(b, density, 1000.0);
++            };
++            refused(
++                "the mesh of the table said to be a hull",
++                &both,
++                PhysError::AssetMismatch,
++            );
++        }
++    }
++    println!("AT-07-09, {tried} changed images are refused");
++}
+diff --git a/acceptance/tests/p07_queries.rs b/acceptance/tests/p07_queries.rs
+new file mode 100644
+index 0000000..7393a4e
+--- /dev/null
++++ b/acceptance/tests/p07_queries.rs
+@@ -0,0 +1,682 @@
++//! AT-07-08 (`docs/spec/ACCEPTANCE.md`, Phase 7): rays and overlaps against meshes, held to every triangle of the mesh,
++//! one after the other. The casts of a shape and the closest point come in Phase 10.
++
++#[path = "support/p03.rs"]
++mod p03;
++#[path = "support/p06.rs"]
++mod p06;
++#[path = "support/p07.rs"]
++mod p07;
++
++use p03::num::*;
++use p03::rng::{Rng, seeds};
++use p03::scenes as base;
++use p06::engine::v3;
++use p06::on_all_processors;
++use p06::shapes::*;
++use p07::ground::{Body, Ground, Lie, lie};
++use p07::soup::{self, Soup};
++use p07::world::{Child, body_of, lists};
++use phys_world::{
++    BodyDesc, BodyHandle, BodyType, MeshDesc, PhysError, QueryFilter, Ray, RayHit, ShapeHandle,
++    ShapeKind, World,
++};
++
++const MESHES: usize = 20;
++const RAYS: usize = 400;
++const VOLUMES: usize = 120;
++
++/// A world with one mesh in it and three boxes beside it, and where the mesh is.
++struct Place {
++    world: World,
++    soup: Soup,
++    ground: Ground,
++    mesh: ShapeHandle,
++    body: BodyHandle,
++    boxes: Vec<(ShapeHandle, Placed)>,
++    size: f64,
++}
++
++/// The mesh hangs on its body at a place of its own; every second body has moved for a few ticks.
++fn place(rng: &mut Rng, index: usize) -> Place {
++    let side = rng.log_range(0.05, 5.0);
++    let n = rng.log_int(1, 40) as i32;
++    let cube = soup::cubes(side);
++    let soup = match index % 5 {
++        0 => soup::floor(rng, (n, n), side, 0.2),
++        1 => soup::hills(rng, (n, n), side, 0.7),
++        2 => soup::stairs(rng, n.min(12), (1, 2, 4), &cube),
++        3 => soup::block(rng, n.min(12), &cube),
++        _ => soup::room(rng, (6, 4, 6), (2, 4), &cube),
++    };
++    let mut world = base::new_world(&base::config(
++        base::tick_nanos(60),
++        None,
++        [0.0; 3],
++        base::capacities(8, 8, 16),
++    ));
++    let (points, triangles) = lists(&soup);
++    world
++        .register_mesh(77, &points, triangles)
++        .expect("a mesh of the generator");
++    let moves = index % 2 == 1;
++    let body = world
++        .create_body(&BodyDesc {
++            body_type: if moves {
++                BodyType::Kinematic
++            } else {
++                BodyType::Static
++            },
++            position: base::vec3(scale(rng.unit_vec(), 5.0)),
++            rotation: base::quat(rng.quat()),
++            linear_velocity: base::vec3(scale(rng.unit_vec(), 3.0)),
++            angular_velocity: base::vec3(scale(rng.unit_vec(), 2.0)),
++            ..BodyDesc::default()
++        })
++        .expect("create_body refused a valid body");
++    let (at, turn) = (
++        v3_of(v3_to_f32(scale(rng.unit_vec(), 2.0))),
++        q4_of(q4_to_f32(rng.quat())),
++    );
++    let desc = MeshDesc {
++        asset: 77,
++        local_position: base::vec3(at),
++        local_rotation: base::quat(turn),
++        ..MeshDesc::default()
++    };
++    let mesh = world
++        .create_mesh(body, &desc)
++        .expect("create_mesh refused a registered mesh");
++    for _ in 0..if moves { 5 } else { 0 } {
++        base::plain_step(&mut world);
++    }
++    let state = world.body_state(body).expect("body_state");
++    let (pos, rot) = (base::v3(state.position), base::q4(state.rotation));
++    let whole = qmat(qnormalize(rot));
++    let origin = add(pos, mat_vec(whole, at));
++    let ground = Ground::at(&soup, origin, mat_mul(whole, qmat(qnormalize(turn))));
++
++    let far = soup
++        .points
++        .iter()
++        .map(|p| norm(v3_of(*p)))
++        .fold(0.0, f64::max);
++    let mut boxes = Vec::new();
++    for _ in 0..3 {
++        let half = [0, 1, 2].map(|_: i32| far * rng.log_range(0.05, 0.3));
++        let child = Child::new(Shape::cuboid(half), [0.0; 3], IDENTITY_Q, 1000.0);
++        let to = add(origin, scale(rng.unit_vec(), far * rng.range(0.3, 1.5)));
++        let pose = (v3_of(v3_to_f32(to)), q4_of(q4_to_f32(rng.quat())));
++        let shape = body_of(
++            &mut world,
++            BodyType::Dynamic,
++            std::slice::from_ref(&child),
++            pose,
++            &mut 1,
++        )
++        .1[0];
++        boxes.push((shape, child.placed(pose)));
++    }
++    Place {
++        world,
++        soup,
++        ground,
++        mesh,
++        body,
++        boxes,
++        size: far,
++    }
++}
++
++// ---------------------------------------------------------------- rays
++
++/// Where a ray meets the front of a mesh, triangle by triangle.
++struct Truth {
++    /// The nearest place that is inside a triangle for sure, and how far the engine may be off there.
++    sure: Option<(f64, f64)>,
++    /// Everything that may be a hit: how far, and the normal of the triangle.
++    may: Vec<(f64, V3)>,
++    /// How far the pose may be off: the engine keeps it in `f32`.
++    pose: f64,
++}
++
++impl Truth {
++    /// How far off a distance may be: AT-04-03's tolerance, and what the pose is off by, over the cosine: a ray that
++    /// grazes a plane at 0.003 degrees meets it a millimetre away if the plane is moved by a ten-thousandth of that.
++    fn off(pose: f64, far: f64, cos: f64) -> f64 {
++        1e-4 * far.abs() + 1e-5 + pose / cos.abs().max(1e-9)
++    }
++}
++
++/// How near an edge the oracle leaves open which side the ray passes: far more than `f32` rounding of the ray and of the
++/// answer, over the grazing angle.
++const NEAR: f64 = 1.0e-4;
++
++fn ray_truth(ground: &Ground, from: V3, way: V3, most: f64, both_sides: bool) -> Truth {
++    // Three roundings of an `f32` as large as the farthest corner: the place of the body, of the shape on it, and the turn.
++    let largest = ground
++        .tris
++        .iter()
++        .map(|t| norm(t.middle) + t.radius)
++        .fold(norm(from), f64::max);
++    let mut truth = Truth {
++        sure: None,
++        may: Vec::new(),
++        pose: 3.0 * largest * 2.0f64.powi(-24),
++    };
++    for t in &ground.tris {
++        let falls = -dot(t.flat.normal, way);
++        let front = falls > 1e-9 || both_sides && falls < -1e-9;
++        if !front {
++            continue;
++        }
++        let far = t.flat.height(from) / falls;
++        let room = NEAR / falls.abs();
++        if far < -room || far > most + room {
++            continue;
++        }
++        let at = add(from, scale(way, far));
++        let c = &t.flat.corners;
++        // How far inside all three edges the place is.
++        let inside = (0..3)
++            .map(|k| {
++                let edge = sub(c[(k + 1) % 3], c[k]);
++                dot(cross(t.flat.normal, edge), sub(at, c[k])) / norm(edge)
++            })
++            .fold(f64::INFINITY, f64::min);
++        if inside >= -room {
++            truth.may.push((far, t.flat.normal));
++        }
++        if inside > room && far > room && far < most - room {
++            let off = Truth::off(truth.pose, far, falls);
++            if truth.sure.is_none_or(|(s, _)| far < s) {
++                truth.sure = Some((far, off));
++            }
++        }
++    }
++    truth
++}
++
++/// The rule for a ray and a mesh.
++fn ray_is_right(truth: &Truth, way: V3, got: Option<(f64, V3)>) -> Result<(), String> {
++    match got {
++        None => match truth.sure {
++            Some((far, _)) => Err(format!("no hit, and a triangle is {far} along the ray")),
++            None => Ok(()),
++        },
++        Some((far, normal)) => {
++            if let Some((sure, off)) = truth.sure
++                && far > sure + off
++            {
++                return Err(format!("a hit at {far}, and a triangle is at {sure}"));
++            }
++            let of_one = |(t, n): &(f64, V3)| {
++                norm(sub(*n, normal)) < 1e-5
++                    && (far - t).abs() <= Truth::off(truth.pose, *t, dot(*n, way))
++            };
++            if truth.may.iter().any(of_one) {
++                Ok(())
++            } else {
++                Err(format!(
++                    "a hit at {far} with the normal {normal:?}: no triangle is there"
++                ))
++            }
++        }
++    }
++}
++
++fn every_hit(world: &World, ray: &Ray, filter: &QueryFilter) -> Vec<RayHit> {
++    let needed = match world.ray_cast_all(ray, filter, &mut []) {
++        Ok(0) => return Vec::new(),
++        Err(PhysError::BufferTooSmall { needed }) => needed as usize,
++        other => panic!("ray_cast_all with no room gave {other:?}"),
++    };
++    let nothing = RayHit {
++        shape: ShapeHandle::NONE,
++        body: BodyHandle::NONE,
++        distance: 0.0,
++        point: phys_world::Vec3::ZERO,
++        normal: phys_world::Vec3::ZERO,
++    };
++    let mut all = vec![nothing; needed];
++    let count = world
++        .ray_cast_all(ray, filter, &mut all)
++        .expect("the room it asked for");
++    assert_eq!(count as usize, needed, "ray_cast_all gave another count");
++    all
++}
++
++#[derive(Clone, Copy, Debug, Default)]
++struct Rays {
++    rays: usize,
++    hits: usize,
++    on_a_seam: usize,
++    from_behind: usize,
++    both_sides_refused: usize,
++    a_triangle_less_refused: usize,
++    box_refused: usize,
++}
++
++// Catches: a triangle that the tree of the mesh does not find; a ray that slips through between two triangles; a hit from
++// behind; a mesh that is found more than once, or in the wrong place of the list; one that a filter does not hold back.
++// Negative checks (N-oracle): the same rule refuses a mesh that is seen from both sides, one with the hit triangle left out,
++// and the bounding box in its place.
++#[test]
++fn at_07_08_rays_against_meshes() {
++    let jobs: Vec<(u64, usize)> = seeds()
++        .into_iter()
++        .flat_map(|s| (0..MESHES).map(move |k| (s, k)))
++        .collect();
++    let found = on_all_processors(jobs.len(), |j| {
++        let (seed, index) = jobs[j];
++        let mut rng = Rng::new(seed, 0x0708_0000 + index as u64);
++        let p = place(&mut rng, index);
++        let mut seen = Rays::default();
++        for number in 0..RAYS {
++            // At a place of a triangle, at an edge, at a corner, or anywhere.
++            let t = &p.ground.tris[rng.int(0, p.ground.tris.len() as i64 - 1) as usize].flat;
++            let (mut a, mut b) = (rng.unit(), rng.unit());
++            if a + b > 1.0 {
++                (a, b) = (1.0 - a, 1.0 - b);
++            }
++            let (a, b) = [(a, b), (a, 0.0), (0.0, 0.0), (a, b)][number % 4];
++            let c = &t.corners;
++            let mut to = add(
++                c[0],
++                add(scale(sub(c[1], c[0]), a), scale(sub(c[2], c[0]), b)),
++            );
++            if number % 16 == 15 {
++                to = add(to, scale(rng.unit_vec(), p.size));
++            }
++            let way = if number % 32 < 24 {
++                // Down on it, from the front.
++                let lean = scale(rng.unit_vec(), rng.range(0.0, 0.95));
++                unit(add(scale(t.normal, -1.0), lean))
++            } else {
++                rng.unit_vec()
++            };
++            let from = sub(to, scale(way, rng.range(0.0, 2.0) * p.size));
++            let ray = Ray {
++                origin: base::vec3(from),
++                direction: base::vec3(way),
++                max_distance: (rng.range(0.2, 4.0) * p.size) as f32,
++            };
++            let (from, way) = (base::v3(ray.origin), unit(base::v3(ray.direction)));
++            let most = f64::from(ray.max_distance);
++            let truth = ray_truth(&p.ground, from, way, most, false);
++            let at = format!(
++                "seed {seed:#x}, mesh {index} of {} triangles, ray {number}",
++                p.ground.tris.len()
++            );
++
++            let everything = QueryFilter::default();
++            let all = every_hit(&p.world, &ray, &everything);
++            let of_mesh: Vec<&RayHit> = all.iter().filter(|h| h.shape == p.mesh).collect();
++            assert!(
++                of_mesh.len() <= 1,
++                "{at}: the mesh is found {} times",
++                of_mesh.len()
++            );
++            let hit = of_mesh.first().map(|h| {
++                assert_eq!(h.body, p.body, "{at}: the body of the hit");
++                let place = add(from, scale(way, f64::from(h.distance)));
++                assert!(
++                    norm(sub(place, base::v3(h.point))) < 1e-4 * (1.0 + most),
++                    "{at}: the point {:?}",
++                    h.point
++                );
++                (f64::from(h.distance), v3(h.normal))
++            });
++            ray_is_right(&truth, way, hit).unwrap_or_else(|e| panic!("{at}: {e}"));
++            // The nearest one of all is the first of them.
++            let first = p.world.ray_cast(&ray, &everything).expect("a good ray");
++            assert_eq!(
++                first.as_ref(),
++                all.first(),
++                "{at}: ray_cast and ray_cast_all"
++            );
++            assert!(
++                all.windows(2).all(|w| w[0].distance <= w[1].distance),
++                "{at}: the order of the hits"
++            );
++            // Without the static, the moving, or this body.
++            for filter in [
++                QueryFilter {
++                    exclude_body: p.body,
++                    ..everything
++                },
++                QueryFilter {
++                    statics: false,
++                    kinematics: false,
++                    ..everything
++                },
++            ] {
++                let others = every_hit(&p.world, &ray, &filter);
++                assert!(
++                    others.iter().all(|h| h.shape != p.mesh),
++                    "{at}: found against the filter {filter:?}"
++                );
++                assert_eq!(
++                    others.len() + of_mesh.len(),
++                    all.len(),
++                    "{at}: the filter {filter:?} hides a box"
++                );
++            }
++
++            seen.rays += 1;
++            seen.hits += usize::from(hit.is_some());
++            // The surface has no gap: across a seam inside a floor or a block a ray cannot pass. Where one of the
++            // triangles shows its back the ray may go by: that is the outline of the mesh as the ray sees it.
++            let both = ray_truth(&p.ground, from, way, most, true);
++            let all_in_front = both.may.len() == truth.may.len();
++            let closed = matches!(index % 5, 0 | 1 | 3) && all_in_front;
++            if closed
++                && matches!(number % 4, 1 | 2)
++                && truth.sure.is_none()
++                && !truth.may.is_empty()
++            {
++                let edge_of_all = |far: f64| {
++                    let place = add(from, scale(way, far));
++                    p.ground.open_edge_near(place, 0.01 * p.size.min(1.0))
++                };
++                let inside = truth.may.iter().all(|(far, n)| {
++                    -dot(*n, way) > 0.05 && *far > 1e-2 && *far < most - 1e-2 && !edge_of_all(*far)
++                });
++                if inside {
++                    assert!(hit.is_some(), "{at}: the ray slips through a seam");
++                    seen.on_a_seam += 1;
++                }
++            }
++
++            // The wrong models.
++            let nearest = |truth: &Truth| {
++                let min = truth.may.iter().min_by(|a, b| a.0.total_cmp(&b.0));
++                min.copied()
++            };
++            if let (Some((far, _)), None) = (both.sure, truth.sure)
++                && truth.may.is_empty()
++            {
++                let model = both.may.iter().find(|m| m.0 == far).copied();
++                assert!(
++                    ray_is_right(&truth, way, model).is_err(),
++                    "N-oracle, {at}: seen from behind"
++                );
++                assert!(hit.is_none(), "{at}: a hit from behind");
++                seen.from_behind += 1;
++                seen.both_sides_refused += 1;
++            }
++            if let Some((far, off)) = truth.sure {
++                let less = Truth {
++                    may: truth
++                        .may
++                        .iter()
++                        .filter(|m| m.0 > far + 2.0 * off)
++                        .copied()
++                        .collect(),
++                    ..truth
++                };
++                assert!(
++                    ray_is_right(&truth, way, nearest(&less)).is_err(),
++                    "N-oracle, {at}: a triangle less"
++                );
++                seen.a_triangle_less_refused += 1;
++            }
++            let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
++            for q in &p.soup.points {
++                for k in 0..3 {
++                    lo[k] = lo[k].min(f64::from(q[k]));
++                    hi[k] = hi[k].max(f64::from(q[k]));
++                }
++            }
++            let model = ray_and_box(&p.ground, (lo, hi), from, way, most);
++            seen.box_refused += usize::from(ray_is_right(&truth, way, model).is_err());
++        }
++        seen
++    });
++    let mut all = Rays::default();
++    for s in &found {
++        all.rays += s.rays;
++        all.hits += s.hits;
++        all.on_a_seam += s.on_a_seam;
++        all.from_behind += s.from_behind;
++        all.both_sides_refused += s.both_sides_refused;
++        all.a_triangle_less_refused += s.a_triangle_less_refused;
++        all.box_refused += s.box_refused;
++    }
++    println!("AT-07-08, rays: {all:?}");
++    assert!(
++        all.hits * 3 > all.rays,
++        "N-oracle: too few rays hit: {all:?}"
++    );
++    assert!(
++        all.on_a_seam * 50 > all.rays,
++        "N-oracle: too few rays go at a seam: {all:?}"
++    );
++    assert!(
++        all.from_behind * 50 > all.rays,
++        "N-oracle: too few rays come from behind: {all:?}"
++    );
++    assert!(
++        all.box_refused * 3 > all.rays,
++        "N-oracle: the box of the mesh passes for it: {all:?}"
++    );
++}
++
++/// Where the ray meets the box of the mesh, in the frame of the mesh: the wrong model.
++fn ray_and_box(
++    ground: &Ground,
++    (lo, hi): (V3, V3),
++    from: V3,
++    way: V3,
++    most: f64,
++) -> Option<(f64, V3)> {
++    let (m, d) = (ground.to_mesh(from), mat_vec(mat_t(ground.turn()), way));
++    let (mut enter, mut leave, mut axis) = (0.0, most, None);
++    for k in 0..3 {
++        let (a, b) = ((lo[k] - m[k]) / d[k], (hi[k] - m[k]) / d[k]);
++        if a.min(b) > enter {
++            (enter, axis) = (a.min(b), Some(k));
++        }
++        leave = f64::min(leave, a.max(b));
++    }
++    if enter > leave {
++        return None;
++    }
++    let mut normal = [0.0; 3];
++    match axis {
++        Some(k) => normal[k] = -d[k].signum(),
++        None => normal = scale(d, -1.0),
++    }
++    Some((enter, mat_vec(ground.turn(), normal)))
++}
++
++// ---------------------------------------------------------------- overlaps
++
++fn overlaps(
++    world: &World,
++    kind: &ShapeKind,
++    at: &Placed,
++    filter: &QueryFilter,
++) -> Vec<ShapeHandle> {
++    let (position, rotation) = (p06::engine::vec3(at.pos32), p07::world::quat(at.rot32));
++    let needed = match world.overlap(kind, position, rotation, filter, &mut []) {
++        Ok(0) => return Vec::new(),
++        Err(PhysError::BufferTooSmall { needed }) => needed as usize,
++        other => panic!("overlap of {kind:?} with no room gave {other:?}"),
++    };
++    let mut all = vec![ShapeHandle::NONE; needed];
++    let count = world
++        .overlap(kind, position, rotation, filter, &mut all)
++        .expect("the room it asked for");
++    assert_eq!(count as usize, needed, "overlap gave another count");
++    all
++}
++
++/// Whether a volume has a point in common with the surface. `None`: too near to say.
++fn touches(ground: &Ground, body: &Body) -> Option<bool> {
++    /// AT-06-01's length, twice: the place of the mesh is rounded too.
++    const NEAR: f64 = 4.0e-5;
++    let mut unsure = false;
++    for t in ground.near(body, 0.01) {
++        match lie(body, t) {
++            Lie::Meets(depth, _) if depth > NEAR => return Some(true),
++            Lie::Apart(gap, ..) if gap > NEAR => {}
++            _ => unsure = true,
++        }
++    }
++    (!unsure).then_some(false)
++}
++
++// Catches: a triangle that the tree does not find; the box of the mesh in its place; a test that asks for the front side,
++// or for the inside of a closed mesh.
++// Negative checks (N-oracle): the box of the mesh is wrong for many volumes; so is the front side alone.
++#[test]
++fn at_07_08_overlaps_with_meshes() {
++    let jobs: Vec<(u64, usize)> = seeds()
++        .into_iter()
++        .flat_map(|s| (0..MESHES).map(move |k| (s, k)))
++        .collect();
++    let found = on_all_processors(jobs.len(), |j| {
++        let (seed, index) = jobs[j];
++        let mut rng = Rng::new(seed, 0x0708_1000 + index as u64);
++        let mut p = place(&mut rng, index);
++        let mut tally = [0usize; 5];
++        for number in 0..VOLUMES {
++            let kind = KINDS[number % 4];
++            let form = [Form::Plain, Form::Needle, Form::Plate][number / 4 % 3];
++            let size = rng.log_range(0.02, p.size.clamp(0.05, 5.0));
++            let shape = shape_of(&mut rng, kind, size, form);
++            let t = &p.ground.tris[rng.int(0, p.ground.tris.len() as i64 - 1) as usize];
++            let off = scale(rng.unit_vec(), rng.range(0.0, 1.0) * size);
++            let at = Placed::new(shape, add(t.middle, off), rng.quat());
++            let body = Body::new(&at);
++            let asset = 1_000 + (number / 4 % 8) as u64;
++            let s = at.shape.size;
++            let engine_kind = match kind {
++                Kind::Sphere => ShapeKind::Sphere { radius: s[0] },
++                Kind::Box => ShapeKind::Box {
++                    half_extents: p06::engine::vec3(s),
++                },
++                Kind::Capsule => ShapeKind::Capsule {
++                    half_height: s[0],
++                    radius: s[1],
++                },
++                Kind::Hull => ShapeKind::Hull { asset },
++            };
++            if kind == Kind::Hull {
++                if number / 4 >= 8 {
++                    // The table of the world has room for a few hulls only.
++                    continue;
++                }
++                let points: Vec<_> = at
++                    .shape
++                    .points
++                    .iter()
++                    .map(|q| p06::engine::vec3(*q))
++                    .collect();
++                p.world
++                    .register_hull(asset, &points)
++                    .expect("a hull of the generator");
++            }
++            let Some(want) = touches(&p.ground, &body) else {
++                continue;
++            };
++            let everything = QueryFilter::default();
++            let all = overlaps(&p.world, &engine_kind, &at, &everything);
++            let place =
++                format!("seed {seed:#x}, mesh {index}, volume {number}, a {kind:?} of {size} m");
++            assert_eq!(all.contains(&p.mesh), want, "{place}: the mesh is found");
++            assert!(
++                all.windows(2).all(|w| w[0].index() < w[1].index()),
++                "{place}: the order: {all:?}"
++            );
++            for (shape, other) in &p.boxes {
++                let depth = p06::overlap::overlap(&at, other).map(|o| o.depth);
++                if depth.is_some_and(|d| d > 1e-4) {
++                    assert!(
++                        all.contains(shape),
++                        "{place}: a box beside the mesh is not found"
++                    );
++                }
++            }
++            let without = QueryFilter {
++                exclude_body: p.body,
++                ..everything
++            };
++            let others = overlaps(&p.world, &engine_kind, &at, &without);
++            assert!(
++                !others.contains(&p.mesh),
++                "{place}: found against the filter"
++            );
++            assert_eq!(
++                others.len() + usize::from(want),
++                all.len(),
++                "{place}: the filter hides a box"
++            );
++            tally[0] += 1;
++            tally[1] += usize::from(want);
++            // The wrong models: the box of the mesh, and only the triangles whose front the centre is on.
++            let corners = body.core.iter().map(|c| p.ground.to_mesh(*c));
++            let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
++            for q in &p.soup.points {
++                for k in 0..3 {
++                    lo[k] = lo[k].min(f64::from(q[k]));
++                    hi[k] = hi[k].max(f64::from(q[k]));
++                }
++            }
++            let in_box = corners.into_iter().any(|c| {
++                (0..3).all(|k| c[k] >= lo[k] - body.radius && c[k] <= hi[k] + body.radius)
++            });
++            tally[2] += usize::from(in_box != want);
++            let front = p.ground.near(&body, 0.0).into_iter().any(|t| {
++                t.flat.height(body.center) > 0.0 && matches!(lie(&body, t), Lie::Meets(..))
++            });
++            tally[3] += usize::from(front != want);
++        }
++        // A volume that lies wholly in a closed block touches no triangle of it.
++        if index % 5 == 3 {
++            let middle = p
++                .soup
++                .points
++                .iter()
++                .fold([0.0; 3], |s, q| add(s, v3_of(*q)));
++            let middle = p
++                .ground
++                .to_world(scale(middle, 1.0 / p.soup.points.len() as f64));
++            let small = Placed::new(Shape::sphere(0.05 * p.size), middle, IDENTITY_Q);
++            if touches(&p.ground, &Body::new(&small)) == Some(false) {
++                let radius = small.shape.size[0];
++                let all = overlaps(
++                    &p.world,
++                    &ShapeKind::Sphere { radius },
++                    &small,
++                    &QueryFilter::default(),
++                );
++                assert!(
++                    !all.contains(&p.mesh),
++                    "seed {seed:#x}, mesh {index}: a ball inside a block"
++                );
++                tally[4] += 1;
++            }
++        }
++        tally
++    });
++    let mut all = [0usize; 5];
++    for one in &found {
++        all.iter_mut().zip(one).for_each(|(a, b)| *a += b);
++    }
++    let [volumes, touching, wrong_box, wrong_front, inside] = all;
++    println!(
++        "AT-07-08, overlaps: {volumes} volumes, {touching} touch; the box of the mesh is wrong for {wrong_box}, the \
++         front alone for {wrong_front}; {inside} inside a block"
++    );
++    assert!(
++        touching * 5 > volumes && touching * 5 < 4 * volumes,
++        "N-oracle: {touching} of {volumes} touch"
++    );
++    assert!(
++        wrong_box * 10 > volumes && wrong_front * 10 > volumes,
++        "N-oracle: the wrong models pass: {all:?}"
++    );
++    assert!(inside > 0, "N-oracle: no ball lies inside a block");
++}

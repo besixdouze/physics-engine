@@ -1,0 +1,1031 @@
+P07-6-compound.patch: compounds, and the texts of all new tests (Phase 7 plan run, 2026-12-30). The last of six patches.
+NONE IS APPLIED.
+
+WHAT IT CHANGES
+  acceptance/tests/p07_compound.rs (new)
+      AT-07-03 (G7.3): the contacts of a compound are those of its shapes, its mass too, and no body meets itself
+  docs/spec/ACCEPTANCE.md
+      AT-07-01   another "Expected": six rules in place of "per-triangle results equal the convex oracle on that
+                 triangle", which no engine without bumps can keep (D-065, point 2). **Yours to decide**
+      AT-07-02   one new line, "When: Phase 8" (D-064, point 4). Nothing else in it is touched
+      AT-07-05   the hull builder has no merge tolerance: the text says so, the test does not change
+      AT-07-06 to AT-07-09   new
+      section 6  names the new tests
+
+HOW TO APPLY, after the review: all six together (docs/phases/phase-07/PLAN.md 0.3). P07-1-wide.patch changes the same
+text above these places, so it must come first.
+
+diff --git a/acceptance/tests/p07_compound.rs b/acceptance/tests/p07_compound.rs
+new file mode 100644
+index 0000000..ab69d06
+--- /dev/null
++++ b/acceptance/tests/p07_compound.rs
+@@ -0,0 +1,836 @@
++//! AT-07-03 (gate item G7.3; `docs/spec/ACCEPTANCE.md`, Phase 7): a body with 2 to 6 shapes. What touches it
++//! touches its shapes, one by one; no shape of it touches another; and it falls and weighs as the sum of them.
++//!
++//! The contacts are asked of a world (`debug_contacts`), so this file also holds the way from the functions of
++//! AT-06-01 and AT-07-01 to a world: which shape comes first, and which way the normal points.
++
++#[path = "support/p03.rs"]
++mod p03;
++#[path = "support/p06.rs"]
++mod p06;
++#[path = "support/p07.rs"]
++mod p07;
++
++use p03::mass::{self, Part};
++use p03::num::*;
++use p03::rigid;
++use p03::rng::{Draw, Rng, seeds};
++use p03::scenes as base;
++use p06::judge::{Answer, Limits, Touching, Truth, judge, truth};
++use p06::on_all_processors;
++use p06::shapes::*;
++use p07::ground::{Body, Ground, is_in, is_outside};
++use p07::judge as on_mesh;
++use p07::place::{Aim, Thrown, thrown};
++use p07::soup::{self, Soup};
++use p07::world::{Child, body_of, contacts, mesh_body, on_the_mesh, seen_from};
++use phys_collision::SPECULATIVE_MARGIN;
++use phys_world::{BodyType, DebugContact, PhysError, ShapeHandle, ShapePair, World};
++
++/// AT-06-01's tolerances, for the same reasons.
++const LIMITS: Limits = Limits {
++    share: 1.0e-4,
++    length: 2.0e-5,
++    normal: 0.5 * std::f64::consts::PI / 180.0,
++    point: 1.0e-4,
++    face_share: 0.05,
++    face_length: 1.0e-4,
++};
++/// And AT-07-01's.
++const ON_A_MESH: on_mesh::Limits = on_mesh::Limits {
++    share: LIMITS.share,
++    length: LIMITS.length,
++    normal: LIMITS.normal,
++    point: LIMITS.point,
++    merged: std::f64::consts::PI / 180.0,
++    face_share: LIMITS.face_share,
++    face_length: LIMITS.face_length,
++};
++
++/// Compounds for each seed and each kind of the shape that touches them.
++const COMPOUNDS: usize = 96;
++/// Compounds at a mesh, and standing on a floor, for each seed.
++const AT_A_MESH: usize = 96;
++const TABLES: usize = 48;
++
++/// A world keeps the place of a body's centre of mass in `f32`, half a step off in each direction, and gives points
++/// in `f32`: four steps of the farthest coordinate cover both.
++fn rounding(places: &[&Placed]) -> f64 {
++    let far = places.iter().map(|p| {
++        let (middle, radius) = p.ball();
++        norm(middle) + radius
++    });
++    4.0 * ulp32(far.fold(1.0, f64::max))
++}
++
++fn new_world(shapes: u32) -> World {
++    base::new_world(&base::config(
++        base::tick_nanos(60),
++        None,
++        [0.0, -9.81, 0.0],
++        base::capacities(4, shapes, 16),
++    ))
++}
++
++/// A pose of the body, in numbers that `f32` holds.
++type Pose = (V3, Q4);
++
++fn pose32(pos: V3, rot: Q4) -> Pose {
++    (v3_of(v3_to_f32(pos)), q4_of(q4_to_f32(rot)))
++}
++
++/// A body of which one shape lies as `first`: 1 to 5 more shapes, placed as AT-03-02's compounds are, so that no
++/// two overlap. Gives the shapes, which of them is the first one, and the pose.
++fn compound_around(rng: &mut Rng, first: &Placed) -> (Vec<Child>, usize, Pose) {
++    let turn = rng.quat();
++    let at = scale(rng.unit_vec(), rng.range(0.0, 1.0));
++    let own = Child::new(first.shape.clone(), at, turn, rng.log_range(100.0, 5000.0));
++    let rot = qmul(q4_of(first.rot32), qconj(own.turn));
++    let pose = pose32(sub(first.pos, qrot(qnormalize(rot), own.at)), rot);
++
++    let ball = |c: &Child| c.placed(([0.0; 3], IDENTITY_Q)).ball();
++    let mut balls = vec![ball(&own)];
++    let mut children = vec![own];
++    for _ in 0..rng.int(1, 5) {
++        let kind = KINDS[rng.int(0, 3) as usize];
++        let form = [Form::Plain, Form::Plain, Form::Needle, Form::Plate][rng.int(0, 3) as usize];
++        let size = rng.log_range(SMALLEST, LARGEST);
++        let shape = shape_of(rng, kind, size, form);
++        let (turn, density) = (rng.quat(), rng.log_range(100.0, 5000.0));
++        let mut far = size;
++        let child = loop {
++            let at = add(balls[0].0, scale(rng.unit_vec(), rng.range(0.0, far)));
++            let child = Child::new(shape.clone(), at, turn, density);
++            let (c, r) = ball(&child);
++            if balls.iter().all(|(d, s)| norm(sub(c, *d)) > 1.02 * (r + s)) {
++                break child;
++            }
++            far = 1.2 * far + 0.01;
++        };
++        balls.push(ball(&child));
++        children.push(child);
++    }
++    // The first one is not always the first in the list of the body.
++    let place = rng.int(0, children.len() as i64 - 1) as usize;
++    children.swap(0, place);
++    (children, place, pose)
++}
++
++/// What a compound, or a wrong model of one, says about another shape: for each child its contact, if any. The normal
++/// goes from the child to the other shape.
++type Said = Vec<Vec<(V3, Vec<Touching>)>>;
++
++fn said_by(
++    all: &[DebugContact],
++    shapes: &[ShapeHandle],
++    at: &[Placed],
++    (other, there): (ShapeHandle, &Placed),
++) -> Said {
++    let one = |(shape, at): (&ShapeHandle, &Placed)| {
++        let pair = |c: &&DebugContact| {
++            (c.pair.a, c.pair.b) == (*shape, other) || (c.pair.a, c.pair.b) == (other, *shape)
++        };
++        let seen = all.iter().filter(pair);
++        seen.map(|c| {
++            let f = seen_from(c, *shape, &|p| at.to_world(p), &|p| there.to_world(p));
++            let points = f.points.iter().map(|p| Touching {
++                on_a: p.on_mesh,
++                on_b: p.on_shape,
++                separation: p.separation,
++            });
++            (f.normal, points.collect())
++        })
++        .collect()
++    };
++    shapes.iter().zip(at).map(one).collect()
++}
++
++/// The rule of AT-07-03: the contacts of the compound are those of its children, and the oracle of AT-06-01 judges
++/// each. `debug_contacts` gives contacts and no distances, so the distance and the depth of the answer are the oracle's
++/// own here; AT-06-01 holds the engine's.
++fn union_is_right(said: &Said, at: &[Placed], there: &Placed) -> Result<usize, String> {
++    let mut touching = 0;
++    for (k, (own, at)) in said.iter().zip(at).enumerate() {
++        if own.len() > 1 {
++            return Err(format!(
++                "child {k}: {} contacts of one pair of convex shapes",
++                own.len()
++            ));
++        }
++        let truth = truth(at, there);
++        let (distance, depth) = match &truth {
++            Truth::Apart(gap) => (*gap, None),
++            Truth::Overlapping { depth, normals, .. } => (0.0, Some((*depth, normals[0]))),
++        };
++        let (normal, points) = own.first().cloned().unwrap_or(([0.0; 3], Vec::new()));
++        touching += usize::from(!points.is_empty());
++        let answer = Answer {
++            distance,
++            depth,
++            normal,
++            points,
++        };
++        let more = rounding(&[at, there]);
++        judge(
++            (at, there),
++            &truth,
++            SPECULATIVE_MARGIN,
++            &answer,
++            &LIMITS,
++            more,
++        )
++        .map_err(|e| format!("child {k}: {e}"))?;
++    }
++    Ok(touching)
++}
++
++#[derive(Clone, Copy, Debug, Default)]
++struct Tally {
++    compounds: usize,
++    children: usize,
++    /// Compounds of which a child touches, and of which more than one does.
++    touched: usize,
++    more_than_one: usize,
++    left_out_refused: usize,
++}
++
++impl Tally {
++    fn add(&mut self, other: &Tally) {
++        self.compounds += other.compounds;
++        self.children += other.children;
++        self.touched += other.touched;
++        self.more_than_one += other.more_than_one;
++        self.left_out_refused += other.left_out_refused;
++    }
++}
++
++// Catches: a child left out; a compound collided as the hull or the box of its children; a contact between two shapes
++// of one body; a normal the wrong way round when the compound was made first, or last.
++// Negative check (N-oracle): the answer with one touching child left out is refused, every time.
++#[test]
++fn at_07_03_the_contacts_of_a_compound_are_those_of_its_shapes() {
++    let mut jobs = Vec::new();
++    for seed in seeds() {
++        for k in 0..KINDS.len() {
++            jobs.extend((0..COMPOUNDS / CASES.len()).map(|index| (seed, k, index)));
++        }
++    }
++    let found = on_all_processors(jobs.len(), |j| {
++        let (seed, k, index) = jobs[j];
++        let mut rng = Rng::new(seed, 0x0703 << 16 | (k as u64) << 8 | index as u64);
++        let mut tally = Tally::default();
++        for case in CASES {
++            let kinds = (KINDS[rng.int(0, 3) as usize], KINDS[k]);
++            let (first, there) = pair(&mut rng, kinds, case, index);
++            let (children, _, pose) = compound_around(&mut rng, &first);
++            let other = Child::new(there.shape.clone(), [0.0; 3], IDENTITY_Q, 1000.0);
++            let other_at = pose32(there.pos, q4_of(there.rot32));
++            let at: Vec<Placed> = children.iter().map(|c| c.placed(pose)).collect();
++            let there = other.placed(other_at);
++
++            let mut world = new_world(16);
++            let mut id = 1;
++            // Which of the two is made first decides which shape is the first of a pair.
++            let compound_first = rng.int(0, 1) == 0;
++            let other_type =
++                [BodyType::Static, BodyType::Kinematic, BodyType::Dynamic][rng.int(0, 2) as usize];
++            let other = [other];
++            let (shapes, others) = if compound_first {
++                let own = body_of(&mut world, BodyType::Dynamic, &children, pose, &mut id).1;
++                (
++                    own,
++                    body_of(&mut world, other_type, &other, other_at, &mut id).1,
++                )
++            } else {
++                let others = body_of(&mut world, other_type, &other, other_at, &mut id).1;
++                (
++                    body_of(&mut world, BodyType::Dynamic, &children, pose, &mut id).1,
++                    others,
++                )
++            };
++            let all = contacts(&world);
++            let place = format!(
++                "seed {seed:#x}, {case:?} {index}, {} shapes against a {:?}, the compound made first: {compound_first}",
++                children.len(),
++                KINDS[k]
++            );
++            let stranger = all.iter().find(|c| {
++                let own = |s: ShapeHandle| shapes.contains(&s);
++                own(c.pair.a) == own(c.pair.b)
++            });
++            assert!(
++                stranger.is_none(),
++                "{place}: a contact inside a body: {stranger:?}"
++            );
++            let said = said_by(&all, &shapes, &at, (others[0], &there));
++            let touching =
++                union_is_right(&said, &at, &there).unwrap_or_else(|e| panic!("{place}: {e}"));
++            assert_eq!(
++                said.iter().flatten().count(),
++                all.len(),
++                "{place}: contacts of no child"
++            );
++
++            tally.compounds += 1;
++            tally.children += children.len();
++            tally.touched += usize::from(touching > 0);
++            tally.more_than_one += usize::from(touching > 1);
++            // Whether a child must touch is the oracle's word, not the engine's.
++            let must = |at: &Placed| match truth(at, &there) {
++                Truth::Apart(gap) => gap < 0.9 * SPECULATIVE_MARGIN,
++                Truth::Overlapping { .. } => true,
++            };
++            if let Some(k) = at.iter().position(must) {
++                let mut without = said.clone();
++                without[k].clear();
++                let judged = union_is_right(&without, &at, &there);
++                assert!(
++                    judged.is_err(),
++                    "N-oracle, {place}: the rule takes an answer without child {k}"
++                );
++                tally.left_out_refused += 1;
++            }
++        }
++        tally
++    });
++    let mut all = Tally::default();
++    found.iter().for_each(|t| all.add(t));
++    println!("AT-07-03, contacts: {all:?}");
++    assert!(
++        all.touched * 2 > all.compounds,
++        "too few compounds are touched: {all:?}"
++    );
++    assert!(
++        all.more_than_one > 0,
++        "no compound is touched at two shapes: {all:?}"
++    );
++}
++
++// Catches: a compound collided as its convex hull or its bounding box.
++// Negative check (N-oracle; "an L-shaped compound has an empty corner"): what the hull of the two bars says about a
++// shape in the empty corner is refused.
++#[test]
++fn at_07_03_the_empty_corner_of_an_l_is_empty() {
++    let mut refused = 0;
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0703_1000);
++        for index in 0..COMPOUNDS {
++            // Two bars of a square section, one lying along X, one standing along Y at its end.
++            let long = rng.log_range(0.2, LARGEST);
++            let thick = long * rng.range(0.05, 0.2);
++            let flat = Shape::cuboid([long / 2.0, thick / 2.0, thick / 2.0]);
++            let tall = Shape::cuboid([thick / 2.0, long / 2.0, thick / 2.0]);
++            let lying = Child::new(flat, [long / 2.0, thick / 2.0, 0.0], IDENTITY_Q, 1000.0);
++            // Above the end of the first, by a hair, so that they do not overlap.
++            let up = thick + long / 2.0 + 1e-4;
++            let standing = Child::new(tall, [thick / 2.0, up, 0.0], IDENTITY_Q, 1000.0);
++            let children = [lying, standing];
++            // A shape in the corner between them, clear of both by more than the margin, inside their hull.
++            let room = long - 2.0 * thick;
++            let clear = SPECULATIVE_MARGIN + 0.01;
++            let size = rng.range(0.1, 0.3) * room;
++            let kind = KINDS[index % KINDS.len()];
++            let shape = shape_of(&mut rng, kind, size, Form::Plain);
++            let turn = rng.quat();
++            let plain = Placed::new(shape.clone(), [0.0; 3], turn);
++            let (middle, radius) = plain.ball();
++            let near = thick + clear + radius;
++            let to = sub([near, near + 1e-4, 0.0], middle);
++
++            let pose = pose32(scale(rng.unit_vec(), 10.0), rng.quat());
++            let turned = qnormalize(pose.1);
++            let other = Child::new(shape, [0.0; 3], IDENTITY_Q, 1000.0);
++            let other_at = pose32(add(pose.0, qrot(turned, to)), qmul(turned, turn));
++            let at: Vec<Placed> = children.iter().map(|c| c.placed(pose)).collect();
++            let there = other.placed(other_at);
++
++            let mut world = new_world(8);
++            let mut id = 1;
++            body_of(&mut world, BodyType::Dynamic, &children, pose, &mut id);
++            body_of(&mut world, BodyType::Dynamic, &[other], other_at, &mut id);
++            let place = format!(
++                "seed {seed:#x}, L {index}, bars of {long} m, a {kind:?} of {size} m in the corner"
++            );
++            let nothing: Said = vec![Vec::new(); 2];
++            union_is_right(&nothing, &at, &there)
++                .unwrap_or_else(|e| panic!("oracle, {place}: {e}"));
++            let all = contacts(&world);
++            assert!(
++                all.is_empty(),
++                "{place}: contacts in the empty corner: {all:?}"
++            );
++
++            // The model: the hull of all corners.
++            let corners: Vec<V3> = at.iter().flat_map(Placed::core).collect();
++            let home = Placed::new(Shape::cuboid([1.0; 3]), [0.0; 3], IDENTITY_Q);
++            let hull = Placed {
++                shape: Shape {
++                    kind: Kind::Hull,
++                    size: [0.0; 3],
++                    points: Vec::new(),
++                    solid: Solid::Poly(std::sync::Arc::new(hull_of(&corners))),
++                },
++                ..home
++            };
++            if let Truth::Overlapping { depth, normals, .. } = truth(&hull, &there) {
++                let n = normals[0];
++                let on_b = there
++                    .core()
++                    .into_iter()
++                    .min_by(|p, q| dot(*p, n).total_cmp(&dot(*q, n)));
++                let on_b = sub(on_b.expect("a core has a point"), scale(n, there.radius()));
++                let point = Touching {
++                    on_a: add(on_b, scale(n, depth)),
++                    on_b,
++                    separation: -depth,
++                };
++                let model: Said = vec![vec![(n, vec![point])], Vec::new()];
++                let judged = union_is_right(&model, &at, &there);
++                assert!(
++                    judged.is_err(),
++                    "N-oracle, {place}: the rule takes the hull of the compound for it"
++                );
++                refused += 1;
++            }
++        }
++    }
++    println!("AT-07-03, the L: the hull in its place is refused {refused} times");
++    assert!(
++        refused > COMPOUNDS,
++        "N-oracle: the shapes are not in the hull of the L"
++    );
++}
++
++/// The hull of the corners of two bars. The corners that lie inside it are left out first.
++fn hull_of(corners: &[V3]) -> Poly {
++    let outer: Vec<V3> = (0..corners.len())
++        .filter(|k| {
++            // A corner of the hull is alone at the top of some direction.
++            let mut rng = Rng::new(*k as u64, 0x0703_2000);
++            (0..2_000).any(|_| {
++                let d = rng.unit_vec();
++                let top = |c: &V3| dot(d, sub(*c, corners[*k]));
++                corners
++                    .iter()
++                    .enumerate()
++                    .all(|(j, c)| j == *k || top(c) < 0.0)
++            })
++        })
++        .map(|k| corners[k])
++        .collect();
++    let middle = scale(
++        outer.iter().fold([0.0; 3], |s, c| add(s, *c)),
++        1.0 / outer.len() as f64,
++    );
++    let mut faces: Vec<Face> = Vec::new();
++    for i in 0..outer.len() {
++        for j in 0..outer.len() {
++            for k in j + 1..outer.len() {
++                let across = cross(sub(outer[j], outer[i]), sub(outer[k], outer[i]));
++                if i == j || i == k || norm(across) < 1e-9 {
++                    continue;
++                }
++                let mut n = unit(across);
++                if dot(n, sub(outer[i], middle)) < 0.0 {
++                    n = scale(n, -1.0);
++                }
++                let below = outer.iter().all(|c| dot(n, sub(*c, outer[i])) <= 1e-6);
++                if below && !faces.iter().any(|f| dot(f.normal, n) > 1.0 - 1e-9) {
++                    let on = |m: &usize| dot(n, sub(outer[*m], outer[i])).abs() <= 1e-6;
++                    let mut own: Vec<usize> = (0..outer.len()).filter(on).collect();
++                    // Around their middle.
++                    let c = scale(
++                        own.iter().fold([0.0; 3], |s, m| add(s, outer[*m])),
++                        1.0 / own.len() as f64,
++                    );
++                    let x = unit(sub(outer[own[0]], c));
++                    let y = cross(n, x);
++                    let angle = |m: usize| {
++                        let d = sub(outer[m], c);
++                        dot(d, y).atan2(dot(d, x))
++                    };
++                    own.sort_by(|a, b| angle(*a).total_cmp(&angle(*b)));
++                    faces.push(Face {
++                        normal: n,
++                        corners: own,
++                    });
++                }
++            }
++        }
++    }
++    let mut edges = Vec::new();
++    for f in &faces {
++        for (m, u) in f.corners.iter().enumerate() {
++            let v = f.corners[(m + 1) % f.corners.len()];
++            if *u < v {
++                edges.push([*u, v]);
++            }
++        }
++    }
++    Poly {
++        corners: outer,
++        faces,
++        edges,
++    }
++}
++
++/// A mesh that a compound is thrown at.
++fn a_mesh(rng: &mut Rng, index: usize) -> (Soup, f64) {
++    let side = rng.log_range(0.1, 2.0);
++    let cube = soup::cubes(side);
++    match index % 4 {
++        0 => (soup::floor(rng, (8, 8), side, 0.2), LARGEST),
++        1 => (soup::hills(rng, (10, 10), side, 0.4), LARGEST),
++        2 => (soup::stairs(rng, 5, (1, 1, 4), &cube), LARGEST),
++        _ => (soup::room(rng, (8, 5, 8), (3, 4), &cube), 1.8 * side),
++    }
++}
++
++// Catches: a child left out against a mesh; a mesh whose own place on its body is not used; a normal the wrong way
++// round when the mesh was made last. The rules are those of AT-07-01, for the child that was thrown at the mesh, and for
++// every other one that is outside the mesh.
++// Negative check (N-oracle): no contact at all is refused for every child that is in the mesh.
++#[test]
++fn at_07_03_a_compound_at_a_mesh() {
++    let jobs: Vec<(u64, usize)> = seeds()
++        .into_iter()
++        .flat_map(|s| (0..AT_A_MESH).map(move |k| (s, k)))
++        .collect();
++    let found = on_all_processors(jobs.len(), |j| {
++        let (seed, index) = jobs[j];
++        let mut rng = Rng::new(seed, 0x0703_3000 + index as u64);
++        let (soup, most) = a_mesh(&mut rng, index / 4);
++        let (place, turn) = pose32(scale(rng.unit_vec(), 10.0), rng.quat());
++        let ground = Ground::new(&soup, place, turn);
++        let what = (KINDS[index % 4], Aim::Face);
++        let Thrown { placed, by, .. } =
++            thrown(&mut rng, &ground, what, (SMALLEST, most), index / 4 % 4);
++        let (children, thrown, pose) = compound_around(&mut rng, &placed);
++
++        let mut world = new_world(16);
++        let mut id = 1;
++        let mesh_type = [BodyType::Static, BodyType::Kinematic][index / 16 % 2];
++        let mesh_first = rng.int(0, 1) == 0;
++        let (shapes, mesh) = if mesh_first {
++            let mesh = mesh_body(&mut world, 99, &soup, mesh_type, (place, turn)).1;
++            (
++                body_of(&mut world, BodyType::Dynamic, &children, pose, &mut id).1,
++                mesh,
++            )
++        } else {
++            let own = body_of(&mut world, BodyType::Dynamic, &children, pose, &mut id).1;
++            (
++                own,
++                mesh_body(&mut world, 99, &soup, mesh_type, (place, turn)).1,
++            )
++        };
++        let all = contacts(&world);
++        let (mut judged, mut refused, mut bad) = (0, 0, Vec::new());
++        for (k, (child, shape)) in children.iter().zip(&shapes).enumerate() {
++            let at = child.placed(pose);
++            let body = Body::new(&at);
++            let clear = !is_in(&ground, &body) && is_outside(&ground, body.center);
++            if k != thrown && !clear {
++                continue;
++            }
++            let answer = on_the_mesh(&all, mesh, &ground, *shape, &at);
++            let scene = on_mesh::Scene::new(&ground, &body, SPECULATIVE_MARGIN);
++            let deep = k == thrown && by > 0.1 * body.thickness();
++            let known = on_mesh::Known {
++                way_out: (k == thrown && !deep && by <= 5e-3).then_some(by + 1e-5),
++                deep,
++            };
++            judged += 1;
++            if let Err(e) = on_mesh::judge(&scene, &body, &answer, &ON_A_MESH, known) {
++                bad.push(format!(
++                    "seed {seed:#x}, compound {index}, shape {k} of {}, a {:?}, the mesh made first: {mesh_first}: {e}",
++                    children.len(),
++                    child.shape.kind
++                ));
++            }
++            if k == thrown && scene.meets().count() > 0 {
++                let nothing = on_mesh::judge(&scene, &body, &[], &ON_A_MESH, known);
++                assert!(
++                    nothing.is_err(),
++                    "N-oracle: no contact, and shape {k} is in the mesh"
++                );
++                refused += 1;
++            }
++        }
++        (judged, refused, bad)
++    });
++    let judged: usize = found.iter().map(|f| f.0).sum();
++    let refused: usize = found.iter().map(|f| f.1).sum();
++    let bad: Vec<&String> = found.iter().flat_map(|f| &f.2).collect();
++    println!(
++        "AT-07-03, at a mesh: {} compounds, {judged} shapes judged, {refused} in the mesh",
++        jobs.len()
++    );
++    assert!(
++        bad.is_empty(),
++        "{} shapes are wrong; the first: {}",
++        bad.len(),
++        bad[0]
++    );
++    assert!(
++        refused * 3 > jobs.len(),
++        "too few compounds are in the mesh"
++    );
++}
++
++// Catches: contacts for the first child only; one contact for the whole body.
++// Negative check (N-oracle): the same answer without one leg is refused.
++#[test]
++fn at_07_03_a_table_stands_on_all_its_legs() {
++    let mut legs = 0;
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0703_4000);
++        for index in 0..TABLES {
++            let side = rng.log_range(0.05, 2.0);
++            let n = (6.0 / side).ceil() as i32;
++            let soup = soup::floor(&mut rng, (n, n), side, 0.2);
++            let (place, turn) = pose32(scale(rng.unit_vec(), 10.0), rng.quat());
++            let ground = Ground::new(&soup, place, turn);
++            // Three to six legs of any kind around the middle, all of whose lowest points are at one height.
++            let count = rng.int(3, 6);
++            let children: Vec<Child> = (0..count)
++                .map(|k| {
++                    let kind = KINDS[rng.int(0, 3) as usize];
++                    let size = rng.log_range(0.05, 0.6);
++                    let shape = shape_of(&mut rng, kind, size, Form::Plain);
++                    let turn = rng.quat();
++                    let plain = Placed::new(shape.clone(), [0.0; 3], turn);
++                    let around = std::f64::consts::TAU * k as f64 / count as f64;
++                    let low = -plain.reach([0.0, -1.0, 0.0]);
++                    let at = [1.2 * around.cos(), -low, 1.2 * around.sin()];
++                    Child::new(shape, at, turn, 1000.0)
++                })
++                .collect();
++            let gap = rng.range(-1e-3, 0.9 * SPECULATIVE_MARGIN);
++            let floor_turn = qnormalize(turn);
++            let spin = qexp([0.0, rng.range(0.0, 6.3), 0.0]);
++            let over = [rng.range(-1.0, 1.0), gap, rng.range(-1.0, 1.0)];
++            let pose = pose32(add(place, qrot(floor_turn, over)), qmul(floor_turn, spin));
++
++            let mut world = new_world(16);
++            let mut id = 1;
++            let mesh = mesh_body(&mut world, 99, &soup, BodyType::Static, (place, turn)).1;
++            let shapes = body_of(&mut world, BodyType::Dynamic, &children, pose, &mut id).1;
++            let all = contacts(&world);
++            let at: Vec<Placed> = children.iter().map(|c| c.placed(pose)).collect();
++            let rule = |all: &[DebugContact]| -> Result<(), String> {
++                for (k, (at, shape)) in at.iter().zip(&shapes).enumerate() {
++                    let answer = on_the_mesh(all, mesh, &ground, *shape, at);
++                    let body = Body::new(at);
++                    let scene = on_mesh::Scene::new(&ground, &body, SPECULATIVE_MARGIN);
++                    let known = on_mesh::Known {
++                        way_out: Some((-gap).max(0.0) + 1e-5),
++                        deep: false,
++                    };
++                    let judged = on_mesh::judge(&scene, &body, &answer, &ON_A_MESH, known);
++                    judged.map_err(|e| format!("leg {k}, a {:?}: {e}", at.shape.kind))?;
++                }
++                Ok(())
++            };
++            let place = format!(
++                "seed {seed:#x}, table {index} with {count} legs, {gap} above triangles of {side} m"
++            );
++            rule(&all).unwrap_or_else(|e| panic!("{place}: {e}"));
++            for leg in &shapes {
++                let without: Vec<DebugContact> = all
++                    .iter()
++                    .filter(|c| c.pair.a != *leg && c.pair.b != *leg)
++                    .copied()
++                    .collect();
++                assert!(
++                    rule(&without).is_err(),
++                    "N-oracle, {place}: the rule takes a leg without a contact"
++                );
++                legs += 1;
++            }
++        }
++    }
++    println!("AT-07-03, tables: {legs} legs");
++}
++
++fn pairs_of_the_step(world: &World) -> Vec<ShapePair> {
++    let none = ShapePair {
++        a: ShapeHandle::NONE,
++        b: ShapeHandle::NONE,
++    };
++    let mut all = vec![none; 64];
++    match world.debug_pairs(&mut all) {
++        Ok(count) => all.truncate(count as usize),
++        Err(PhysError::BufferTooSmall { needed }) => panic!("{needed} pairs of a few shapes"),
++        Err(other) => panic!("debug_pairs: {other:?}"),
++    }
++    all
++}
++
++// Catches: a body whose shapes overlap (a character of a capsule and a sphere) that pushes itself.
++// Negative check (N-oracle): the same shapes on bodies of their own do pair and touch.
++#[test]
++fn at_07_03_no_shape_touches_another_of_its_body() {
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0703_5000);
++        for index in 0..COMPOUNDS {
++            // All of them around one point: everything overlaps.
++            let count = rng.int(2, 6) as usize;
++            let children: Vec<Child> = (0..count)
++                .map(|_| {
++                    let kind = KINDS[rng.int(0, 3) as usize];
++                    let size = rng.range(0.2, 1.0);
++                    let shape = shape_of(&mut rng, kind, size, Form::Plain);
++                    let turn = rng.quat();
++                    let middle = Placed::new(shape.clone(), [0.0; 3], turn).ball().0;
++                    let off = scale(rng.unit_vec(), rng.range(0.0, 0.02));
++                    Child::new(shape, sub(off, middle), turn, 1000.0)
++                })
++                .collect();
++            let pose = pose32(scale(rng.unit_vec(), 10.0), rng.quat());
++            let mut world = new_world(16);
++            body_of(&mut world, BodyType::Dynamic, &children, pose, &mut 1);
++            let mut apart = base::new_world(&base::config(
++                base::tick_nanos(60),
++                None,
++                [0.0, -9.81, 0.0],
++                base::capacities(8, 8, 16),
++            ));
++            let mut id = 1;
++            for child in &children {
++                body_of(
++                    &mut apart,
++                    BodyType::Dynamic,
++                    std::slice::from_ref(child),
++                    pose,
++                    &mut id,
++                );
++            }
++            let place = format!("seed {seed:#x}, body {index} of {count} shapes in one place");
++            for tick in 0..3 {
++                let all = contacts(&world);
++                assert!(
++                    all.is_empty(),
++                    "{place}, tick {tick}: it touches itself: {all:?}"
++                );
++                let others = contacts(&apart).len();
++                assert!(
++                    others > 0,
++                    "N-oracle, {place}, tick {tick}: the shapes apart do not touch"
++                );
++                base::plain_step(&mut world);
++                base::plain_step(&mut apart);
++                let pairs = pairs_of_the_step(&world);
++                assert!(
++                    pairs.is_empty(),
++                    "{place}, tick {tick}: pairs of one body: {pairs:?}"
++                );
++                assert!(
++                    !pairs_of_the_step(&apart).is_empty(),
++                    "N-oracle, {place}, tick {tick}: the shapes apart make no pair"
++                );
++            }
++        }
++    }
++}
++
++// Catches: a child whose mass, place or turn is left out; a compound that does not fall as one body.
++// Negative check (N-oracle): the mass rule refuses the compound without its heaviest child; the fall rule refuses
++// explicit Euler (AT-03-01).
++#[test]
++fn at_07_03_a_compound_weighs_and_falls_as_the_sum_of_its_shapes() {
++    const TICKS: u32 = 300;
++    /// AT-03-02's rule for mass, centre, moments and axes.
++    const REL: f64 = 1.0e-4;
++    const AXIS: f64 = 1.0e-2;
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0703_6000);
++        for index in 0..20 {
++            let mut draw = Draw::new(&mut rng, index);
++            let parts: Vec<Part> = mass::gen_compound(&mut draw);
++            let g = f64::from(draw.range(1.0, 20.0) as f32);
++            let v0 = f64::from(draw.range(-10.0, 10.0) as f32);
++            let place = format!("seed {seed:#x}, compound {index} of {} shapes", parts.len());
++            let mut world = base::new_world(&base::config(
++                base::tick_nanos(60),
++                None,
++                [0.0, -g, 0.0],
++                base::capacities(2, 8, 8),
++            ));
++            let rot = q4_of(q4_to_f32(rng.quat()));
++            let start = base::Start {
++                position: [1.0, 2.0, 3.0],
++                rotation: rot,
++                linear_velocity: [0.0, v0, 0.0],
++                angular_velocity: [0.0; 3],
++            };
++            let body = base::spawn(&mut world, &parts, &start, &mut 1);
++
++            let want = mass::principal(&mass::body_props(&parts));
++            let far = norm(want.center).max(mass::body_radius(&parts, want.center));
++            let rule = |got: &mass::Principal| mass::compare(got, &want, REL, far, Some(AXIS));
++            rule(&base::reported(&world, body)).unwrap_or_else(|e| panic!("{place}: {e}"));
++            let weight = |p: &Part| mass::body_props(std::slice::from_ref(p)).mass;
++            let heaviest = parts.iter().map(weight).fold(0.0, f64::max);
++            let others: Vec<Part> = parts
++                .iter()
++                .filter(|p| weight(p) < heaviest)
++                .cloned()
++                .collect();
++            assert!(
++                rule(&mass::principal(&mass::body_props(&others))).is_err(),
++                "N-oracle, {place}: the rule takes it without its heaviest shape"
++            );
++
++            // The height of the centre of mass by the formula of `docs/spec/MATH.md` 3.1; the world gives the place of
++            // the origin, so both are rounded once more.
++            let turned = qrot(qnormalize(rot), want.center);
++            let case = rigid::FallCase {
++                g,
++                v0,
++                y0: start.position[1] + turned[1],
++                h: base::h_of(&world),
++                substeps: world.config().substeps,
++                ticks: TICKS,
++            };
++            let table = rigid::fall_table(&case);
++            let mut first = None;
++            for (tick, row) in table.iter().enumerate() {
++                base::plain_step(&mut world);
++                let state = world.body_state(body).expect("body_state");
++                let y = f64::from(state.position.y) + turned[1];
++                // Of the mass oracle's own tolerance the centre may be off by `REL * far`, but always by the same.
++                let off = *first.get_or_insert(y - row.y);
++                let bound = row.bound + 4.0 * ulp32(row.y.abs() + norm(want.center));
++                assert!(
++                    within(off.abs(), REL * far + bound)
++                        && within((y - row.y - off).abs(), 2.0 * bound),
++                    "{place}, tick {}: the height is {y}, the formula says {}",
++                    tick + 1,
++                    row.y
++                );
++                let now = q4_of([
++                    state.rotation.x,
++                    state.rotation.y,
++                    state.rotation.z,
++                    state.rotation.w,
++                ]);
++                let turn = qmul(now, qconj(qnormalize(rot)));
++                assert!(
++                    within(norm([turn[0], turn[1], turn[2]]), 1e-5),
++                    "{place}, tick {}: it turns, and nothing turns it: {now:?}",
++                    tick + 1
++                );
++            }
++            let explicit = rigid::fall_model_explicit(&case);
++            let caught = table
++                .iter()
++                .zip(&explicit)
++                .any(|(row, y)| (y - row.y).abs() > 2.0 * row.bound);
++            assert!(
++                caught,
++                "N-oracle, {place}: explicit Euler falls the same way"
++            );
++        }
++    }
++}
+diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
+index 68cf569..19c2423 100644
+--- a/docs/spec/ACCEPTANCE.md
++++ b/docs/spec/ACCEPTANCE.md
+@@ -1394,14 +1420,34 @@ review, F10)
+   Shapes: sphere, box, capsule, hull.
+ - Step and platforms: no stepping; all four.
+ - Ranges: 2 to 20,000 triangles; triangle size 0.05 to 5 m; shape sizes as AT-06-01.
+-- Expected: per-triangle results equal the convex oracle on that triangle.
+-- Tolerance: as AT-06-01. Reason: a triangle is a convex shape like the others.
++- Expected: (changed in the Phase 7 plan run, D-065 [PROPOSED]; the first text was
++  "per-triangle results equal the convex oracle on that triangle". No engine that passes
++  AT-07-02 can do that: the least way out of one triangle of a flat floor can be sideways,
++  along an inner edge, and that is the bump which AT-07-02 forbids.) The convex oracle is
++  asked about every triangle whose front the centre of mass is on, one by one and without
++  any tree, and the contacts keep six rules:
++  1. no contact where every triangle is farther away than the margin;
++  2. where the shape is apart from all of them, the least gap is the distance;
++  3. every point is on the shape and on the mesh, and its gap is the way between the two;
++  4. the normal is that of a triangle at the point, or the whole surface around the point
++     is behind the plane with that normal;
++  5. moved out of all its contacts, the shape is clear of every triangle that it was in, or
++     has less than a quarter of its depth left; asked and moved again, it is clear in the
++     end. A shape that is in by less than a tenth of its thickness is moved once only;
++  6. the shape came in from the air on a way that the test knows, and no contact asks for
++     more than three times that way back.
++  Shapes that enter a triangle from behind are not drawn (AT-07-07 has them).
++- Tolerance: as AT-06-01. Reason: a triangle is a convex shape like the others. One degree
++  more for a normal where the contacts of several triangles are one (`MATH.md` 7.3).
+ - Catches: a mesh replaced by its bounding box or by a height field; missed triangles in
+   the mesh's tree.
+ - Negative check: N-oracle: a model that tests only the triangle nearest the shape's
+   centre must be rejected.
+
+ **AT-07-02. No bump on a seam** (G7.2)
++- When: Phase 8 (the user's decision of 2026-12-30, D-064). It needs contacts that push and
++  rub, and those come with the solver. Phase 7 judges the contacts alone, by AT-07-06.
++  Nothing below is changed.
+ - Setup: a flat floor of triangles with seams in every direction; a box, a sphere and a
+   capsule slide or roll over it.
+ - Step and platforms: defaults; all four.
+@@ -1465,13 +1511,14 @@ of its own)
+   the centre, to one already kept. Every point is then at least `R (1 - cos 0.15)` =
+   5.6 mm outside the hull of all the others, because the others lie beyond the cap around
+   it (DERIVED; check script S: 5.62 mm for 64, 65, 128 and 256 points, 3 seeds, at most
+-  1,055 draws). The 64-point set that must be accepted is drawn the same way. No
+-  document fixes the hull builder's merge tolerance yet; Phase 7 does. This test needs
+-  it below 5.6 mm at this size (1.1% of the radius). If Phase 7 chooses a larger one,
+-  the spacing here changes with it, in a labeled run. With no spacing rule a point of
+-  256 random ones lay 0.28 mm or less outside the hull of the others (script S), so a
+-  correct builder with a tolerance of a millimetre could keep fewer than 65 vertices
+-  and accept the set.
++  1,055 draws). The 64-point set that must be accepted is drawn the same way. The hull
++  builder of Phase 3 merges no corners: which side of a face a point is on is decided
++  exactly (`exact.rs`), and every point where faces of three or more planes meet is a
++  corner. Phase 7 keeps that rule (D-065 [PROPOSED]). So the 5.6 mm are more than the test
++  needs. They stay, so that it also holds for a builder with a tolerance: with no spacing
++  rule a point of 256 random ones lay 0.28 mm or less outside the hull of the others
++  (script S), and a builder with a tolerance of a millimetre could keep fewer than 65
++  vertices and accept the set.
+ - Expected: registering one asset past the asset capacity returns `CapacityExceeded` with
+   the kind and the number needed and changes nothing: the number of assets in use and the
+   hash of every registered ID are the same. After `reserve` with that number the same
+@@ -1485,6 +1532,99 @@ of its own)
+ - Negative check: N-mutation: keep the first 64 points of a hull instead of refusing. The
+   65-point case must fail.
+
++**AT-07-06. Contacts at seams** (G7.2, the contacts only; D-064; written in the Phase 7 plan
++run)
++- Setup: (a) flat floors with seams in every direction, of four kinds: triangles that share
++  their corners; the same with corners of its own for every triangle, as a game's model has
++  them at hard edges; two halves with squares of different size (T-junctions); a floor that
++  was turned and moved before its corners were rounded to `f32`. (b) Folds of 2, 5, 10, 30
++  and 70 degrees as ridges and as valleys, stairs, a room with a door, a closed block, hills
++  with about 5 degrees between neighbours, and a small floor that ends in the air. Shapes:
++  sphere, box, capsule, hull, also as needles and plates.
++- Step and platforms: no stepping; all four.
++- Ranges: triangle size 0.05, 0.5 and 5 m. (a) Shapes of 2 cm to 1 m, moved along paths in
++  steps of 0.01 mm to 30 cm in any direction, in one case of two on the seam to the last
++  bits: resting to 1 micrometre, up to 10 mm deep, up to 21 mm above. (b) Shapes as AT-06-01 up
++  to 2 m, thrown at a random place of an edge, from above or from the side, and pushed in by
++  up to half their size.
++- Expected: (a) one contact, as one large flat box would give: the normal is the floor's; the
++  gap is that of the plane; every point is on the floor and on the shape; the points cover at
++  least 90% of the best four of the true polygon (AT-06-02) and of those of the engine's own
++  contact with one box. After a step of at most 1 mm at least 95% of the points have a name
++  and a `child` that were there before it. On a floor that is one plane the `child` is one
++  number for a whole path, and no point is named by a seam. (b) The six rules of AT-07-01.
++  Everywhere: no two contacts of a pair have the same `child`, and no two points of a contact
++  the same name (`MATH.md` 7.3).
++- Tolerance: (a) derived from the rounding of the corners. A corner is off its plane by at
++  most `sqrt(3) / 2` steps `u` of an `f32` at the largest coordinate, so a triangle of least
++  height `h` leans by at most `sqrt(3) u / h`: the normal of a floor that was turned before
++  the rounding may be off by that, and by 1e-6 for every floor (the rounding of the answer
++  itself). A gap: `4 max(u, 2^-20 m)` for the places in the world, and twice the size of the
++  shape times the lean. Four points may leave out one that is 0.1 mm deeper (`MATH.md` 6.6).
++  (b) As AT-07-01.
++- Catches: the normal of an inner edge on a flat floor; a contact at a real ridge, corner,
++  stair or border that the edge rule takes away, so that a body falls in; points that lie on
++  one triangle only, so that a crate rocks; names that change on every seam.
++- Negative check: N-oracle: a model with no edge rule must be refused on the flat floors and
++  at every bend; one that lets only the normals of faces through must be refused at every
++  bend of 5 degrees or more, at stairs, blocks and borders. N-mutation: the edge rule off, and
++  an edge rule that takes contacts away at a real ridge.
++
++**AT-07-07. Bad meshes** (found missing; D-065 [PROPOSED])
++- Setup: floors, hills, stairs, rooms and blocks that are damaged on purpose: triangles with no
++  area, the same triangle twice, both sides of one triangle, a third triangle on an edge, a
++  triangle turned over, a hole, and every triangle turned over; and lists that no mesh can be.
++- Step and platforms: no stepping; all four.
++- Ranges: 60 meshes for each seed, each with every damage alone and with all of them; the lists
++  in any order, with vertices shared or not.
++- Expected: `mesh_report` counts each fault and names the first triangle of the host's list that
++  has it; the test counts them by the definitions of `docs/phases/phase-07/PLAN.md` 4.2. The
++  contacts do not depend on the order of the lists, bit for bit, nor on triangles with no area
++  or that are there twice. Refused, with the world unchanged: no triangle, an index that is no
++  vertex, a number that is not finite, no triangle with an area. A sheet holds a shape only
++  from the side that its centre is on, and only if that is its front. A room that is too small
++  is reported with the size needed, and nothing is written.
++- Tolerance: none for the counts and the bits; the others as AT-06-01.
++- Catches: a wrong mesh that is taken without a word; a neighbour found by the number of a
++  vertex and not by its place; contacts that come out of the order of a list.
++- Negative check: N-oracle: each damage changes the test's own report in at least three of
++  four meshes (all triangles turned over in one of four: only a closed mesh shows it); the
++  mesh without a triangle that a contact names gives another answer. N-mutation: a wrong
++  winding that no report tells.
++
++**AT-07-08. Rays and overlaps against meshes** (found missing; D-065 [PROPOSED])
++- Setup: a world with one mesh on a moving body and three boxes beside it.
++- Step and platforms: the poses come from a few ticks; all four.
++- Ranges: 20 meshes for each seed of 1 to 40 squares of 0.05 to 5 m a side, 400 rays each, a
++  part of them exactly at an edge or a corner and a part from behind; 120 volumes of every
++  kind.
++- Expected: every triangle is asked by the test, one after the other. `ray_cast` gives the
++  nearest hit on a front side; a back side is not hit; no ray goes through a seam. A volume
++  overlaps a mesh if it has a point in common with one of its triangles, from either side. The
++  inside of a closed mesh is empty: a ball in a block overlaps nothing.
++- Tolerance: as AT-04-03, plus the rounding of the pose over the cosine of the ray to the
++  surface. Within 0.1 mm of an edge that is an outline for the ray either answer is right.
++  A volume within 4e-5 m of touching is not judged.
++- Catches: a triangle that the tree does not find; a ray that slips between two triangles; the
++  box of the mesh in its place.
++- Negative check: N-oracle: the box of the mesh, the mesh without the triangle that was hit, and
++  the front sides alone (for volumes) must be refused.
++
++**AT-07-09. Saves with a mesh** (E4 and G7.4; found missing; D-065 [PROPOSED])
++- Setup: a world with meshes on static and kinematic bodies and shapes that move past them.
++- Step and platforms: 60 Hz; all four.
++- Ranges: 8 scenes for each seed; the save at any of the first 40 ticks; 60 ticks more, twice.
++- Expected: after a rollback and after an image the world has in every tick the same hash,
++  contacts, rays and overlaps, bit for bit. A mesh registered after the save is gone after the
++  rollback, and its ID is free. The state hash is that of the bytes of the image
++  (`SNAPSHOT.md`). An image in which a mesh is where none can be is refused at that field: a
++  hull with a mesh's asset, a mesh with a hull's, a mesh on a dynamic body, a mesh with a
++  density. (That an image does not hold the mesh itself is looked at in the test of AT-07-04.)
++- Tolerance: none.
++- Catches: a mesh that is left out of the hash or the snapshot.
++- Negative check: N-oracle: a mesh more changes the hash; the image without the change loads; a
++  mesh that is 1 mm higher makes other contacts.
++
+ ### Phase 8. Solver, friction, bouncing
+
+ Gate G8.1 (choose the solver from prototypes) is in section 4.
+@@ -3032,6 +3172,8 @@ AT-03-06, AT-03-12, AT-03-13, AT-05-03, AT-06-06, the tipping case of AT-08-03,
+ AT-08-16, AT-09-06 as a named test, AT-14-07, and the tree-rebuild part of AT-04-02.
+ Added in the fix run (unreviewed): AT-07-05 and AT-12-06 (review finding R20), AT-13-09
+ (R16), AT-10-08 and AT-10-09 (R3).
++Added in Phase 6 and in the Phase 7 plan run: AT-06-07 and AT-06-08; AT-07-07, AT-07-08 and
++AT-07-09 (D-065 [PROPOSED]).
+ Each says "found missing" where it is defined. None has a gate number of its own. If you
+ want them enforced by the gate, they need roadmap lines (a locked file).
+
