@@ -274,6 +274,32 @@ has the three fixed seeds and the one given, so the fixed three ran twenty times
 What this does not show: the seeds 101 to 120 are the ones I repaired my engine against in 1.3 (for the six direct
 tests). They are new only for the other 23 tests. Debug: section 1.6.
 
+### 1.6 Debug: all 136 tests, the three fixed seeds
+
+Command in the engine clone, alone on the PC: `cargo test -p phys_acceptance --no-fail-fast -- --test-threads 3`
+(the profile that the debug job of CI uses: `[unoptimized + debuginfo]`).
+
+Output, counted: `136` lines `test ... ok`, `0` lines `FAILED`, `0` lines of a compiler error; "whole run with the
+debug build: 1132 seconds", of which 23 are the build. **So all 29 new tests and the 107 old ones pass on my engine
+in debug as well.** The lines `test result` of the ten new files:
+
+| File | Tests | Seconds, debug, this PC (12 processors), 3 test threads |
+|---|---|---|
+| `p06_wide` | 3 | 34.94 |
+| `p07_alloc` | 1 | 3.56 |
+| `p07_assets` | 6 | 81.21 |
+| `p07_bad_mesh` | 5 | 75.87 |
+| `p07_compound` | 6 | 17.67 |
+| `p07_determinism` | 1 | 22.74 |
+| `p07_mesh` | 1 | 91.40 |
+| `p07_queries` | 2 | 1.34 |
+| `p07_seams` | 2 | 34.43 |
+| `p07_state` | 2 | 3.62 |
+| **the 29 new tests** | 29 | **367** |
+| the 107 old tests | 107 | 742 |
+
+The 20 more seeds in debug: section 1.7 says how many of them ran.
+
 ## 2. The judge (item 2)
 
 Open.
