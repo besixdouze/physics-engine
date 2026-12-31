@@ -6,56 +6,128 @@
   code, no test, no patch and no locked file is changed.
 - HEAD at the start: 6b6b900. Lock code named in the order: 74591cdeb2cd (112 files, 107 tests).
 - Evidence folder: `D:\dev\phase-07-evidence\review-1\` (my engine, my wrong engines, raw output).
-- **This file is saved as the work goes on. IT IS NOT FINISHED: it has no verdict yet.** A section that says
-  "open" has not been done.
+- This file was saved as the work went on, over two days. It is finished (2026-12-31).
 
 ## Verdict
 
-**None yet.** The review is running.
+**FAIL for locking as the six patches are. PASS after one short fix run of the plan that closes F1 and F4, and
+after you have decided F11, F2 and F3 (questions Q1 to Q4).**
+
+Why, in five sentences:
+
+1. The judge has two holes, and a wrong engine passes all 136 tests through each of them (F1: contacts that push
+   against each other; F4: a contact point that is not on the mesh). Each is closed by one to three lines in
+   `p07_judge.rs`, a file that the lock will hold. I tried both repairs: both right engines pass them with 24
+   seeds each, and the two wrong engines are refused (2.5).
+2. Three limits of the edge rule stand in no text, both right engines have them, and the tests pass over them:
+   a deep shape that is larger than a sheet is held from both rims and does not come out (F11); at the end of a
+   valley the judge refuses both engines (F2); a plank over the open border of a floor loses all contact at once
+   (F3). They do not make the tests wrong. They make the texts that are locked with the tests say more than is
+   true, and one of them hides the planner's fault 26.
+3. Everything else speaks for the plan. The tests refused my engine about 200 times on the way, and each time the
+   test was right and its message led to the fault.
+4. A second engine, written from the texts alone, passes all 136 tests (23 seeds in release for the new ones);
+   29 of my 36 wrong engines are refused; the oracle gave no wrong answer in 200,000 pairs checked another way.
+5. The patches apply in order, your counts are right as far as I may check them, and CI is green.
+
+Against D-066 I found no reason (section 10).
 
 ## Findings, ranked
 
-None ranked yet. What the reading alone showed, before anything was run (each still has to be measured):
+"Where" says what has to change: a **test** (a patch), a **text** (`ACCEPTANCE.md` in a patch, or `MATH.md`,
+which is not locked) or the **plan** (PLAN.md, STATUS.md, the order of the build run).
 
-- R1 (judge, `p07_judge.rs`). `judge` ends with `Ok` and `seen.stuck = true` where its own search finds no way out
-  of the contacts that were found ("the contacts push against each other"), and `led_out` ends with `Ok(round)` in
-  the same case. Rule 5 is then not judged. `stuck`, `again` and the number of rounds are printed by
-  `p07_mesh.rs` and `p07_seams.rs`, and no line asserts a limit on any of them.
-- R2 (`p07_compound.rs`). `at_07_03_a_compound_at_a_mesh` calls `judge` directly, without `led_out`: for a deep
-  shape rules 5 and 6 are not asked at all there.
-- R3 (judge). Rule 6 is asked only when the shape is in by 5 mm or less and is not deep.
-- R4 (`p07_bad_mesh.rs`, `own_report`). A side with two triangles that run the same way counts in `turned_edges`,
-  in `open_edges` and in `loose_edges` at once; the triangles of a crowded side that find no partner likewise. One
-  fault is told three times. `inside_out` is a property of the whole mesh: a closed part that is inside out beside
-  an open sheet, or beside a larger right part, is not told.
-- R5 (`mesh.rs`, the comments of `MeshReport`). "Counted once for each triangle that has one" against the test,
-  which counts each (triangle, side).
-- R6 (`p07_alloc.rs`). `debug_contacts` is not watched, and the step computes no contacts before Phase 8.
-- R7 (judge, rule 4, `normal_is_right`). **Seen once, not proven yet.** Where a normal is off at a point, the judge
-  also asks at "hairs": places 0.1 mm from the point towards every corner of every triangle there. The comment
-  says "a hair along an edge". For a point on a seam the hairs towards the two far corners go into the faces, and
-  0.1 mm inside one triangle only that triangle is "at the point". A normal that lies in the floor and points
-  across the seam, away from that triangle, then has the whole of it behind its plane and passes. That is the
-  normal of an inner edge, the one AT-07-06 is there to catch. I saw it pass rule 4 once: seed 0x68, Ramp 1
-  (20,000 triangles, one plane), Capsule, place 3, where my engine answered from the net with the normal
-  (0.89, -0.10, -0.44) in a floor whose normal is (-0.14, 0.65, 0.75); the judge failed it at rule 5, after 100
-  rounds, and not at rule 4. By my arithmetic the hair gives 0.08 to 0.16 degrees against a limit of 1.5. What is
-  open: a wrong engine that lives in this gap and passes all tests. `at_07_06_flat_seams_are_one_floor` does not
-  use rule 4 and would still catch it on a mesh that is one plane; whether anything catches it on a flat part of a
-  larger mesh (a tread, a wall, the floor of the room) is not known. Until that engine is built this is a
-  suspicion with one observation, not a finding.
+### Blockers: repair before the lock
+
+| | Finding | Evidence | Smallest repair | Where |
+|---|---|---|---|---|
+| **F1** | **Contacts that push against each other are not judged.** `judge` sets `stuck` and answers `Ok`; no test asserts on it | wrong engine 1 answers so 795 times and passes all 136 tests, also with seeds 101 to 103. A player would see a crate held from above and below at once (6.2) | in `judge`, for a shape that is not deep: `Err("rule 5: the contacts push against each other")` in place of `seen.stuck = true`. One line. **Tried:** both right engines pass with 24 seeds each, wrong engine 1 is refused (2.5). Not for deep shapes: F11 | test (`P07-2-judge.patch`) |
+| **F4** | **A contact point that no triangle is within 0.01 mm of gets no rule 4: any normal passes.** Rule 3 lets a point be 0.1 mm off | wrong engine 3 does it 2,044 times and passes all 136 tests (6.2) | in `normal_is_off`: where no triangle is at the point, the answer is "not right". Three lines. **Tried:** as F1; wrong engine 3 is refused by three tests | test (the same patch) |
+
+### Major: decide before the lock
+
+| | Finding | Evidence | Smallest repair | Where |
+|---|---|---|---|---|
+| **F11** | **A deep shape that is larger than a sheet is held from both rims and never comes out. Both right engines do it, the judge passes it without a word, and no text names it** | with "push against each other" made a failure for deep shapes, my engine fails 11 of 21 seeds and the planner's 3 of 6, at the same three shapes in the seeds that both ran (2.5). One place looked at closely: a box of 0.3 by 1.1 by 1.4 m, 64 cm in a floor of 10 cm. The same forgiveness lets the planner's fault 26 pass on both engines (6.4) | the least: say it. One sentence in `MATH.md` 7.3 "What it does not do", one in rule 5 of AT-07-01 ("where the contacts of a deep shape push against each other, the test does not judge rule 5"), the limit in STATUS.md, and `led_out` counts and prints it (today it is silent). More: a rule for it (Q2) | text, plan, a few lines of test |
+| **F2** | **At the end of a valley the judge refuses both right engines, and the judge is right**: at up to 6 of 100 places with a contact (3.1: round shapes, deep in the mesh), and at about 1 of 60,000 thin boxes thrown from the air at an open end (3.2). The three fixed seeds do not meet it | `probe\tests\valley.rs`, both engines | text: `MATH.md` 7.3, rule 4 gets the point of a round shape whose middle is beside the triangle, and rule 7 says that the net answers with the triangle's own normal. Tests: the end of a valley as one more mesh; no engine passes that today (Q3) | text; then test |
+| **F3** | **A plank that tips over the open border of a floor sheet loses all contact in one step**, when its centre goes under the plane of the floor beside the sheet (section 3). 7.1 holds a shape by the endless plane of a triangle, and the oracle follows it | both engines, the judge agrees | a known limit: PLAN.md 4.2 corrected ("held like the edge of a table, as long as the centre of mass is over the plane of the table"), STATUS.md, the Phase 8 list beside the seams of D-066, point 5. Or a change of 7.1 (Q4) | plan, text |
+| **F8** | **For a deep shape nothing asks for more than one contact in an answer**, as long as the answers lead out within 100 rounds; for another, a quarter of the depth may be left | wrong engines 33 (17,896 contacts left out) and 34 (2,104) pass all 136 tests. A player would see 33: a plank in a gutter rocks (6.3) | none that is small. Say in rule 5 what is asked, and put "a body at rest in a hollow keeps its contacts in every tick" into the Phase 8 list (Q5) | text, plan |
+
+### Minor
+
+| | Finding | Smallest repair | Where |
+|---|---|---|---|
+| F5 | The judge's code is easier than the text of AT-07-01 in five ways that the text does not say: the 10 and the 100 rounds; rule 6 only up to 5 mm and not for deep shapes; the hair of 0.1 mm; the extra degree for every contact; the normal turned round passes rule 4 inside a flat triangle (section 7) | write the numbers into rules 4 to 6 of AT-07-01. For the extra degree: only for a contact whose points lie on triangles with different normals (not tried) | text; test |
+| F9 | Too hard in one band: rule 2 demands a contact where the way to the nearest point is within 0.5 degrees of a permitted normal, and the text of 7.2 gives none there. Both engines refused at four places under open stairs (2.4) | in `gaps`: a triangle must answer only if the way is permitted as the text has it | test |
+| F14 | Three fixed seeds are thin. My engine passed them with about ten rare faults left, which 16 of 20 more seeds showed (1.3); wrong engine 14 (no axes of two edges) is refused by 5 contacts of 17,280; the planner's fault 26 needs seed 504 | seed 504 as a fourth fixed seed of `at_07_06_a_needed_contact_is_there`; and the order of the build run asks for 20 seeds in release before each commit from step 7 on (Q6) | test; plan |
+| F15 | Four things that the texts fix are held by no test: the plan's limit for "no area" against one by the longest side (wrong 16: no triangle of the tests lies between the two); the face "preferred by 5% and 0.1 mm" (wrong 31 prefers it up to twice the way); the net (wrong 35, the planner's fault 29); a normal that leans by 0.9 degrees beside a bend (wrong 37) | one triangle in the family "no area" of `p07_bad_mesh.rs`: 20 m from the origin, 1 cm long, 3 micrometres high. For the 5%: the text says "may". For the net: the unit test of step 7, as PLAN.md 15.3 has it. For the lean: F5 | test; text; plan |
+| F16 | `at_07_03_a_compound_at_a_mesh`: a deep shape gets rules 1 to 4 only (79 of the 177 shapes in the mesh), and a shape of the compound that was not the one thrown is not judged. The comment says "The rules are those of AT-07-01" | call `judge_pushed` as AT-07-01 does, or correct the comment | test |
+| F6 | `loose_edges` counts a side that is open only because its partner runs the same way, or because three triangles share it: one fault is told as turned, open and loose (section 4) | "of another triangle that does not have both ends of this edge", in PLAN.md 4.2, the doc text and `own_report` | plan; test |
+| F7 | `inside_out` is asked of the whole mesh: a block that is inside out in a level with a floor is never told (section 4) | by closed piece (Q7); or say "only when the whole mesh is closed" in the doc text of `mesh_report` | plan; test |
+| F12 | AT-07-05, 2^24 + 1 triangles: the text says that NOT RUN "is not a pass"; the test prints the line and returns, and cargo counts `ok`. Nothing reads the line (section 7). On this PC the case ran | the text says what happens ("the test passes and prints NOT RUN; the build run names the machines where it ran"), or the test fails where there is no memory | text or test |
+| F10 | "D-065 [PROPOSED]" stands in AT-06-08 (twice), AT-07-01, 05, 07, 08, 09 and in the list at the end. You decided all of them in D-066 | "D-065, decided in D-066" | text |
+| F13 | The head of `p07_determinism.rs` says that it "holds the contacts to the oracle of AT-07-01, a triangle at a time". `must_touch` asks only whether there is a contact or none | one sentence | test (a comment) |
+| F17 | The doc text of `MeshReport` says "counted once for each triangle that has one"; the test counts each side of a triangle (PLAN.md 4.2 says "one for each triangle" too) | "for each side" in both | plan; the stub's comment in the build run |
+
+What the first reading suspected and the runs did not confirm: **the hair of 0.1 mm in rule 4** (it was R7 in
+the first version of this file). The wrong engine that I built to live in it, number 2, is refused by rule 4 at
+24 and 208 contacts.
 
 ## What each engine passed
 
-Open.
+| Engine | What ran | Result |
+|---|---|---|
+| **mine**, written from the texts | all 136 tests, release, the three fixed seeds | 136 pass, 153 s (1.4) |
+| | the 29 new tests, release, seeds 101 to 120 | 20 of 20 pass (1.5) |
+| | all 136 tests, debug, the three fixed seeds | 136 pass, 1,132 s (1.6) |
+| | the 29 new tests, debug, seeds 101 to 120 | section 1.7 |
+| | the 9 tests that judge contacts, with the repairs of F1 and F4, 24 seeds | all pass (2.5) |
+| | my scenes of section 3, under the tests' judge | no rule broken, except at four places under open stairs, where the judge is too hard (F9). The plank of F3 breaks no rule: the judge agrees with the engine |
+| | the end of a valley (3.1, 3.2) | refused at up to 5 of 100 places with a contact, and at 5 of 406,134 throws from the air |
+| **the planner's trial engine** | the 9 tests that judge contacts, with the repairs of F1 and F4, 24 seeds | all pass (2.5). So it passes them without the repairs too |
+| | the other 127 tests | **not run by me**: the plan run reports them (NOTES.md) |
+| | my scenes of section 3; the report on my 28 meshes and on Unity's six | the same answers as mine in every scene, except at bends of exactly 1 degree (sections 3 and 4) |
+| | the end of a valley | refused at up to 6 of 100 places with a contact, and at 8 of 406,134 throws from the air |
+| **36 wrong engines of mine** | the 29 new tests, the three fixed seeds | 29 refused, **7 pass: 1, 3, 16, 31, 33, 34, 37** (6.1 to 6.3). 1, 3, 16, 31, 33 and 34 also pass all 136 |
+| the planner's faults 26 and 29 on my engine (32, 35) | the same | **both pass**, also with seeds 101 to 103, and 32 with seed 504 |
+| the planner's engine with its fault 26 | `p07_seams` with seed 504 | refused, as PLAN.md 15.3 says; my valley scenes do not see it (6.4) |
+| the tree as the patches leave it, no engine | the 29 new tests | 7 pass, 22 fail, 21 of them at a stub (section 8) |
 
 ## Not checked
 
-Open.
+- **The lock code 9c4f88d4c3a3 and the gate's count of 131 files:** they come from commands that only you run.
+- **Speed.** Nothing in this run measures a millisecond (D-066, point 6).
+- **Two meshes side by side, and a mesh beside boxes** (D-066, point 5): not in the order, not run.
+- **The 127 tests that do not judge contacts, on the planner's engine**, and the planner's 62 wrong engines
+  except number 26: not run by me. The counting judge (2.2) was not run on the planner's engine.
+- **The repairs of F1 and F4 on the other 20 new tests of the planner's engine:** they change only the judge, which
+  those tests do not use; still, not run.
+- The repairs that I only describe: F9, the extra degree, F16. Not tried.
+- Of the 65 places where the normal jumps on the hills (section 3) I looked at 21.
+- The ten other places of F11: one of eleven was looked at closely.
+- AT-07-07 was run and its messages were read; I did not read every case of its code. AT-07-02 is for Phase 8.
+- `P07-ci-hashes.patch` is not applied and not judged. No platform but this PC (Windows, x86_64) ran anything of
+  mine; wasm did not run.
+- Unity: its six built-in meshes only. No file from another program.
+- The debug run with 20 more seeds: section 1.7 says what ran.
 
 ## What I am least sure about
 
-Open.
+1. **Whether two engines from one text are two witnesses.** Where the text is wrong, both are wrong in the same
+   way: F2, F3 and F11 were found by scenes and by a repair that I tried, not by the two engines disagreeing. A
+   fault that the text, the oracle's rules and both engines share would not show in this review. The check of the
+   oracle (section 5) is about distances and depths, not about which normals are right.
+2. **F11.** I am sure of what the engines answer. I looked at one place of eleven, and I do not know what a
+   solver makes of two contacts that push against each other: Phase 8 will show it. And I have no rule to offer
+   that I have tried.
+3. **What a player would see**, everywhere in this file, is INFERENCE from contacts. There is no solver yet.
+4. **The check "does not carry the centre of mass ... behind"** (7.3, rule 3). On my engine nothing but F11's
+   forgiveness sees it switched off, in the tests and in 526,000 places of my own. Either my check is weaker than
+   the planner's, or it matters only for deep shapes. I did not find out which.
+5. **The second kind of 3.2** (a stick whose end slides into a sheet under its rim): both engines answer with the
+   face, 4 to 10 mm, where 0.3 mm back is a way out. I cannot say from `MATH.md` 7 which is right.
+6. **The time on CI** (section 8) is an estimate from one PC and an engine that will not be the one built.
+7. The two counts of the net, 20 and 26 (6.4), differ and I did not find out why.
 
 ## 0. The start of the run
 
@@ -79,11 +151,13 @@ Open.
 
 ## 1. A second right engine (item 1)
 
-**NOT FINISHED. State when this was saved:** my engine has the mesh asset and the contacts of one shape with a mesh
-(`crates/phys_collision/src/mesh.rs` and `narrow/on_mesh.rs` in `D:\dev\phase-07-evidence\review-1\engine`, about
-2,600 lines, written from `MATH.md` 7, `ACCEPTANCE.md` and the signatures). The world part (registering, the image
-and the hash, rays, overlaps, compounds at a mesh) is not written yet. The planner's engine in `...\plan\engine\`
-has not been opened.
+**In short:** my engine is in `D:\dev\phase-07-evidence\review-1\engine`: the mesh asset and the contacts of one
+shape with a mesh (`crates/phys_collision/src/mesh.rs` and `narrow/on_mesh.rs`, about 2,600 lines) and the world
+part (1.4), written from `MATH.md` 7, `ACCEPTANCE.md`, PLAN.md and the signatures. The planner's engine in
+`...\plan\engine\` was opened only after mine had passed all 29 tests with 23 seeds (1.5). **It passes all 136
+tests: release with the three fixed seeds and the 29 new ones with 20 more; debug with the three fixed seeds and
+(1.7) with 20 more.** On the way the tests refused it many times, and each time the test was right. The list of
+places where `MATH.md` 7 did not tell me enough has 23 entries (1.2, 1.4).
 
 ### 1.1 AT-07-01 on my engine
 
@@ -103,7 +177,7 @@ Last output: `test at_07_01_every_shape_on_every_mesh_against_the_oracle ... ok`
 6 rounds. **Every one of the 186 failures was a fault of my engine or a place where the text did not tell me
 enough; none was a fault of the test.** The judge was right each time, and its messages led to the fault.
 
-### 1.2 Where `MATH.md` 7 did not tell me enough (the list so far)
+### 1.2 Where `MATH.md` 7 did not tell me enough
 
 1. That a triangle which is farther from the shape than the margin, and which the shape does not meet, can still
    hold a contact point: a point of the shape below its face that "came there through this plane" (7.3, rule 4).
@@ -156,6 +230,13 @@ enough; none was a fault of the test.** The judge was right each time, and its m
 21. (Found late, in the scene of 3.1.) Which point a face contact has for a ball, or for the round end of a
     capsule, whose middle is beside the triangle. "As 6.5, over the triangle" has none for the ball and only the
     point under the axis for the capsule. Both engines follow that, and the judge refuses both.
+22. (Found late, 2.5.) What the contacts of one shape are when the least ways out of its triangles are opposed: a
+    shape that is deep in a sheet smaller than itself. Each way is permitted at its own open border (7.2) and is
+    the least of its triangle (7.3, rule 3). Together they hold the shape where it is. Both engines answer so
+    (F11).
+23. (Found late, 3.2.) What a triangle answers to a stick whose centre is in front of every plane and whose end
+    has come into the sheet from the side, under its rim. The way back over the rim is the least and is
+    permitted; both engines take the face, many times as deep, and the judge's rule 6 refuses that.
 
 ### 1.3 The other tests that call the contact code directly
 
@@ -197,7 +278,7 @@ I did not count, so I give no share:
 **In every one of these the test was right and my engine was wrong.** The judge's message named the rule, and the
 place could be made again from the seed. Two things follow, and both are for you:
 - Three seeds do not show an engine with such faults. `docs/STATUS.md` already asks for many seeds at a gate
-  review. CI runs the three (section 8 says how long more would take: open).
+  review. CI runs the three (section 8 has the time of one run; question Q6).
 - The first of the 20-seed runs is not evidence and is not counted: I changed a file of the engine while it ran
   (slip 6), and 13 of its seeds did not build. All 20 were run again, as above.
 
@@ -306,7 +387,9 @@ The 20 more seeds in debug: section 1.7 says how many of them ran.
 
 ## 2. The judge (item 2)
 
-**NOT FINISHED when this was saved: 2.3 to 2.5 follow.**
+**In short:** the judge is right where it speaks: every refusal that I followed up was a real fault. It is too
+easy at two places where it does not speak (F1, F4: a wrong engine passes through each, and one line closes each),
+it forgives deep shapes more than its text says (F8, F11), and it is too hard in one thin band (F9).
 
 ### 2.1 The ways around a rule, as the code has them
 
@@ -406,7 +489,7 @@ What each gap needs, from the smallest (the first two are tried in 2.5):
   seeds.
 - **`deep` and `again`** (F8): not small. The text of rule 5 itself lets these two engines through: "or has less
   than a quarter of its depth left; asked and moved again, it is clear in the end". For a deep shape nothing asks
-  for more than one contact in an answer, as long as the answers lead out within 100. Question Q4.
+  for more than one contact in an answer, as long as the answers lead out within 100. Question Q5.
 - **The factor 3**: it is the text of rule 6, and `MATH.md` 7.3, rule 3 has 5% and 0.1 mm. Nothing holds the
   number of 7.3. A player would not see the difference (6.2).
 
@@ -630,7 +713,7 @@ and the test without a word that explains it. The smallest repair has two parts,
   triangle's own normal, never with another one;
 - in the tests: the end of a valley as one more mesh of AT-07-01 or AT-07-06, with places like mine. **No engine
   passes that today**, so it cannot be added with a proof before the lock unless the planner's engine is repaired
-  first. That is a question for you (Q2).
+  first. That is a question for you (Q3).
 
 ### 3.2 The same place, with thin boxes thrown from the air as the tests throw them
 
@@ -788,7 +871,10 @@ crosses of edges) for the depth. What I did instead:
 
 ## 6. Wrong engines (item 6)
 
-**NOT FINISHED when this was saved: 6.2 to 6.4 follow.**
+**In short:** 36 wrong engines of my own (1 to 31, 33, 34, 36, 37, 38) and two of the planner's on my engine (32
+and 35, its faults 26 and 29). 29 of my 36 are refused by the 29 new tests. **Seven of mine pass all of them: 1,
+3, 16, 31, 33, 34 and 37. So do 32 and 35.** A player would notice 1 and 33, and perhaps 3. With the two small
+repairs of 2.5, 1 and 3 are refused.
 
 ### 6.1 Thirty-one wrong engines of my own, and the 29 new tests
 
@@ -1037,16 +1123,17 @@ line "NOT RUN". On a machine that gives no 201 MB the test prints that line and 
 |---|---|
 | all 136 tests, debug, `--test-threads 3`, the three fixed seeds | 1,132 s (18 min 52 s) |
 | of that, the 29 new tests | 367 s (6 min 7 s) |
-| the 107 tests of today | 765 s |
+| the 107 tests of today; the build | 742 s; 23 s |
 | the 29 new tests, release | 43 s |
 
-On CI the longest job of run 52827031131 was Windows, debug: 28 min 39 s for the 107 tests of today, with the build
-and the lints. If the whole of that job scales as the tests do here (765 s here, 1,719 s there: 2.25 times), the 29
-new tests add about 14 minutes: **about 43 of the 60 minutes on Windows, debug; about 39 on macOS and 30 on
-Linux. INFERENCE**, with three weak places: my engine is not the engine that the build run will write, and I never
-made it fast; the CI machines have 4 processors or fewer, and the new tests start threads of their own; and the
-ten new test programs have to be built there too. A margin of a quarter of an hour is not much for a job that
-grows with every phase. I would have the build run report the time of this job at step 1 and again at the end.
+So the new tests take half as long as the old ones (367 s against 742 s). On CI the longest job of run
+52827031131 was Windows, debug: 28 min 39 s for the 107 tests of today with the build and the lints. If all of
+that time were tests, the new ones would add half of it, about 14 minutes: **at most about 43 of the 60 minutes
+on Windows, debug; about 39 on macOS and 30 on Linux. INFERENCE**, with three weak places: my engine is not the
+engine that the build run will write, and I never made it fast; the CI machines have 4 processors or fewer, and
+the new tests start threads of their own; and the ten new test programs have to be built there too. A margin of a
+quarter of an hour is not much for a job that grows with every phase. I would have the build run report the time
+of this job at step 1 and again at the end.
 
 ## 9. CI (item 9)
 
@@ -1096,28 +1183,43 @@ between two floor meshes are the same sight for a player.
 
 ## Questions for you
 
-**Q1. The two holes of the judge (F1, F4): repair them before the lock?** Three lines in `p07_judge.rs`: the
-contacts that push against each other become a failure in `judge` and in `led_out`, and a contact point that no
-triangle is at fails rule 4. My engine never needed either in 23 seeds. The repair changes a patch, so the lock
-code will not be 9c4f88d4c3a3.
-*Recommendation: yes.* A short fix run of the plan by its author, the same day. With it go the things that cost
-nothing: the extra degree only for merged contacts, F9 (rule 2 demands a contact in a band where the text gives
-none), F10 (the word [PROPOSED]), F12 (the NOT RUN that counts as a pass), F13 (one sentence in the head of the
-hash test), and the triangle that tells the two definitions of "no area" apart.
+Each has my recommendation. Q1 is the one that the verdict hangs on.
 
-**Q2. The end of a valley (F2): into the tests before the lock, or a known limit?**
-- A: before the lock. The same fix run repairs two sentences of `MATH.md` 7.3 (a round shape whose middle is
-  beside the triangle; the net answers with the triangle's own normal), repairs the planner's trial engine until it
-  passes my scene, and adds the end of a valley as one more mesh of AT-07-01 or AT-07-06. Cost: the run is longer,
-  perhaps a day, and I should look at the result once more.
-- B: lock without it. The text of 7.3 is repaired all the same (it is not locked). The limit goes to `STATUS.md`
-  as a known one, and step 7 of the build run gets my scene as a unit test of its own, which the gate does not
-  hold.
-*Recommendation: A.* The phase is about this rule, the lock is the only time when the tests can take the scene
-without an unlock, and both engines that "pass everything" are wrong in it. If the day matters more: B is honest
-too, as long as the limit is written down.
+**Q1. The two holes of the judge (F1, F4): have them repaired before the lock?** Four lines in `p07_judge.rs`, as
+I tried them (2.5): for a shape that is not deep, contacts that push against each other fail rule 5; a contact
+point that no triangle is at fails rule 4. Both right engines pass that with 24 seeds each. The repair changes a
+patch, so the lock code will not be 9c4f88d4c3a3.
+*Recommendation: yes.* A short fix run of the plan by its author. With it go the things that cost little: seed
+504 as a fourth fixed seed of `at_07_06_a_needed_contact_is_there` (F14), the sentences that the text of AT-07-01
+lacks (F5, F11), "[PROPOSED]" (F10), the NOT RUN that counts as a pass (F12), the head of the hash test (F13), the
+comment in `p07_compound.rs` (F16), the triangle that tells the two limits of "no area" apart (F15), and rule 2's
+band (F9). The author should run the repaired judge on the trial engine with 20 seeds and all 136 tests, which I
+did only for the nine tests that judge contacts.
 
-**Q3. The plank over the open border (F3): a known limit, or a change of 7.1?**
+**Q2. A deep shape that is larger than a sheet is held from both rims (F11): a known limit, or a rule?**
+- A: a known limit of Phase 7. It is named in `MATH.md` 7.3 ("What it does not do"), in rule 5 of AT-07-01 and in
+  STATUS.md; `led_out` counts and prints it. The Phase 8 plan must show with numbers what the solver does with
+  such a body, and Phase 9 (CCD) says how a body gets that deep at all.
+- B: a rule now, for example "where the ways out of two triangles of one shape are opposed, each takes its own
+  normal". Nobody has tried it, and it needs a new decision, a new trial and the judge's forgiveness taken away.
+*Recommendation: A.* It needs centimetres of depth, which a body in play gets only by tunnelling or by being
+made inside a sheet. But it must be written down before the lock: today the texts say that rule 5 holds, and the
+code says "rule 5 says nothing". With A the planner's fault 26 stays unheld on my engine for deep shapes; seed
+504 holds its form on the planner's.
+
+**Q3. The end of a valley (F2): into the tests before the lock, or a known limit?**
+- A: before the lock. The fix run repairs two sentences of `MATH.md` 7.3 (a round shape whose middle is beside the
+  triangle; the net answers with the triangle's own normal), repairs the trial engine until my two valley tests
+  refuse nothing (`probe\tests\valley.rs`, tests `search` and `needle`), and adds the end of a valley as one more
+  mesh of AT-07-06. Cost: perhaps a day, and the result should be looked at once more.
+- B: lock without it. The text of 7.3 is repaired all the same (it is not locked), the limit goes to STATUS.md,
+  and step 7 of the build run gets my scene as a unit test of its own, which the gate does not hold.
+*Recommendation: A, with B as the way out.* The phase is about this rule, and the lock is the one time when the
+tests can take a scene without an unlock. If the trial engine does not pass the scene within that run, take B
+and say so: the three fixed seeds do not meet the place, so CI stays green either way, and a gate review with
+many seeds has the limit in writing when it meets it.
+
+**Q4. The plank over the open border (F3): a known limit, or a change of 7.1?**
 - A: a known limit of Phase 7. PLAN.md 4.2 gets its sentence corrected ("held like the edge of a table, as long as
   the centre of mass is over the plane of the table"), `STATUS.md` gets the limit, and the Phase 8 list gets it
   beside the seams of point 5: it is the same sight.
@@ -1126,7 +1228,7 @@ too, as long as the limit is written down.
 *Recommendation: A.* B is a new rule that nobody has tried; the open border of a floor sheet is rare in a level
 that is built with care, and Unity's plane, which is such a sheet, is usually larger than what lies on it.
 
-**Q4. A deep shape may be given one contact at a time (F8): accept, or tighten rule 5?** As the text of rule 5
+**Q5. A deep shape may be given one contact at a time (F8): accept, or tighten rule 5?** As the text of rule 5
 stands, an engine that leaves out every contact but the deepest for a deep shape passes, and so does one that
 leaves out what is less than a quarter as deep. I have no small repair: a rule that asks for more must still let
 through the tip between two steps, which a right engine frees in 46 rounds.
@@ -1135,13 +1237,14 @@ answers lead out; it does not ask for every contact in one answer"). The place w
 body at rest in a hollow, and that is AT-07-02 and the stacks of Phase 8. Put "a plank at rest in a gutter keeps
 two contacts in every tick" into the Phase 8 list.
 
-**Q5. Three fixed seeds are thin (F11): more seeds where?** My engine passed the three fixed seeds while it still
+**Q6. Three fixed seeds are thin (F14): more seeds where?** My engine passed the three fixed seeds while it still
 had about ten rare faults, which 16 of 20 further seeds showed. A wrong engine without the axes of two edges is
 refused by 5 contacts of 17,280.
-*Recommendation:* leave CI at three (time, section 8), and write into the order of the build run: 20 seeds, release,
-before each commit from step 7 on, with the seeds named in NOTES.md. The rule for gate reviews is there already.
+*Recommendation:* leave CI at three (time, section 8), add seed 504 to the one test (Q1), and write into the
+order of the build run: 20 seeds, release, before each commit from step 7 on, with the seeds named in NOTES.md.
+The rule for gate reviews is there already.
 
-**Q6. `inside_out` and `loose_edges` (F6, F7): as they are, or by piece?** `inside_out` is said only if the whole
+**Q7. `inside_out` and `loose_edges` (F6, F7): as they are, or by piece?** `inside_out` is said only if the whole
 mesh has no open edge, so no closed block of a level with a floor is ever told. Counting by connected piece would
 tell them. `loose_edges` tells one fault up to three times.
 *Recommendation:* by piece for `inside_out`, in the same fix run, because the report is what a developer reads
@@ -1191,5 +1294,11 @@ first; leave `loose_edges` and correct its comment.
     knows to be read-only"), nothing ran, and no file was written. The command named no locked file and wrote
     none. I ran it once more with one `cd` and with the text of its last `echo` reworded (it had an apostrophe
     and an equals sign), and it went through. Since I changed two things, I do not know which one the guard
-    objected to, nor why its message names `.*`, which stood in a `grep` pattern of both versions. From there on
-    every command of this run has one `cd` or none.
+    objected to, nor why its message names `.*`, which stood in a `grep` pattern of both versions.
+11. **A `cd` that was not the first thing, refused the same way.** One command read a result file with `grep`
+    first and went into a scratch folder with `cd` after that. The guard refused it with the same words as in
+    slip 10; nothing ran, no file was written, and the command named no locked file. Redone once as two commands,
+    the `cd` first in its own: both went through. So the cause of slip 10 was most likely the same: a `cd` that
+    is not the first thing, after which the guard can no longer tell which folder the words of the command mean
+    (INFERENCE from two refusals and their two repairs). From there on every command of this run has one `cd`,
+    as the first thing, or none.
