@@ -306,15 +306,165 @@ Open.
 
 ## 3. The edge rule (item 3)
 
-Open.
+**Scenes of my own, in no test, on both engines.** The driver is `probe\tests\scenes.rs` in the evidence folder. It
+knows no engine: it asks for the contacts through the tests' own `Desk`, and it lets the tests' own judge speak at
+every place (rules 1 to 5; rule 6 is not asked, the scenes know no way in). A walk moves a shape in steps
+of 1 mm, and where it follows a surface the height is set so that the oracle's distance is the same at every place
+(1 mm in, or 5 mm over). It prints every place where a rule breaks, where the number of contacts changes, and where
+the normal of the deepest contact turns by more than 3 degrees or its gap moves by more than three steps.
+
+Commands, one scene at a time, alone on the PC: `PROBE_SCENE=<name> cargo test --release --test scenes -- --nocapture`
+in `probe` (my engine) and in `probe-trial` (the same file on the trial engine of the plan run, which I opened only
+after mine was finished). The ridge takes 130 s, the hills 27 s, each of the others under 5 s.
+
+**The two engines gave the same contacts in every scene** (same number, normals and gaps to the printed digit; the
+`child` numbers differ, as they may), except at bends of exactly 1 degree, where one merges and the other does not.
+
+| Scene | What the engines answer | What a player would see |
+|---|---|---|
+| **A plank of 2 m over the open border of a floor sheet**, 0.7 m on the floor, tipped in steps of 0.1 degrees | one contact of 4 points up to 4.5 degrees. **At 4.6 degrees, where its centre is 0.1 mm under the plane, no contact at all, and none after.** The judge says "rules kept" and the oracle "in 0 triangles" | **the plank tips over the edge and, at a small angle, drops straight down: its inner end goes through the floor.** A real plank turns on the edge and slides off. Finding F3 |
+| the same plank where a wall goes down from the border (a cliff) | one contact of 2 points at every angle up to 40 degrees; the normal turns with the plank | right: it is held by the edge |
+| a pole across a ridge of 30 degrees (triangles of 2 m and of 5 cm), a pole at 40 degrees, a pole along the crest, a ball | no rule broken, no jump; the pole at 40 degrees gets a second contact that is 2.5 mm away and loses it again every 3 cm on the small triangles | nothing: a contact with a gap pushes nothing |
+| a sharp tip of six triangles: ball, pole, plate | one contact, no jump | right |
+| a pillar pushed through a floor, in one mesh: crate, crate turned, ball | floor and pillar wall as two contacts; no rule broken. The report tells nothing of the crossing | right. The piece of floor inside the pillar cannot be reached |
+| two floors at one height, cut differently | one contact everywhere | right: one floor |
+| two floors 1 mm apart, the lower one larger | one contact everywhere | right |
+| a second floor 1 mm higher that ends at x = 0 | a crate that slides onto it gets, for 1 mm of its way, a contact with a level normal and 1.4 mm of depth from the border, then the higher floor with 2 mm | a hit like from a kerb of 1 mm. That is what the mesh is. The report tells nothing: 1 mm is more than its 0.1 mm |
+| a triangle of 1 cm beside one of 100 m, in one plane | one contact, no jump | right |
+| bends of 0.01 to 2 degrees, ridge and hollow: crate and ball | up to 1 degree one contact, whose normal turns by the whole bend in one step of 1 mm; above it two contacts for a few mm | a turn of at most 1 degree at once: a sideways push of 1.7% of the weight for one tick. D-066, point 3 keeps this open for Phase 8, and that is the right place |
+| a door in a wall of one sheet: a ball in the frame, a pole wider than the door | one contact, no jump | right |
+| stairs that are treads and risers only, a crate or a ball from the side | pushed back out sideways until it is as deep sideways as it is low, then up onto the step | right for the least way out; a crate 5 cm low is pushed back for the first 4.7 cm |
+| the same stairs, a crate or a ball straight up from below | nothing until the centre is at the tread, then one contact as deep as half the shape (10 and 15 cm) | it comes up through the step and is then thrown onto it. PLAN.md 4.5 says "what comes from behind is not held"; the throw is the other half of that sentence |
+| hills of the tests' generator (triangles of 0.5 m and 5 cm, lean 0.3 and 1): balls of 0.3 m and 3 cm, a capsule three ways | no rule broken in 22,000 places. At 65 of them the normal of the deepest contact turns by 3 to 31 degrees. The driver printed 21 of the 65 in full: **at each of the 21 two contacts are there before and after, and only which of the two is deeper changes** | right: these are hollows of the surface. **I found no place where the normal or the depth jumps and the surface does not**; 44 of the 65 I did not look at one by one |
+
+**F3, the plank, is the one fault of the edge rule that I found, and no test can find it.** `MATH.md` 7.1: "it holds
+a shape only if the shape's centre of mass is in front of its plane". The plane has no end; the sheet has one. The
+oracle has the same sentence (`Scene::new` in `p07_judge.rs`: `if height < -SIDE ... return None`), so it calls the
+empty answer right. PLAN.md 4.2 says of an open border: "it is held like the edge of a table". That holds only
+while the centre of the shape is above the table's plane. PLAN.md 4.5 writes about a shape that goes *through* a
+floor; a long shape that hangs *over the end* of one is not named anywhere. Unity's own plane and quad are such
+sheets (section 4).
+
+**The judge refused both engines at four places, and I think the judge is the one that is wrong there** (finding
+F9): the ball that comes up under the stairs, at heights 0.201, 0.202, 0.203 and 0.399: "rule 2: no contact, and the
+nearest triangle is 0.0000033 away". At 0.399 the ball is in front of a riser and 1 mm below its lower edge, which
+is the hollow edge to the tread; the tread sees the ball from behind. The way from the nearest point to the ball
+leans 0.38 degrees off the riser's normal. `MATH.md` 7.2 permits "nothing but the normals of the triangles" at a
+hollow edge, and 7.3, rule 2 then takes the face, which has "only the points that are over the triangle": none. So
+the text gives no contact, both engines give none, and the judge asks for one, because `gaps` calls a triangle one
+that must answer when the way is within the tolerance of the normal (0.5 degrees) of a permitted one. The
+tolerance is there so that an engine may be a little off; here it turns into a duty. The band is thin: none of the
+23 seeds met it on my engine.
 
 ## 4. Bad meshes and the report (item 4)
 
-Open.
+**The report follows PLAN.md 4.2 to the letter on 28 meshes of my own and on Unity's six. Two of its definitions
+tell a fault more than once, and one misses a fault in every real level.**
+
+Driver: `probe\tests\report_own.rs`. For each mesh it prints the engine's `MeshReport` and, beside it, the answer of
+the test's own `own_report` (copied unchanged from `p07_bad_mesh.rs`). Command: `cargo test --release --test
+report_own -- --nocapture`. On all 40 lists (28 of mine, Unity's six each as listed and with every position once)
+the two are the same; both engines were written to that test, so this says only that the definition can be
+followed. What the definitions do:
+
+| Mesh | Report (count@first triangle) | Is that right? |
+|---|---|---|
+| cube, 24 or 8 vertices | nothing | yes |
+| cube, every triangle turned | `inside_out` | yes |
+| **cube, one triangle turned** | **open 6, loose 6, turned 6** | **one fault told three times.** No border is open and nothing is loose |
+| Moebius band | open 18, loose 2, turned 2 | the seam where the sides swap: three times again |
+| **cube with a fin on one edge** | **open 3, loose 1, crowded 3** | the crowded edge is told as crowded, as open and as loose |
+| cube, one triangle missing | open 3 | yes |
+| a triangle twice, also begun at another corner | twice 1 | yes |
+| one triangle; both sides of one | open 3; nothing | yes. **Open counts sides, not triangles** (PLAN.md 4.2 says "one for each triangle") |
+| T-junction | open 10, loose 3 | yes |
+| two squares 0.05 mm apart; 0.2 mm apart | loose 2; loose 0 | yes, the limit is 0.1 mm |
+| **a wall of one sheet that stands on a floor** | **loose 1** | by the letter ("within 0.1 mm of another triangle"). The text calls it "T-junction, or borders that nearly meet", and this is neither: every sheet that stands on a floor is counted |
+| two floors at one height, cut differently | loose 12 | yes |
+| two floors 1 mm apart; a pillar through a floor | only the borders | pieces that cut through each other are told by no definition. The plan does not claim it |
+| **a right cube and a smaller cube inside out** | **nothing** | **missed**: the sum of the volumes is positive |
+| **a cube inside out and an open square** | **only the 4 open sides** | **missed**: "no open edge" is asked of the whole mesh |
+| a right cube and a larger cube inside out | `inside_out` | the whole mesh is called inside out |
+| triangles of 0.5 mm at 4,000 m and at the origin; needles of 100 m | the far one and the needle of 0.01 mm: `no_area` | yes, by the limit of 2^-22 of the largest coordinate |
+
+**Unity's own meshes: VERIFIED, by running Unity.** A scratch project outside this one
+(`review-1\unity-meshes`, one editor script of mine, `Assets\Editor\Dump.cs`) wrote the vertices and triangles of the
+six built-in shapes. Command: `Unity.exe -batchmode -nographics -quit -projectPath <the scratch project>
+-executeMethod Dump.Run` with Unity 6000.3.9f1; exit code 0 after 31 s.
+
+| Unity's mesh | Vertices, triangles | Positions | Report |
+|---|---|---|---|
+| Plane | 121, 200 | 121 | open 40: its border, 10 squares a side |
+| Quad | 4, 2 | 4 | open 4 |
+| Cube | 24, 12 | 8 | nothing |
+| Sphere | 515, 768 | 386 | nothing |
+| Capsule | 550, 832 | 418 | nothing |
+| Cylinder | 88, 80 | 42 | nothing |
+
+- Every seam of these meshes has its vertices twice with the same three numbers, and the report finds every
+  neighbour. PLAN.md 4.2 has this as INFERENCE ("A program that splits a vertex at a seam copies its three numbers");
+  **for these six meshes it is now VERIFIED.** A file exported from another program is still not tried.
+- No triangle without area, also not at the poles of the sphere.
+- Read as they are, with no axis turned, all four closed shapes are right side out for this engine, although Unity
+  counts its fronts clockwise in a left-handed frame: the two differences cancel. A plugin that turns one axis has
+  to turn every triangle too. That is for the Unity phase; nothing in Phase 7 depends on it.
+
+**F6 (minor, the plan and the test's `own_report`).** `loose_edges` counts a side that is open only because its
+partner runs the same way, or because three triangles share it: the "other triangle within 0.1 mm" is the partner
+on the same two positions. Smallest repair: "of another triangle that does not have both ends of this edge", in
+PLAN.md 4.2, in the doc text and in `own_report`. Then a turned triangle is told as turned and open, which the text
+announces, and a level designer is not sent to look for a crack.
+
+**F7 (minor to major, your choice: the plan).** `inside_out` is asked of the whole mesh. A level is many pieces
+in one mesh and nearly always has an open border (the floor). So a crate that is inside out, which objects fall
+into, is told only if the level is that crate alone. Smallest repair that tells it: for each piece that is closed
+(joined over neighbours, no open side), the sign of its own volume; `inside_out` becomes a count with the first
+triangle. Smaller, and honest: leave it and write "only when the whole mesh is closed and its volume is negative"
+into the doc text of `mesh_report`, where today it says nothing about pieces.
 
 ## 5. The oracle (item 5)
 
-Open.
+**200,000 pairs of one shape and one triangle, each answer of the oracle checked in a way that the oracle does not
+use. I found no wrong answer.** Driver: `probe\tests\oracle_own.rs`; command `cargo test --release --test oracle_own
+-- --nocapture`; 93 s. The pairs come from the generator of AT-07-01 (five levels, four kinds of shape, thrown at
+faces and at edges, the smallest sizes included), seeds 7001 to 7013, which no test uses.
+
+What the oracle does (`lie` in `p07_ground.rs`): it goes through pairs of features (corner and face, edge and edge)
+for the distance, and through a fixed list of directions (the triangle's normal, the shape's face normals, the
+crosses of edges) for the depth. What I did instead:
+
+- **Apart (172,841 pairs).** The oracle names two points. I checked from the corners alone that the one is in the
+  triangle (off by at most 2.8e-14) and the other on the shape (1.0e-7, the rounding of the shape's own numbers),
+  and that they are as far apart as it says (2.6e-14). Then the proof that nothing is nearer: the plane square to
+  their line must part the two bodies by that gap. It does to 1e-6 in all but 11 pairs; in those I searched all
+  directions for the widest parting, which is the true distance, and **the oracle's gap is at most 3.7e-6 above
+  it**. For the 76,113 pairs nearer than 5 cm, the ones a test can ask about, the plane parts by at most 4.9e-6
+  less. The tolerance of the tests is 2e-5 and more.
+- **In each other (27,159 pairs).** Moved by the oracle's depth along the oracle's direction, the shape is clear of
+  the triangle to 5e-10: so the depth is never too small. For "never too large" I searched for a shorter way out
+  without knowing the oracle's direction: 8,000 directions all around, then from the best 16 in steps that halve.
+  **A shorter way was found in 48 pairs, by at most 2.6e-8.** In 21,307 pairs the search alone arrived at the
+  oracle's depth; in 5,852 it ended above it (by up to 8.5 mm), which shows that my search is the weaker of the
+  two, not that the oracle is wrong.
+- **Round shapes, a third way (93,920 pairs):** the distance of the centre or the axis from the triangle by going
+  to and fro between the two. One pair differs (by 0.15 mm), and there the axis goes through the triangle (its
+  ends are 1.09 mm over and 0.15 mm under the plane), where going to and fro only creeps. The oracle is right
+  there.
+
+**Ideas that the oracle shares with both engines, which could therefore be wrong in all three:**
+
+1. *One-sided by the centre of mass and the endless plane* (`MATH.md` 7.1; `Scene::new`). It is wrong for a player
+   in the plank scene of section 3, and no test can say so. This is the one I would act on.
+2. *The list of directions for the depth* (`MATH.md` 6.4). The search above is the answer: nothing shorter in
+   27,159 pairs.
+3. *Which normals a place permits* (the directions `w` of 7.2; `normal_is_off`). It is one idea, the planner's own
+   ("the test by the directions of the surface is my own"). For the triangles at the place it is exact: a
+   triangle lies behind a plane through one of its corners if its other two corners do. Two things differ between
+   the judge and the text, and both make the judge wider: it measures the rise to the far corner and not square
+   to the edge, and it calls a place free of any rule when no triangle is within 0.01 mm of the point (section 2).
+4. *What the shape is.* Not shared: the oracle's box and hull come from the tests' own corner lists and its centre
+   of mass from its own sum, not from the engine's hull.
+5. *What "flat" is* (1e-5 of the distance) and the 0.1 mm of a seam: shared numbers, both from the text.
 
 ## 6. Wrong engines (item 6)
 
