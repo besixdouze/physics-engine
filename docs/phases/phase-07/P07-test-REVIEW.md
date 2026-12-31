@@ -151,7 +151,11 @@ enough; none was a fault of the test.** The judge was right each time, and its m
     in the list.
 17. What the net (7.3, rule 7) may answer. It allows "every normal". Rule 4 of the judge refuses a normal that the
     surface does not have. So in the tests the net must never be the answer, or the two texts contradict each
-    other. Which of the two is meant is not written.
+    other. Which of the two is meant is not written. **Section 3.1 has a scene where it is the answer, on both
+    engines, and the judge refuses it.**
+21. (Found late, in the scene of 3.1.) Which point a face contact has for a ball, or for the round end of a
+    capsule, whose middle is beside the triangle. "As 6.5, over the triangle" has none for the ball and only the
+    point under the axis for the capsule. Both engines follow that, and the judge refuses both.
 
 ### 1.3 The other tests that call the contact code directly
 
@@ -302,7 +306,92 @@ The 20 more seeds in debug: section 1.7 says how many of them ran.
 
 ## 2. The judge (item 2)
 
+**NOT FINISHED when this was saved: 2.3 to 2.5 follow.**
+
+### 2.1 The ways around a rule, as the code has them
+
+`acceptance/tests/support/p07_judge.rs`, read in the clone with the six patches.
+
+| Way around | Where in the code | What it does |
+|---|---|---|
+| `stuck` | `judge`, after rules 1 to 4 and 6 | If the judge's own search (`way_out_of`) finds no way out of the contacts that were found, `seen.stuck` is set and the answer is `Ok`. Rule 5 is not judged. `led_out` ends with `Ok` in the same case. |
+| `deep` | `judge_pushed`: `deep = by > 0.1 * thickness` | `judge` answers `Ok` after rules 1 to 4. Rules 5 and 6 are not asked of that answer. Instead the shape is moved out of the engine's contacts, asked again, and so on for up to 100 rounds (`led_out`); at the end it must be out. |
+| `again` | `judge`, rule 5 | If the shape is still in a triangle after one step, but by less than a quarter (0.25) of the depth it had, `again` is set and it gets up to 10 rounds. |
+| the rounds | `ROUNDS = [100, 10]` | 100 for a deep shape, 10 after `again`. |
+| rule 6 | `way_out = (!deep && by <= 5e-3).then_some(by + 1e-6)` | Asked only where the test knows a way out: where it pushed the shape in by 5 mm or less and the shape is not deep. A contact may then be `3 * way + face(way)` deep (the factor 3). |
+| the hair | `normal_is_right` | A normal that is off at a point is asked again 0.1 mm from the point, towards every corner of every triangle there. |
+| the extra degree | `normal_is_right` | Every contact may be off by `normal + merged`, 1.5 degrees; the text of rule 4 has 0.5 degrees and the degree is for merged contacts (section 7, F5). |
+| a point off the mesh | `normal_is_off` | It looks only at triangles within 0.01 mm of the point. Rule 3 lets a point be 0.1 mm off the mesh. For a point between the two there is no triangle "at the point", and the answer is 0: **any normal passes rule 4.** |
+| a normal from behind | `normal_is_off` | The second way to be right is "no corner of a triangle at the point rises over the plane of this normal". Inside a flat part the normal turned round (`-N`) has that too, and passes rule 4. |
+
+**No test asserts on any of the first four.** `p07_mesh.rs` and `p07_seams.rs` count `stuck` and the most rounds and
+print them; `again` is not printed; `p07_compound.rs` prints none of them. I searched the ten new test files and the
+support files (Grep for `stuck`, `.again`, `rounds`, `fallback`): the only `assert` with one of these words is in
+`p07_bad_mesh.rs`, and it is about another thing (how often `NoRoom` may be answered). `LimitHits::fallback`, the
+count of the net, is read in one place: `p07_determinism.rs` puts it into the hash. No test says how large it may
+be. **So a test does not fail if any of them is used too often**, and 2.3 has an engine that uses one of them
+whenever it likes.
+
+### 2.2 How often each is used with a right engine
+
+My engine, the three fixed seeds, release, with a copy of the judge that counts (clone `counted`; the counting
+changes no answer, and all tests pass there as in the clone without it).
+
+| | AT-07-01 | AT-07-06, "a needed contact" | AT-07-03, compounds at a mesh | AT-07-03, tables |
+|---|---|---|---|---|
+| shapes judged | 4,800 | 17,280 | 719 | 649 |
+| of them in a triangle | 2,851 | 10,221 | 177 | 32 |
+| `deep` (rules 5 and 6 not asked in one step) | 1,304 | 4,738 | 79 | 0 |
+| deep shapes that were led out by rounds | 1,304 | 4,738 | **0 (not tried)** | - |
+| most rounds; sum of rounds | 46 (Stairs); 1,361 | 4; 4,731 | - | - |
+| rule 6 asked (shapes; of them in a triangle) | 3,461; 1,514 | 12,403; 5,370 | 209; 98 | 649; 32 |
+| contacts that rule 6 looked at; deeper than the known way | 1,523; 0 | 5,434; 0 | 95; 0 | - |
+| in a triangle and rule 6 **not** asked | 1,337 | 4,851 | 79 | 0 |
+| rule 5 judged in one step (shapes; triangles) | 1,549; 4,511 | 5,509; 11,955 | 98; 131 | 32 |
+| `again` (a quarter was left) | 0 | 0 | 0 | 0 |
+| `stuck` | 0 | 0 | 0 | 0 |
+| rule 4: contacts; right at once; right only at a hair; right only with the extra degree | 6,051; 6,050; 1; 0 | 20,277; 20,277; 0; 0 | 363; 363; 0; 0 | 649; 649; 0; 0 |
+| a point farther than 0.01 mm from the mesh | 0 | 0 | 0 | 0 |
+
+What the numbers say:
+
+- **A right engine needs none of the ways around.** `stuck` 0 of 23,448 shapes, `again` 0, the extra degree 0 of
+  27,340 contacts, the hair 1, a point off the mesh 0. So each of them could be closed, or counted and held at
+  zero, and my engine would still pass. (The planner's engine: I did not count on it. NOT RUN.)
+- **Almost half of the shapes that are in a triangle are `deep`:** 1,304 of 2,851 and 4,738 of 10,221. For them
+  one answer is judged by rules 1 to 4 only, and the rest is left to the rounds. The rounds are a real check (they
+  found faults of my engine, 1.3), but they forgive whatever heals within 100 answers.
+- **Rule 6 is not asked for 47% of the shapes that are in a triangle** (1,337 of 2,851; 4,851 of 10,221), and
+  where it is asked it allows three times the way.
+- In `at_07_03_a_compound_at_a_mesh` the 79 deep shapes get rules 1 to 4 and nothing else (R2).
+
+### 2.3 Wrong engines that live in these gaps
+
 Open.
+
+### 2.4 Is it too hard anywhere?
+
+**At one place, and it is thin (F9).** Rule 2 asks for a contact where the text of `MATH.md` 7.2 gives none: `gaps`
+counts a triangle among those that must answer when the way to its nearest point is within 0.5 degrees of a
+permitted normal (`normal_is_off(...) <= normal`). At a hollow edge the text permits "nothing but the normals of the
+triangles". A shape whose nearest point lies on a hollow edge, and that is over neither triangle, has no contact
+by the text; within 0.5 degrees of a face normal the judge demands one. Both engines were refused for it at four
+places of my scene under open stairs (section 3). None of the 23 seeds met the band on my engine, and the plan run
+reports none on its own with 20. A build run can meet it with another seed, and it would then have to choose
+between the text and the test.
+
+Smallest repair, in the test: in `gaps`, a triangle must answer only if the way is permitted as the text has it
+(`normal_is_off(...) == 0.0`, or within the 1e-4 of 7.2); the 0.5 degrees stay what they are in rule 4, a
+tolerance for the normal that was found.
+
+**Nowhere else.** Every other refusal that my engine met in this run, 186 on the first try of AT-07-01 and about
+ten rare ones with other seeds (1.1, 1.3, 1.5), was a fault of my engine or a place where the text did not tell me
+enough (1.2). In each the judge's message was right.
+
+One sentence of the texts cannot be kept together with the judge, and it is not a hardness of the judge but an
+open end of the text (unclear place 17): the net of 7.3, rule 7 may answer "with every normal allowed", and rule 4
+refuses a normal that the surface does not have. If the net ever answers in a test, the test fails. 6.4 has what I
+measured about that.
 
 ## 3. The edge rule (item 3)
 
@@ -355,6 +444,85 @@ the text gives no contact, both engines give none, and the judge asks for one, b
 that must answer when the way is within the tolerance of the normal (0.5 degrees) of a permitted one. The
 tolerance is there so that an engine may be a little off; here it turns into a duty. The band is thin: none of the
 23 seeds met it on my engine.
+
+### 3.1 The end of a valley: the judge refuses both engines (F2)
+
+I found this while I looked for a fixed scene for the planner's fault 26, which "needs a shape at the very end of a
+valley" (PLAN.md 15.3; section 6.4 here). **In a scene that no test has, the tests' own judge refuses my engine and
+the planner's engine: at up to 6 places of every 100 with a contact (0.05% to 5.8%, by mesh and engine). Both pass
+all 29 tests with 20 and more seeds.**
+
+The scene (`probe\tests\valley.rs`, test `search`): a valley along `z` from 0 to 4 m. Its two sides rise by 30
+degrees (also 10 and 60), each is 2 m wide and of two triangles; the line of the valley is `x = 0`, `y = 0`. At
+`z = 0` the valley ends at an open border, or a wall of one triangle closes it. 20,000 places for each mesh: a
+ball, a capsule or a box (boxes at two places of four) of 1 cm to 1 m, in any turn, its centre up to 0.4 m to the
+side of the end of the line, 0.5 m along it, and from 15 cm under it to 50 cm over it. At each place the engine's
+answer is judged by rules 1 to 4 (the tests' `judge`, as it is called for a deep shape), and then the shape is led
+out of its contacts by the tests' `led_out` with its 100 rounds. The driver knows no engine; the same file ran on
+both. Command: `cargo test --release --test valley search -- --nocapture` in `probe` (my engine) and in
+`probe-trial` (the planner's). 2 s each.
+
+| Mesh | Places with a contact | My engine: rules 1 to 4 broken; not led out in 100 rounds | The planner's engine: the same two |
+|---|---|---|---|
+| valley of 30 degrees, open end | 4,456 | 2; 2 | 31; 2 |
+| valley of 30 degrees, closed by a wall | 5,554 | 62; 31 | 109; 29 |
+| valley of 10 degrees, open end | 3,653 | 1; 1 | 18; 1 |
+| valley of 60 degrees, open end | 4,300 | 9; 28 | 35; 25 |
+| valley of 60 degrees, closed by a wall | 4,710 | 83; 142 | 135; 135 |
+| the wall alone holds: the two sides are seen from below (my first mesh, wound the wrong way by mistake; kept, because it shows the second kind alone) | 5,126 | 1; 45 | 1; 44 |
+
+By kind, for the valley of 30 degrees with a wall: balls, rules broken at 51 of 1,460 on my engine and at 97 on
+the planner's; capsules 10 and 12 of 1,274, and 29 not led out on each; boxes 1 and 0 of 2,820, and 2 and 0 not
+led out. **It is the round shapes.** Of the planner's 109 broken places, 103 have a contact point at the end of
+the line, and 108 are refused by rule 4.
+
+Two things happen, and I looked at one place of each closely:
+
+1. **Rule 4, at the end of the line.** A ball whose centre is behind one side of the valley (it is more than half
+   through it) and in front of another triangle that it meets, and whose nearest place on that triangle is the end
+   of the line. Example, the planner's engine, valley of 30 degrees, open end, place 556: a ball of radius 0.30 m, one
+   contact at the vertex (0, 0, 0) with the normal (0.97, 0.25, 0.07), "rule 4: the normal is no normal of the
+   surface there, by 13.63 degrees". By `MATH.md` 7.2 that vertex permits no direction. By 7.3 the face is then
+   taken, and a face contact "has only the points that are over the triangle"; 6.5 gives a ball one point, under
+   its middle, and the middle is not over the triangle. So the rules give no contact, the net of 7.3, rule 7 asks
+   again "with every normal allowed", and the answer is the way from the vertex to the middle. **The text allows
+   that answer and the test refuses it** (unclear place 17, now with numbers). The printed normals are 2 to 36
+   degrees off.
+2. **Not led out.** A capsule that sticks through the triangle that holds it, with its round end beside the
+   triangle, at an edge that permits no direction. The face contact has the point where the axis of the capsule
+   leaves the triangle. The round end bulges over the border beside that point and is deeper. After one move the
+   capsule is still in the triangle by the rest, and the engine answers "touching" a hundred times. Looked at
+   closely (test `one_capsule_at_the_wall`, place 165 of the last mesh): the first answer is 0.313607 deep along
+   the wall's normal on both engines; after the move the oracle says "Meets(0.00079)" and the engine says a gap of
+   -8e-9. The rests in the twelve printed places are 0.1 to 28 mm.
+
+**Who is wrong: both engines. The judge is right in every case I looked at**: the shape is in the triangle, its
+centre is in front of it, and the normal is not one of the surface. The fault comes from the text, which both of
+us followed: 7.3, rule 4 ("as 6.5, over the triangle") has no point for a round shape whose middle is beside the
+triangle, and rule 7 lets the net answer with any normal. (My engine has fewer of the first kind. I did not look
+for the reason.)
+
+**What a player would see.** Only shapes that are deep in the level: a ball or a capsule that is more than half
+through a floor or a wall near a corner, or a capsule that sticks through a wall near the floor. That happens
+after a hard hit before Phase 9 has CCD, or when something is spawned inside a corner. It is then pushed in a
+direction that no surface has there, or it stays some millimetres in the wall. A shape that rests on the level
+never meets this.
+
+**Why the 29 tests do not show it.** They throw every shape at the mesh from the air. A round shape with its
+centre behind one side, and with the end of a hollow edge as its nearest place on another triangle, is rare
+there: none was refused with my 23 seeds or with the plan's 20. And inside `led_out` the answers of the later
+rounds are used to move the shape, but are not judged by rules 1 to 4.
+
+**What it means for the lock.** The tests are right about this place and do not hold it. An engine built from
+the text passes them and is wrong here; a later seed can meet it, and then the build run stands between the text
+and the test without a word that explains it. The smallest repair has two parts, and only the first is small:
+
+- in the text (`MATH.md` 7.3, not locked): rule 4 gets the point of a round shape whose middle is beside the
+  triangle (the point over the nearest place of the triangle), and rule 7 says that the net answers with the
+  triangle's own normal, never with another one;
+- in the tests: the end of a valley as one more mesh of AT-07-01 or AT-07-06, with places like mine. **No engine
+  passes that today**, so it cannot be added with a proof before the lock unless the planner's engine is repaired
+  first. That is a question for you (Q2).
 
 ## 4. Bad meshes and the report (item 4)
 
@@ -467,6 +635,75 @@ crosses of edges) for the depth. What I did instead:
 5. *What "flat" is* (1e-5 of the distance) and the 0.1 mm of a seam: shared numbers, both from the text.
 
 ## 6. Wrong engines (item 6)
+
+**NOT FINISHED when this was saved: 6.2 to 6.4 follow.**
+
+### 6.1 Thirty-one wrong engines of my own, and the 29 new tests
+
+Each is my engine (which passes everything, section 1) with one fault, switched on when it is compiled
+(`REVIEW_FAULT=<n>`; clone `wrong`). None is a fault of PLAN.md 15.2: I held my list against its 62 before I wrote
+them. Command for each, in that clone:
+
+`REVIEW_FAULT=<n> cargo test -p phys_acceptance --release --test p06_wide --test p07_alloc --test p07_assets
+--test p07_bad_mesh --test p07_compound --test p07_determinism --test p07_mesh --test p07_queries --test p07_seams
+--test p07_state --no-fail-fast -- --test-threads 3` (the three fixed seeds; 28 to 48 s each).
+
+| # | The fault | Passed of 29 | Refused by (the first message) |
+|---|---|---|---|
+| 1 | Where a shape is more than 6 mm deep in the face of a triangle that has a hollow or a ridge at a side, a second contact pushes it the other way, back through the same triangle (normal `-N`, as deep as the shape is thick there) | **29** | **nothing** |
+| 2 | A flat seam of a triangle that has a hollow or a ridge at another side is taken for the border of that triangle alone | 27 | AT-07-01 (24 contacts) and AT-07-06 "needed" (208): "rule 4: the normal is no normal of the surface there" |
+| 3 | Where a shape just touches such a triangle (every gap within 0.02 mm): the points of the mesh are 0.05 mm over it, the gap is 0 and the normal runs from the first point to the centre of mass | **29** | **nothing** |
+| 4 | Where a shape just touches such a triangle (within 0.005 mm), the normal is turned round | 26 | AT-07-03 at a mesh (10 shapes), AT-07-01 (51), AT-07-06 "needed" (193): rule 4, "by 13.78 degrees" |
+| 5 | One point for each contact | 28 | AT-07-06 "flat seams" only (23,110 contacts: "the points cover -0 of 0.0000002 square metres") |
+| 6 | Every point has the same name | 22 | seven tests: "two points have one name" |
+| 7 | The contacts in the order of their depth, not of `child` | 22 | seven tests: "the children 2719 and 2713 follow each other" |
+| 8 | A contact that is less than a quarter as deep as the deepest is left out | 28 | AT-07-06 "flat seams" only (101 contacts: "the points of a capsule of 0.49 m are 0 apart") |
+| 9 | A shape that is deeper than a tenth of its thickness has its deepest contact only | 28 | AT-07-06 "flat seams" only (772 contacts: "the points cover 0.0000001 of 0.0000002 square metres") |
+| 10 | The side of a box or a hull is decided by the middle of its corners, not by its centre of mass | 25 | `at_07_07_a_triangle_is_seen_from_one_side` ("a contact from behind"), the hash test, AT-07-01 (10, rule 2), AT-07-06 "needed" (22, rule 2) |
+| 11 | Contacts up to twice the margin | 23 | six tests: rule 3 and rule 1; "a contact, and the floor is 0.0202 away" |
+| 12 | `triangle` is the engine's own number, not the host's | 28 | `at_07_07_the_lists_may_be_in_any_order_and_hold_rubbish`: "it names another triangle" |
+| 13 | A capsule against the edges of a triangle is its two ends only | 25 | AT-07-03 at a mesh (1 shape), AT-07-01 (90, rule 2), `at_07_08_overlaps_with_meshes`, AT-07-06 "needed" |
+| 14 | No axis of two edges for a box or a hull that is in a triangle | 28 | AT-07-06 "needed" only, **5 contacts** ("rule 2: the least gap is 0.0052") |
+| 15 | `twice` only if the two triangles begin at the same corner | 27 | the two tests of the report and of the lists |
+| 16 | A triangle has no area if its height is under 2^-22 of its longest side (the plan: of the largest coordinate) | **29** | **nothing** |
+| 17 | Loose within 1 mm, not 0.1 mm | 28 | `at_07_07_the_report_says_what_is_wrong_with_a_mesh` |
+| 18 | `inside_out` is said of a mesh with open edges too | 28 | the same |
+| 19 | An open triangle is counted once, not once for each open side | 28 | the same |
+| 20 | The triangles around a crowded edge are paired in the order of the list | 27 | the same, and "one side": "two sheets back to back" with 3 contacts |
+| 21 | The back of a sheet with two sides is dropped as `twice` | 27 | the same two |
+| 22 | The content hash without the builder's version | 28 | `at_07_04_an_image_loads_only_with_the_same_mesh`: "the content hash is not the one of NETCODE.md 4" |
+| 23 | A ray hits beyond its end | 28 | `at_07_08_rays_against_meshes`: "no triangle is there" |
+| 24 | The normal of a ray's hit is not turned with the body | 28 | the same |
+| 25 | A volume meets a mesh if their boxes meet | 28 | `at_07_08_overlaps_with_meshes` |
+| 26 | `set_body_type` lets a body with a mesh become dynamic | 28 | `at_07_04_a_mesh_is_no_hull` |
+| 27 | The loader takes a mesh with any density that is a number | 28 | `at_07_09_a_mesh_where_none_can_be_is_refused_at_its_field` |
+| 28 | The loader takes a mesh on a body that forces move | 28 | the same |
+| 29 | Memory is taken inside `mesh_contacts`, but only when more than 48 triangles are near | 28 | `e6_nothing_is_allocated_with_meshes`: "[new, freed, grown] left: [1, 1, 0]" |
+| 30 | The repair of PLAN 4.13 with a limit 1,000 times too wide | 28 | `at_06_08_apart_only_with_a_proof`: "the distance is 1.461e-7 m, and 1.425e-7 is said" |
+| 31 | The face is preferred until another axis is less than half as deep (the text: by 5% and 0.1 mm) | **29** | **nothing** |
+
+**27 of the 31 are refused. Four pass all 29 new tests: 1, 3, 16 and 31.** 6.2 says for each why, and what a player
+would see.
+
+Three more things that the table shows:
+
+- **Faults 5, 8 and 9 are refused by one test only, the one with floors of one plane**, and by what it knows of a
+  flat floor (the area that the points cover). On a mesh with a bend nothing saw them. 6.3 has the same faults
+  kept away from flat floors.
+- **Fault 14 is refused by 5 contacts in one test.** An engine without the axes of two edges is a common first
+  version. Five cases in 17,280 are few to rest on with other seeds.
+- The faults of the report, the loader, the rays, the volumes, the memory and the hash (15 to 30, without 16) are
+  each refused at once and with a message that names the fault.
+
+### 6.2 The four that pass
+
+Open.
+
+### 6.3 More engines for the gaps of the judge, and the planner's faults 26 and 29
+
+Open.
+
+### 6.4 Should a fixed scene hold faults 26 and 29?
 
 Open.
 
