@@ -5264,7 +5264,45 @@ is about the lab, not the engine.**
 - Evidence: the throwaway engine that passes all new tests, the wrong ones, and the measurements: PLAN.md sections 4, 6
   and 15; the files in `D:\dev\phase-07-evidence\plan\out\`.
 - What would make us change it: the review of the tests; for 3 and 6, Phase 8 with a solver.
-- Approved by user: **no, open.**
+- Approved by user: **yes (2026-12-30): D-066 decides all eight points and the smaller choices.** (The plan run left
+  this line as "no, open".)
+
+### D-066: the eight points of D-065 are decided, each as recommended, with four additions; all of it holds unless the test review finds a reason against it (2026-12-30)
+- Phase: 7 (test review, before the lock). The user's order of 2026-12-30, which opens that review. The review run
+  recorded it before it reviewed anything.
+- Decision (the user's; what the run adds is marked "Run's reading"):
+  1. **Points 1 to 8 of D-065: yes, as recommended.** The smaller choices stand.
+  2. **To point 3** (contacts of one mesh are merged within 1 degree): 1 degree now; **Phase 8 decides again with the
+     solver.**
+  3. **To point 5** (seams between separate shapes): a known limit **for Phase 7 only**. **The Phase 8 plan must try
+     the edge rule over all static contacts of a body, for separate meshes and for boxes side by side, and either
+     solve it or show with numbers why not.** It is in the Phase 8 list of `docs/STATUS.md`.
+  4. **To point 6** (speed): the limits as proposed; **10 ms is the goal for the terrain of 50 cm triangles. Over 12
+     ms the build run lists the user's options.**
+  5. **To point 8** (the distance that is too small): the repair goes into step 1 of the build run; **AT-06-08 stays
+     at 1e-11.**
+  6. **All of this holds unless the test review finds a reason against it.** Then the review says so plainly.
+- Options considered: none by the run; these are the user's decisions. D-065 has the options of each point.
+- Why: the user's order.
+- Evidence: the order. The reasons and the numbers of each point are the plan run's: D-065 and
+  `docs/phases/phase-07/PLAN.md` (4.3 to 4.6, 4.13, sections 3, 6 and 14). What the review measures itself is in
+  `docs/phases/phase-07/P07-test-REVIEW.md`.
+- What follows: `docs/STATUS.md`, rows K33 to K36 and the list for the Phase 8 plan run (the task of point 3); the
+  list for the Phase 7 build run (the 10 ms and the 12 ms of point 4). Section 7 of `docs/spec/MATH.md` keeps its mark
+  [PROPOSED] until the review has said whether it found a reason against it; the review's last section says which
+  marks can go. The texts of AT-06-08 and AT-07-01 to AT-07-09 go into the locked `ACCEPTANCE.md` with the six
+  patches, which only the user applies.
+- Run's reading, for the user to correct:
+  - "The limits as proposed" are the five of D-065, point 6, for the block of 1,000 mixed bodies: 2.2 ms, 3.0 ms and
+    60 ms for a flat floor or a room with triangles of 5 m, 50 cm and 5 cm, and 4.5 ms and 20 ms for a terrain with
+    triangles of 5 m and 50 cm. The 20 ms stay the limit that a test or a benchmark fails at; 10 ms is what the build
+    run works towards; and a build run that measures more than 12 ms there writes down the options (for example
+    contacts kept from tick to tick, option B of point 6) and asks, and does not choose one itself.
+  - "Unless your review finds a reason against it" is read as in D-063: the review says for each of the eight points
+    whether it found such a reason, and the user decides again only where it did.
+- What would make us change it: a reason in the review file; for 2 and 4, Phase 8 with a solver; for 3, the result of
+  the Phase 8 plan.
+- Approved by user: **yes (2026-12-30), by the order itself.**
 
 ---
 
