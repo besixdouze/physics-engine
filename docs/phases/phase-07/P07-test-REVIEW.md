@@ -472,7 +472,51 @@ Open.
 
 ## 7. The tests against their texts (item 7)
 
-Open.
+Read in full for this: `p07_alloc.rs`, `p07_determinism.rs`, `p07_state.rs`, `p07_queries.rs`, the tests of AT-07-04
+and AT-07-05 in `p07_assets.rs`, the tests of `p07_compound.rs` that use a mesh, the scene they share
+(`p07_scene.rs`), and every hunk of the two patches that touch `ACCEPTANCE.md`. The wrong engines of section 6
+are the measurement; this is the reading.
+
+| Test | As strict as its text? | What is less than the text |
+|---|---|---|
+| AT-07-03, the union of the shapes, the empty corner of an L, no shape touches another of its body, weight and fall | yes | nothing found. The distance and depth given to the judge of AT-06-01 are the oracle's own, and the file says so (`debug_contacts` has no distance) |
+| AT-07-03, a compound at a mesh | **no** | the shape that was thrown is judged by rules 1 to 4 only when it is deep: no rule 5, no rounds, no rule 6 (79 of the 177 shapes that are in the mesh, section 2). A shape of the compound that is in the mesh without having been thrown there is not judged at all (`continue`). The text of AT-07-03 does not speak of meshes, so nothing is promised; the comment over the test says "The rules are those of AT-07-01" |
+| AT-07-03, a table stands on all its legs | yes | |
+| AT-07-04 | yes, and more | the test computes the hash itself from the formula, asks that the image is under 4,096 bytes, and also tries a triangle turned over and another order |
+| AT-07-05, one asset too many; 65 corners | yes | |
+| AT-07-05, 2^24 + 1 triangles | **no, in one sentence** | the text: "the test prints NOT RUN ..., the summary counts it as not run, and it is not a pass". The test prints the line and `return`s. Cargo counts that as `ok`, hides the line of a passing test, and neither the gate nor `ci.yml` reads it (searched both for "NOT RUN": the gate knows only "DID NOT RUN" for a test that is missing). Whether the case ran on this PC: section 8 |
+| AT-07-08, rays | yes | the nearest front, no hit from behind, no ray through a seam of a closed mesh, the filters, the order |
+| AT-07-08, overlaps | yes | from either side, the inside of a block empty, 4e-5 not judged, as the text says |
+| AT-07-09, both tests | yes | every refused image is refused at the named field |
+| E6, no allocation | yes for what it names | the step makes no contacts before Phase 8, so `mesh_contacts`, the rays and the overlaps are watched by themselves, and the head of the file says so. `World::debug_contacts`, which holds the room that grows, is not watched (R6). Phase 8 has to watch the step again; that belongs in its plan |
+| E5, the hashes | yes for one platform | two runs must agree and a mesh one `f32` step higher must change every line. **The head of the file says "holds the contacts to the oracle of AT-07-01, a triangle at a time, so that the hashes are of right answers". It does less:** `must_touch` asks only whether there is a contact or none. And until the user applies `P07-ci-hashes.patch` (step 9 of the build run) no job compares these lines between platforms: the file says that too |
+
+**Changes to texts that were there before.** Four, all in the open, each with its reason in the text:
+
+| Text | Change | Justified? |
+|---|---|---|
+| AT-07-01, Expected | "per-triangle results equal the convex oracle on that triangle" became the six rules | yes. The old sentence and AT-07-02 cannot both hold: alone, a triangle of a flat floor may push sideways along an inner edge |
+| AT-07-02 | "When: Phase 8" | yes: D-064, your decision |
+| AT-07-05, which points | "No document fixes the hull builder's merge tolerance yet; Phase 7 does" became "The hull builder of Phase 3 merges no corners ... Phase 7 keeps that rule" | yes, and nothing is easier: the 5.6 mm stay |
+| the list "added" at the end | AT-06-07, AT-06-08, AT-07-07 to 09 named | yes |
+
+**What is easier in the code than in the text, and is said nowhere (F5):**
+
+1. Rule 5 is not judged where the contacts push against each other. The text has no such case.
+2. Rule 5, "A shape that is in by less than a tenth of its thickness is moved once only": the code moves it up to
+   10 times more when a quarter is left; a deep one up to 100 times. Neither number is in the text.
+3. Rule 6 is asked only when the shape is in by 5 mm or less and is not deep. The text: "the shape came in from the
+   air on a way that the test knows, and no contact asks for more than three times that way back", for every shape.
+4. Rule 4: the hairs of 0.1 mm; a point that no triangle is within 0.01 mm of has no rule 4 at all; and the "one
+   degree more ... where the contacts of several triangles are one" is given to every contact, because the judge
+   cannot know which were merged.
+5. Rule 4 as written lets the reversed normal through inside a flat triangle: "the whole surface around the point
+   is behind the plane with that normal" holds for the normal that points into the floor, since the surface lies
+   in that plane. The code follows the text.
+
+**Left over from before D-066:** the texts still say "D-065 [PROPOSED]" in AT-06-08 (twice), AT-07-01, AT-07-05,
+AT-07-07, AT-07-08, AT-07-09 and the list at the end. You decided all of them in D-066. A locked file that says
+"proposed" about a decided thing is wrong from the day it is locked (finding F10).
 
 ## 8. The patches in a fresh clone, and the gate check (item 8)
 
