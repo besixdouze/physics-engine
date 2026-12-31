@@ -1193,6 +1193,29 @@ the new tests start threads of their own; and the ten new test programs have to 
 quarter of an hour is not much for a job that grows with every phase. I would have the build run report the time
 of this job at step 1 and again at the end.
 
+**The gate check at the end of the run** (2026-12-31, after the debug run of 1.7 had ended, alone on the PC; it
+took between 10 and 20 minutes. On the project as it is: nothing applied, only this file, STATUS.md and
+DECISIONS.md changed since the start). Command:
+`python tools/gate/gate.py check --phase 7 --type plan`. Its whole output:
+
+```
+  running format: cargo fmt --all --check
+  running clippy: cargo clippy --workspace --all-targets --locked -- -D warnings
+  running workspace-tests: cargo test --workspace --exclude phys_acceptance --locked --no-fail-fast
+  running acceptance-debug: cargo test -p phys_acceptance --locked --no-fail-fast
+  running acceptance-release: cargo test -p phys_acceptance --release --locked --no-fail-fast
+  running unity-tests: python -P integrations/unity/run_tests.py
+  running core-metadata: cargo metadata --format-version 1 --no-deps
+
+VERDICT: RED
+  [red] The plan run added no acceptance tests named p07_*.
+  [warn] 63 code markers to read (see the marker list)
+Lock code: 74591cdeb2cd
+```
+
+The same as at the start (section 0): RED for the one reason that is known, because no patch is applied before
+the lock. **The lock code is still 74591cdeb2cd: this run changed no locked file.**
+
 ## 9. CI (item 9)
 
 **CI run 52827031131 on commit 6b6b900 ran and is green: every job succeeded.** It did start; it waited 3 hours 45
