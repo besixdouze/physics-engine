@@ -175,8 +175,9 @@ seed 120: 6 ok, 0 FAILED, 0 error lines
 Each run has the three fixed seeds and the one named, so this is 23 seeds. **Debug: NOT RUN.**
 
 **How it got there, because it says something about the tests.** With the three fixed seeds alone my engine passed
-these six tests while it still had faults. The first run of the 20 more seeds failed on 15 of them, about 35 places
-of some 280,000:
+these six tests while it still had faults. In the first run of the 20 more seeds, 16 of the 20 had at least one
+failing test (all but 109, 110, 113 and 116), each with one to five wrong places. How many places a run has in all
+I did not count, so I give no share:
 
 | What was wrong in my engine | Seen as | Unclear place |
 |---|---|---|
