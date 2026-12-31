@@ -26,8 +26,8 @@ Why, in five sentences:
    true, and one of them hides the planner's fault 26.
 3. Everything else speaks for the plan. The tests refused my engine about 200 times on the way, and each time the
    test was right and its message led to the fault.
-4. A second engine, written from the texts alone, passes all 136 tests (23 seeds in release for the new ones);
-   29 of my 36 wrong engines are refused; the oracle gave no wrong answer in 200,000 pairs checked another way.
+4. A second engine, written from the texts alone, passes all 136 tests (the new ones with 23 seeds, in release
+   and in debug); 29 of my 36 wrong engines are refused; the oracle gave no wrong answer in 200,000 pairs checked another way.
 5. The patches apply in order, your counts are right as far as I may check them, and CI is green.
 
 Against D-066 I found no reason (section 10).
@@ -80,7 +80,7 @@ the first version of this file). The wrong engine that I built to live in it, nu
 | **mine**, written from the texts | all 136 tests, release, the three fixed seeds | 136 pass, 153 s (1.4) |
 | | the 29 new tests, release, seeds 101 to 120 | 20 of 20 pass (1.5) |
 | | all 136 tests, debug, the three fixed seeds | 136 pass, 1,132 s (1.6) |
-| | the 29 new tests, debug, seeds 101 to 120 | section 1.7 |
+| | the 29 new tests, debug, seeds 101 to 120 | 20 of 20 pass, 437 to 585 s each (1.7) |
 | | the 9 tests that judge contacts, with the repairs of F1 and F4, 24 seeds | all pass (2.5) |
 | | my scenes of section 3, under the tests' judge | no rule broken, except at four places under open stairs, where the judge is too hard (F9). The plank of F3 breaks no rule: the judge agrees with the engine |
 | | the end of a valley (3.1, 3.2) | refused at up to 5 of 100 places with a contact, and at 5 of 406,134 throws from the air |
@@ -109,7 +109,8 @@ the first version of this file). The wrong engine that I built to live in it, nu
 - `P07-ci-hashes.patch` is not applied and not judged. No platform but this PC (Windows, x86_64) ran anything of
   mine; wasm did not run.
 - Unity: its six built-in meshes only. No file from another program.
-- The debug run with 20 more seeds: section 1.7 says what ran.
+- The 107 old tests with more seeds than the three fixed ones, in debug or in release: not run. The 20 more seeds
+  ran on the 29 new tests only (1.5, 1.7).
 
 ## What I am least sure about
 
@@ -154,10 +155,10 @@ the first version of this file). The wrong engine that I built to live in it, nu
 **In short:** my engine is in `D:\dev\phase-07-evidence\review-1\engine`: the mesh asset and the contacts of one
 shape with a mesh (`crates/phys_collision/src/mesh.rs` and `narrow/on_mesh.rs`, about 2,600 lines) and the world
 part (1.4), written from `MATH.md` 7, `ACCEPTANCE.md`, PLAN.md and the signatures. The planner's engine in
-`...\plan\engine\` was opened only after mine had passed all 29 tests with 23 seeds (1.5). **It passes all 136
-tests: release with the three fixed seeds and the 29 new ones with 20 more; debug with the three fixed seeds and
-(1.7) with 20 more.** On the way the tests refused it many times, and each time the test was right. The list of
-places where `MATH.md` 7 did not tell me enough has 23 entries (1.2, 1.4).
+`...\plan\engine\` was opened only after mine had passed all 29 tests with 23 seeds (1.5). **Mine passes all
+136 tests in release and in debug with the three fixed seeds, and the 29 new ones with 20 more seeds in release
+(1.5) and in debug (1.7): no failure in any of these runs.** On the way the tests refused it many times, and each
+time the test was right. The list of places where `MATH.md` 7 did not tell me enough has 23 entries (1.2, 1.4).
 
 ### 1.1 AT-07-01 on my engine
 
@@ -357,7 +358,7 @@ loop ended
 has the three fixed seeds and the one given, so the fixed three ran twenty times with the same result.
 
 What this does not show: the seeds 101 to 120 are the ones I repaired my engine against in 1.3 (for the six direct
-tests). They are new only for the other 23 tests. Debug: section 1.6.
+tests). They are new only for the other 23 tests. Debug: sections 1.6 and 1.7.
 
 ### 1.6 Debug: all 136 tests, the three fixed seeds
 
@@ -383,7 +384,48 @@ in debug as well.** The lines `test result` of the ten new files:
 | **the 29 new tests** | 29 | **367** |
 | the 107 old tests | 107 | 742 |
 
-The 20 more seeds in debug: section 1.7 says how many of them ran.
+### 1.7 Debug: the 29 new tests with 20 more seeds
+
+One seed after another, alone on the PC (2026-12-31, 12:21 to 15:11), nothing in the engine clone changed while it
+ran. For each seed `PHYS_ACCEPT_SEED=<seed>` and the command of 1.5 without `--release`:
+
+`cargo test -p phys_acceptance --no-fail-fast --test p06_wide --test p07_alloc --test p07_assets --test
+p07_bad_mesh --test p07_compound --test p07_determinism --test p07_mesh --test p07_queries --test p07_seams --test
+p07_state -- --test-threads 3`
+
+The loop counts the lines `test ... ok` and the lines `FAILED`, and prints them with the seconds of the seed. It
+would have printed every failing test and every panic below its seed; there was none. Its whole output:
+
+```
+DEBUG, seed 101: 29 ok, 0 FAILED, 509 s
+DEBUG, seed 102: 29 ok, 0 FAILED, 481 s
+DEBUG, seed 103: 29 ok, 0 FAILED, 464 s
+DEBUG, seed 104: 29 ok, 0 FAILED, 452 s
+DEBUG, seed 105: 29 ok, 0 FAILED, 585 s
+DEBUG, seed 106: 29 ok, 0 FAILED, 509 s
+DEBUG, seed 107: 29 ok, 0 FAILED, 507 s
+DEBUG, seed 108: 29 ok, 0 FAILED, 522 s
+DEBUG, seed 109: 29 ok, 0 FAILED, 437 s
+DEBUG, seed 110: 29 ok, 0 FAILED, 467 s
+DEBUG, seed 111: 29 ok, 0 FAILED, 501 s
+DEBUG, seed 112: 29 ok, 0 FAILED, 529 s
+DEBUG, seed 113: 29 ok, 0 FAILED, 549 s
+DEBUG, seed 114: 29 ok, 0 FAILED, 584 s
+DEBUG, seed 115: 29 ok, 0 FAILED, 515 s
+DEBUG, seed 116: 29 ok, 0 FAILED, 517 s
+DEBUG, seed 117: 29 ok, 0 FAILED, 453 s
+DEBUG, seed 118: 29 ok, 0 FAILED, 499 s
+DEBUG, seed 119: 29 ok, 0 FAILED, 554 s
+DEBUG, seed 120: 29 ok, 0 FAILED, 580 s
+debug loop ended
+```
+
+**So my engine passes all 29 new tests in debug with 23 seeds as well: 20 of 20 runs, no failure.** Item 1 of the
+order ("debug and release, 20 seeds") is done in full.
+
+The time: 10,214 s for the 20 runs, 437 to 585 s each, 511 s on average. A run with a seed of its own has four
+seeds, not three, and so takes about a third longer than the 367 s of 1.6. That is no time of CI: CI sets no seed
+of its own.
 
 ## 2. The judge (item 2)
 
@@ -936,8 +978,8 @@ Three more things that the table shows:
 ### 6.2 The four that pass
 
 "Acted" is counted as in 2.3. Each of the four was also run with seeds 101 to 103 on the three test files that
-judge contacts (16 was not: it never acts), and on all 136 tests with the fixed seeds: the last lines of this
-section have the results.
+judge contacts (16 was not: it never acts), and on all 136 tests with the fixed seeds: the table at the end of
+6.3 has the results.
 
 **1: contacts that push against each other.** Acted 795 times. Why it passes: its second contact has the normal
 `-N` at a place inside a triangle, and rule 4 as written lets that through ("the whole surface around the point is
@@ -992,7 +1034,23 @@ to side. A crate that is hit hard into the foot of a wall is pushed up first and
 *34?* Hardly: a body that leans on two faces sinks into the less loaded one by a quarter of the depth it has in
 the other, a fraction of a millimetre at rest. *37?* No: 0.9 degrees is a sideways push of 1.6% of the load.
 
-**All 136 tests** (the fixed seeds, release) on the engines that pass the 29: see the last table of 6.4.
+**The engines that pass the 29, with more seeds and on all 136 tests** (release; "9 ok" is the three test files
+that judge contacts, `p07_mesh`, `p07_seams` and `p07_compound`):
+
+| # | Seeds 101, 102, 103 | Seed 504 | All 136 tests, the fixed seeds |
+|---|---|---|---|
+| 1 | 9 ok, 0 FAILED, each | - | 136 ok, 0 FAILED, 160 s |
+| 3 | 9 ok each | - | 136 ok, 162 s |
+| 16 | - (it never acts) | - | 136 ok, 161 s |
+| 31 | 9 ok each | - | 136 ok, 156 s |
+| 32 | 9 ok each | 9 ok | not run |
+| 33 | 9 ok each | - | 136 ok, 155 s |
+| 34 | 9 ok each | - | 136 ok, 153 s |
+| 35 | 9 ok each | - | not run |
+| 37 | not run | - | not run |
+
+So, of those that were run, no wrong engine that passes the 29 new tests is caught by one of the 107 old ones,
+and none by three more seeds.
 
 ### 6.4 Should a fixed scene hold faults 26 and 29?
 

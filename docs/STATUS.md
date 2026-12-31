@@ -22,7 +22,7 @@
     at once (F3). Each is a question to you, with a recommendation. None is a known limit (K) yet: that is your
     decision.
   - **What held:** the second engine passes all 136 tests (release and debug; the 29 new ones with 20 more seeds
-    in release); 29 of the review's 36 wrong engines are refused; the oracle gave no wrong answer in 200,000 pairs
+    in release and in debug); 29 of the review's 36 wrong engines are refused; the oracle gave no wrong answer in 200,000 pairs
     checked another way; the report follows PLAN.md 4.2 on 28 meshes and on Unity's own six; the patches apply in
     order, 22 of the 29 new tests fail today and 21 of them at stubs; CI run 52827031131 is green.
   - **Against D-066 the review found no reason.** Speed (point 6) was not measured.
