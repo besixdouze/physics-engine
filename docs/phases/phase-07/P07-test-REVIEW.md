@@ -232,8 +232,47 @@ Places where the texts did not tell me enough for the world part:
 20. What the box of a mesh is on a body that turns. Mine is the box of the mesh's own box, so it is larger than
     the triangles when the mesh is turned. No test holds it to more.
 
-**Seeds 101 to 120, all 29 tests, release: running while this is written; the result is in 1.5. Debug: NOT RUN
-yet.**
+### 1.5 All 29 tests with 20 more seeds, release
+
+One seed after another, alone on the PC, nothing in the engine clone changed while it ran. For each seed
+`PHYS_ACCEPT_SEED=<seed>` and:
+
+`cargo test -p phys_acceptance --release --test p07_assets --test p07_bad_mesh --test p07_compound --test
+p07_determinism --test p07_mesh --test p07_queries --test p07_seams --test p07_state --test p07_alloc --test
+p06_wide --no-fail-fast -- --test-threads 3`
+
+The loop counts the lines `test ... ok`, the lines `test ... FAILED` and the lines of a compiler error, and prints
+them (the count of error lines is there because of slip 6). Its whole output:
+
+```
+seed 101: 29 ok, 0 FAILED, 0 compile errors
+seed 102: 29 ok, 0 FAILED, 0 compile errors
+seed 103: 29 ok, 0 FAILED, 0 compile errors
+seed 104: 29 ok, 0 FAILED, 0 compile errors
+seed 105: 29 ok, 0 FAILED, 0 compile errors
+seed 106: 29 ok, 0 FAILED, 0 compile errors
+seed 107: 29 ok, 0 FAILED, 0 compile errors
+seed 108: 29 ok, 0 FAILED, 0 compile errors
+seed 109: 29 ok, 0 FAILED, 0 compile errors
+seed 110: 29 ok, 0 FAILED, 0 compile errors
+seed 111: 29 ok, 0 FAILED, 0 compile errors
+seed 112: 29 ok, 0 FAILED, 0 compile errors
+seed 113: 29 ok, 0 FAILED, 0 compile errors
+seed 114: 29 ok, 0 FAILED, 0 compile errors
+seed 115: 29 ok, 0 FAILED, 0 compile errors
+seed 116: 29 ok, 0 FAILED, 0 compile errors
+seed 117: 29 ok, 0 FAILED, 0 compile errors
+seed 118: 29 ok, 0 FAILED, 0 compile errors
+seed 119: 29 ok, 0 FAILED, 0 compile errors
+seed 120: 29 ok, 0 FAILED, 0 compile errors
+loop ended
+```
+
+**So a second engine, written from the texts alone, passes all 29 new tests with 23 seeds in release.** Each run
+has the three fixed seeds and the one given, so the fixed three ran twenty times with the same result.
+
+What this does not show: the seeds 101 to 120 are the ones I repaired my engine against in 1.3 (for the six direct
+tests). They are new only for the other 23 tests. Debug: section 1.6.
 
 ## 2. The judge (item 2)
 
