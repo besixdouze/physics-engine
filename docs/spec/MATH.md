@@ -746,7 +746,12 @@ surface lies behind the plane with that normal. So `n` is **permitted** at a fea
   such condition: at the corner of an open sheet a right normal can point against that sum.
 - a *flat* or a *hollow* edge, and a vertex with one plane all around, permit nothing but the normals of the triangles.
 - at an *open* border: `w` runs over the triangle's own corners, and over every other triangle that is within 0.1 mm of
-  the point. So a T-junction, or two borders that nearly meet, count as the surface they look like.
+  the point. So a T-junction, or two borders that nearly meet, count as the surface they look like. That goes for the side
+  that is seen too. If no side there is free, that is if along each open side of these triangles through the point another
+  one has a side that runs the other way, within 0.1 mm of it on each side of the point, then the triangles close around
+  the point, and `n . S >= 0` is asked as at a vertex; a triangle that has the point on a side counts with half a turn, one
+  that has it in its middle with a whole one. A floor and a wall that meet without common corners are the usual case: all
+  of both falls away from the back of their line, and a way out there would lead through the wall (D-067).
 
 If the nearest point of an apart pair, or the least axis of an overlapping one, is not permitted, the triangle's own
 normal is taken. **No contact is turned or clamped, and none is taken away before another one has its place:** a
@@ -762,7 +767,9 @@ triangle's face contact has only the points that are over the triangle, and what
    away than the margin gives nothing by this rule, but it can still hold a point that is deep below it (rule 4).
 3. *In the triangle:* the least depth over the axes of 6.4 that are permitted, where the two features meet along the
    axis (else the shape is free before it has gone the whole way), and where the way does not carry the centre of mass
-   from the front of a triangle at that feature to behind it. (A capsule whose axis passes beside the triangle is not
+   from the front of a triangle at that feature to behind it. At that feature are the triangles of the edge or the vertex,
+   and at an open border also each other one that is within 0.1 mm of all points of the contact, also one that is wound
+   the other way. (A capsule whose axis passes beside the triangle is not
    asked that: it goes the way of rule 2, farther off the triangle, and its axis never goes through the surface.) An axis
    whose place on the mesh is a flat seam, or a corner with one plane all around, is none, whether it comes from the
    triangle or from a face of the shape. As in 6.4 the triangle's face is preferred to all others by 5% and 0.1 mm, and a
@@ -817,9 +824,9 @@ triangle under the shape, so names stay when a shape slides over a seam. Between
 plank that hangs over the open border of a sheet is let go as soon as its centre is below the plane of the sheet (K38). A
 shape that is deep in a sheet or a ridge smaller than itself can have least ways out that are opposed, each of them
 permitted at its own border: its contacts then push against each other and hold it where it is (K37). Where a hollow edge
-ends at an open border, a thin box that is a fraction of a millimetre in the one side, within a millimetre of that end, can
-get a contact that is up to a centimetre deep: its short way out rises into the other side, 7.2 does not permit it, and the
-next one answers, the face or the way over the rim (K39). A shape that is deeper in a ridge than its triangles are large
+ends at an open border, a box that is a millimetre or less in the one side, and touches the line within a millimetre of that
+end, can get a contact that is up to a centimetre deep: its short way out rises into the other side, 7.2 does not permit it,
+and the next one answers, the face or the way over the rim, where it is deepest (K39). A shape that is deeper in a ridge than its triangles are large
 can need several ticks to come out. Two meshes, or a mesh and a box, side by side do not know each other's edges (7.6), and
 two meshes have no contact with each other at all.
 

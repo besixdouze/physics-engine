@@ -40,6 +40,9 @@ The review did this for the first version. What it did not see is the fix run's 
    - a hair of 0.1 mm at an edge or a border belongs to both sides;
    - *new:* a contact is only asked for where 7.2 surely permits its normal, also at a corner or another border within
      0.1 mm (`is_permitted`). One that an engine gives there is still judged by rule 4;
+   - *new:* a normal out of the back of the surface is refused only where the triangles close around the point
+     (`from_behind`). At a border nothing is asked but that the surface falls away from it, and that the way out does not
+     carry the centre of mass behind a triangle there;
    - contacts of a deep shape that push against each other are counted and not refused (K37);
    - nothing is drawn that comes from behind a triangle or exactly along its plane. AT-07-07 has those.
 2. **The definitions of a bad mesh** (4.2). The test counts by them, so a mistake in them is a mistake in both.
@@ -105,7 +108,7 @@ One commit each. After each step the workspace builds, all earlier tests pass, a
 | 4 | The asset table and the world: `register_mesh`, `mesh_report`, `create_mesh`, their refusals; image, state hash, rollback (4.8, 4.10) | `p07_assets`; `p07_state`, second test; `at_07_07_what_no_mesh_can_be_is_refused`; `at_07_07_the_report_says_what_is_wrong_with_a_mesh`; the hashes of every earlier phase unchanged |
 | 5 | Rays and overlaps (4.9) | `p07_queries` |
 | 6 | `mesh_contacts` for one triangle: apart, inside, points, one-sidedness; `MeshRoom` (4.5, 4.6) | own unit tests against `contact` with a thin hull |
-| 7 | The edge rule, then what is left out, then the merging and the names, then the net (4.3, 4.6, 4.7) | `p07_mesh`, `p07_seams`, the rest of `p07_bad_mesh`. **From here on the new tests run with 20 seeds in release before each commit, and NOTES.md names them** (D-067). Two own unit tests: a way out that carries the centre through another triangle at the end of a valley; a needle that goes through a T-junction at a slant. **The net has no scene that reaches it** (`MATH.md` 7.3, rule 7; 15.3): what is held is that its count is 0, by AT-07-06 |
+| 7 | The edge rule, then what is left out, then the merging and the names, then the net (4.3, 4.6, 4.7) | `p07_mesh`, `p07_seams`, the rest of `p07_bad_mesh`. **From here on the new tests run with 20 seeds in release before each commit, and NOTES.md names them** (D-067). Three own unit tests: a way out that carries the centre through another triangle at the end of a valley; a needle that goes through a T-junction at a slant; a thin board that is sunk into a floor close before a wall, where the two have no corners in common and where the wall goes on below the floor. **The net has no scene that reaches it** (`MATH.md` 7.3, rule 7; 15.3): what is held is that its count is 0, by AT-07-06 |
 | 8 | `World::debug_contacts` with meshes and children (4.8) | `p07_compound`; `p07_state`, first test |
 | 9 | All tests of steps 2 to 8 in debug and release; the hash files are written | `p07_determinism`, `p07_alloc`. **Then the run tells you that `P07-ci-hashes.patch` can go in** |
 | 10 | The scenes S13 to S17 and how they are opened (section 7) | own tests in the viewer; its output shown |
@@ -484,6 +487,7 @@ The measurements and the limits are in section 6.
 | A crate inside out in a level with an open floor | `inside_out` names it, by its lowest triangle | AT-07-07 |
 | Two halves of a floor with squares of different size | the open edges at the seam count as one plane | AT-07-06 (a) |
 | A needle that goes through such a seam at a slant: it is under the one half and comes out through the other | its deep end is a point of the half that it is under, although no edge joins the two (7.3, rule 4) | AT-07-06 (a), at few seeds only (871): **step 7 has a unit test for it** |
+| A floor and a wall that meet without common corners, as in most levels: a board that stands before the wall and is sunk into the floor | no edge knows of both, so the shortest way out of the floor seems to be back over its border, through the wall. It is none: the two close around their line, or the way carries the centre behind the wall (7.2, the open border; 7.3, rule 3). The floor lifts the board | AT-07-06 (c), the walls with corners of their own and the walls that go on below |
 | A centre of mass exactly on the ground | in front | AT-07-07 |
 | A shape in a corner of a room, in three planes at once | three contacts; moved out of all, it is clear | AT-07-01 |
 | A shape deeper in a ridge than its triangles are large | comes out in several rounds (seen: 46 on stairs) | AT-07-01, at most 100 rounds |
@@ -624,7 +628,7 @@ already; nothing changes.
 |---|---|---|---|
 | `p06_wide.rs` (AT-06-08) | 3 | 420,000 pairs, 420,000 casts; equal shapes and nearly parallel edges among them | the true distance times 1.003; a hit said too late; a normal that is a degree off |
 | `p07_mesh.rs` (AT-07-01) | 1 | five kinds of mesh, 2 to 20,000 triangles, 4,800 pairs | only the triangle nearest the centre |
-| `p07_seams.rs` (AT-07-06) | 3 | 41,000 places on four kinds of flat floor; 1,536 places (four seeds, with 504) at each of 15 bends, stairs, rooms, blocks, hills, borders; 36,000 places at the end of a valley, open and closed by a wall | no edge rule; only the normals of faces |
+| `p07_seams.rs` (AT-07-06) | 3 | 41,000 places on four kinds of flat floor; 1,536 places (four seeds, with 504) at each of 15 bends, stairs, rooms, blocks, hills, borders; 86,400 places at the end of a valley, open and closed by three kinds of wall | no edge rule; only the normals of faces |
 | `p07_compound.rs` (AT-07-03) | 6 | 1,152 compounds of 2 to 6 shapes against every kind; 288 at meshes; tables; falls of 300 ticks | the hull of the children; one child left out; the same shapes on bodies of their own |
 | `p07_assets.rs` (AT-07-04, 05) | 6 | meshes up to 100,000 triangles, one `f32` step off; capacities 1 to 64; hulls of 4 to 256 points; 2^24 + 1 triangles | the test's own hash of the changed copy differs; the shorter list is taken |
 | `p07_bad_mesh.rs` (AT-07-07) | 6 | 180 meshes, each with 7 kinds of damage alone and all together; 180 times a crate in a crate and a crate over an open floor, right and inside out, and one triangle turned; lists in any order; what no mesh can be | every damage changes the report; the same crate the right way round is not told; the mesh without a triangle gives another answer |
@@ -796,18 +800,21 @@ change, no point may be named by a seam, and no two contacts of a pair may have 
 
 ### 15.5 What the fix run changed (2026-12-31, D-067), with every number
 
-**In the rules of `MATH.md` 7, five repairs,** in the text and in copies of both engines:
+**In the rules of `MATH.md` 7, seven repairs,** in the text and in copies of both engines:
 
 | Where | Before | Now | What showed it |
 |---|---|---|---|
 | 7.2, a vertex with triangles all around it | the directions of the surface alone | and `n` points to the side that is seen | a closed end of a valley gave a normal out of its back |
+| 7.2, an open border | the side that is seen is asked of no border | it is asked where other triangles close around the point, although no edge joins them | the review's `search`, in its last mesh, and then a probe of this run: a floor and a wall without common corners. Both engines pushed a shape out of the floor into the wall at up to 2,146 of 8,152 places (boards, a valley of 30 degrees), and at none where the corners are common. Also before the fix run |
+| 7.3, rule 3, the way that carries the centre behind a triangle "at that feature" | both engines asked the neighbours over an edge | every triangle within 0.1 mm of all points of the contact is at the feature | the same; where the wall goes on below the floor only this helps |
 | 7.3, rule 4 | the points of 6.5 | and always the deepest place of the triangle | F2: a ball or the end of a capsule beside the triangle had no point, or too shallow a one; a long box too |
 | 7.3, rule 4, which points below the face count | "reached over flat edges" | and over a T-junction or two borders that nearly meet, as 7.2 has them | the reviewer's engine lost the deepest point of a needle at a T-junction (seed 871; also before the fix run), the planner's did not |
 | 7.3, rule 5 | "clear of its triangle", undefined | the triangle would have no point below it any more, asked a micrometre farther | the two engines had read it in two ways |
 | 7.3, rule 7, the net | "every normal" | the triangle's own, and the count is 0 | the judge refused the others, rightly |
 
 Both engines were then made to follow the text; before that the reviewer's had 636 and the planner's 773 wrong contacts in the
-new test of the end of a valley, on the three fixed seeds.
+new test of the end of a valley, on the three fixed seeds, at its first five ends; and with all other repairs, but without
+the two for walls that have no common corners with the floor, 176 and 178 at the two ends with corners of their own.
 
 **In the tests, every number that is another one.** S: stricter. W: wider. N: new, in a place where nothing was asked.
 
@@ -825,7 +832,7 @@ new test of the end of a valley, on the three fixed seeds.
 | AT-07-03, the known way out of a compound at a mesh | tolerance 1e-5 m | 1e-6 m, as in AT-07-01 | S |
 | AT-07-03, at a mesh | a deep shape: rules 1 to 4; only the shape that was thrown | all six rules, every shape (F16) | S |
 | AT-07-06, needed contacts | three seeds | and 504: 1,536 places a bend, not 1,152 | S |
-| AT-07-06, the end of a valley | no test | 36,000 places; no wrong one; the net 0 times; at most 1 in 1,000 at the known limit, within 1 mm of the open end; the model without an edge rule is refused at 1 in 20 at least; 1 in 20 at least touch | N |
+| AT-07-06, the end of a valley | no test | 86,400 places at nine ends: open, and walls with common corners, with corners of their own, and that go on below; no wrong one; the net 0 times; at most 1 in 1,000 at the known limit, with a contact point within 1 mm of the open end (the first draft asked that of the *deepest* point: too narrow, seed 2066); the model without an edge rule is refused at 1 in 20 at least; 1 in 20 at least touch | N |
 | AT-07-07, the report | `inside_out` of the whole mesh; loose at any other triangle | by closed piece; not at a triangle with both ends of the side (F6, F7) | S |
 | AT-07-07, pieces | no test | 180 times four levels of two pieces and one turned triangle | N |
 | AT-07-07, no area | no triangle near the limit | heights of 0.3 to 0.85 and 1.2 to 3 times the limit (F15) | S |
