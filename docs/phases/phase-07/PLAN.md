@@ -339,7 +339,9 @@ Bodies that lie on a terrain with triangles of 5 cm, as Rapier left them, have 6
 stay sharp. Whether the solver can afford it is measured in Phase 8, which decides again.
 
 **At the limit nothing is dropped:** the room for the triangles of one pair is taken once (`MeshRoom`). If a shape touches
-more, the call writes nothing and says `NoRoom` with the number needed. `debug_contacts` then takes more and asks again.
+more, the call writes nothing and says `NoRoom { needed }`. `needed` is a number for `MeshRoom::new`: with a room for it
+the same question has its answer. Whether it counts all triangles that the tree finds or only those that give something is
+the build run's choice; no test asks more than that the second call succeeds. `debug_contacts` then takes more and asks again.
 Phase 8's step will refuse the tick with `CapacityExceeded`, as for pairs, and the capacity becomes one of
 `Capacities` there.
 

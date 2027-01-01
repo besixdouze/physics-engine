@@ -65,8 +65,9 @@ impl MeshContact {
 /// the child. Gives how many there are. If that is more than `out` holds, what is in `out` says
 /// nothing.
 ///
-/// [`PairError::NoRoom`] if the shape touches more triangles than `room` was made for: it names
-/// the number that is needed, and nothing was left out in silence.
+/// [`PairError::NoRoom`] if the shape touches more triangles than `room` was made for: nothing was
+/// left out in silence. `needed` is a number for [`MeshRoom::new`], and with a room made for it the
+/// same question has its answer.
 #[allow(clippy::too_many_arguments)]
 pub fn mesh_contacts(
     mesh: &MeshAsset,

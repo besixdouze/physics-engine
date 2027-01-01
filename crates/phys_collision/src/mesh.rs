@@ -57,20 +57,24 @@ pub struct MeshReport {
     pub no_area: Finding,
     /// Triangles left out because one with the same three positions and the same winding is there.
     pub twice: Finding,
-    /// Edges with no neighbour, counted once for each triangle that has one: the border of a
-    /// terrain, and every hole.
+    /// Sides of triangles that have no neighbour, each side counted once: the border of a terrain,
+    /// and every hole.
     pub open_edges: Finding,
-    /// Those of the open edges that lie at another triangle all the same: a vertex of the one side
-    /// in the middle of an edge of the other, or two borders that nearly meet.
+    /// Those of the open sides that lie at another triangle all the same, within 0.1 mm: a vertex
+    /// of the one side in the middle of an edge of the other, or two borders that nearly meet. A
+    /// triangle that has both ends of the side does not make it loose: there is no gap, and the
+    /// fault is told as `turned_edges` or `crowded_edges`.
     pub loose_edges: Finding,
-    /// Edges with more than two triangles, counted once for each triangle that has one.
+    /// Sides at an edge with more than two triangles, each side counted once.
     pub crowded_edges: Finding,
-    /// Edges at which a triangle and its neighbour have opposite winding, counted once for each of
-    /// the two: one of them is seen from the wrong side.
+    /// Sides at which a triangle and its neighbour have opposite winding, each side counted once,
+    /// so two for one such edge: one of the two triangles is seen from the wrong side.
     pub turned_edges: Finding,
-    /// The mesh is closed and all of it looks inwards. Right for a room, wrong for a crate: nothing
-    /// outside would touch it.
-    pub inside_out: bool,
+    /// Closed pieces that look inwards, each piece counted once; `first` is the lowest triangle of
+    /// any of them. A piece is all triangles that hang together over neighbours, and it is closed
+    /// if none of its sides is open. Right for a room, wrong for a crate: nothing outside would
+    /// touch it. An open piece is never told here, whichever way it looks.
+    pub inside_out: Finding,
 }
 
 /// A triangle mesh, ready for contacts and queries. It never changes.

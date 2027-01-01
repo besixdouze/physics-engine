@@ -559,7 +559,13 @@ impl World {
         unimplemented!()
     }
 
-    /// What the builder found in a mesh. `AssetMissing` if the ID names no mesh.
+    /// What the builder found in a mesh: holes, turned triangles, closed pieces that are inside out
+    /// (each piece of a level for itself), and so on, each with a count and the first triangle
+    /// ([`MeshReport`]). `AssetMissing` if the ID names no mesh. Nothing in it is an error, and
+    /// nothing was repaired: ask for it after every `register_mesh` of a mesh that is not yours.
+    ///
+    /// An open sheet that is turned over as a whole is not told: nothing in the data is wrong with
+    /// it, and everything falls through.
     ///
     /// **Not built yet** (Phase 7 plan run).
     pub fn mesh_report(&self, id: AssetId) -> Result<MeshReport, PhysError> {
@@ -571,6 +577,10 @@ impl World {
     /// other. `Unsupported` for a dynamic body: a surface has no volume and so no mass, and
     /// `docs/BRIEF.md` leaves moving meshes out. `AssetMissing` if the ID names no mesh. The other
     /// answers are those of `create_shape`.
+    ///
+    /// Of two faults the first in this order is told: a world that is not usable, a handle that is
+    /// none, a number that is not finite or a rotation without length (`InvalidArgument`), an ID
+    /// that names no mesh, a dynamic body, no room for one more shape (`CapacityExceeded`).
     ///
     /// **Not built yet** (Phase 7 plan run).
     pub fn create_mesh(
