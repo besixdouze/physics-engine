@@ -67,7 +67,10 @@ All RUN on 2027-01-01, on this PC, with the patches as they are in the project.
 - **Wrong engines:** planner's 61 of 64 refused, reviewer's 36 of 40. Which pass and why: PLAN.md 15.4.
 - **The new tests take in debug** 7 minutes with the planner's engine and 14 with the reviewer's (release: 39 and 72 s). Other
   programs were busy on the PC, so these are rather too long than too short.
-- **The gate check:** GATE
+- **The gate check,** `python tools/gate/gate.py check --phase 7 --type plan`, on commit a7422a0, Unity closed:
+  **`VERDICT: RED`, lock code 74591cdeb2cd.** Its one red line: "The plan run added no acceptance tests named p07_*." You
+  expected it. One warning: 63 code markers to read, the `unimplemented!()` of the signatures among them. Format, Clippy,
+  the unit tests, the 107 acceptance tests in debug and release and the Unity tests passed.
 - **CI of the last push:** the closing message of this run.
 
 ## Review findings handled (fix runs only)

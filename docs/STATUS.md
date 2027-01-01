@@ -14,6 +14,7 @@
   - **The proof:** two right engines by two authors pass all 138 acceptance tests, and the 31 new ones with 20 seeds that
     no run had used. Of 104 wrong engines 97 fail. The seven that pass are explained; a player would notice one (a plank
     in a gutter that rocks), and that is on the Phase 8 list.
+  - **The gate check** (`--phase 7 --type plan`) is RED for one reason, as you expected: no test named `p07_*` is in the tree.
   - **What the run found beyond the review:** where a floor and a wall have no corners in common, as in most levels, both
     engines could push a thin board out of the floor through the wall. The text did not forbid it clearly. It does now,
     both engines follow it, and AT-07-06 has such walls.
