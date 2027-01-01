@@ -51,10 +51,10 @@ All tolerances are named constants in one place in the code. Starting values [PR
 | `TOI_TARGET_GAP` | 5 mm | where a swept body is stopped; not for query casts | own choice |
 | `TOI_ALLOWED_OVERLAP` | 15 mm | overlap the sweep leaves to the contact rows of a pair already in contact (10.2) | own choice (fix run): above `LINEAR_SLOP` plus the rest depths of 8.3, so a loaded resting body is not stopped; below the envelope's 20 mm |
 | `PARALLEL_EPS` | 1e-12 (sine squared) | "these two edges are parallel" | own choice; with the 1e-6 of before D-057 the depth of two long boxes was wrong by up to 3 mm (6.4) |
-| `MESH_FLAT` | 1e-5 of the length, and 2^-22 of the largest coordinate | two triangles of a mesh are one plane (7.1) | [PROPOSED] (D-065): what rounding does to a corner; it takes the place of `MESH_EDGE_ANGLE`, 5 degrees |
-| `MESH_CONE` | 1e-4 (sine) | a normal is permitted at an edge or a vertex of a mesh (7.2) | [PROPOSED] (D-065) |
-| `MESH_SEAM` | 0.1 mm | an open border and what lies there are one surface (7.2) | [PROPOSED] (D-065); Jolt welds within the same length (`Indexify`, VERIFIED) |
-| `MESH_ONE_WAY` | 1 degree | contacts of several triangles become one (7.3) | [PROPOSED] (D-065), as `FACE_LEAN` |
+| `MESH_FLAT` | 1e-5 of the length, and 2^-22 of the largest coordinate | two triangles of a mesh are one plane (7.1) | D-065, decided in D-066: what rounding does to a corner; it takes the place of `MESH_EDGE_ANGLE`, 5 degrees |
+| `MESH_CONE` | 1e-4 (sine) | a normal is permitted at an edge or a vertex of a mesh (7.2) | D-065, decided in D-066 |
+| `MESH_SEAM` | 0.1 mm | an open border and what lies there are one surface (7.2) | D-065, decided in D-066; Jolt welds within the same length (`Indexify`, VERIFIED) |
+| `MESH_ONE_WAY` | 1 degree | contacts of several triangles become one (7.3) | D-065, decided in D-066; as `FACE_LEAN` |
 | `JACOBI_SWEEPS` | 8 | principal axes | DERIVED, check script D |
 | `FRICTION_NEWTON_STEPS` | 5 | Newton steps of the friction rule at the limit (9.1) | DERIVED, check script U (fix run 5; unreviewed (fix run 5)); the count is proposed, D-018 |
 
@@ -695,7 +695,8 @@ asks for all of it.
 
 ## 7. Static meshes and compounds
 
-**Written anew in the Phase 7 plan run (2026-12-30), all of it [PROPOSED] as D-065.** The old edge rule
+**Written anew in the Phase 7 plan run (2026-12-30; D-065, decided in D-066). Its fix run (2026-12-31; D-067) made it
+clearer and repaired it at four places: the closed vertex in 7.2, and rules 4, 5 and 7 of 7.3.** The old edge rule
 (`git show 802c732:docs/spec/MATH.md`, 7.2) called edges within `MESH_EDGE_ANGLE` flat, and turned or clamped
 normals. Tried on 720 placements a level, it lost needed contacts at ridges, stairs and borders and pushed with
 normals that no surface there has (`docs/phases/phase-07/PLAN.md` 4.3). The rules below were tried in a throwaway
@@ -704,7 +705,8 @@ engine that passes the tests of Phase 7.
 **7.1 Mesh.** An immutable asset, a function of the positions alone:
 
 1. *Vertices.* Vertices at the same position are one, whatever their numbers (-0 is 0). They are numbered in the
-   order of their coordinates.
+   order of their coordinates, and only those that a triangle which stays has: one that no triangle uses, or only one
+   that is left out, gets no number, or it would move the names of the others.
 2. *Triangles.* Counter-clockwise seen from the front, right-handed. Each starts at its lowest vertex. Left out and
    reported: a triangle whose height is at most 2^-22 of its largest coordinate (two steps of an `f32`: it has no
    normal), and one that is there already with the same winding.
@@ -713,14 +715,21 @@ engine that passes the tests of Phase 7.
    depends on the order in which the host lists them.
 4. *Neighbours.* The sides are sorted by their two vertices. Two triangles that have an edge in opposite directions
    are neighbours. At an edge of three or more the triangles are taken in their order around it, and two are neighbours
-   if they look at each other across the space between them. No hash map.
+   if they look at each other across the space between them. Of triangles that lie on one another there (to 1e-6 of a
+   quarter turn) the one that looks backwards in this order comes first: so the two sides of one sheet are back to back
+   and not face to face. No hash map.
 5. *Classes.* An edge is **flat** if the far corner of the one triangle lies in the plane of the other, to 1e-5 of its
    distance from the edge plus 2^-22 of the largest coordinate; else **hollow** (concave) or a **ridge** (convex); with
-   no neighbour, **open**. 1e-5 is above what the rounding of a corner to `f32` does to a triangle of a game's size
+   no neighbour, **open**. Each triangle asks this of its own plane and of the neighbour's far corner; the coordinates
+   are those of that corner and of an end of the edge. If the two answers differ, the bend is at the limit and either
+   class is right. A pair that is folded back on itself, with both far corners on one side of the edge, is a ridge, and
+   not flat. 1e-5 is above what the rounding of a corner to `f32` does to a triangle of a game's size
    and far below any bend that is meant.
 
 A triangle is **one-sided**: it holds a shape only if the shape's centre of mass is in front of its plane, or within
-2^-20 of the largest number in that test (so that a shape put with its middle exactly on the ground is held).
+2^-20 of the largest number in that test (so that a shape put with its middle exactly on the ground is held). These
+numbers are the height of this triangle's plane over the origin of the frame that the test is made in, the coordinates
+of the centre there, and how far the shape reaches from its own origin; no other triangle has a say.
 
 **7.2 The edge rule.** A contact with a surface has a normal `n` that points out of it: near the contact point the whole
 surface lies behind the plane with that normal. So `n` is **permitted** at a feature of a triangle if
@@ -730,7 +739,11 @@ surface lies behind the plane with that normal. So `n` is **permitted** at a fea
 - at an *edge*: `w` runs to the two far corners, square to the edge, and `n . (N1 + N2) >= 0`, the side on which the
   surface is seen. (The cone of an edge is Baerentzen and Aanaes, "Signed distance computation using the angle weighted
   pseudonormal", 2005. The test by the directions of the surface is my own: it needs no angle and no arc.)
-- at a *vertex*: `w` runs along every edge around it and to every far corner.
+- at a *vertex*: `w` runs along every edge around it and to every far corner. If the triangles close around it, `n` also
+  has to point to the side that is seen: `n . S >= 0`, with `S` the sum of their normals, each times the angle that its
+  triangle has at the vertex (the pseudonormal of the same paper). Without this the closed end of a valley permits a
+  normal out of its back, because all its edges fall away from there too. If they do not close (a border), there is no
+  such condition: at the corner of an open sheet a right normal can point against that sum.
 - a *flat* or a *hollow* edge, and a vertex with one plane all around, permit nothing but the normals of the triangles.
 - at an *open* border: `w` runs over the triangle's own corners, and over every other triangle that is within 0.1 mm of
   the point. So a T-junction, or two borders that nearly meet, count as the surface they look like.
@@ -742,39 +755,78 @@ triangle's face contact has only the points that are over the triangle, and what
 **7.3 The contact of a shape with a mesh.**
 
 1. *Which triangles.* Those that the tree finds for the shape's box plus the margin. If the shape is deeper than the
-   margin through the plane of a triangle, the box is made larger by that way and the tree is asked once more.
-2. *Apart from the triangle:* the direction to the nearest point (6.3), if permitted, else the face.
+   margin through the plane of a triangle that it is in front of, the box is made larger by that way along the normal and
+   the tree is asked once more: the triangle straight over the deep end of a thin shape that stands at a slant is not in
+   the shape's own box.
+2. *Apart from the triangle:* the direction to the nearest point (6.3), if permitted, else the face. A triangle farther
+   away than the margin gives nothing by this rule, but it can still hold a point that is deep below it (rule 4).
 3. *In the triangle:* the least depth over the axes of 6.4 that are permitted, where the two features meet along the
    axis (else the shape is free before it has gone the whole way), and where the way does not carry the centre of mass
-   from the front of a triangle at that feature to behind it. The face is preferred by 5% and 0.1 mm, as in 6.4.
-4. *Points:* as 6.5, over the triangle. A point below a face counts if the shape meets the triangle, or if the line from
-   the point to the centre of mass goes through that plane at a place that is reached over flat edges. A point on a
-   flat seam or on a corner with one plane all around is left out: the shape's own corners and the borders of the plane
-   have it.
+   from the front of a triangle at that feature to behind it. An axis whose place on the mesh is a flat seam, or a corner
+   with one plane all around, is none, whether it comes from the triangle or from a face of the shape. As in 6.4 the
+   triangle's face is preferred to all others by 5% and 0.1 mm, and a face of the shape to a pair of edges by the same.
+   In this comparison the depth of the triangle's face is that of an axis: how far the *whole* shape reaches behind the
+   plane, not only what of it is over the triangle.
+4. *Points.*
+   - *Of a face:* as 6.5, over the triangle. A point below the face counts if the shape meets the triangle, or if the line
+     from the point to the centre of mass goes through that plane at a place that is reached over flat edges. So a
+     triangle that the shape does not meet can have a point: a corner that came there through this plane.
+   - *The deepest place.* The place of the triangle below which the shape reaches deepest along the normal is always one of
+     the points, if none of the others is as deep. 6.5 alone can miss it: a ball beside the triangle has no point under
+     its middle there, the round end of a capsule bulges over the border beside its axis, and of a long box at a slant
+     the one incident face can be the far end. For a ball the place is the one nearest to its middle; for a capsule it is
+     at an end of the axis, at a corner, or on a side; for a box or a hull it is a corner of what one of its faces that look
+     down has over the triangle. So a shape that is moved by the depth of a face contact along the normal is clear of
+     that triangle.
+   - *Left to the neighbour:* a point on a flat seam, or on a corner with one plane all around. The shape's own corners and
+     the borders of the plane have it. If the deepest place is such a point, and no contact of this plane is as deep in
+     the end (the neighbour pushes another way), the triangle is asked again and keeps it.
+   - *Of an edge or a vertex:* one point, or the two ends of what the shape and the edge share if a face of the shape or a
+     capsule lies along the edge, to the angles of 6.5.
 5. *Left out:* from the shallowest contact to the deepest, one is left out if the shape, moved along a shallower one
-   that stays, is clear of its triangle, and that way is shorter by more than the 5% and the 0.1 mm of rule 3.
+   that stays, is clear of its triangle, and that way is shorter by more than the 5% and the 0.1 mm of rule 3. The depth
+   of a contact is here, and in rule 6, that of its deepest point. *Clear of its triangle* means that the triangle would
+   have no point below it any more by rule 4, its deepest place on a flat seam included; that the shape does not meet it
+   is not enough, and that a plane parts the two is not needed. It is asked a micrometre farther than the depth: at the
+   depth itself the shape touches, and rounding would decide.
 6. *Merged:* the deepest contact takes with it all whose normals are within 1 degree of its own; then the deepest that
    is left; and so on. The points of one group become at most four by 6.6. So a shape on a flat floor of any number of
    triangles has one contact of at most four points.
-7. *The net.* If the rules leave a shape that is in a triangle, and in front of it, without any contact, the triangles
-   are asked again with every normal allowed, and that is counted (`LimitHits::fallback`).
+7. *The net.* If the rules leave a shape that is in a triangle, and in front of it, without any contact, each triangle
+   that it is in and in front of answers with **its own normal and never with another one**, with all points of rule 4 and
+   none left to a neighbour. That is counted (`LimitHits::fallback`). No other normal is right there: no rule permits one.
+   It is a second lock, and **no scene reaches it**: a shape that is in a triangle has a place over it that is not above
+   its plane, so by rule 4 the triangle has its deepest place as a point, and if that was left to a neighbour that has
+   nothing as deep, it gets it back; rule 3 can only put an edge contact in the place of the face; and rule 5 leaves one
+   out only for another that stays. So the count is 0, and a count above 0 says that rule 3, 4 or 5 is built wrong
+   (AT-07-06 asks for the 0; D-067).
 
 **Names.** A contact with a mesh is `(A, B, child)`: `child` is the lowest number of a plane, an edge or a vertex of the
-mesh that made one of its parts, and no two contacts of a pair have the same. A point is named by two numbers: the
-corner of the shape and 0; or the mesh's vertex; or the shape's edge and the mesh's edge. No number is that of a
-triangle under the shape, so names stay when a shape slides over a seam. Between convex shapes `child` and the second
-number are 0.
+mesh that made one of its parts, and no two contacts of a pair have the same. The three kinds have number spaces that do
+not overlap, planes below edges below vertices; where two contacts would have the same number, the later one (in the
+order of rule 6) takes the next free one above. Which numbers they are is the engine's business: no test reads them, only
+that they stay and differ. A point is named by two numbers, `feature` and `part`: the corner of the shape and `part` 0; or
+"a vertex of the mesh" and 1 + its number; or the shape's edge and 1 + the number of the mesh's edge. The deepest place of
+a round shape beside a triangle has the name of an edge from the lower end of its axis to itself. No number is that of a
+triangle under the shape, so names stay when a shape slides over a seam. Between convex shapes `child` and `part` are 0.
 
-**What it does not do.** A shape whose centre of mass is behind a surface is not held by it. A shape that is deeper in a
-ridge than its triangles are large can need several ticks to come out. Two meshes, or a mesh and a box, side by side do
-not know each other's edges (7.6).
+**What it does not do.** A shape whose centre of mass is behind a surface is not held by it, and that plane has no end: a
+plank that hangs over the open border of a sheet is let go as soon as its centre is below the plane of the sheet (K38). A
+shape that is deep in a sheet or a ridge smaller than itself can have least ways out that are opposed, each of them
+permitted at its own border: its contacts then push against each other and hold it where it is (K37). Where a hollow edge
+ends at an open border, a stick that slides in under the rim of the one side within 0.1 mm of the other side is pushed out
+by the face, up to a centimetre, where a fraction of a millimetre over the rim would do: that short way rises into the
+other side, and 7.2 does not permit it (K39). A shape that is deeper in a ridge than its triangles are large can need
+several ticks to come out. Two meshes, or a mesh and a box, side by side do not know each other's edges (7.6), and two
+meshes have no contact with each other at all.
 
 **7.4 The bound** is AT-07-02's: height within 1 mm and speed within 1% of the same motion on one flat box. It is
 judged in Phase 8 (D-064); Phase 7 judges the contacts (AT-07-06).
 
 **7.5 Compounds.** A body may carry several shapes, each with its own pose in the body frame. Each shape is its own
 broad-phase entry. Mass comes from 4.4; a mesh has none, and a dynamic body cannot carry one. Shapes of one body never
-collide with each other.
+collide with each other. The box of a mesh on a body that is turned may be the box of the mesh's own box: larger than the
+triangles need, never smaller.
 
 **7.6 Seams between shapes.** The edge rule sees one mesh. Where two shapes stand side by side, a body that crosses can
 get the normal of the side of the second one. That is a known limit of Phase 7; joining the pieces into one mesh before

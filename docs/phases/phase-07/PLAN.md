@@ -182,18 +182,19 @@ Recommended: equal positions. A program that splits a vertex at a seam copies it
 (INFERENCE; not tried on an exported file). Where two borders only nearly meet, the edge rule treats them as one surface
 within 0.1 mm (`MATH.md` 7.2) without moving anything, and the report tells it.
 
-**The definitions.** `mesh_report` gives for each a count and the first triangle of the host's list:
+**The definitions** (the last four lines changed in the fix run, D-067). `mesh_report` gives for each a count and the
+first triangle of the host's list. Edges are counted by the sides of triangles: a triangle alone has three open ones.
 
 | What | Exactly | What happens | Told as |
 |---|---|---|---|
 | No area | the height over the longest side is at most 2^-22 of the largest coordinate of the triangle | left out: it has no normal | `no_area` |
 | The same triangle twice | the same three positions with the same winding, wherever it starts. The first one stays | left out | `twice` |
 | Both sides | the same three positions with the opposite winding | both stay: a sheet that is seen from both sides | nothing, if all is paired |
-| More than two on an edge | three or more triangles have the two positions of an edge | all stay. Around the edge, two are neighbours if they look at each other across the space between them; who is left has an open edge | `crowded_edges`, one for each triangle there |
-| Opposite winding | two triangles on an edge that run through it the same way | both stay, and the edge is open for both. One of them is seen from the wrong side | `turned_edges`, one for each of the two |
-| Open border | an edge without a neighbour, for whatever reason | stays: it is held like the edge of a table | `open_edges`, one for each triangle |
-| T-junction, or borders that nearly meet | an open edge whose middle is within 0.1 mm of another triangle | stays: the edge rule looks at what lies there | `loose_edges` |
-| Inside out | no open edge, and the volume that the triangles enclose is negative | stays. Right for a room, wrong for a crate | `inside_out` |
+| More than two on an edge | three or more triangles have the two positions of an edge | all stay. Around the edge, two are neighbours if they look at each other across the space between them; who is left has an open edge | `crowded_edges`, one for each side there |
+| Opposite winding | two triangles on an edge that run through it the same way | both stay, and the edge is open for both. One of them is seen from the wrong side | `turned_edges`, one for each of the two sides |
+| Open border | a side without a neighbour, for whatever reason | stays. It holds a shape like the edge of a table **only while the shape's centre of mass is above the plane of the sheet**; a shape that tips over it and whose centre comes below that plane is let go (K38) | `open_edges`, one for each side |
+| T-junction, or borders that nearly meet | an open side whose middle is within 0.1 mm of another triangle **that does not have both ends of the side**. One that has both is its turned partner, or one of a crowded edge, and there is no gap | stays: the edge rule looks at what lies there | `loose_edges`, one for each side. Also told of a sheet that stands on a floor: its border does lie at another triangle |
+| Inside out | a closed piece, that is triangles that hang together over neighbours and have no open side, whose own volume is below zero by more than 1e-9 of the sum of the sizes of its terms (two sheets back to back are closed and have none) | stays. Right for a room, wrong for a crate | `inside_out`, one for each piece, with the lowest triangle of any of them |
 
 **Nothing is repaired in silence, and nothing of this is an error:** a game may want an open floor. `register_mesh`
 succeeds, and the text of the function says to ask `mesh_report`. Options: refuse such a mesh (then no real level
@@ -308,7 +309,8 @@ half it gets nothing and falls. So there is a speed above which a tick can miss 
 such a plate deeper, because a box pushes out on the shortest way.
 
 **What a developer sees if the winding is wrong:** one triangle: things fall through there, and `turned_edges` names it.
-A closed crate that looks inwards: things fall into it and are held inside, and `inside_out` says so. **An open sheet that
+A closed crate that looks inwards: things fall into it and are held inside, and `inside_out` says so, also if the crate is
+one piece of a level with open floors. **An open sheet that
 is turned over as a whole: everything falls through, and the report has nothing to say,** because nothing in the data is
 wrong. The scene draws backs in another colour for that. Unity's triangles are clockwise seen from outside
 (VERIFIED), so its package has to turn them when it changes the handedness (Phase 11).
