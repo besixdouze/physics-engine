@@ -1,21 +1,22 @@
 P07-3-worlds.patch: the meshes and worlds of the tests, and the tests of gate items E5 and E6 (Phase 7 plan run,
-2026-12-30). The third of six patches. NONE IS APPLIED.
+2026-12-30; its fix run, 2026-12-31). The third of six patches. NONE IS APPLIED.
 
 WHAT IT CHANGES (all new, in acceptance/tests/)
-  support/p07_soup.rs    makes the meshes: floors, ramps, stairs, rooms, hills, with a corner number for every corner
+  support/p07_soup.rs    makes the meshes: floors, ramps, stairs, rooms, hills, valleys with an end, with a corner number
+                         for every corner
   support/p07_scene.rs   worlds with meshes, moving shapes and commands
   support/p07_world.rs   calls into the world, and nothing else
   p07_determinism.rs     E5: the same bits in two runs; writes target/tmp/p07-hashes-<system>.txt
   p07_alloc.rs           E6: no memory is taken in a step, a query or a contact
 
-HOW TO APPLY, after the review: all six together (docs/phases/phase-07/PLAN.md 0.3).
+HOW TO APPLY: all six together (docs/phases/phase-07/PLAN.md 0.3).
 
 diff --git a/acceptance/tests/support/p07_soup.rs b/acceptance/tests/support/p07_soup.rs
 new file mode 100644
-index 0000000..fc8d7c6
+index 0000000..7c90c1f
 --- /dev/null
 +++ b/acceptance/tests/support/p07_soup.rs
-@@ -0,0 +1,310 @@
+@@ -0,0 +1,332 @@
 +//! The meshes of the Phase 7 tests: lists of corners and of triangles, as a game hands them over. Nothing here
 +//! comes from the engine.
 +//!
@@ -214,18 +215,40 @@ index 0000000..fc8d7c6
 +/// Two half planes that meet in the line `x = 0, y = 0` along Z: a ridge that falls by `angle` (radians) on
 +/// both sides; below 0 a valley.
 +pub fn fold(rng: &mut Rng, (n, m): (i32, i32), side: f64, angle: f64) -> Soup {
++    let place = folded(m, side, angle);
++    let mut soup = Soup::default();
++    soup.sheet(rng, ([-n, 0, 0], X, back(Z)), (n, m), &place);
++    soup.sheet(rng, ([0, 0, 0], X, back(Z)), (n, m), &place);
++    soup
++}
++
++fn folded(m: i32, side: f64, angle: f64) -> impl Fn(At) -> V3 {
 +    let (s, c) = angle.sin_cos();
-+    let place = |p: At| {
++    move |p| {
 +        let far = side * f64::from(p[0]);
 +        [
 +            far * c,
 +            -far.abs() * s,
 +            side * (f64::from(p[2]) + 0.5 * f64::from(m)),
 +        ]
-+    };
-+    let mut soup = Soup::default();
-+    soup.sheet(rng, ([-n, 0, 0], X, back(Z)), (n, m), &place);
-+    soup.sheet(rng, ([0, 0, 0], X, back(Z)), (n, m), &place);
++    }
++}
++
++/// The same valley (`angle` below 0) with a wall across its end, at its lowest Z, seen from inside. The corners of the
++/// wall are those of the two sides.
++pub fn closed_valley(rng: &mut Rng, (n, m): (i32, i32), side: f64, angle: f64) -> Soup {
++    let mut soup = fold(rng, (n, m), side, angle);
++    let place = folded(m, side, angle);
++    for k in 0..n {
++        let base = soup.points.len() as u32;
++        let strip = [[-k, 0, -m], [k, 0, -m], [k + 1, 0, -m], [-k - 1, 0, -m]];
++        soup.points.extend(strip.map(|p| v3_to_f32(place(p))));
++        // The lowest strip is a triangle: its two lower corners are one.
++        if k > 0 {
++            soup.triangles.push([base, base + 1, base + 2]);
++        }
++        soup.triangles.push([base, base + 2, base + 3]);
++    }
 +    soup
 +}
 +
@@ -841,16 +864,17 @@ index 0000000..fc455fd
 +}
 diff --git a/acceptance/tests/p07_determinism.rs b/acceptance/tests/p07_determinism.rs
 new file mode 100644
-index 0000000..0b48366
+index 0000000..db50e7c
 --- /dev/null
 +++ b/acceptance/tests/p07_determinism.rs
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,283 @@
 +//! Gate item E5 in Phase 7: "AT-03-09's CI hash comparison, with each phase's scenes added" (`docs/ROADMAP.md`, "Every
 +//! gate"; `docs/spec/ACCEPTANCE.md` AT-03-09).
 +//!
 +//! On one platform, in one build profile, the test:
 +//! 1. builds the same meshes and worlds twice, asks everything twice and compares;
-+//! 2. holds the contacts to the oracle of AT-07-01, a triangle at a time, so that the hashes are of right answers;
++//! 2. asks the oracle of AT-07-01, a triangle at a time, whether there has to be a contact or can be none, and no more
++//!    than that: whether the contacts are right is for AT-07-01 and AT-07-06, which hold them to all six rules;
 +//! 3. writes the hashes as text lines to `target/tmp/p07-hashes-<os>-<arch>-<profile>.txt` and to standard output, in the
 +//!    form of the files of Phases 3 to 6.
 +//!
@@ -968,11 +992,11 @@ index 0000000..0b48366
 +        r.loose_edges,
 +        r.crowded_edges,
 +        r.turned_edges,
++        r.inside_out,
 +    ] {
 +        build.int(f.count);
 +        build.int(f.first);
 +    }
-+    build.int(u32::from(r.inside_out));
 +
 +    let mut desk = Desk::new();
 +    let mut touching = 0;

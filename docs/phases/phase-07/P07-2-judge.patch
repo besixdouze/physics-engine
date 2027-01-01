@@ -1,6 +1,6 @@
-P07-2-judge.patch: the oracle and the pass rules for contacts with a mesh (Phase 7 plan run, 2026-12-30). The second of
-six patches. NONE IS APPLIED. **The one to look at hardest:** what a wrong engine can get past is decided here
-(docs/phases/phase-07/PLAN.md 0.2).
+P07-2-judge.patch: the oracle and the pass rules for contacts with a mesh (Phase 7 plan run, 2026-12-30; repaired in its
+fix run, 2026-12-31, D-067). The second of six patches. NONE IS APPLIED. **The one to look at hardest:** what a wrong
+engine can get past is decided here (docs/phases/phase-07/PLAN.md 0.2).
 
 WHAT IT CHANGES (all new, in acceptance/tests/support/)
   p07.rs          the list of the files below and of the next patch
@@ -9,7 +9,12 @@ WHAT IT CHANGES (all new, in acceptance/tests/support/)
   p07_place.rs    shapes put at a mesh: from the air, on a known way in
   p07_engine.rs   calls into the engine, and nothing else
 
-HOW TO APPLY, after the review: all six together (PLAN.md 0.3). Alone it adds files that no test uses.
+WHAT THE FIX RUN CHANGED: contacts that push against each other are refused (F1); a point with no triangle at it has no
+right normal (F4); a normal out of the back of the surface is none; a way out must not carry the centre behind the
+surface; the extra degree only between different normals (F5); no half degree in the distance that must be told (F9).
+One rule is another one: PLAN.md 15.5 says which, and why.
+
+HOW TO APPLY: all six together (PLAN.md 0.3). Alone it adds files that no test uses.
 
 diff --git a/acceptance/tests/support/p07.rs b/acceptance/tests/support/p07.rs
 new file mode 100644
@@ -575,10 +580,10 @@ index 0000000..f3238f3
 +}
 diff --git a/acceptance/tests/support/p07_judge.rs b/acceptance/tests/support/p07_judge.rs
 new file mode 100644
-index 0000000..c3e0606
+index 0000000..0a03bf1
 --- /dev/null
 +++ b/acceptance/tests/support/p07_judge.rs
-@@ -0,0 +1,500 @@
+@@ -0,0 +1,669 @@
 +//! The pass rules for the contacts of one shape with one mesh, and the wrong models that they must refuse
 +//! (`docs/spec/ACCEPTANCE.md` section 1, "N-oracle"). The engine's answer and a wrong model's go through the same
 +//! rules. Nothing here comes from the engine.
@@ -589,14 +594,21 @@ index 0000000..c3e0606
 +//! 3. *The points.* Each is on the shape and on the mesh, and its gap is the way from one to the other along the
 +//!    normal.
 +//! 4. *The normal.* At a point of a contact the normal is that of a triangle there, or the whole surface around the
-+//!    point is behind the plane with that normal. That is what a contact with the surface is, and it is what an
-+//!    inner edge of a flat floor never has with any other normal than the floor's. A contact along an edge has its
-+//!    points at the ends of it, where another edge can begin: so a hair along an edge from the point counts too.
++//!    point is behind the plane with that normal; both to half a degree. That is what a contact with the surface is, and
++//!    it is what an inner edge of a flat floor never has with any other normal than the floor's. A triangle is at a point
++//!    if it is within 0.01 mm of it; where none is, no normal is right, and a normal that points out of the back of the
++//!    surface is right nowhere. A contact along an edge has its points at the ends of it, where another edge can begin:
++//!    so a hair of 0.1 mm along an edge from the point counts too. Only a contact of triangles with different normals, at
++//!    most one degree apart, may be off by that angle more. And the way out of a contact with an edge or a corner does
++//!    not carry the centre of mass from the front of a triangle there to behind it, unless the shape is round and its
++//!    middle or its axis is beside the triangle.
 +//! 5. *Nothing left out.* The shape is moved out of all contacts of the one answer, as a solver would do it. It
-+//!    is then clear of every triangle that it was in, or has less than a quarter of its depth left: moved out of two
-+//!    planes at once, a tip can come over one that it was beside. Then, and where the shape is in the mesh by more
-+//!    than a tenth of its thickness, it is asked again and moved again, and is clear in the end ([`led_out`]).
-+//! 6. *Not too far.* If the test knows a way out, no contact asks for one that is more than three times as long. It
++//!    is then clear of every triangle that it was in. Moved out of two planes at once, a tip can come over one that it was
++//!    beside: then one contact alone leads out of that triangle, and the shape is asked and moved again, at most 10 times.
++//!    A shape that is in the mesh by more than a tenth of its thickness is asked and moved at most 100 times. Both are
++//!    clear in the end ([`led_out`]), or the contacts of a deep one push against each other: that is counted.
++//! 6. *Not too far.* If the test knows a way out of at most 5 mm and a tenth of the thickness of the shape, no contact
++//!    asks for one that is more than three times as long. It
 +//!    may be longer, because the known way leans by up to 45 degrees and need not be a normal of anything there: the
 +//!    contact then has the best normal that the surface allows, which can lean by 70 degrees from that way.
 +
@@ -640,10 +652,19 @@ index 0000000..c3e0606
 +    /// Triangles in front that the shape is in, and that are within the margin.
 +    pub meets: usize,
 +    pub near: usize,
-+    /// The contacts push against each other: no way leads out of all of them, and rule 5 says nothing.
-+    pub stuck: bool,
 +    /// After one answer it is nearly out, and has to be asked again.
 +    pub again: bool,
++}
++
++/// How a shape got out of the mesh by its contacts.
++#[derive(Clone, Copy, Debug, Default)]
++pub struct Led {
++    /// How often it was asked and moved.
++    pub rounds: usize,
++    /// A deep shape whose contacts push against each other: no way leads out of all of them, and it stays where it is.
++    /// A shape that is larger than a sheet and deep in it can be held so from two borders of it, and the rules of
++    /// `docs/spec/MATH.md` 7.3 say so ("What it does not do"). It is counted, not hidden.
++    pub held: bool,
 +}
 +
 +/// How the shape lies to every triangle near it.
@@ -678,10 +699,13 @@ index 0000000..c3e0606
 +
 +    /// The least distance of the triangles that must give a contact, and of all; 0 if it meets one.
 +    ///
-+    /// A triangle must if the centre of mass is clearly in front of it and the way to its nearest point is a
-+    /// possible normal there. The nearest one of all has such a way, unless it leads into a triangle that is
-+    /// seen from behind only.
-+    pub fn gaps(&self, normal: f64) -> (f64, f64) {
++    /// A triangle must if the centre of mass is clearly in front of it and the way to its nearest point is a normal that
++    /// `docs/spec/MATH.md` 7.2 permits there. The nearest one of all has such a way, unless it leads into a triangle
++    /// that is seen from behind only. The half degree of rule 4 has no place here: it is what a normal that was given may
++    /// be off by, and no reason to ask for one that the text does not give.
++    pub fn gaps(&self) -> (f64, f64) {
++        /// The `n . w <= 1e-4 |w|` of `docs/spec/MATH.md` 7.2.
++        const PERMITTED: f64 = 1.0e-4;
 +        let gap = |how: &Lie| match how {
 +            Lie::Apart(gap, ..) => *gap,
 +            Lie::Meets(..) => 0.0,
@@ -697,7 +721,7 @@ index 0000000..c3e0606
 +            // Nearer than this, the rounding of an `f64` at 20 m turns the way by more than a thousandth.
 +            Lie::Apart(gap, on_tri, on_shape) if *gap > 1e-11 => {
 +                let way = scale(sub(*on_shape, *on_tri), 1.0 / gap);
-+                normal_is_off(&self.around, *on_tri, way) <= normal
++                normal_is_off(&self.around, *on_tri, way) <= PERMITTED + 1e-14 / gap
 +            }
 +            _ => true,
 +        };
@@ -732,12 +756,11 @@ index 0000000..c3e0606
 +    limits: &Limits,
 +    known: Known,
 +) -> Result<Seen, String> {
-+    let (sure, any) = scene.gaps(limits.normal);
++    let (sure, any) = scene.gaps();
 +    let margin = scene.margin;
 +    let mut seen = Seen {
 +        near: scene.front.len(),
 +        meets: scene.meets().count(),
-+        stuck: false,
 +        again: false,
 +    };
 +    if any > margin + limits.of(margin) && !found.is_empty() {
@@ -769,6 +792,7 @@ index 0000000..c3e0606
 +    for contact in found {
 +        points_are_right(scene, body, contact, margin, limits)?;
 +        normal_is_right(scene, contact, limits)?;
++        stays_in_front(scene, body, contact, limits)?;
 +        if let Some(way) = known.way_out
 +            && !within(
 +                -contact.gap(),
@@ -785,21 +809,29 @@ index 0000000..c3e0606
 +        return Ok(seen);
 +    }
 +    let Some(way) = way_out_of(found) else {
-+        seen.stuck = true;
-+        return Ok(seen);
++        return Err(format!(
++            "rule 5: the contacts push against each other: {found:?}"
++        ));
 +    };
 +    let out = body.moved(way);
 +    let normals: Vec<V3> = found.iter().map(|c| c.normal).collect();
 +    let deepest = (-least).max(0.0);
 +    for (tri, depth) in scene.meets() {
 +        if !clear(&out, tri, &normals, limits.face(deepest)) {
-+            if matches!(lie(&out, tri), Lie::Meets(rest, _) if rest < 0.25 * depth) {
++            // The way out of one contact goes along the others, and carries over this triangle what was beside it. Then one
++            // contact alone leads out of it, and the shape is asked again. If none does, a contact is missing or too short.
++            let leads_out = |c: &Found| {
++                let depth = (-c.gap()).max(0.0);
++                let alone = body.moved(scale(c.normal, depth));
++                clear(&alone, tri, &[c.normal], limits.face(depth))
++            };
++            if found.iter().any(leads_out) {
 +                seen.again = true;
 +                continue;
 +            }
 +            return Err(format!(
 +                "rule 5: moved by {way:?} out of all contacts, the shape is still in triangle {}, in which it was \
-+                 {depth} deep: {:?}",
++                 {depth} deep, and no contact alone leads out of it: {:?}",
 +                tri.number,
 +                lie(&out, tri)
 +            ));
@@ -850,38 +882,133 @@ index 0000000..c3e0606
 +    Ok(())
 +}
 +
++/// Triangles this near are at a point: a few steps of an `f32` at 20 m.
++const AT: f64 = 1.0e-5;
++/// A hair. This far from a point, along an edge or into a triangle there, the surface is still the one at the point.
++const HAIR: f64 = 1.0e-4;
++
++/// The triangles at a point, each with its own nearest place.
++fn at_the_point<'t>(around: &[&'t Tri], at: V3) -> Vec<(&'t Tri, V3)> {
++    let near = around.iter().map(|t| (*t, t.flat.closest(at)));
++    near.filter(|(_, nearest)| norm(sub(*nearest, at)) <= AT)
++        .collect()
++}
++
 +/// How far a normal is from right at a point of the mesh, in radians: from the normal of the nearest triangle
-+/// that has it, or by how much the surface around the point rises over the plane.
++/// that has it, or by how much the surface around the point rises over the plane. Where no triangle is at the point no
++/// normal is right, and one that comes from behind the surface is none ([`from_behind`]).
 +pub fn normal_is_off(around: &[&Tri], at: V3, n: V3) -> f64 {
-+    /// Triangles this near are at the point: a few steps of an `f32` at 20 m.
-+    const AT: f64 = 1.0e-5;
++    let here = at_the_point(around, at);
 +    let (mut from_a_face, mut rise) = (f64::INFINITY, 0.0f64);
-+    for t in around {
-+        let nearest = t.flat.closest(at);
-+        if norm(sub(nearest, at)) > AT {
-+            continue;
-+        }
++    for (t, nearest) in &here {
 +        from_a_face = from_a_face.min(angle(t.flat.normal, n));
 +        for c in &t.flat.corners {
-+            let w = sub(*c, nearest);
++            let w = sub(*c, *nearest);
 +            let long = norm(w);
 +            if long > 10.0 * AT {
 +                rise = rise.max(((dot(n, w) - 0.2 * AT) / long).clamp(-1.0, 1.0).asin());
 +            }
 +        }
 +    }
++    if here.is_empty() || rise < from_a_face && from_behind(around, &here, n) {
++        return from_a_face;
++    }
 +    from_a_face.min(rise)
++}
++
++/// Whether a direction points out of the back of the surface at a point. In the middle of a flat floor the surface is
++/// behind the plane with the normal turned round as well: only the side that is seen tells the two apart.
++///
++/// Where the triangles close around the point, the side of a direction is that of the sum of their normals, each times
++/// the angle that its triangle has there (Baerentzen and Aanaes, "Signed distance computation using the angle weighted
++/// pseudonormal", 2005). At a border there is no such side: a shape can come over it from below. An edge at which one of two
++/// triangles is turned over is a border of both.
++fn from_behind(around: &[&Tri], here: &[(&Tri, V3)], n: V3) -> bool {
++    /// A place this near a corner or a side of its triangle is on it.
++    const ON: f64 = 5.0 * AT;
++    let mut sum = [0.0; 3];
++    // A hair along every side that goes through the point, and the way in which the triangle runs along that side.
++    let mut hairs: Vec<(u32, V3, V3)> = Vec::new();
++    for (t, p) in here {
++        let c = &t.flat.corners;
++        let along = |to: V3| add(*p, scale(sub(to, *p), HAIR / norm(sub(to, *p))));
++        let corner = (0..3).find(|k| norm(sub(c[*k], *p)) <= ON);
++        let share = if let Some(k) = corner {
++            let (next, last) = (c[(k + 1) % 3], c[(k + 2) % 3]);
++            hairs.push((t.number, along(next), sub(next, c[k])));
++            hairs.push((t.number, along(last), sub(c[k], last)));
++            angle(sub(next, c[k]), sub(last, c[k]))
++        } else {
++            let on = (0..3).find(|k| {
++                let (a, b) = (c[*k], c[(*k + 1) % 3]);
++                norm(cross(sub(b, a), sub(*p, a))) <= ON * norm(sub(b, a))
++            });
++            match on {
++                Some(k) => {
++                    let (from, to) = (c[k], c[(k + 1) % 3]);
++                    hairs.extend([from, to].map(|end| (t.number, along(end), sub(to, from))));
++                    std::f64::consts::PI
++                }
++                None => std::f64::consts::TAU,
++            }
++        };
++        sum = add(sum, scale(t.flat.normal, share));
++    }
++    if dot(n, sum) >= -1e-3 * norm(sum) {
++        return false;
++    }
++    // On the other side of it a triangle runs along it the other way. One that runs the same way shows its back there: then
++    // the two are no surface with a front and a back, and the side is open for both.
++    let goes_on = |(own, p, way): &(u32, V3, V3)| {
++        let beside = |t: &&Tri| {
++            (0..3).any(|k| {
++                let (a, b) = (t.flat.corners[k], t.flat.corners[(k + 1) % 3]);
++                let side = sub(b, a);
++                let part = (dot(sub(*p, a), side) / dot(side, side)).clamp(0.0, 1.0);
++                norm(sub(add(a, scale(side, part)), *p)) <= AT && dot(side, *way) < 0.0
++            })
++        };
++        around.iter().filter(|t| t.number != *own).any(beside)
++    };
++    hairs.iter().all(goes_on)
++}
++
++/// Of the triangles that the points of a contact lie on, and of the one that it names: the largest angle between two
++/// normals that is small enough for the two to be one contact. The normal of that contact is one of theirs, and may be
++/// off by so much at a point of another one. A contact that is of one plane alone has nothing to be off by.
++fn merged(scene: &Scene, contact: &Found, limits: &Limits) -> f64 {
++    let mut normals: Vec<V3> = Vec::new();
++    let mut add = |n: V3| {
++        if !normals.iter().any(|m| norm(sub(*m, n)) < 1e-7) {
++            normals.push(n);
++        }
++    };
++    for p in &contact.points {
++        for (t, _) in at_the_point(&scene.around, p.on_mesh) {
++            add(t.flat.normal);
++        }
++    }
++    let named = scene.around.iter().find(|t| t.number == contact.triangle);
++    named.into_iter().for_each(|t| add(t.flat.normal));
++    let mut most = 0.0f64;
++    for (k, n) in normals.iter().enumerate() {
++        for m in &normals[..k] {
++            let lean = angle(*n, *m);
++            // A hundredth of a degree over the limit: the engine's own rounding decides there.
++            if lean <= 1.01 * limits.merged {
++                most = most.max(lean);
++            }
++        }
++    }
++    most
 +}
 +
 +fn normal_is_right(scene: &Scene, contact: &Found, limits: &Limits) -> Result<(), String> {
 +    let beside = |at: V3| -> Vec<V3> {
-+        let here = scene
-+            .around
-+            .iter()
-+            .filter(|t| norm(sub(t.flat.closest(at), at)) <= 1e-5);
-+        here.flat_map(|t| t.flat.corners.iter().map(|c| sub(*c, at)))
-+            .filter(|way| norm(*way) > 1e-3)
-+            .map(|way| add(at, scale(way, 1e-4 / norm(way))))
++        let here = at_the_point(&scene.around, at).into_iter();
++        here.flat_map(|(t, _)| t.flat.corners.iter().map(|c| sub(*c, at)))
++            .filter(|way| norm(*way) > 10.0 * HAIR)
++            .map(|way| add(at, scale(way, HAIR / norm(way))))
 +            .collect()
 +    };
 +    // The choice of four points can leave out the deepest one for one that is up to 0.1 mm less deep
@@ -920,7 +1047,7 @@ index 0000000..c3e0606
 +        }
 +    }
 +    // All points can be those of triangles that were merged with the one that gave the normal.
-+    if !within(off, limits.normal + limits.merged) {
++    if off > limits.normal && !within(off, limits.normal + merged(scene, contact, limits)) {
 +        return Err(format!(
 +            "rule 4: the normal is no normal of the surface there, by {:.2} degrees: {contact:?}",
 +            off.to_degrees()
@@ -929,8 +1056,51 @@ index 0000000..c3e0606
 +    Ok(())
 +}
 +
++/// The way out of a contact with an edge or a corner does not carry the centre of mass from the front of the surface
++/// there to behind it (`docs/spec/MATH.md` 7.3, rule 3): behind it nothing holds the shape any more, and it falls
++/// through. Only triangles that are at every point of the contact are asked: an edge ends where others begin, and they
++/// are not the edge's. A capsule whose axis passes beside the triangle is pushed farther off it, so its axis never goes
++/// through the surface: it slides off a rim, also if its middle was higher than the rim before and is lower then.
++fn stays_in_front(
++    scene: &Scene,
++    body: &Body,
++    contact: &Found,
++    limits: &Limits,
++) -> Result<(), String> {
++    let depth = -contact.gap();
++    let at = |p: &Touch| at_the_point(&scene.around, p.on_mesh);
++    let mut here = contact.points.iter().map(at);
++    let Some(mut all) = here.next() else {
++        return Ok(());
++    };
++    here.for_each(|others| all.retain(|(t, _)| others.iter().any(|(o, _)| o.number == t.number)));
++    let of_a_face =
++        |(t, _): &(&Tri, V3)| within(angle(t.flat.normal, contact.normal), limits.normal);
++    let beside = body.faces.is_empty() && depth < body.radius;
++    if depth <= 0.0 || beside || all.iter().any(of_a_face) {
++        return Ok(());
++    }
++    let out = body.moved(scale(contact.normal, depth));
++    for (t, _) in all {
++        let (before, after) = (t.flat.height(body.center), t.flat.height(out.center));
++        if before > SIDE && after < -SIDE - limits.of(depth) {
++            return Err(format!(
++                "rule 4: the way out carries the centre of mass from {before} in front of triangle {} to {} behind it: \
++                 {contact:?}",
++                t.number, -after
++            ));
++        }
++    }
++    Ok(())
++}
++
++/// How often a shape may be asked and moved until it is out: a deep one, and one that is not. A tip between two steps
++/// slides out by a part of the way each time. AT-07-01 has the numbers.
++pub const ROUNDS_DEEP: usize = 100;
++const ROUNDS: usize = 10;
++
 +/// The rules for a shape that was pushed `by` into the mesh along a known way, with [`led_out`] if it is deep.
-+/// Gives what was seen, and the rounds.
++/// Gives what was seen, and how it got out.
 +pub fn judge_pushed(
 +    ground: &Ground,
 +    scene: &Scene,
@@ -938,10 +1108,7 @@ index 0000000..c3e0606
 +    found: &[Found],
 +    limits: &Limits,
 +    ask: impl FnMut(&Placed) -> Vec<Found>,
-+) -> Result<(Seen, usize), String> {
-+    /// How often a shape may be asked and moved until it is out, if it is deep and if it is not. A tip between two
-+    /// steps slides out by a part of the way each time.
-+    const ROUNDS: [usize; 2] = [100, 10];
++) -> Result<(Seen, Led), String> {
 +    let body = Body::new(placed);
 +    let deep = by > 0.1 * body.thickness();
 +    let known = Known {
@@ -950,24 +1117,31 @@ index 0000000..c3e0606
 +        deep,
 +    };
 +    let seen = judge(scene, &body, found, limits, known)?;
-+    let rounds = if known.deep || seen.again {
-+        led_out(ground, placed, limits, ROUNDS[usize::from(!deep)], ask)?
-+    } else {
-+        0
++    let led = match (deep, seen.again) {
++        (true, _) => led_out(ground, placed, limits, ROUNDS_DEEP, ask)?,
++        (false, true) => led_out(ground, placed, limits, ROUNDS, ask)?,
++        (false, false) => Led::default(),
 +    };
-+    Ok((seen, rounds))
++    if led.held && !deep {
++        return Err(format!(
++            "rule 5: after {} rounds the contacts push against each other",
++            led.rounds
++        ));
++    }
++    Ok((seen, led))
 +}
 +
 +/// Rule 5 for a shape that is deep in the mesh: it is asked and moved out of its contacts, again and again, and
 +/// after at most `rounds` it is in no triangle by more than the rule for a contact allows. `ask` gives the contacts of
-+/// the shape at a place.
++/// the shape at a place. If they push against each other, it ends there and says so ([`Led::held`]).
 +pub fn led_out(
 +    ground: &Ground,
 +    start: &Placed,
 +    limits: &Limits,
 +    rounds: usize,
 +    mut ask: impl FnMut(&Placed) -> Vec<Found>,
-+) -> Result<usize, String> {
++) -> Result<Led, String> {
++    let led = |rounds: usize, held: bool| Ok(Led { rounds, held });
 +    let mut at = start.clone();
 +    let mut last = String::new();
 +    for round in 0..rounds {
@@ -975,7 +1149,7 @@ index 0000000..c3e0606
 +        let scene = Scene::new(ground, &body, 0.0);
 +        let still = scene.meets().map(|(_, depth)| depth).fold(0.0, f64::max);
 +        if still <= limits.face(0.0) {
-+            return Ok(round);
++            return led(round, false);
 +        }
 +        let found = ask(&at);
 +        let deep = scene.meets().filter(|(_, depth)| *depth > limits.face(0.0));
@@ -988,7 +1162,7 @@ index 0000000..c3e0606
 +            ));
 +        }
 +        let Some(way) = way_out_of(&found) else {
-+            return Ok(round);
++            return led(round, true);
 +        };
 +        at = Placed::new(at.shape.clone(), add(at.pos, way), q4_of(at.rot32));
 +    }
@@ -1081,10 +1255,10 @@ index 0000000..c3e0606
 +}
 diff --git a/acceptance/tests/support/p07_place.rs b/acceptance/tests/support/p07_place.rs
 new file mode 100644
-index 0000000..a588401
+index 0000000..5a8fdee
 --- /dev/null
 +++ b/acceptance/tests/support/p07_place.rs
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,123 @@
 +//! Places of a shape at a mesh for the Phase 7 tests: it comes through the air to a random spot of the mesh,
 +//! touches it, and is pushed on by a known length. So the test knows a way out of the mesh. The times of
 +//! contact are the oracle's; nothing here comes from the engine.
@@ -1095,12 +1269,14 @@ index 0000000..a588401
 +use crate::p06::shapes::{Form, Kind, Placed, SMALLEST, onto, shape_of};
 +
 +/// What a shape is thrown at.
-+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++#[derive(Clone, Copy, Debug, PartialEq)]
 +pub enum Aim {
 +    /// A random point of a random triangle.
 +    Face,
 +    /// A random point of an edge of it, which is where the edge rule has to say something.
 +    Edge,
++    /// This place of the mesh, as well as 5 cm to either side allows.
++    Place(V3),
 +}
 +
 +#[derive(Clone, Debug)]
@@ -1138,12 +1314,15 @@ index 0000000..a588401
 +    let (s, t) = (rng.unit(), rng.unit());
 +    let (s, t) = match aim {
 +        Aim::Edge => (s, 0.0),
-+        Aim::Face if s + t > 1.0 => (1.0 - s, 1.0 - t),
-+        Aim::Face => (s, t),
++        _ if s + t > 1.0 => (1.0 - s, 1.0 - t),
++        _ => (s, t),
 +    };
 +    let first = rng.int(0, 2) as usize;
 +    let [a, b, c] = [0, 1, 2].map(|k| tri.corners[(first + k) % 3]);
-+    let to = add(a, add(scale(sub(b, a), s), scale(sub(c, a), t)));
++    let to = match aim {
++        Aim::Place(at) => add(at, [0; 3].map(|_| rng.range(-0.05, 0.05))),
++        _ => add(a, add(scale(sub(b, a), s), scale(sub(c, a), t))),
++    };
 +    // Down on the face, or from the side.
 +    let lean = rng.range(0.0, 1.0) * f64::from(rng.int(0, 1) as i32);
 +    let way = unit(add(scale(tri.normal, -1.0), scale(rng.unit_vec(), lean)));
@@ -1187,7 +1366,8 @@ index 0000000..a588401
 +    })
 +}
 +
-+/// Draws until there is a place.
++/// Draws until there is a place. At the closed end of a steep valley about one draw in a hundred is of use, so a thousand
++/// draws were too few at 2 of 80,000 places.
 +pub fn thrown(
 +    rng: &mut Rng,
 +    ground: &Ground,
@@ -1195,7 +1375,7 @@ index 0000000..a588401
 +    sizes: (f64, f64),
 +    index: usize,
 +) -> Thrown {
-+    for _ in 0..1_000 {
++    for _ in 0..10_000 {
 +        if let Some(found) = throw(rng, ground, what, sizes, index) {
 +            return found;
 +        }

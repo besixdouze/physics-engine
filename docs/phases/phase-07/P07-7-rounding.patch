@@ -1,0 +1,59 @@
+P07-7-rounding.patch: two tests must not refuse a right engine for rounding (fix run of the Phase 7 plan, 2026-12-31).
+**OPTIONAL, NOT ONE OF THE SIX, AND NOT APPLIED. It makes one pass rule wider in two rare cases, and your order excluded
+that.** So it is a question to you (docs/phases/phase-07/NOTES.md); the recommendation is yes.
+
+WHAT IT CHANGES
+  acceptance/tests/p07_seams.rs      AT-07-06: the two points of a lying capsule must be 90% of its length apart. A capsule
+                                     whose axis is 0.2 micrometres long is shorter than what an f32 tells apart at its
+                                     place. Now the tolerance of a length is added. Seen with seed 810
+  acceptance/tests/p07_compound.rs   AT-07-03: where the axis of a round shape lies on a surface to the last bits, its
+                                     direction is made of rounding. Now the normal has to part the shapes by the least depth
+                                     there, and need not be the one that the oracle found. Seen with seeds 803 and 829
+
+WITHOUT IT right engines fail with 3 of 40 new seeds, and with none of the fixed ones. With it the three pass.
+
+HOW TO APPLY: after the six, before the lock. The counts stay: 131 files, 138 tests.
+
+diff --git a/acceptance/tests/p07_compound.rs b/acceptance/tests/p07_compound.rs
+index b927073..3fd1723 100644
+--- a/acceptance/tests/p07_compound.rs
++++ b/acceptance/tests/p07_compound.rs
+@@ -160,7 +160,15 @@ fn union_is_right(said: &Said, at: &[Placed], there: &Placed) -> Result<usize, S
+                 own.len()
+             ));
+         }
+-        let truth = truth(at, there);
++        let more = rounding(&[at, there]);
++        let mut truth = truth(at, there);
++        // The direction of the least depth of a round shape is that between the two cores. Where they are so near each other
++        // that the rounding of the two places turns it by more than the rule allows, it is not the only right one: the
++        // normal then has to part the shapes by the least depth, and no more.
++        if let Truth::Overlapping { depth, unique, .. } = &mut truth {
++            let cores = at.radius() + there.radius() - *depth;
++            *unique &= cores.abs() * LIMITS.normal > more;
++        }
+         let (distance, depth) = match &truth {
+             Truth::Apart(gap) => (*gap, None),
+             Truth::Overlapping { depth, normals, .. } => (0.0, Some((*depth, normals[0]))),
+@@ -173,7 +181,6 @@ fn union_is_right(said: &Said, at: &[Placed], there: &Placed) -> Result<usize, S
+             normal,
+             points,
+         };
+-        let more = rounding(&[at, there]);
+         judge(
+             (at, there),
+             &truth,
+diff --git a/acceptance/tests/p07_seams.rs b/acceptance/tests/p07_seams.rs
+index fe64374..34199e4 100644
+--- a/acceptance/tests/p07_seams.rs
++++ b/acceptance/tests/p07_seams.rs
+@@ -245,7 +245,8 @@ fn carries(
+         let rise = dot(sub(a, b), plane.n).abs();
+         if rise <= lies * long
+             && gap + rise < SPECULATIVE_MARGIN - plane.length
+-            && spread(contact) < COVER * long
++            // A capsule can be shorter than what an `f32` tells apart at its place.
++            && spread(contact) + plane.length < COVER * long
+         {
+             return Err(format!(
+                 "the points of a capsule of {long} m are {} apart",

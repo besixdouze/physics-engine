@@ -1,5 +1,5 @@
-P07-5-assets.patch: meshes as assets, in saves and in queries (Phase 7 plan run, 2026-12-30). The fifth of six patches.
-NONE IS APPLIED.
+P07-5-assets.patch: meshes as assets, in saves and in queries (Phase 7 plan run, 2026-12-30; its fix run, 2026-12-31). The
+fifth of six patches. NONE IS APPLIED.
 
 WHAT IT CHANGES (all new, in acceptance/tests/)
   p07_assets.rs    AT-07-04 (G7.4) and AT-07-05: ID and content hash, a mesh is no hull, one asset too many, hulls of more
@@ -7,14 +7,14 @@ WHAT IT CHANGES (all new, in acceptance/tests/)
   p07_state.rs     AT-07-09 (E4): a world with meshes after a rollback and after an image; images that cannot be
   p07_queries.rs   AT-07-08: rays and overlaps against meshes
 
-HOW TO APPLY, after the review: all six together (docs/phases/phase-07/PLAN.md 0.3).
+HOW TO APPLY: all six together (docs/phases/phase-07/PLAN.md 0.3).
 
 diff --git a/acceptance/tests/p07_assets.rs b/acceptance/tests/p07_assets.rs
 new file mode 100644
-index 0000000..85bbd66
+index 0000000..da49c15
 --- /dev/null
 +++ b/acceptance/tests/p07_assets.rs
-@@ -0,0 +1,642 @@
+@@ -0,0 +1,643 @@
 +//! AT-07-04 and AT-07-05 (gate item G7.4; `docs/spec/ACCEPTANCE.md`, Phase 7): a world names a mesh by its ID and the
 +//! hash of its content, and never holds the mesh in an image; and what is too many or too large is refused, and
 +//! changes nothing.
@@ -591,7 +591,8 @@ index 0000000..85bbd66
 +    .map(base::vec3);
 +    let mut list: Vec<[u32; 3]> = Vec::new();
 +    if list.try_reserve_exact(MOST + 1).is_err() {
-+        // `docs/spec/ACCEPTANCE.md`: a limit of the machine, and no pass.
++        // A limit of the machine. `cargo test` has no third result: the test passes, and this line is the only sign.
++        // The build run reads it on every machine (`docs/spec/ACCEPTANCE.md`, AT-07-05).
 +        println!("NOT RUN: the host gave no memory for the index list");
 +        return;
 +    }

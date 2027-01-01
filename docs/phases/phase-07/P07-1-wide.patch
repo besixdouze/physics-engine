@@ -1,6 +1,6 @@
 P07-1-wide.patch: AT-06-08, the test for finding M1 of the Phase 6 gate review, as D-064 (point 2) wants it (Phase 7
-plan run, 2026-12-30). The first of six patches. NONE IS APPLIED. It takes the place of
-docs/phases/phase-06/P06-wide.patch, which must not be applied any more.
+plan run, 2026-12-30; its fix run, 2026-12-31: only "decided in D-066" in the text). The first of six patches. NONE IS
+APPLIED. It takes the place of docs/phases/phase-06/P06-wide.patch, which must not be applied any more.
 
 WHAT IT CHANGES
   acceptance/tests/p06_wide.rs, acceptance/tests/support/p06_exact.rs (new)
@@ -13,7 +13,7 @@ WHAT IT CHANGES
 
 WHAT WAS RUN: docs/phases/phase-07/PLAN.md, section 15.
 
-HOW TO APPLY, after the review: all six together. The steps, and what the lock must print, are in PLAN.md 0.3.
+HOW TO APPLY: all six together. The steps, and what the lock must print, are in PLAN.md 0.3.
 
 diff --git a/acceptance/tests/p06_wide.rs b/acceptance/tests/p06_wide.rs
 new file mode 100644
@@ -1154,7 +1154,7 @@ index 0000000..65835e9
 +    }
 +}
 diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
-index 68cf569..ab36e00 100644
+index 68cf569..933b173 100644
 --- a/docs/spec/ACCEPTANCE.md
 +++ b/docs/spec/ACCEPTANCE.md
 @@ -1387,6 +1387,33 @@ review, F10)
@@ -1178,10 +1178,10 @@ index 68cf569..ab36e00 100644
 +  run fails the test (D-064).
 +- Tolerance: a distance is not too large by more than 1e-7 of itself (an `f32`), 2e-14 of the size of the pair
 +  (`f64`) and 1e-12 of the radii (`MATH.md` 6.3), and not too small by more than 1e-7 of itself and 1e-11 of the size,
-+  ten times what `MATH.md` 14 calls a touch (D-065, point 8 [PROPOSED]). "Touching" is right up to
++  ten times what `MATH.md` 14 calls a touch (D-065, point 8, decided in D-066). "Touching" is right up to
 +  2e-9 of the size (D-064). Reason: K31, false touches of up to 11 nm between shapes of 1 mm and 20 m, is a known
 +  limit; the largest share of the size seen in 12,000,000 pairs is 1e-9. Along a normal the shapes may overlap by 1e-3
-+  of the smaller one, or 4e-6 of the larger one if that is more (`MATH.md` 6.10) [PROPOSED].
++  of the smaller one, or 4e-6 of the larger one if that is more (`MATH.md` 6.10; decided in D-063).
 +- Catches: a search for the closest points that stops on rounding and says "apart"; one that says a distance which its
 +  own two points do not have; a cast that steps on with what such a search said.
 +- Negative check: N-oracle: the true distance times 1.003, a hit said 2e-5 of the motion too late, and normals that

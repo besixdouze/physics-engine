@@ -1,26 +1,29 @@
-P07-6-compound.patch: compounds, and the texts of all new tests (Phase 7 plan run, 2026-12-30). The last of six patches.
-NONE IS APPLIED.
+P07-6-compound.patch: compounds, and the texts of all new tests (Phase 7 plan run, 2026-12-30; its fix run, 2026-12-31).
+The last of six patches. NONE IS APPLIED.
 
 WHAT IT CHANGES
   acceptance/tests/p07_compound.rs (new)
       AT-07-03 (G7.3): the contacts of a compound are those of its shapes, its mass too, and no body meets itself
   docs/spec/ACCEPTANCE.md
       AT-07-01   another "Expected": six rules in place of "per-triangle results equal the convex oracle on that
-                 triangle", which no engine without bumps can keep (D-065, point 2). **Yours to decide**
+                 triangle", which no engine without bumps can keep (D-065, point 2, decided in D-066; rules 4 and 5 and
+                 the numbers of all: D-067)
       AT-07-02   one new line, "When: Phase 8" (D-064, point 4). Nothing else in it is touched
-      AT-07-05   the hull builder has no merge tolerance: the text says so, the test does not change
+      AT-07-03   at a mesh each shape is judged by all six rules (D-067)
+      AT-07-05   the hull builder has no merge tolerance: the text says so, the test does not change. And what a case that
+                 was NOT RUN looks like (D-067)
       AT-07-06 to AT-07-09   new
       section 6  names the new tests
 
-HOW TO APPLY, after the review: all six together (docs/phases/phase-07/PLAN.md 0.3). P07-1-wide.patch changes the same
-text above these places, so it must come first.
+HOW TO APPLY: all six together (docs/phases/phase-07/PLAN.md 0.3). P07-1-wide.patch changes the same text above these
+places, so it must come first.
 
 diff --git a/acceptance/tests/p07_compound.rs b/acceptance/tests/p07_compound.rs
 new file mode 100644
-index 0000000..ab69d06
+index 0000000..b927073
 --- /dev/null
 +++ b/acceptance/tests/p07_compound.rs
-@@ -0,0 +1,836 @@
+@@ -0,0 +1,862 @@
 +//! AT-07-03 (gate item G7.3; `docs/spec/ACCEPTANCE.md`, Phase 7): a body with 2 to 6 shapes. What touches it
 +//! touches its shapes, one by one; no shape of it touches another; and it falls and weighs as the sum of them.
 +//!
@@ -39,6 +42,7 @@ index 0000000..ab69d06
 +use p03::rigid;
 +use p03::rng::{Draw, Rng, seeds};
 +use p03::scenes as base;
++use p06::engine::vec3;
 +use p06::judge::{Answer, Limits, Touching, Truth, judge, truth};
 +use p06::on_all_processors;
 +use p06::shapes::*;
@@ -48,7 +52,9 @@ index 0000000..ab69d06
 +use p07::soup::{self, Soup};
 +use p07::world::{Child, body_of, contacts, mesh_body, on_the_mesh, seen_from};
 +use phys_collision::SPECULATIVE_MARGIN;
-+use phys_world::{BodyType, DebugContact, PhysError, ShapeHandle, ShapePair, World};
++use phys_world::{
++    BodyState, BodyType, DebugContact, PhysError, ShapeHandle, ShapePair, WakeMode, World,
++};
 +
 +/// AT-06-01's tolerances, for the same reasons.
 +const LIMITS: Limits = Limits {
@@ -534,21 +540,21 @@ index 0000000..ab69d06
 +        let mut id = 1;
 +        let mesh_type = [BodyType::Static, BodyType::Kinematic][index / 16 % 2];
 +        let mesh_first = rng.int(0, 1) == 0;
-+        let (shapes, mesh) = if mesh_first {
++        let ((compound, shapes), mesh) = if mesh_first {
 +            let mesh = mesh_body(&mut world, 99, &soup, mesh_type, (place, turn)).1;
 +            (
-+                body_of(&mut world, BodyType::Dynamic, &children, pose, &mut id).1,
++                body_of(&mut world, BodyType::Dynamic, &children, pose, &mut id),
 +                mesh,
 +            )
 +        } else {
-+            let own = body_of(&mut world, BodyType::Dynamic, &children, pose, &mut id).1;
++            let own = body_of(&mut world, BodyType::Dynamic, &children, pose, &mut id);
 +            (
 +                own,
 +                mesh_body(&mut world, 99, &soup, mesh_type, (place, turn)).1,
 +            )
 +        };
 +        let all = contacts(&world);
-+        let (mut judged, mut refused, mut bad) = (0, 0, Vec::new());
++        let (mut judged, mut refused, mut held, mut bad) = (0, 0, 0, Vec::new());
 +        for (k, (child, shape)) in children.iter().zip(&shapes).enumerate() {
 +            let at = child.placed(pose);
 +            let body = Body::new(&at);
@@ -558,13 +564,32 @@ index 0000000..ab69d06
 +            }
 +            let answer = on_the_mesh(&all, mesh, &ground, *shape, &at);
 +            let scene = on_mesh::Scene::new(&ground, &body, SPECULATIVE_MARGIN);
-+            let deep = k == thrown && by > 0.1 * body.thickness();
-+            let known = on_mesh::Known {
-+                way_out: (k == thrown && !deep && by <= 5e-3).then_some(by + 1e-5),
-+                deep,
-+            };
 +            judged += 1;
-+            if let Err(e) = on_mesh::judge(&scene, &body, &answer, &ON_A_MESH, known) {
++            let result = if k == thrown {
++                // Led out of the mesh by the contacts of this one shape: the whole body is moved, in the world.
++                let ask = |moved: &Placed| {
++                    let state = BodyState {
++                        position: vec3(v3_to_f32(add(pose.0, sub(moved.pos, at.pos)))),
++                        ..world.body_state(compound).expect("the compound is there")
++                    };
++                    world
++                        .set_body_state(compound, &state, WakeMode::Keep)
++                        .expect("a place near the mesh");
++                    let mut answer = on_the_mesh(&contacts(&world), mesh, &ground, *shape, moved);
++                    // As the other tests ask, with no margin.
++                    answer.retain(|c| c.gap() <= 0.0);
++                    answer
++                };
++                on_mesh::judge_pushed(&ground, &scene, (&at, by), &answer, &ON_A_MESH, ask)
++                    .map(|(_, led)| held += usize::from(led.held))
++            } else {
++                let known = on_mesh::Known {
++                    way_out: None,
++                    deep: false,
++                };
++                on_mesh::judge(&scene, &body, &answer, &ON_A_MESH, known).map(|_| ())
++            };
++            if let Err(e) = result {
 +                bad.push(format!(
 +                    "seed {seed:#x}, compound {index}, shape {k} of {}, a {:?}, the mesh made first: {mesh_first}: {e}",
 +                    children.len(),
@@ -572,21 +597,25 @@ index 0000000..ab69d06
 +                ));
 +            }
 +            if k == thrown && scene.meets().count() > 0 {
-+                let nothing = on_mesh::judge(&scene, &body, &[], &ON_A_MESH, known);
++                let nothing = |_: &Placed| Vec::new();
++                let model = (&at, by);
++                let judged =
++                    on_mesh::judge_pushed(&ground, &scene, model, &[], &ON_A_MESH, nothing);
 +                assert!(
-+                    nothing.is_err(),
++                    judged.is_err(),
 +                    "N-oracle: no contact, and shape {k} is in the mesh"
 +                );
 +                refused += 1;
 +            }
 +        }
-+        (judged, refused, bad)
++        (judged, refused, held, bad)
 +    });
 +    let judged: usize = found.iter().map(|f| f.0).sum();
 +    let refused: usize = found.iter().map(|f| f.1).sum();
-+    let bad: Vec<&String> = found.iter().flat_map(|f| &f.2).collect();
++    let held: usize = found.iter().map(|f| f.2).sum();
++    let bad: Vec<&String> = found.iter().flat_map(|f| &f.3).collect();
 +    println!(
-+        "AT-07-03, at a mesh: {} compounds, {judged} shapes judged, {refused} in the mesh",
++        "AT-07-03, at a mesh: {} compounds, {judged} shapes judged, {refused} in the mesh, {held} of them held",
 +        jobs.len()
 +    );
 +    assert!(
@@ -858,16 +887,17 @@ index 0000000..ab69d06
 +    }
 +}
 diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
-index 68cf569..ab36e00 100644
+index 933b173..71f8fdd 100644
 --- a/docs/spec/ACCEPTANCE.md
 +++ b/docs/spec/ACCEPTANCE.md
-@@ -1394,14 +1421,34 @@ review, F10)
+@@ -1421,14 +1421,57 @@ the gate review of Phase 6, M1; it goes in with the tests of Phase 7)
    Shapes: sphere, box, capsule, hull.
  - Step and platforms: no stepping; all four.
  - Ranges: 2 to 20,000 triangles; triangle size 0.05 to 5 m; shape sizes as AT-06-01.
 -- Expected: per-triangle results equal the convex oracle on that triangle.
 -- Tolerance: as AT-06-01. Reason: a triangle is a convex shape like the others.
-+- Expected: (changed in the Phase 7 plan run, D-065 [PROPOSED]; the first text was
++- Expected: (changed in the Phase 7 plan run, D-065, decided in D-066, and in its fix run,
++  D-067; the first text was
 +  "per-triangle results equal the convex oracle on that triangle". No engine that passes
 +  AT-07-02 can do that: the least way out of one triangle of a flat floor can be sideways,
 +  along an inner edge, and that is the bump which AT-07-02 forbids.) The convex oracle is
@@ -877,15 +907,37 @@ index 68cf569..ab36e00 100644
 +  2. where the shape is apart from all of them, the least gap is the distance;
 +  3. every point is on the shape and on the mesh, and its gap is the way between the two;
 +  4. the normal is that of a triangle at the point, or the whole surface around the point
-+     is behind the plane with that normal;
-+  5. moved out of all its contacts, the shape is clear of every triangle that it was in, or
-+     has less than a quarter of its depth left; asked and moved again, it is clear in the
-+     end. A shape that is in by less than a tenth of its thickness is moved once only;
++     is behind the plane with that normal; both to half a degree. A triangle is at a point if
++     it is within 0.01 mm of it. Where none is, no normal is right, and a direction that
++     points out of the back of the surface is right nowhere. The surface 0.1 mm along an edge
++     from the point counts as well: a contact along an edge has its points at the ends of the
++     edge, where another one can begin. Only a contact whose points lie on triangles with
++     different normals, at most one degree apart, may be off by that angle more (`MATH.md`
++     7.3, rule 6). And the way out of a contact that is not of a face does not carry the
++     centre of mass from the front of a triangle there to behind it (7.3, rule 3): more than
++     0.01 mm in front before, more than that and the tolerance of a length behind it after.
++     Asked of the triangles that are at every point of the contact, and not of a round shape
++     whose middle or axis is outside the triangle (D-067: nothing held this check);
++  5. moved out of all its contacts, the shape is clear of every triangle that it was in. If
++     it is not, one of the contacts alone, along its normal and by its depth, leads it out of
++     that triangle: then the way out of another one carried over the triangle what was beside
++     it. In that case it is asked and moved again, at most 10 times, and is clear in the end.
++     (The first text of this rule allowed "less than a quarter of its depth left" instead. A
++     stick in two sides of a valley has up to 88% left with every contact right, D-067.)
++     Contacts that push against each other are refused. This is for a shape that came in by
++     at most a tenth of its thickness. A deeper one is asked and moved at most 100 times and
++     is clear in the end, and nothing is said about one answer alone: it may have one contact
++     where several are right (D-067). If the contacts of a deep shape push against each
++     other, no way leads out of them; such a shape is *held*, and the test counts and prints
++     it (`MATH.md` 7.3, "What it does not do"). The count has no limit: over 40 seeds two
++     right engines held 14 and 13 shapes of 300,000, and the same engines with a fault in
++     this very place 15 and 14;
 +  6. the shape came in from the air on a way that the test knows, and no contact asks for
-+     more than three times that way back.
++     more than three times that way back. Asked only if the way is at most 5 mm and at most
++     a tenth of the thickness of the shape: farther in, another way out can be the best.
 +  Shapes that enter a triangle from behind are not drawn (AT-07-07 has them).
-+- Tolerance: as AT-06-01. Reason: a triangle is a convex shape like the others. One degree
-+  more for a normal where the contacts of several triangles are one (`MATH.md` 7.3).
++- Tolerance: as AT-06-01. Reason: a triangle is a convex shape like the others. Rules 4 to 6
++  have their own numbers and the reasons for them.
  - Catches: a mesh replaced by its bounding box or by a height field; missed triangles in
    the mesh's tree.
  - Negative check: N-oracle: a model that tests only the triangle nearest the shape's
@@ -898,7 +950,39 @@ index 68cf569..ab36e00 100644
  - Setup: a flat floor of triangles with seams in every direction; a box, a sphere and a
    capsule slide or roll over it.
  - Step and platforms: defaults; all four.
-@@ -1465,13 +1512,14 @@ of its own)
+@@ -1450,13 +1493,14 @@ the gate review of Phase 6, M1; it goes in with the tests of Phase 7)
+ - Negative check: N-mutation: turn the edge rule off.
+
+ **AT-07-03. Compounds** (G7.3)
+-- Setup: a body with 2 to 6 child shapes against every shape kind.
++- Setup: a body with 2 to 6 child shapes against every shape kind, and at a mesh.
+ - Step and platforms: no stepping for the contact part; defaults for a 300-tick drop; all
+   four.
+ - Ranges: children as AT-03-02; poses as AT-06-01.
+ - Expected: the contacts of the compound equal the union of its children's (oracle per
+-  child); mass properties as AT-03-02.
+-- Tolerance: as AT-06-01 and AT-03-02.
++  child); mass properties as AT-03-02. At a mesh the contacts of each child keep the six
++  rules of AT-07-01, all of them (D-067, finding F16 of the test review).
++- Tolerance: as AT-06-01 and AT-03-02; at a mesh as AT-07-01.
+ - Catches: a compound collided as its convex hull or bounding box; a child left out.
+ - Negative check: N-oracle: the convex hull of the children in place of the compound must
+   be rejected (an L-shaped compound has an empty corner).
+@@ -1483,8 +1527,11 @@ of its own)
+   left wasm32 out because of that size. That was not a platform reason: wasm32 can
+   address 4 GiB (INFERENCE; whether the CI's wasm host grants 201 MB is UNVERIFIED). If
+   a host refuses the allocation, the test prints "NOT RUN: the host gave no memory for
+-  the index list" for that one case, the summary counts it as not run, and it is not a
+-  pass. That would be a limit of the CI host, and it is reported as one.
++  the index list" for that one case **and passes**: `cargo test` has no third result, and a
++  failure would say that the engine is wrong. So a green line alone is no evidence for this
++  case. The run that builds Phase 7 reads the output on every machine, names in its NOTES.md
++  those on which the case ran and those on which it printed NOT RUN, and counts only the
++  first (D-067, finding F12 of the test review).
+ - Ranges: asset capacity 1 to 64; hulls of 4 to 64 points; point sets of 65 to 256 points
+   that are all corners of their hull (points on a sphere); 3 seeds.
+   **Which points** (fix run 2, N9; unreviewed (fix run 2)): on a sphere of radius 0.5 m,
+@@ -1492,13 +1539,14 @@ of its own)
    the centre, to one already kept. Every point is then at least `R (1 - cos 0.15)` =
    5.6 mm outside the hull of all the others, because the others lie beyond the cap around
    it (DERIVED; check script S: 5.62 mm for 64, 65, 128 and 256 points, 3 seeds, at most
@@ -912,7 +996,7 @@ index 68cf569..ab36e00 100644
 +  1,055 draws). The 64-point set that must be accepted is drawn the same way. The hull
 +  builder of Phase 3 merges no corners: which side of a face a point is on is decided
 +  exactly (`exact.rs`), and every point where faces of three or more planes meet is a
-+  corner. Phase 7 keeps that rule (D-065 [PROPOSED]). So the 5.6 mm are more than the test
++  corner. Phase 7 keeps that rule (D-065, decided in D-066). So the 5.6 mm are more than the test
 +  needs. They stay, so that it also holds for a builder with a tolerance: with no spacing
 +  rule a point of 256 random ones lay 0.28 mm or less outside the hull of the others
 +  (script S), and a builder with a tolerance of a millimetre could keep fewer than 65
@@ -920,7 +1004,7 @@ index 68cf569..ab36e00 100644
  - Expected: registering one asset past the asset capacity returns `CapacityExceeded` with
    the kind and the number needed and changes nothing: the number of assets in use and the
    hash of every registered ID are the same. After `reserve` with that number the same
-@@ -1485,6 +1533,99 @@ of its own)
+@@ -1512,6 +1560,121 @@ of its own)
  - Negative check: N-mutation: keep the first 64 points of a hull instead of refusing. The
    65-point case must fail.
 
@@ -932,19 +1016,32 @@ index 68cf569..ab36e00 100644
 +  was turned and moved before its corners were rounded to `f32`. (b) Folds of 2, 5, 10, 30
 +  and 70 degrees as ridges and as valleys, stairs, a room with a door, a closed block, hills
 +  with about 5 degrees between neighbours, and a small floor that ends in the air. Shapes:
-+  sphere, box, capsule, hull, also as needles and plates.
++  sphere, box, capsule, hull, also as needles and plates. (c) The end of a valley (D-067,
++  finding F2 of the test review): valleys of 10, 30 and 60 degrees that end at an open
++  border, and of 30 and 60 degrees that end at a wall across them. Shapes: spheres of 2 to
++  50 cm, capsules, and boxes that are 5 to 50 mm thin.
 +- Step and platforms: no stepping; all four.
 +- Ranges: triangle size 0.05, 0.5 and 5 m. (a) Shapes of 2 cm to 1 m, moved along paths in
 +  steps of 0.01 mm to 30 cm in any direction, in one case of two on the seam to the last
 +  bits: resting to 1 micrometre, up to 10 mm deep, up to 21 mm above. (b) Shapes as AT-06-01 up
 +  to 2 m, thrown at a random place of an edge, from above or from the side, and pushed in by
-+  up to half their size.
++  up to half their size; seed 504 is a fourth fixed seed of it (D-067). (c) Triangles of 2 m
++  and 0.25 m; for each seed 400 places of each kind of shape at each end and size, put within
++  0.5 m of the end in any pose, also where no fall could bring them: a game can make a body
++  there. Every second box comes through the air instead and is pushed in by at most 5 mm. How
++  many places: the two engines of the plan, as they were before the rules of `MATH.md` 7.3
++  were repaired, were wrong there 636 and 773 times on the three fixed seeds; of the boxes
++  alone 3 and 2 times, and those set the number.
 +- Expected: (a) one contact, as one large flat box would give: the normal is the floor's; the
 +  gap is that of the plane; every point is on the floor and on the shape; the points cover at
 +  least 90% of the best four of the true polygon (AT-06-02) and of those of the engine's own
 +  contact with one box. After a step of at most 1 mm at least 95% of the points have a name
 +  and a `child` that were there before it. On a floor that is one plane the `child` is one
 +  number for a whole path, and no point is named by a seam. (b) The six rules of AT-07-01.
++  (c) The same; a shape that was put there is judged as a deep one. The net of `MATH.md` 7.3
++  (rule 7) answers never: `LimitHits::fallback` stays as it is. The known limit at the open
++  end (7.3, "What it does not do": a thin box within a millimetre of it gets a deeper contact
++  than it needs, against rule 6) is counted and printed, and is at most 1 place in 1,000.
 +  Everywhere: no two contacts of a pair have the same `child`, and no two points of a contact
 +  the same name (`MATH.md` 7.3).
 +- Tolerance: (a) derived from the rounding of the corners. A corner is off its plane by at
@@ -956,21 +1053,30 @@ index 68cf569..ab36e00 100644
 +  (b) As AT-07-01.
 +- Catches: the normal of an inner edge on a flat floor; a contact at a real ridge, corner,
 +  stair or border that the edge rule takes away, so that a body falls in; points that lie on
-+  one triangle only, so that a crate rocks; names that change on every seam.
-+- Negative check: N-oracle: a model with no edge rule must be refused on the flat floors and
-+  at every bend; one that lets only the normals of faces through must be refused at every
-+  bend of 5 degrees or more, at stairs, blocks and borders. N-mutation: the edge rule off, and
-+  an edge rule that takes contacts away at a real ridge.
++  one triangle only, so that a crate rocks; names that change on every seam; a ball or a
++  capsule at the end of a valley that is pushed along a normal which no surface has there, or
++  that stays in by the part of it that bulges over the border.
++- Negative check: N-oracle: a model with no edge rule must be refused on the flat floors, at
++  every bend and at every end of a valley; one that lets only the normals of faces through
++  must be refused at every bend of 5 degrees or more, at stairs, blocks and borders.
++  N-mutation: the edge rule off, and an edge rule that takes contacts away at a real ridge.
 +
-+**AT-07-07. Bad meshes** (found missing; D-065 [PROPOSED])
++**AT-07-07. Bad meshes** (found missing; D-065, decided in D-066; the pieces and the thin
++triangles: D-067)
 +- Setup: floors, hills, stairs, rooms and blocks that are damaged on purpose: triangles with no
 +  area, the same triangle twice, both sides of one triangle, a third triangle on an edge, a
 +  triangle turned over, a hole, and every triangle turned over; and lists that no mesh can be.
++  Levels of two pieces: a closed crate with a smaller one in it, and a crate over an open
++  floor, with the crates the right way round and inside out.
 +- Step and platforms: no stepping; all four.
 +- Ranges: 60 meshes for each seed, each with every damage alone and with all of them; the lists
-+  in any order, with vertices shared or not.
++  in any order, with vertices shared or not. Triangles 1 cm long, 15 to 30 m from the origin,
++  with 0.3 to 0.85 and with 1.2 to 3 times the least height that has a normal (2^-22 of the
++  largest coordinate, `MATH.md` 7.1): about 2 to 20 micrometres.
 +- Expected: `mesh_report` counts each fault and names the first triangle of the host's list that
-+  has it; the test counts them by the definitions of `docs/phases/phase-07/PLAN.md` 4.2. The
++  has it; the test counts them by the definitions of `docs/phases/phase-07/PLAN.md` 4.2.
++  `inside_out` counts closed pieces, whatever else is in the mesh. One triangle that is turned
++  over is told as turned and as open, and not as loose. The
 +  contacts do not depend on the order of the lists, bit for bit, nor on triangles with no area
 +  or that are there twice. Refused, with the world unchanged: no triangle, an index that is no
 +  vertex, a number that is not finite, no triangle with an area. A sheet holds a shape only
@@ -984,7 +1090,7 @@ index 68cf569..ab36e00 100644
 +  mesh without a triangle that a contact names gives another answer. N-mutation: a wrong
 +  winding that no report tells.
 +
-+**AT-07-08. Rays and overlaps against meshes** (found missing; D-065 [PROPOSED])
++**AT-07-08. Rays and overlaps against meshes** (found missing; D-065, decided in D-066)
 +- Setup: a world with one mesh on a moving body and three boxes beside it.
 +- Step and platforms: the poses come from a few ticks; all four.
 +- Ranges: 20 meshes for each seed of 1 to 40 squares of 0.05 to 5 m a side, 400 rays each, a
@@ -1002,7 +1108,7 @@ index 68cf569..ab36e00 100644
 +- Negative check: N-oracle: the box of the mesh, the mesh without the triangle that was hit, and
 +  the front sides alone (for volumes) must be refused.
 +
-+**AT-07-09. Saves with a mesh** (E4 and G7.4; found missing; D-065 [PROPOSED])
++**AT-07-09. Saves with a mesh** (E4 and G7.4; found missing; D-065, decided in D-066)
 +- Setup: a world with meshes on static and kinematic bodies and shapes that move past them.
 +- Step and platforms: 60 Hz; all four.
 +- Ranges: 8 scenes for each seed; the save at any of the first 40 ticks; 60 ticks more, twice.
@@ -1020,12 +1126,12 @@ index 68cf569..ab36e00 100644
  ### Phase 8. Solver, friction, bouncing
 
  Gate G8.1 (choose the solver from prototypes) is in section 4.
-@@ -3032,6 +3173,8 @@ AT-03-06, AT-03-12, AT-03-13, AT-05-03, AT-06-06, the tipping case of AT-08-03,
+@@ -3059,6 +3222,8 @@ AT-03-06, AT-03-12, AT-03-13, AT-05-03, AT-06-06, the tipping case of AT-08-03,
  AT-08-16, AT-09-06 as a named test, AT-14-07, and the tree-rebuild part of AT-04-02.
  Added in the fix run (unreviewed): AT-07-05 and AT-12-06 (review finding R20), AT-13-09
  (R16), AT-10-08 and AT-10-09 (R3).
 +Added in Phase 6 and in the Phase 7 plan run: AT-06-07 and AT-06-08; AT-07-07, AT-07-08 and
-+AT-07-09 (D-065 [PROPOSED]).
++AT-07-09 (D-065, decided in D-066).
  Each says "found missing" where it is defined. None has a gate number of its own. If you
  want them enforced by the gate, they need roadmap lines (a locked file).
 

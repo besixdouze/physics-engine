@@ -1,20 +1,21 @@
-P07-4-contacts.patch: the contacts of a shape with a mesh (Phase 7 plan run, 2026-12-30). The fourth of six patches. NONE
-IS APPLIED.
+P07-4-contacts.patch: the contacts of a shape with a mesh (Phase 7 plan run, 2026-12-30; its fix run, 2026-12-31). The
+fourth of six patches. NONE IS APPLIED.
 
 WHAT IT CHANGES (all new, in acceptance/tests/)
   p07_mesh.rs       AT-07-01 (G7.1): every kind of shape on every kind of mesh, against the oracle
   p07_seams.rs      AT-07-06 (G7.2, the contacts only; D-064, point 4): flat seams are one floor, and at ridges, valleys,
-                    stairs, corners and borders the contact that is needed is there
-  p07_bad_mesh.rs   AT-07-07: what is wrong with a mesh is told, and what no mesh can be is refused
+                    stairs, corners and borders the contact that is needed is there; new: the end of a valley (D-067)
+  p07_bad_mesh.rs   AT-07-07: what is wrong with a mesh is told, and what no mesh can be is refused; new: each piece and
+                    each fault once (D-067)
 
-HOW TO APPLY, after the review: all six together (docs/phases/phase-07/PLAN.md 0.3).
+HOW TO APPLY: all six together (docs/phases/phase-07/PLAN.md 0.3).
 
 diff --git a/acceptance/tests/p07_mesh.rs b/acceptance/tests/p07_mesh.rs
 new file mode 100644
-index 0000000..7c75e90
+index 0000000..2778d90
 --- /dev/null
 +++ b/acceptance/tests/p07_mesh.rs
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,205 @@
 +//! AT-07-01 (gate item G7.1; `docs/spec/ACCEPTANCE.md`, Phase 7): the contacts of every kind of shape with
 +//! meshes of 2 to 20,000 triangles against an oracle that looks at every triangle.
 +//!
@@ -120,7 +121,8 @@ index 0000000..7c75e90
 +    pairs: usize,
 +    meets: usize,
 +    most: usize,
-+    stuck: usize,
++    /// Deep shapes whose contacts push against each other (rule 5).
++    held: usize,
 +    /// The most rounds that a shape deep in the mesh needed until it was out.
 +    rounds: usize,
 +    contacts: usize,
@@ -160,11 +162,11 @@ index 0000000..7c75e90
 +            tally.contacts += answer.len();
 +            let ask = |at: &Placed| desk.ask(&mesh, &ground, &solids, at, 0.0);
 +            match judge_pushed(&ground, &scene, (&placed, by), &answer, &LIMITS, ask) {
-+                Ok((seen, rounds)) => {
++                Ok((seen, led)) => {
 +                    tally.meets += usize::from(seen.meets > 0);
 +                    tally.most = tally.most.max(seen.near);
-+                    tally.stuck += usize::from(seen.stuck);
-+                    tally.rounds = tally.rounds.max(rounds);
++                    tally.held += usize::from(led.held);
++                    tally.rounds = tally.rounds.max(led.rounds);
 +                }
 +                Err(wrong) => bad.push(format!(
 +                    "seed {seed:#x}, {kind_of_level:?} {index} ({} triangles), {kind:?}, place {number}, pushed \
@@ -191,7 +193,7 @@ index 0000000..7c75e90
 +            t.pairs += one.pairs;
 +            t.meets += one.meets;
 +            t.most = t.most.max(one.most);
-+            t.stuck += one.stuck;
++            t.held += one.held;
 +            t.rounds = t.rounds.max(one.rounds);
 +            t.contacts += one.contacts;
 +            t.nearest_refused += one.nearest_refused;
@@ -221,10 +223,10 @@ index 0000000..7c75e90
 +}
 diff --git a/acceptance/tests/p07_seams.rs b/acceptance/tests/p07_seams.rs
 new file mode 100644
-index 0000000..44f1125
+index 0000000..fe64374
 --- /dev/null
 +++ b/acceptance/tests/p07_seams.rs
-@@ -0,0 +1,674 @@
+@@ -0,0 +1,902 @@
 +//! AT-07-06 (gate items G7.2, the contacts only, and G7.1; `docs/spec/ACCEPTANCE.md`, Phase 7): contacts at the
 +//! seams between triangles. A floor of many triangles is one floor, and at a real ridge, valley, stair, corner
 +//! or border the contact that a body needs is there.
@@ -245,7 +247,9 @@ index 0000000..44f1125
 +use p06::shapes::*;
 +use p07::engine::{Desk, Found, Solids, asset, on_a_box};
 +use p07::ground::{Body, Ground};
-+use p07::judge::{Limits, Scene, every_triangle, faces_only, judge_pushed};
++use p07::judge::{
++    Known, Limits, ROUNDS_DEEP, Scene, every_triangle, faces_only, judge, judge_pushed, led_out,
++};
 +use p07::place::{Aim, Thrown, thrown};
 +use p07::soup::{self, Soup};
 +use phys_collision::SPECULATIVE_MARGIN;
@@ -783,7 +787,8 @@ index 0000000..44f1125
 +    places: usize,
 +    touching: usize,
 +    meets: usize,
-+    stuck: usize,
++    /// Deep shapes whose contacts push against each other (rule 5 of AT-07-01).
++    held: usize,
 +    rounds: usize,
 +    contacts: usize,
 +    /// Places at which the models are refused.
@@ -793,10 +798,15 @@ index 0000000..44f1125
 +
 +const THROWS: usize = 32;
 +
++/// A fourth seed of this test, beside the three of every test. An engine whose way out may carry the centre of mass
++/// behind another triangle passes the three, and here a stick of 1 m by 2 cm by 2 cm at the end of a hollow refuses it
++/// (D-067).
++const ONE_MORE: u64 = 504;
++
 +#[test]
 +fn at_07_06_a_needed_contact_is_there() {
 +    let mut jobs = Vec::new();
-+    for seed in seeds() {
++    for seed in std::iter::once(ONE_MORE).chain(seeds()) {
 +        for (b, bend) in BENDS.into_iter().enumerate() {
 +            for (s, side) in SIDES.into_iter().enumerate() {
 +                jobs.extend(KINDS.iter().map(|kind| (seed, (b, bend), (s, side), *kind)));
@@ -838,10 +848,10 @@ index 0000000..44f1125
 +            met.contacts += answer.len();
 +            let ask = |at: &Placed| desk.ask(&mesh, &ground, &solids, at, 0.0);
 +            match judge_pushed(&ground, &scene, (&placed, by), &answer, &LIMITS, ask) {
-+                Ok((seen, rounds)) => {
++                Ok((seen, led)) => {
 +                    met.meets += usize::from(seen.meets > 0);
-+                    met.stuck += usize::from(seen.stuck);
-+                    met.rounds = met.rounds.max(rounds);
++                    met.held += usize::from(led.held);
++                    met.rounds = met.rounds.max(led.rounds);
 +                }
 +                Err(wrong) => bad.push(format!(
 +                    "seed {seed:#x}, {bend:?}, triangles of {side} m, {kind:?}, throw {number}, pushed {by} along {way:?}, size \
@@ -870,7 +880,7 @@ index 0000000..44f1125
 +            t.places += one.places;
 +            t.touching += one.touching;
 +            t.meets += one.meets;
-+            t.stuck += one.stuck;
++            t.held += one.held;
 +            t.rounds = t.rounds.max(one.rounds);
 +            t.contacts += one.contacts;
 +            t.no_rule += one.no_rule;
@@ -899,12 +909,232 @@ index 0000000..44f1125
 +        bad[0]
 +    );
 +}
++
++// ---------------------------------------------------------------- where a valley ends
++
++/// By how many degrees each side of the valley rises, and whether a wall closes its end.
++const ENDS: [(f64, bool); 5] = [
++    (10.0, false),
++    (30.0, false),
++    (30.0, true),
++    (60.0, false),
++    (60.0, true),
++];
++/// The sides of the triangles: larger than every shape here, and smaller than most.
++const END_SIDES: [f64; 2] = [2.0, 0.25];
++
++/// What is put at the end of the valley.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Guest {
++    Ball,
++    Capsule,
++    /// A box that is 1 to 10 cm thin two ways or one.
++    Thin,
++}
++
++const GUESTS: [Guest; 3] = [Guest::Ball, Guest::Capsule, Guest::Thin];
++
++/// Places of each guest at each mesh, for each seed. The two engines of the Phase 7 plan, as they were before their rules
++/// were repaired (D-067), were wrong on the three fixed seeds, 12,000 places for each guest, at 478 and 565 balls, 155 and
++/// 206 capsules, and 3 and 2 thin boxes. Balls and capsules would need 30 places to be caught on every seed (20 are then
++/// expected); the boxes set the number.
++const VISITS: usize = 400;
++
++fn guest(rng: &mut Rng, guest: Guest) -> Shape {
++    match guest {
++        Guest::Ball => Shape::sphere(rng.log_range(0.02, 0.5)),
++        Guest::Capsule => Shape::capsule(rng.log_range(0.02, 0.6), rng.log_range(0.01, 0.2)),
++        Guest::Thin => {
++            let thin = rng.log_range(0.005, 0.05);
++            let wide = if rng.int(0, 1) == 0 {
++                thin
++            } else {
++                rng.log_range(0.005, 0.3)
++            };
++            Shape::cuboid([rng.log_range(0.05, 0.6), thin, wide])
++        }
++    }
++}
++
++#[derive(Clone, Copy, Debug, Default)]
++struct Visited {
++    places: usize,
++    touching: usize,
++    held: usize,
++    rounds: usize,
++    /// How often an engine's net answered (`docs/spec/MATH.md` 7.3, rule 7).
++    net: u64,
++    /// Refused by rule 6 at the very end of the line, where it is open: a known limit (below).
++    limit: usize,
++    no_rule: usize,
++}
++
++/// How far the deepest point of the answer is from a place.
++fn deepest_from(answer: &[Found], place: V3) -> f64 {
++    let points = answer.iter().flat_map(|c| &c.points);
++    points
++        .min_by(|a, b| a.separation.total_cmp(&b.separation))
++        .map_or(f64::INFINITY, |p| norm(sub(p.on_mesh, place)))
++}
++
++// The known limit (`docs/spec/MATH.md` 7.3, "What it does not do"): a thin box is a little in one side, within a millimetre
++// of the open end of the line. Its short way out rises into the other side, 7.2 does not permit it, and the next one
++// answers, up to a centimetre deep. It is counted and printed, and may be 1 in 1,000 places. (Both engines of the plan: 1
++// in 480,000.)
++//
++// Catches: a round shape that is behind one side of the valley and in the other, with the end of the line as its nearest
++// place: it is pushed along a normal that no surface has there, or stays in by the part of it that bulges over the border;
++// a stick that reaches over the open border and stays in the side that it is deeper in there.
++// Negative check (N-oracle): the model without an edge rule is refused.
++#[test]
++fn at_07_06_the_end_of_a_valley() {
++    let mut jobs = Vec::new();
++    for seed in seeds() {
++        for (e, end) in ENDS.into_iter().enumerate() {
++            for (s, side) in END_SIDES.into_iter().enumerate() {
++                jobs.extend(GUESTS.map(|who| (seed, (e, end), (s, side), who)));
++            }
++        }
++    }
++    let found = on_all_processors(jobs.len(), |k| {
++        let (seed, (e, (degrees, wall)), (s, side), who) = jobs[k];
++        let mut rng = Rng::new(
++            seed,
++            0x0726 << 16 | (e as u64) << 8 | (s as u64) << 4 | who as u64,
++        );
++        // Each side is 2 m wide and 4 m long.
++        let squares = ((2.0 / side) as i32, (4.0 / side) as i32);
++        let rise = -degrees * PI / 180.0;
++        let soup = if wall {
++            soup::closed_valley(&mut rng, squares, side, rise)
++        } else {
++            soup::fold(&mut rng, squares, side, rise)
++        };
++        let mesh = asset(&soup);
++        let ground = Ground::new(&soup, scale(rng.unit_vec(), 4.0), rng.quat());
++        let end = [0.0, 0.0, -2.0];
++        let mut desk = Desk::new();
++        let mut seen = Visited::default();
++        let mut bad = Vec::new();
++        for number in 0..VISITS {
++            // One thin box in two comes through the air, and a way out of a few millimetres is known. Everything else is
++            // put anywhere around the end, also where no fall could bring it: a shape can be made there.
++            let air = (who == Guest::Thin && number % 2 == 1).then(|| {
++                let aim = (Kind::Box, Aim::Place(ground.to_world(end)));
++                thrown(&mut rng, &ground, aim, (SMALLEST, 1.0), 2)
++            });
++            let (placed, by) = match air {
++                Some(Thrown { placed, by, .. }) => (placed, Some(by)),
++                None => {
++                    let shape = guest(&mut rng, who);
++                    let beside = [
++                        rng.range(-0.4, 0.4),
++                        rng.range(-0.15, 0.5),
++                        rng.range(-0.5, 0.5),
++                    ];
++                    let at = ground.to_world(add(end, beside));
++                    (Placed::new(shape, at, rng.quat()), None)
++                }
++            };
++            let body = Body::new(&placed);
++            let scene = Scene::new(&ground, &body, SPECULATIVE_MARGIN);
++            let solids = Solids::of(&placed);
++            let net = desk.hits.fallback;
++            let answer = desk.ask(&mesh, &ground, &solids, &placed, SPECULATIVE_MARGIN);
++            seen.net += desk.hits.fallback - net;
++            seen.places += 1;
++            seen.touching += usize::from(!answer.is_empty());
++            let rules = |answer: &[Found], ask: &mut dyn FnMut(&Placed) -> Vec<Found>| {
++                if let Some(by) = by {
++                    return judge_pushed(&ground, &scene, (&placed, by), answer, &LIMITS, ask)
++                        .map(|(_, led)| led);
++                }
++                let known = Known {
++                    way_out: None,
++                    deep: true,
++                };
++                judge(&scene, &body, answer, &LIMITS, known)?;
++                led_out(&ground, &placed, &LIMITS, ROUNDS_DEEP, ask)
++            };
++            let mut ask = |at: &Placed| desk.ask(&mesh, &ground, &solids, at, 0.0);
++            match rules(&answer, &mut ask) {
++                Ok(led) => {
++                    seen.held += usize::from(led.held);
++                    seen.rounds = seen.rounds.max(led.rounds);
++                }
++                Err(wrong)
++                    if !wall
++                        && wrong.starts_with("rule 6")
++                        && deepest_from(&answer, ground.to_world(end)) <= 1.0e-3 =>
++                {
++                    seen.limit += 1;
++                }
++                Err(wrong) => bad.push(format!(
++                    "seed {seed:#x}, a valley of {degrees} degrees, a wall: {wall}, triangles of {side} m, {who:?} {number}, \
++                     size {:?}, from the air: {by:?}, its deepest point {} m from the end of the line: {wrong}",
++                    placed.shape.size,
++                    deepest_from(&answer, ground.to_world(end))
++                )),
++            }
++            let mut model = |at: &Placed| {
++                let body = Body::new(at);
++                every_triangle(&Scene::new(&ground, &body, 0.0), &body)
++            };
++            seen.no_rule += usize::from(rules(&every_triangle(&scene, &body), &mut model).is_err());
++        }
++        (seen, bad)
++    });
++    let mut counts = Vec::new();
++    for (e, end) in ENDS.into_iter().enumerate() {
++        for who in GUESTS {
++            let mut t = Visited::default();
++            let mut wrong = 0;
++            for (_, (one, bad)) in jobs
++                .iter()
++                .zip(&found)
++                .filter(|(j, _)| j.1.0 == e && j.3 == who)
++            {
++                t.places += one.places;
++                t.touching += one.touching;
++                t.held += one.held;
++                t.rounds = t.rounds.max(one.rounds);
++                t.net += one.net;
++                t.limit += one.limit;
++                t.no_rule += one.no_rule;
++                wrong += bad.len();
++            }
++            println!("AT-07-06, the end of a valley {end:?}, {who:?}: {t:?}, wrong {wrong}");
++            let of = format!("{end:?}, {who:?}: {t:?}");
++            if t.no_rule * 20 <= t.touching || t.touching * 20 <= t.places {
++                counts.push(format!("no edge rule passes, or nothing touches: {of}"));
++            }
++            // Rule 4 of 7.3 gives every triangle that the shape is in its deepest place, so nothing is left for the net.
++            if t.net > 0 {
++                counts.push(format!("the net had to answer: {of}"));
++            }
++            if t.limit * 1000 > t.places {
++                counts.push(format!("the known limit at the rim is no rare one: {of}"));
++            }
++        }
++    }
++    let bad: Vec<&String> = found.iter().flat_map(|(_, bad)| bad).collect();
++    for one in bad.iter().take(12) {
++        println!("{one}");
++    }
++    assert!(
++        bad.is_empty(),
++        "{} contacts are wrong; the first: {}",
++        bad.len(),
++        bad[0]
++    );
++    assert!(counts.is_empty(), "{counts:?}");
++}
 diff --git a/acceptance/tests/p07_bad_mesh.rs b/acceptance/tests/p07_bad_mesh.rs
 new file mode 100644
-index 0000000..27d790f
+index 0000000..f996f4c
 --- /dev/null
 +++ b/acceptance/tests/p07_bad_mesh.rs
-@@ -0,0 +1,764 @@
+@@ -0,0 +1,944 @@
 +//! AT-07-07 (`docs/spec/ACCEPTANCE.md`, Phase 7): real game meshes. What is wrong with a mesh is refused, or left out,
 +//! or taken as it is, and each time the developer is told; and the order of the lists changes nothing.
 +
@@ -1013,11 +1243,15 @@ index 0000000..27d790f
 +    let (mut open, mut crowded, mut turned) =
 +        (Count::default(), Count::default(), Count::default());
 +    let mut open_sides: Vec<(usize, usize)> = Vec::new();
++    let mut neighbours: Vec<[usize; 2]> = Vec::new();
 +    for group in sides.values() {
 +        let mut joined = vec![false; group.len()];
 +        match group.as_slice() {
 +            [_] => {}
-+            [a, b] if a.2 != b.2 => joined = vec![true; 2],
++            [a, b] if a.2 != b.2 => {
++                joined = vec![true; 2];
++                neighbours.push([a.0, b.0]);
++            }
 +            [a, b] => [a, b].iter().for_each(|s| turned.add(kept[s.0].0)),
 +            _ => {
 +                group.iter().for_each(|s| crowded.add(kept[s.0].0));
@@ -1065,6 +1299,7 @@ index 0000000..27d790f
 +                    let (this, next) = (around[k].1, around[(k + 1) % around.len()].1);
 +                    if group[this].2 && !group[next].2 {
 +                        (joined[this], joined[next]) = (true, true);
++                        neighbours.push([group[this].0, group[next].0]);
 +                    }
 +                }
 +            }
@@ -1077,13 +1312,16 @@ index 0000000..27d790f
 +        }
 +    }
 +    let mut loose = Count::default();
-+    for (own, k) in open_sides {
++    for &(own, k) in &open_sides {
 +        let c = kept[own].2;
++        let ends = [kept[own].1[k], kept[own].1[(k + 1) % 3]];
 +        let middle = scale(add(c[k], c[(k + 1) % 3]), 0.5);
 +        let mut near = f64::INFINITY;
-+        for (other, (_, _, c)) in kept.iter().enumerate() {
++        for (other, (_, keys, c)) in kept.iter().enumerate() {
 +            let ball = norm(sub(c[1], c[0])).max(norm(sub(c[2], c[0])));
-+            if other == own || norm(sub(c[0], middle)) > ball + 0.01 {
++            // One with both ends has the same edge. That is told as crowded or as turned, and there is no gap to close.
++            let same_edge = ends.iter().all(|end| keys.contains(end));
++            if other == own || same_edge || norm(sub(c[0], middle)) > ball + 0.01 {
 +                continue;
 +            }
 +            let flat = p07::ground::Flat {
@@ -1099,13 +1337,39 @@ index 0000000..27d790f
 +            loose.add(kept[own].0);
 +        }
 +    }
-+    let volume: f64 = kept
-+        .iter()
-+        .map(|(_, _, c)| {
-+            let [a, b, c] = c.map(|p| sub(p, kept[0].2[0]));
-+            dot(a, cross(b, c))
-+        })
-+        .sum();
++    // The pieces: triangles that hang together over neighbours. Each gets the lowest number of one of them.
++    let mut piece: Vec<usize> = (0..kept.len()).collect();
++    fn of(piece: &[usize], mut t: usize) -> usize {
++        while piece[t] != t {
++            t = piece[t];
++        }
++        t
++    }
++    for two in neighbours {
++        let [a, b] = two.map(|t| of(&piece, t));
++        piece[a.max(b)] = a.min(b);
++    }
++    let mut inside_out = Count::default();
++    for start in (0..kept.len()).filter(|t| piece[*t] == *t) {
++        let own = |t: usize| of(&piece, t) == start;
++        if open_sides.iter().any(|(t, _)| own(*t)) {
++            continue;
++        }
++        let (mut volume, mut all) = (0.0, 0.0);
++        for (_, (_, _, c)) in kept.iter().enumerate().filter(|(t, _)| own(*t)) {
++            let [a, b, c] = c.map(|p| sub(p, kept[start].2[0]));
++            volume += dot(a, cross(b, c));
++            all += dot(a, cross(b, c)).abs();
++        }
++        // A leaf of two sheets back to back is closed and has no volume: the sign of its rounding says nothing.
++        if (-1e-8 * all..-1e-10 * all).contains(&volume) {
++            return None;
++        }
++        if volume < -1e-9 * all {
++            // `kept` is in the order of the host's list, so this is the lowest number of the piece.
++            inside_out.add(kept[start].0);
++        }
++    }
 +    Some(MeshReport {
 +        triangles: kept.len() as u32,
 +        no_area: no_area.finding(),
@@ -1114,7 +1378,7 @@ index 0000000..27d790f
 +        loose_edges: loose.finding(),
 +        crowded_edges: crowded.finding(),
 +        turned_edges: turned.finding(),
-+        inside_out: open.count == 0 && volume < 0.0,
++        inside_out: inside_out.finding(),
 +    })
 +}
 +
@@ -1123,7 +1387,7 @@ index 0000000..27d790f
 +/// What can be wrong with a mesh.
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 +enum Damage {
-+    /// Triangles with no area: two corners at one place, or three on one line.
++    /// Triangles with no area: two corners at one place, three on one line, or one too flat to have a normal ([`thin`]).
 +    NoArea,
 +    /// The same triangle again, begun at another corner, sometimes by other numbers.
 +    Twice,
@@ -1149,6 +1413,22 @@ index 0000000..27d790f
 +    Damage::InsideOut,
 +];
 +
++/// A triangle 1 cm long and 15 to 30 m from the origin, whose height is this share of the least that has a normal: 2^-22 of
++/// its largest coordinate (`docs/spec/MATH.md` 7.1). 20 m out, 3 micrometres are a share of 0.63. By its longest side it
++/// would be a good triangle a thousand times over.
++fn thin(rng: &mut Rng, share: f64) -> [[f32; 3]; 3] {
++    let far = rng.range(15.0, 30.0);
++    let high = share * far * 2.0f64.powi(-22);
++    let c = [
++        [far, 0.0, 0.0],
++        [far + 0.01, 0.0, 0.0],
++        [far + 0.005, high, 0.0],
++    ];
++    // Along any axis.
++    let turn = rng.int(0, 2) as usize;
++    c.map(|p| v3_to_f32([0, 1, 2].map(|k| p[(k + turn) % 3])))
++}
++
 +fn damage(rng: &mut Rng, soup: &mut Soup, what: Damage) {
 +    let any = |rng: &mut Rng, soup: &Soup| rng.int(0, soup.triangles.len() as i64 - 1) as usize;
 +    let t = any(rng, soup);
@@ -1160,11 +1440,15 @@ index 0000000..27d790f
 +    let [a, b, c] = soup.triangles[t];
 +    match what {
 +        Damage::NoArea => {
-+            let more = match rng.int(0, 2) {
++            let more = match rng.int(0, 3) {
 +                0 => [a, b, b],
 +                1 => {
 +                    let again = soup.points[a as usize];
 +                    [a, new_point(soup, again), c]
++                }
++                2 => {
++                    let share = rng.range(0.3, 0.8);
++                    thin(rng, share).map(|p| new_point(soup, p))
 +                }
 +                _ => {
 +                    let (p, q) = (soup.points[a as usize], soup.points[b as usize]);
@@ -1308,6 +1592,132 @@ index 0000000..27d790f
 +            "N-oracle: damage {d} is not seen in the test's own report: {told:?}"
 +        );
 +    }
++}
++
++/// Two meshes in one list, in any order, sometimes with corners of their own for every triangle; and for each triangle
++/// which of the two it is of.
++fn together(rng: &mut Rng, parts: [&Soup; 2]) -> (Soup, Vec<usize>) {
++    let mut all = Soup::default();
++    for part in parts {
++        let base = all.points.len() as u32;
++        all.points.extend(&part.points);
++        let moved = part.triangles.iter().map(|t| t.map(|k| base + k));
++        all.triangles.extend(moved);
++    }
++    let first = parts[0].triangles.len() as u32;
++    let (mut all, old) = all.shuffled(rng);
++    if rng.int(0, 1) == 0 {
++        all = all.split();
++    }
++    let of = old.iter().map(|t| usize::from(*t >= first));
++    (all, of.collect())
++}
++
++// Catches: a crate that is inside out in a level that has a border somewhere, or in another crate, and that no report tells;
++// one fault told under three names; a triangle that is too flat to have a normal and is taken, and one that has a normal
++// and is not.
++// Negative check (N-oracle): the same crate the right way round is not told, and the numbers follow from how the mesh was
++// made, not from the test's own count alone.
++#[test]
++fn at_07_07_the_report_tells_each_piece_and_each_fault_once() {
++    let nothing = Finding {
++        count: 0,
++        first: NO_TRIANGLE,
++    };
++    let lowest = |of: &[usize], part: usize| of.iter().position(|p| *p == part).unwrap() as u32;
++    let mut told = [0usize; 4];
++    for seed in seeds() {
++        let mut rng = Rng::new(seed, 0x0707_5000);
++        for index in 0..MESHES {
++            let at = format!("seed {seed:#x}, mesh {index}");
++            let side = rng.log_range(0.05, 5.0);
++            let (n, m) = (rng.int(1, 3) as i32, rng.int(1, 3) as i32);
++            let long = side * f64::from(n);
++            let right = soup::block(&mut rng, n, &soup::cubes(side));
++            let mut turned_over = right.clone();
++            damage(&mut rng, &mut turned_over, Damage::InsideOut);
++
++            // A right crate with a smaller one in its middle; and a crate over a floor that has a border.
++            let small = rng.range(0.1, 0.5) * long;
++            let (turn, middle) = (rng.quat(), [-0.5 * small; 3]);
++            let inner = soup::block(&mut rng, m, &soup::cubes(small / f64::from(m)))
++                .baked(turn, sub([-0.5 * long; 3], qrot(turn, middle)));
++            let mut inner_over = inner.clone();
++            damage(&mut rng, &mut inner_over, Damage::InsideOut);
++            let floor = soup::floor(&mut rng, (4, 3), side, 0.2);
++            let (turn, over) = (rng.quat(), [0.0, 1.8 * long + 0.1 * side, 0.0]);
++            let [beside, beside_over] = [&right, &turned_over].map(|s| s.baked(turn, over));
++            for (k, (what, parts, wrong, open)) in [
++                ("a crate in a crate", [&right, &inner], None, 0),
++                ("one inside out in it", [&right, &inner_over], Some(1), 0),
++                ("a crate and a floor", [&floor, &beside], None, 14),
++                ("one inside out", [&floor, &beside_over], Some(1), 14),
++            ]
++            .into_iter()
++            .enumerate()
++            {
++                let (all, of) = together(&mut rng, parts);
++                let report = asset(&all).report();
++                let piece = wrong.map_or(nothing, |part| Finding {
++                    count: 1,
++                    first: lowest(&of, part),
++                });
++                assert_eq!(report.inside_out, piece, "{at}, {what}");
++                assert_eq!(report.open_edges.count, open, "{at}, {what}");
++                assert_eq!(
++                    [
++                        report.loose_edges,
++                        report.crowded_edges,
++                        report.turned_edges
++                    ],
++                    [nothing; 3],
++                    "{at}, {what}"
++                );
++                let own = own_report(&all).expect("no length near a limit");
++                assert_eq!(report, own, "{at}, {what}");
++                told[k] += report.inside_out.count as usize;
++            }
++
++            // One triangle of a crate turned over: its three edges, told as turned and as open, from both sides.
++            let mut one = right.clone();
++            let t = rng.int(0, one.triangles.len() as i64 - 1) as usize;
++            one.triangles[t].swap(1, 2);
++            let keys = |t: usize| one.triangles[t].map(|k| key(one.points[k as usize]));
++            let shared = |u: &usize| keys(*u).iter().filter(|k| keys(t).contains(k)).count() >= 2;
++            let first = (0..one.triangles.len()).find(shared).unwrap() as u32;
++            let report = asset(&one).report();
++            let six = Finding { count: 6, first };
++            assert_eq!(
++                [report.turned_edges, report.open_edges],
++                [six; 2],
++                "{at}, triangle {t} turned over"
++            );
++            assert_eq!(
++                [report.loose_edges, report.crowded_edges, report.inside_out],
++                [nothing; 3],
++                "{at}, triangle {t} turned over"
++            );
++
++            // On both sides of the height below which a triangle has no normal.
++            for (share, left_out) in [(rng.range(0.3, 0.85), 1), (rng.range(1.2, 3.0), 0)] {
++                let mut more = right.clone();
++                let base = more.points.len() as u32;
++                more.points.extend(thin(&mut rng, share));
++                more.triangles.push([base, base + 1, base + 2]);
++                let report = asset(&more).report();
++                assert_eq!(
++                    (report.no_area.count, report.triangles as usize),
++                    (left_out, more.triangles.len() - left_out as usize),
++                    "{at}: a height of {share} of the least"
++                );
++            }
++        }
++    }
++    println!("AT-07-07, pieces that are inside out, of four kinds of level: {told:?}");
++    assert!(
++        told[0] + told[2] == 0 && told[1] == told[3] && told[1] >= MESHES,
++        "N-oracle: {told:?}"
++    );
 +}
 +
 +// Catches: an order of the triangles, of the corners or of the first corner of a triangle that changes a contact; a

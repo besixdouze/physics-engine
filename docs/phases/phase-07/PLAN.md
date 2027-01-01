@@ -795,6 +795,9 @@ change, no point may be named by a seam, and no two contacts of a pair may have 
 | 7.3, rule 5 | "clear of its triangle", undefined | the triangle would have no point below it any more, asked a micrometre farther | the two engines had read it in two ways |
 | 7.3, rule 7, the net | "every normal" | the triangle's own, and the count is 0 | the judge refused the others, rightly |
 
+Both engines were then made to follow the text; before that the reviewer's had 636 and the planner's 773 wrong contacts in the
+new test of the end of a valley, on the three fixed seeds.
+
 **In the tests, every number that is another one.** S: stricter. W: wider. N: new, in a place where nothing was asked.
 
 | Rule or test | Before | Now | |
