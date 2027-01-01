@@ -762,11 +762,12 @@ triangle's face contact has only the points that are over the triangle, and what
    away than the margin gives nothing by this rule, but it can still hold a point that is deep below it (rule 4).
 3. *In the triangle:* the least depth over the axes of 6.4 that are permitted, where the two features meet along the
    axis (else the shape is free before it has gone the whole way), and where the way does not carry the centre of mass
-   from the front of a triangle at that feature to behind it. An axis whose place on the mesh is a flat seam, or a corner
-   with one plane all around, is none, whether it comes from the triangle or from a face of the shape. As in 6.4 the
-   triangle's face is preferred to all others by 5% and 0.1 mm, and a face of the shape to a pair of edges by the same.
-   In this comparison the depth of the triangle's face is that of an axis: how far the *whole* shape reaches behind the
-   plane, not only what of it is over the triangle.
+   from the front of a triangle at that feature to behind it. (A capsule whose axis passes beside the triangle is not
+   asked that: it goes the way of rule 2, farther off the triangle, and its axis never goes through the surface.) An axis
+   whose place on the mesh is a flat seam, or a corner with one plane all around, is none, whether it comes from the
+   triangle or from a face of the shape. As in 6.4 the triangle's face is preferred to all others by 5% and 0.1 mm, and a
+   face of the shape to a pair of edges by the same. In this comparison the depth of the triangle's face is that of an
+   axis: how far the *whole* shape reaches behind the plane, not only what of it is over the triangle.
 4. *Points.*
    - *Of a face:* as 6.5, over the triangle. A point below the face counts if the shape meets the triangle, or if the line
      from the point to the centre of mass goes through that plane at a place that is reached over flat edges. So a
@@ -814,11 +815,11 @@ triangle under the shape, so names stay when a shape slides over a seam. Between
 plank that hangs over the open border of a sheet is let go as soon as its centre is below the plane of the sheet (K38). A
 shape that is deep in a sheet or a ridge smaller than itself can have least ways out that are opposed, each of them
 permitted at its own border: its contacts then push against each other and hold it where it is (K37). Where a hollow edge
-ends at an open border, a stick that slides in under the rim of the one side within 0.1 mm of the other side is pushed out
-by the face, up to a centimetre, where a fraction of a millimetre over the rim would do: that short way rises into the
-other side, and 7.2 does not permit it (K39). A shape that is deeper in a ridge than its triangles are large can need
-several ticks to come out. Two meshes, or a mesh and a box, side by side do not know each other's edges (7.6), and two
-meshes have no contact with each other at all.
+ends at an open border, a thin box that is a fraction of a millimetre in the one side, within a millimetre of that end, can
+get a contact that is up to a centimetre deep: its short way out rises into the other side, 7.2 does not permit it, and the
+next one answers, the face or the way over the rim (K39). A shape that is deeper in a ridge than its triangles are large
+can need several ticks to come out. Two meshes, or a mesh and a box, side by side do not know each other's edges (7.6), and
+two meshes have no contact with each other at all.
 
 **7.4 The bound** is AT-07-02's: height within 1 mm and speed within 1% of the same motion on one flat box. It is
 judged in Phase 8 (D-064); Phase 7 judges the contacts (AT-07-06).
