@@ -1,5 +1,5 @@
-P07-7-rounding.patch: two tests must not refuse a right engine for rounding (fix run of the Phase 7 plan, 2026-12-31).
-**OPTIONAL, NOT ONE OF THE SIX, AND NOT APPLIED. It makes one pass rule wider in two rare cases, and your order excluded
+P07-7-rounding.patch: three rules must not refuse a right engine (fix run of the Phase 7 plan, 2026-12-31 and 2027-01-01).
+**OPTIONAL, NOT ONE OF THE SIX, AND NOT APPLIED. It makes pass rules wider in three rare cases, and your order excluded
 that.** So it is a question to you (docs/phases/phase-07/NOTES.md); the recommendation is yes.
 
 WHAT IT CHANGES
@@ -8,9 +8,14 @@ WHAT IT CHANGES
                                      place. Now the tolerance of a length is added. Seen with seed 810
   acceptance/tests/p07_compound.rs   AT-07-03: where the axis of a round shape lies on a surface to the last bits, its
                                      direction is made of rounding. Now the normal has to part the shapes by the least depth
-                                     there, and need not be the one that the oracle found. Seen with seeds 803 and 829
+                                     there, and need not be the one that the oracle found. Seen with seeds 803, 829, 2005,
+                                     2006 and 2188
+  acceptance/tests/support/p07_judge.rs, docs/spec/ACCEPTANCE.md
+                                     AT-07-01, rule 5: a deep shape may be asked and moved 200 times, not 100. A hull that is
+                                     11.6 cm deep in stairs of 5 cm triangles comes out in a zigzag, by about 2% of what is
+                                     left each time; each contact is right. Seen with seed 2133, on both engines
 
-WITHOUT IT right engines fail with 3 of 40 new seeds, and with none of the fixed ones. With it the three pass.
+WITHOUT IT right engines fail with these 7 of some 450 new seeds, and with none of the fixed ones. With it the seven pass.
 
 HOW TO APPLY: after the six, before the lock. The counts stay: 131 files, 138 tests.
 
@@ -44,7 +49,7 @@ index b927073..3fd1723 100644
              (at, there),
              &truth,
 diff --git a/acceptance/tests/p07_seams.rs b/acceptance/tests/p07_seams.rs
-index fe64374..34199e4 100644
+index da54c98..b0ed7e8 100644
 --- a/acceptance/tests/p07_seams.rs
 +++ b/acceptance/tests/p07_seams.rs
 @@ -245,7 +245,8 @@ fn carries(
@@ -57,3 +62,29 @@ index fe64374..34199e4 100644
          {
              return Err(format!(
                  "the points of a capsule of {long} m are {} apart",
+diff --git a/acceptance/tests/support/p07_judge.rs b/acceptance/tests/support/p07_judge.rs
+index 2bfa08d..b650ca8 100644
+--- a/acceptance/tests/support/p07_judge.rs
++++ b/acceptance/tests/support/p07_judge.rs
+@@ -534,7 +534,7 @@ fn stays_in_front(
+
+ /// How often a shape may be asked and moved until it is out: a deep one, and one that is not. A tip between two steps
+ /// slides out by a part of the way each time. AT-07-01 has the numbers.
+-pub const ROUNDS_DEEP: usize = 100;
++pub const ROUNDS_DEEP: usize = 200;
+ const ROUNDS: usize = 10;
+
+ /// The rules for a shape that was pushed `by` into the mesh along a known way, with [`led_out`] if it is deep.
+diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
+index dc65c36..8016835 100644
+--- a/docs/spec/ACCEPTANCE.md
++++ b/docs/spec/ACCEPTANCE.md
+@@ -1452,7 +1452,7 @@ the gate review of Phase 6, M1; it goes in with the tests of Phase 7)
+      (The first text of this rule allowed "less than a quarter of its depth left" instead. A
+      stick in two sides of a valley has up to 88% left with every contact right, D-067.)
+      Contacts that push against each other are refused. This is for a shape that came in by
+-     at most a tenth of its thickness. A deeper one is asked and moved at most 100 times and
++     at most a tenth of its thickness. A deeper one is asked and moved at most 200 times and
+      is clear in the end, and nothing is said about one answer alone: it may have one contact
+      where several are right (D-067). If the contacts of a deep shape push against each
+      other, no way leads out of them; such a shape is *held*, and the test counts and prints

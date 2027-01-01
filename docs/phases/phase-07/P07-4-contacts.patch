@@ -4,7 +4,8 @@ fourth of six patches. NONE IS APPLIED.
 WHAT IT CHANGES (all new, in acceptance/tests/)
   p07_mesh.rs       AT-07-01 (G7.1): every kind of shape on every kind of mesh, against the oracle
   p07_seams.rs      AT-07-06 (G7.2, the contacts only; D-064, point 4): flat seams are one floor, and at ridges, valleys,
-                    stairs, corners and borders the contact that is needed is there; new: the end of a valley (D-067)
+                    stairs, corners and borders the contact that is needed is there; new: the end of a valley, open and
+                    with three kinds of wall, two of which have no corners in common with the sides (D-067)
   p07_bad_mesh.rs   AT-07-07: what is wrong with a mesh is told, and what no mesh can be is refused; new: each piece and
                     each fault once (D-067)
 
@@ -223,10 +224,10 @@ index 0000000..2778d90
 +}
 diff --git a/acceptance/tests/p07_seams.rs b/acceptance/tests/p07_seams.rs
 new file mode 100644
-index 0000000..fe64374
+index 0000000..da54c98
 --- /dev/null
 +++ b/acceptance/tests/p07_seams.rs
-@@ -0,0 +1,902 @@
+@@ -0,0 +1,941 @@
 +//! AT-07-06 (gate items G7.2, the contacts only, and G7.1; `docs/spec/ACCEPTANCE.md`, Phase 7): contacts at the
 +//! seams between triangles. A floor of many triangles is one floor, and at a real ridge, valley, stair, corner
 +//! or border the contact that a body needs is there.
@@ -912,13 +913,29 @@ index 0000000..fe64374
 +
 +// ---------------------------------------------------------------- where a valley ends
 +
-+/// By how many degrees each side of the valley rises, and whether a wall closes its end.
-+const ENDS: [(f64, bool); 5] = [
-+    (10.0, false),
-+    (30.0, false),
-+    (30.0, true),
-+    (60.0, false),
-+    (60.0, true),
++/// What is across the end of the valley.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Across {
++    Nothing,
++    /// A wall that has its corners in common with the two sides.
++    Wall,
++    /// A wall with corners of its own between those of the sides.
++    WallApart,
++    /// A wall that goes on below the sides, as most levels have them.
++    WallBehind,
++}
++
++/// By how many degrees each side of the valley rises, and what is across its end.
++const ENDS: [(f64, Across); 9] = [
++    (10.0, Across::Nothing),
++    (30.0, Across::Nothing),
++    (30.0, Across::Wall),
++    (60.0, Across::Nothing),
++    (60.0, Across::Wall),
++    (30.0, Across::WallApart),
++    (60.0, Across::WallApart),
++    (30.0, Across::WallBehind),
++    (60.0, Across::WallBehind),
 +];
 +/// The sides of the triangles: larger than every shape here, and smaller than most.
 +const END_SIDES: [f64; 2] = [2.0, 0.25];
@@ -930,14 +947,20 @@ index 0000000..fe64374
 +    Capsule,
 +    /// A box that is 1 to 10 cm thin two ways or one.
 +    Thin,
++    /// A board of 1 to 6 cm that stands across the end, almost flat against the wall if there is one.
++    Board,
 +}
 +
-+const GUESTS: [Guest; 3] = [Guest::Ball, Guest::Capsule, Guest::Thin];
++const GUESTS: [Guest; 4] = [Guest::Ball, Guest::Capsule, Guest::Thin, Guest::Board];
 +
 +/// Places of each guest at each mesh, for each seed. The two engines of the Phase 7 plan, as they were before their rules
-+/// were repaired (D-067), were wrong on the three fixed seeds, 12,000 places for each guest, at 478 and 565 balls, 155 and
-+/// 206 capsules, and 3 and 2 thin boxes. Balls and capsules would need 30 places to be caught on every seed (20 are then
-+/// expected); the boxes set the number.
++/// were repaired (D-067), were wrong on the three fixed seeds, 12,000 places for each guest at the first five ends, at 478
++/// and 565 balls, 155 and 206 capsules, and 3 and 2 thin boxes. Balls and capsules would need 30 places to be caught on
++/// every seed (20 are then expected); the boxes set the number.
++///
++/// The walls without common corners: both engines, if they take the line of a side and a [`Across::WallApart`] for a border
++/// because no edge knows of both, are wrong at 168 places. If they ask only the neighbours over an edge whether a way out
++/// carries the centre of mass behind them, they are wrong at 116 and 12 boards before a [`Across::WallBehind`].
 +const VISITS: usize = 400;
 +
 +fn guest(rng: &mut Rng, guest: Guest) -> Shape {
@@ -953,6 +976,11 @@ index 0000000..fe64374
 +            };
 +            Shape::cuboid([rng.log_range(0.05, 0.6), thin, wide])
 +        }
++        Guest::Board => Shape::cuboid([
++            rng.log_range(0.1, 0.6),
++            rng.log_range(0.1, 0.6),
++            rng.log_range(0.005, 0.03),
++        ]),
 +    }
 +}
 +
@@ -969,22 +997,23 @@ index 0000000..fe64374
 +    no_rule: usize,
 +}
 +
-+/// How far the deepest point of the answer is from a place.
-+fn deepest_from(answer: &[Found], place: V3) -> f64 {
++/// How far the nearest point of the answer is from a place.
++fn nearest_to(answer: &[Found], place: V3) -> f64 {
 +    let points = answer.iter().flat_map(|c| &c.points);
 +    points
-+        .min_by(|a, b| a.separation.total_cmp(&b.separation))
-+        .map_or(f64::INFINITY, |p| norm(sub(p.on_mesh, place)))
++        .map(|p| norm(sub(p.on_mesh, place)))
++        .fold(f64::INFINITY, f64::min)
 +}
 +
-+// The known limit (`docs/spec/MATH.md` 7.3, "What it does not do"): a thin box is a little in one side, within a millimetre
-+// of the open end of the line. Its short way out rises into the other side, 7.2 does not permit it, and the next one
-+// answers, up to a centimetre deep. It is counted and printed, and may be 1 in 1,000 places. (Both engines of the plan: 1
-+// in 480,000.)
++// The known limit (`docs/spec/MATH.md` 7.3, "What it does not do"): a box is a little in one side and touches the line
++// within a millimetre of its open end. Its short way out rises into the other side, 7.2 does not permit it, and the next
++// one answers, up to a centimetre deep: its deepest point can be anywhere along the rim. It is counted and printed, and may
++// be 1 in 1,000 places.
 +//
 +// Catches: a round shape that is behind one side of the valley and in the other, with the end of the line as its nearest
 +// place: it is pushed along a normal that no surface has there, or stays in by the part of it that bulges over the border;
-+// a stick that reaches over the open border and stays in the side that it is deeper in there.
++// a stick that reaches over the open border and stays in the side that it is deeper in there; a board that is pushed out of
++// the floor through the wall behind it, because no edge knows of the two.
 +// Negative check (N-oracle): the model without an edge rule is refused.
 +#[test]
 +fn at_07_06_the_end_of_a_valley() {
@@ -997,7 +1026,7 @@ index 0000000..fe64374
 +        }
 +    }
 +    let found = on_all_processors(jobs.len(), |k| {
-+        let (seed, (e, (degrees, wall)), (s, side), who) = jobs[k];
++        let (seed, (e, (degrees, across)), (s, side), who) = jobs[k];
 +        let mut rng = Rng::new(
 +            seed,
 +            0x0726 << 16 | (e as u64) << 8 | (s as u64) << 4 | who as u64,
@@ -1005,10 +1034,10 @@ index 0000000..fe64374
 +        // Each side is 2 m wide and 4 m long.
 +        let squares = ((2.0 / side) as i32, (4.0 / side) as i32);
 +        let rise = -degrees * PI / 180.0;
-+        let soup = if wall {
-+            soup::closed_valley(&mut rng, squares, side, rise)
-+        } else {
-+            soup::fold(&mut rng, squares, side, rise)
++        let soup = match across {
++            Across::Nothing => soup::fold(&mut rng, squares, side, rise),
++            Across::WallBehind => soup::walled_valley(&mut rng, squares, side, rise),
++            _ => soup::closed_valley(&mut rng, squares, side, rise, across == Across::Wall),
 +        };
 +        let mesh = asset(&soup);
 +        let ground = Ground::new(&soup, scale(rng.unit_vec(), 4.0), rng.quat());
@@ -1027,13 +1056,24 @@ index 0000000..fe64374
 +                Some(Thrown { placed, by, .. }) => (placed, Some(by)),
 +                None => {
 +                    let shape = guest(&mut rng, who);
++                    let along = if who == Guest::Board {
++                        [0.0, 0.2]
++                    } else {
++                        [-0.5, 0.5]
++                    };
 +                    let beside = [
 +                        rng.range(-0.4, 0.4),
 +                        rng.range(-0.15, 0.5),
-+                        rng.range(-0.5, 0.5),
++                        rng.range(along[0], along[1]),
 +                    ];
 +                    let at = ground.to_world(add(end, beside));
-+                    (Placed::new(shape, at, rng.quat()), None)
++                    let pose = if who == Guest::Board {
++                        let lean = qexp(scale(rng.unit_vec(), rng.range(0.0, 0.1)));
++                        qmul(q4_of(ground.rot32), lean)
++                    } else {
++                        rng.quat()
++                    };
++                    (Placed::new(shape, at, pose), None)
 +                }
 +            };
 +            let body = Body::new(&placed);
@@ -1063,17 +1103,17 @@ index 0000000..fe64374
 +                    seen.rounds = seen.rounds.max(led.rounds);
 +                }
 +                Err(wrong)
-+                    if !wall
++                    if across == Across::Nothing
 +                        && wrong.starts_with("rule 6")
-+                        && deepest_from(&answer, ground.to_world(end)) <= 1.0e-3 =>
++                        && nearest_to(&answer, ground.to_world(end)) <= 1.0e-3 =>
 +                {
 +                    seen.limit += 1;
 +                }
 +                Err(wrong) => bad.push(format!(
-+                    "seed {seed:#x}, a valley of {degrees} degrees, a wall: {wall}, triangles of {side} m, {who:?} {number}, \
-+                     size {:?}, from the air: {by:?}, its deepest point {} m from the end of the line: {wrong}",
++                    "seed {seed:#x}, a valley of {degrees} degrees, across it: {across:?}, triangles of {side} m, {who:?} {number}, \
++                     size {:?}, from the air: {by:?}, its nearest point {} m from the end of the line: {wrong}",
 +                    placed.shape.size,
-+                    deepest_from(&answer, ground.to_world(end))
++                    nearest_to(&answer, ground.to_world(end))
 +                )),
 +            }
 +            let mut model = |at: &Placed| {

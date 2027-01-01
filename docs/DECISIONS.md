@@ -5350,8 +5350,18 @@ is about the lab, not the engine.**
   - d) Two tests refuse a right engine at 3 of 40 new seeds, for rounding. The repair would make a number wider, which the
     order excludes, so it is a seventh patch that only the user can take.
   - e) The second kind of section 3.2 of the review is named as a limit (K39), as the order allows.
+  - f) Seams that no edge knows of (2027-01-01). Seeds that nobody had used, and the last mesh of the review's `search`,
+    showed that both engines and the text were not clear where triangles meet without common corners. Three sentences
+    of `MATH.md` 7 are new: such a seam in a plane is passed like a flat edge (7.3, rule 4); a floor and a wall that meet
+    without common corners close around their line (7.2); each of their triangles is asked whether the way out carries the
+    centre behind it (7.3, rule 3). Before that, both engines could push a thin board out of a floor through the wall
+    behind it. AT-07-06 has two kinds of such walls and the board in its new scene.
+  - g) The judge asks for a contact only where 7.2 surely permits it, and that counts every triangle within 0.1 mm, as 7.2
+    does. Point 2 of the order (F9) did not name the 0.1 mm.
+  - h) AT-06-08 refuses the approved engine at about 1 new seed in 100 for another reason than K36: two shapes that are
+    0.1 to 30 nanometres apart are said to touch (K31). Nothing is changed; it is a question in NOTES.md.
 - What would make us change it: the review of the new texts and tests, if the user wants one; for 2, 4 and 5, Phase 8.
-- Approved by user: **yes (2026-12-31), by the order itself,** for points 1 to 7; a) to d) wait for an answer.
+- Approved by user: **yes (2026-12-31), by the order itself,** for points 1 to 7; a) to d) and f) to h) wait for an answer.
 
 ---
 

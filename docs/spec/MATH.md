@@ -747,10 +747,11 @@ surface lies behind the plane with that normal. So `n` is **permitted** at a fea
 - a *flat* or a *hollow* edge, and a vertex with one plane all around, permit nothing but the normals of the triangles.
 - at an *open* border: `w` runs over the triangle's own corners, and over every other triangle that is within 0.1 mm of
   the point. So a T-junction, or two borders that nearly meet, count as the surface they look like. That goes for the side
-  that is seen too. If no side there is free, that is if along each open side of these triangles through the point another
-  one has a side that runs the other way, within 0.1 mm of it on each side of the point, then the triangles close around
-  the point, and `n . S >= 0` is asked as at a vertex; a triangle that has the point on a side counts with half a turn, one
-  that has it in its middle with a whole one. A floor and a wall that meet without common corners are the usual case: all
+  that is seen too. If no side there is free, that is if along *every* open side of these triangles that passes within
+  0.1 mm of the point (near a corner that can be two of one triangle) another triangle has a side that runs the other way,
+  within 0.1 mm of it before the point and behind it, then the triangles close around the point, and `n . S >= 0` is asked
+  as at a vertex; a triangle that has the point on a side counts with half a turn, one that has it in its middle with a
+  whole one. A floor and a wall that meet without common corners are the usual case: all
   of both falls away from the back of their line, and a way out there would lead through the wall (D-067).
 
 If the nearest point of an apart pair, or the least axis of an overlapping one, is not permitted, the triangle's own

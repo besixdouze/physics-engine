@@ -13,10 +13,10 @@ HOW TO APPLY: all six together (docs/phases/phase-07/PLAN.md 0.3).
 
 diff --git a/acceptance/tests/support/p07_soup.rs b/acceptance/tests/support/p07_soup.rs
 new file mode 100644
-index 0000000..7c90c1f
+index 0000000..8b1e738
 --- /dev/null
 +++ b/acceptance/tests/support/p07_soup.rs
-@@ -0,0 +1,332 @@
+@@ -0,0 +1,363 @@
 +//! The meshes of the Phase 7 tests: lists of corners and of triangles, as a game hands them over. Nothing here
 +//! comes from the engine.
 +//!
@@ -234,14 +234,29 @@ index 0000000..7c90c1f
 +    }
 +}
 +
-+/// The same valley (`angle` below 0) with a wall across its end, at its lowest Z, seen from inside. The corners of the
-+/// wall are those of the two sides.
-+pub fn closed_valley(rng: &mut Rng, (n, m): (i32, i32), side: f64, angle: f64) -> Soup {
++/// The same valley (`angle` below 0) with a wall across its end, at its lowest Z, seen from inside. If it is `joined`, the
++/// corners of the wall are those of the two sides. If not, they lie in the middle between two of those, and only the end
++/// of the line is a corner of all: so no edge knows of the wall and of a side, and nothing but their place joins them.
++pub fn closed_valley(
++    rng: &mut Rng,
++    (n, m): (i32, i32),
++    side: f64,
++    angle: f64,
++    joined: bool,
++) -> Soup {
 +    let mut soup = fold(rng, (n, m), side, angle);
-+    let place = folded(m, side, angle);
-+    for k in 0..n {
++    // In halves of a square.
++    let (place, end) = (folded(2 * m, 0.5 * side, angle), -2 * m);
++    let heights: Vec<i32> = if joined {
++        (0..=n).map(|k| 2 * k).collect()
++    } else {
++        let middles = (0..n).map(|k| 2 * k + 1);
++        [0].into_iter().chain(middles).chain([2 * n]).collect()
++    };
++    for pair in heights.windows(2) {
++        let (k, next) = (pair[0], pair[1]);
 +        let base = soup.points.len() as u32;
-+        let strip = [[-k, 0, -m], [k, 0, -m], [k + 1, 0, -m], [-k - 1, 0, -m]];
++        let strip = [[-k, 0, end], [k, 0, end], [next, 0, end], [-next, 0, end]];
 +        soup.points.extend(strip.map(|p| v3_to_f32(place(p))));
 +        // The lowest strip is a triangle: its two lower corners are one.
 +        if k > 0 {
@@ -249,6 +264,22 @@ index 0000000..7c90c1f
 +        }
 +        soup.triangles.push([base, base + 2, base + 3]);
 +    }
++    soup
++}
++
++/// The same valley with a wall that stands behind its end and goes on below it, as walls do in most levels: the borders of
++/// the two sides meet the wall in the middle of its triangles.
++pub fn walled_valley(rng: &mut Rng, (n, m): (i32, i32), side: f64, angle: f64) -> Soup {
++    let mut soup = fold(rng, (n, m), side, angle);
++    let (s, c) = angle.sin_cos();
++    let wall = |p: At| {
++        [
++            side * c * (f64::from(p[0]) + 0.5),
++            -side * s * (f64::from(p[1]) + 0.25),
++            -0.5 * side * f64::from(m),
++        ]
++    };
++    soup.sheet(rng, ([-n - 1, -1, 0], X, Y), (2 * n + 1, n + 1), &wall);
 +    soup
 +}
 +

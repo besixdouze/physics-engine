@@ -6,7 +6,7 @@ WHAT IT CHANGES
       AT-07-03 (G7.3): the contacts of a compound are those of its shapes, its mass too, and no body meets itself
   docs/spec/ACCEPTANCE.md
       AT-07-01   another "Expected": six rules in place of "per-triangle results equal the convex oracle on that
-                 triangle", which no engine without bumps can keep (D-065, point 2, decided in D-066; rules 4 and 5 and
+                 triangle", which no engine without bumps can keep (D-065, point 2, decided in D-066; rules 2, 4, 5 and
                  the numbers of all: D-067)
       AT-07-02   one new line, "When: Phase 8" (D-064, point 4). Nothing else in it is touched
       AT-07-03   at a mesh each shape is judged by all six rules (D-067)
@@ -887,10 +887,10 @@ index 0000000..b927073
 +    }
 +}
 diff --git a/docs/spec/ACCEPTANCE.md b/docs/spec/ACCEPTANCE.md
-index 933b173..71f8fdd 100644
+index 933b173..dc65c36 100644
 --- a/docs/spec/ACCEPTANCE.md
 +++ b/docs/spec/ACCEPTANCE.md
-@@ -1421,14 +1421,57 @@ the gate review of Phase 6, M1; it goes in with the tests of Phase 7)
+@@ -1421,14 +1421,59 @@ the gate review of Phase 6, M1; it goes in with the tests of Phase 7)
    Shapes: sphere, box, capsule, hull.
  - Step and platforms: no stepping; all four.
  - Ranges: 2 to 20,000 triangles; triangle size 0.05 to 5 m; shape sizes as AT-06-01.
@@ -904,7 +904,9 @@ index 933b173..71f8fdd 100644
 +  asked about every triangle whose front the centre of mass is on, one by one and without
 +  any tree, and the contacts keep six rules:
 +  1. no contact where every triangle is farther away than the margin;
-+  2. where the shape is apart from all of them, the least gap is the distance;
++  2. where the shape is apart from all of them, the least gap is the distance. Only a
++     triangle counts for which the way from its nearest point is a normal that `MATH.md` 7.2
++     permits there, and at every corner within 0.1 mm of that point as well (D-067, F9);
 +  3. every point is on the shape and on the mesh, and its gap is the way between the two;
 +  4. the normal is that of a triangle at the point, or the whole surface around the point
 +     is behind the plane with that normal; both to half a degree. A triangle is at a point if
@@ -950,7 +952,7 @@ index 933b173..71f8fdd 100644
  - Setup: a flat floor of triangles with seams in every direction; a box, a sphere and a
    capsule slide or roll over it.
  - Step and platforms: defaults; all four.
-@@ -1450,13 +1493,14 @@ the gate review of Phase 6, M1; it goes in with the tests of Phase 7)
+@@ -1450,13 +1495,14 @@ the gate review of Phase 6, M1; it goes in with the tests of Phase 7)
  - Negative check: N-mutation: turn the edge rule off.
 
  **AT-07-03. Compounds** (G7.3)
@@ -968,7 +970,7 @@ index 933b173..71f8fdd 100644
  - Catches: a compound collided as its convex hull or bounding box; a child left out.
  - Negative check: N-oracle: the convex hull of the children in place of the compound must
    be rejected (an L-shaped compound has an empty corner).
-@@ -1483,8 +1527,11 @@ of its own)
+@@ -1483,8 +1529,11 @@ of its own)
    left wasm32 out because of that size. That was not a platform reason: wasm32 can
    address 4 GiB (INFERENCE; whether the CI's wasm host grants 201 MB is UNVERIFIED). If
    a host refuses the allocation, the test prints "NOT RUN: the host gave no memory for
@@ -982,7 +984,7 @@ index 933b173..71f8fdd 100644
  - Ranges: asset capacity 1 to 64; hulls of 4 to 64 points; point sets of 65 to 256 points
    that are all corners of their hull (points on a sphere); 3 seeds.
    **Which points** (fix run 2, N9; unreviewed (fix run 2)): on a sphere of radius 0.5 m,
-@@ -1492,13 +1539,14 @@ of its own)
+@@ -1492,13 +1541,14 @@ of its own)
    the centre, to one already kept. Every point is then at least `R (1 - cos 0.15)` =
    5.6 mm outside the hull of all the others, because the others lie beyond the cap around
    it (DERIVED; check script S: 5.62 mm for 64, 65, 128 and 256 points, 3 seeds, at most
@@ -1004,7 +1006,7 @@ index 933b173..71f8fdd 100644
  - Expected: registering one asset past the asset capacity returns `CapacityExceeded` with
    the kind and the number needed and changes nothing: the number of assets in use and the
    hash of every registered ID are the same. After `reserve` with that number the same
-@@ -1512,6 +1560,121 @@ of its own)
+@@ -1512,6 +1562,128 @@ of its own)
  - Negative check: N-mutation: keep the first 64 points of a hull instead of refusing. The
    65-point case must fail.
 
@@ -1018,8 +1020,11 @@ index 933b173..71f8fdd 100644
 +  with about 5 degrees between neighbours, and a small floor that ends in the air. Shapes:
 +  sphere, box, capsule, hull, also as needles and plates. (c) The end of a valley (D-067,
 +  finding F2 of the test review): valleys of 10, 30 and 60 degrees that end at an open
-+  border, and of 30 and 60 degrees that end at a wall across them. Shapes: spheres of 2 to
-+  50 cm, capsules, and boxes that are 5 to 50 mm thin.
++  border, and of 30 and 60 degrees that end at a wall across them. There are three walls: one
++  that has its corners in common with the sides, one with corners of its own between theirs,
++  and one that goes on below the sides, so that their borders meet it in the middle of its
++  triangles. Shapes: spheres of 2 to 50 cm, capsules, boxes that are 1 to 10 cm thin, and
++  boards of 1 to 6 cm that stand across the end.
 +- Step and platforms: no stepping; all four.
 +- Ranges: triangle size 0.05, 0.5 and 5 m. (a) Shapes of 2 cm to 1 m, moved along paths in
 +  steps of 0.01 mm to 30 cm in any direction, in one case of two on the seam to the last
@@ -1028,10 +1033,12 @@ index 933b173..71f8fdd 100644
 +  up to half their size; seed 504 is a fourth fixed seed of it (D-067). (c) Triangles of 2 m
 +  and 0.25 m; for each seed 400 places of each kind of shape at each end and size, put within
 +  0.5 m of the end in any pose, also where no fall could bring them: a game can make a body
-+  there. Every second box comes through the air instead and is pushed in by at most 5 mm. How
++  there. A board has its middle up to 20 cm before the end and leans by at most 0.1 rad.
++  Every second thin box comes through the air instead and is pushed in by at most 5 mm. How
 +  many places: the two engines of the plan, as they were before the rules of `MATH.md` 7.3
-+  were repaired, were wrong there 636 and 773 times on the three fixed seeds; of the boxes
-+  alone 3 and 2 times, and those set the number.
++  were repaired, were wrong there 636 and 773 times on the three fixed seeds; of the thin
++  boxes alone 3 and 2 times, and those set the number. At the two walls without common
++  corners they were still wrong after that (D-067): see the numbers in the test.
 +- Expected: (a) one contact, as one large flat box would give: the normal is the floor's; the
 +  gap is that of the plane; every point is on the floor and on the shape; the points cover at
 +  least 90% of the best four of the true polygon (AT-06-02) and of those of the engine's own
@@ -1040,8 +1047,9 @@ index 933b173..71f8fdd 100644
 +  number for a whole path, and no point is named by a seam. (b) The six rules of AT-07-01.
 +  (c) The same; a shape that was put there is judged as a deep one. The net of `MATH.md` 7.3
 +  (rule 7) answers never: `LimitHits::fallback` stays as it is. The known limit at the open
-+  end (7.3, "What it does not do": a thin box within a millimetre of it gets a deeper contact
-+  than it needs, against rule 6) is counted and printed, and is at most 1 place in 1,000.
++  end (7.3, "What it does not do": a box with a contact point within a millimetre of it
++  gets a deeper contact than it needs, against rule 6) is counted and printed, and is at most
++  1 place in 1,000.
 +  Everywhere: no two contacts of a pair have the same `child`, and no two points of a contact
 +  the same name (`MATH.md` 7.3).
 +- Tolerance: (a) derived from the rounding of the corners. A corner is off its plane by at
@@ -1055,7 +1063,8 @@ index 933b173..71f8fdd 100644
 +  stair or border that the edge rule takes away, so that a body falls in; points that lie on
 +  one triangle only, so that a crate rocks; names that change on every seam; a ball or a
 +  capsule at the end of a valley that is pushed along a normal which no surface has there, or
-+  that stays in by the part of it that bulges over the border.
++  that stays in by the part of it that bulges over the border; a board that is pushed out of a
++  floor through the wall behind it, because the two have no corners in common.
 +- Negative check: N-oracle: a model with no edge rule must be refused on the flat floors, at
 +  every bend and at every end of a valley; one that lets only the normals of faces through
 +  must be refused at every bend of 5 degrees or more, at stairs, blocks and borders.
@@ -1126,7 +1135,7 @@ index 933b173..71f8fdd 100644
  ### Phase 8. Solver, friction, bouncing
 
  Gate G8.1 (choose the solver from prototypes) is in section 4.
-@@ -3059,6 +3222,8 @@ AT-03-06, AT-03-12, AT-03-13, AT-05-03, AT-06-06, the tipping case of AT-08-03,
+@@ -3059,6 +3231,8 @@ AT-03-06, AT-03-12, AT-03-13, AT-05-03, AT-06-06, the tipping case of AT-08-03,
  AT-08-16, AT-09-06 as a named test, AT-14-07, and the tree-rebuild part of AT-04-02.
  Added in the fix run (unreviewed): AT-07-05 and AT-12-06 (review finding R20), AT-13-09
  (R16), AT-10-08 and AT-10-09 (R3).
