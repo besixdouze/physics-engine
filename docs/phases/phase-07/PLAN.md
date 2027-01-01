@@ -22,7 +22,7 @@
 | D-064, 5 | Claude Fable 5.2 reviews the tests before the lock | done: FAIL as they were, PASS after a fix run that closes F1 and F4 |
 | D-065 | the edge rule, AT-07-01's text, merging within 1 degree, the report, seams between shapes, limits of speed, two refusals, a small fault of Phase 6 | decided: **D-066**, all eight as recommended, with four additions |
 | **D-067** | the seven questions of the review | decided, and built into the patches by the fix run |
-| | What the fix run found itself (15.5): another rule in the place of "a quarter of its depth", one rule more in the judge, a fault that no scene can show, two gaps in the tests at rare seeds | **yours to decide:** the questions at the end of NOTES.md |
+| | What the fix run found itself (15.5): another rule in the place of "a quarter of its depth", one rule more in the judge, a fault that no scene can show, three gaps in the tests at rare seeds, walls that have no corners in common with the floor | **yours to decide:** the questions at the end of NOTES.md |
 
 ### 0.2 What a second look must check hardest
 
@@ -593,9 +593,11 @@ Each scene has its texts "todo", "right" and "wrong" in the viewer, like S1 to S
   machine). The workflow itself: NOT RUN.
 - Without it CI needs no change: the new test files are found by `cargo test --workspace`.
 - **From your lock to step 9 CI is red**, because the new tests fail at stubs. That is as in Phase 6.
-- Time: the new tests take 30 s in release and 6 minutes in debug on this PC with 12 threads, one file after another
-  (RUN). A CI machine has 3 or 4 processors. I expect 2 minutes more in release and 15 to 20 in debug (INFERENCE); each
-  job has a limit of 60 minutes.
+- Time: the new tests take 40 s in release and 7 minutes in debug with the planner's engine, and 70 s and 14 minutes with the
+  reviewer's, on this PC with 12 threads, one file after another (RUN; other programs were busy beside them). A CI machine
+  has 3 or 4 processors. I expect 2 to 4 minutes more in release and 20 to 40 in debug (INFERENCE). Each job has a limit of 60
+  minutes; with debug and release in one job the last Windows run of Phase 6 took 25. **Watch the debug job from step 7 of the
+  build run on.**
 
 ## 9. README.md and FFI.md
 
@@ -637,7 +639,7 @@ already; nothing changes.
 | `p07_alloc.rs` (E6) | 1 | steps, queries and contacts with meshes | the counter counts; the building of a mesh is counted |
 | `p07_determinism.rs` (E5) | 1 | assets, contacts, worlds: 73 lines | a mesh a thousandth of a millimetre higher changes every line |
 
-- **On the project as it is 22 fail and 7 pass** (RUN in a fresh clone with the six patches of the project). 21 fail with
+- **On the project as it is 24 fail and 7 pass** (RUN in a fresh clone with the six patches of the project). 23 fail with
   "not implemented" and nothing else. `at_06_08_apart_only_with_a_proof` fails on the fault of 4.13. The 7 that pass: the
   other two of `p06_wide`; `at_07_05_a_hull_of_more_than_64_corners_is_refused`; and four of `p07_compound` that need no
   mesh. Those five are true today, and AT-07-03 and 07-05 ask for them, so they stay.
@@ -798,6 +800,55 @@ change, no point may be named by a seam, and no two contacts of a pair may have 
 - **30: a hollow edge taken for a ridge.** It passed with twelve more seeds too. It is the same engine: at a hollow edge no
   direction lies behind both faces, so the rule permits none, whatever the edge is called.
 
+### 15.4 The proof of the patches as they are now (fix run, 2027-01-01)
+
+All RUN with the final patches and the final state of both repaired engines, on this PC. Raw output:
+`D:\dev\phase-07-evidence\fix-1\out\`.
+
+| What | Planner's engine | Reviewer's engine |
+|---|---|---|
+| All 138 acceptance tests, release, the three fixed seeds | **138 of 138** | **138 of 138** |
+| The same, plain debug | **138 of 138** | **138 of 138** |
+| The 31 new tests, release, 20 seeds that no run had used (3021 to 3040) | **20 of 20 runs** | **20 of 20 runs** |
+| The review's `search`: six meshes, 20,000 places each | nothing refused | nothing refused |
+| The review's `needle`: 81,219 needles at the end of a valley | nothing refused | nothing refused |
+
+**What unused seeds found on the way there.** About 1,100 seeds of the seams and 440 of the compounds were tried, most of them
+before the last repairs. Each line is a trap for the build run, which has to write all this again:
+
+| Seed | Whose fault | What | Now |
+|---|---|---|---|
+| 844, 853, 854, 857 | planner's engine | `needed` was one too many where the room cut the lists short | repaired; 4.6 names the trap |
+| 871 | reviewer's engine, and the text | the deep end of a needle was lost at a T-junction | repaired; `MATH.md` 7.3, rule 4 |
+| 892, 899 | the judge | it asked for a contact that 7.2 refuses, within 0.1 mm of a corner | repaired (rule 2) |
+| 2014, 2066 | planner's engine | a contact of an edge took points of the whole face, beside that edge | repaired |
+| 2066 | the judge | the known limit K39 went by the deepest point and not by the nearest | repaired |
+| the last mesh of `search` | both engines, and the text | a way out of a floor through a wall that has no corners in common with it | repaired; 7.2 and 7.3, rule 3 |
+| 2121 | planner's engine | a board that is 2 micrometres over an open border had no contact: the deepest place counted only from 10 micrometres on | repaired |
+| 2277, 2288 | reviewer's engine | a contact at a corner of the mesh that is not under the face of the board; the side next to it is, and leans by 1e-5 rad | repaired |
+| 2363, 2529 | both engines | the new rule for walls looked at one open side only, where two pass within 0.1 mm of the point | repaired; 7.2 says "every" |
+| 2809, 2831 | planner's engine | on flat floors: a capsule got points with the name of a seam; the four points of a hull over a T-junction covered 82% and not 90% | **not repaired.** The reviewer's engine passes both |
+| 803, 810, 829, 2005, 2006, 2133, 2188, 3146 | the tests | a right engine is refused for rounding, or needs more than 100 rounds | the seventh patch, 15.5 |
+| 877, 1112 | the engine of Phase 6 | AT-06-08: two shapes that are 0.1 and 30 nanometres apart are said to touch (5.5e-9 and 3.6e-9 of their size) | **not repaired:** K31, a question in NOTES.md |
+
+**The wrong engines,** all of both lists again, on the three fixed seeds. Each ran until the first test program that
+refuses it; one that passes has passed all ten.
+- *Planner's:* 64, the 62 of 15.2 and two for the new rules (68, a line that no edge knows of is a border; 69, only the
+  neighbours over an edge are asked whether the centre is carried behind them). **61 fail, 26 among them. 28, 29 and 30 pass.**
+- *Reviewer's:* 40, its 38 and the same two (39, 40). **36 fail, 1, 3, 16, 32 and 37 among them. 31, 33, 34 and 35 pass.**
+
+| Passes | What is wrong in it | Why no test sees it | Would a player notice? |
+|---|---|---|---|
+| 28 | the box of the search is not made larger for a deep shape | the triangles that it misses are beside the shape, and since the repair of rule 4 those that the shape is in have their deepest place as a point anyway. 60 more seeds: it fails at one, and there both right engines fail too | no |
+| 29, and 35 of the review | no net | rules 3 to 5 leave it nothing to do (`MATH.md` 7.3, rule 7); its count is 0 in every run | no. But it is the second lock: without it a mistake in those rules would show as a body that falls through |
+| 30 | a hollow edge is called a ridge | it is the same engine: no direction lies behind both faces of a hollow edge | no |
+| 31 | the face is preferred to other ways out up to twice their depth, not up to 5% | the rules ask for a way out, not for the shortest: up to three times the known way is allowed | no (the review, 6.2): beside a ridge a shape is lifted out along the floor's normal, up to twice as far as the least way |
+| 33 | beside a bend, a deep shape gets its deepest contact only | rule 5 allows it, by your decision (D-067, point 5) | **yes,** if it stays so with a solver: a plank in a gutter would rock. On the Phase 8 list |
+| 34 | beside a bend, a contact that is less than a quarter as deep as the deepest is left out | the next answer leads the shape out of it, and rule 5 allows a second one | hardly: a body that leans on two faces sinks into the less loaded one by a part of the depth it has in the other |
+
+**Times** of the 31 new tests with the three fixed seeds, one file after another, while other programs were busy on the PC:
+planner's engine 39 s in release and 7 min 8 s in debug; reviewer's engine 72 s and 14 min 20 s.
+
 ### 15.5 What the fix run changed (2026-12-31, D-067), with every number
 
 **In the rules of `MATH.md` 7, seven repairs,** in the text and in copies of both engines:
@@ -845,12 +896,19 @@ other. And it was loose: at any other place it let an engine leave out a contact
 asks for a reason: one of the contacts alone leads out of the triangle that the shape is still in. *Options:* A, this rule
 (in the patches); B, the quarter stays and the end of a valley gets a limit of its own. *Recommended: A.*
 
-**Two gaps in the tests, found at 3 of 40 new seeds, and not repaired in the six patches,** because the repair makes a
-number wider and you excluded that. With seed 810 `at_07_06_flat_seams_are_one_floor`, and with 803 and 829
-`at_07_03_the_contacts_of_a_compound_are_those_of_its_shapes`, refuse a right engine, for rounding: a capsule whose axis is
-0.2 micrometres long, and capsules whose axis lies on a surface to the last bits. `P07-7-rounding.patch` closes both with 11
-lines (tried: the three seeds pass with it). It is a seventh patch, for after the six, if you want it. *Recommended: yes.*
-Without it the build run meets such a seed about once in 13 and may report it with this section as the reason.
+**Three gaps in the tests, found at 8 new seeds, and not repaired in the six patches,** because the repair makes a number
+wider and you excluded that. (Five of some 440 seeds of the compounds, three of some 1,100 of the seams.) In each of them a
+right engine is refused:
+- seed 810, `at_07_06_flat_seams_are_one_floor`: a capsule whose axis is 0.2 micrometres long;
+- seeds 803, 829, 2005, 2006 and 2188, `at_07_03_the_contacts_of_a_compound_are_those_of_its_shapes`: round shapes whose axis
+  or middle lies on a surface to the last bits, so that the direction of their contact is made of rounding;
+- seeds 2133 and 3146, `at_07_06_a_needed_contact_is_there`: a hull that is 11.6 cm (and one that is 50 cm) deep in stairs of
+  5 cm triangles. Each of its contacts is right, and it comes out in a zigzag, by about 2% of the rest each time. They need
+  110 and 126 rounds, and the test allows 100 (on both engines).
+
+`P07-7-rounding.patch` closes the three with 13 lines (tried: all eight seeds pass with it, on both engines). It is a seventh
+patch, for after the six, if you want it. *Recommended: yes.* Without it the build run meets such a seed about once in 75, so with 20
+seeds before each commit at about every fourth one, and may report it with this section as the reason.
 
 ### 15.6 Where the 23 places of the review (1.2 and 1.4) are answered
 

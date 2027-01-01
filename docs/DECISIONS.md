@@ -5347,8 +5347,9 @@ is about the lab, not the engine.**
     Without it nothing sees the planner's fault 26, not even with seed 504, since the closed vertex is repaired.
   - c) No scene for the net (fault 29) exists. With rule 7 clear it can be proved that rules 3 to 5 leave nothing for it.
     The test asks for the count 0 instead, and an engine without a net passes.
-  - d) Two tests refuse a right engine at 3 of 40 new seeds, for rounding. The repair would make a number wider, which the
-    order excludes, so it is a seventh patch that only the user can take.
+  - d) Three tests refuse a right engine at rare seeds (8 found, about one seed in 75), for rounding or because a deep hull
+    needs more than 100 rounds. The repair would make numbers wider, which the order excludes, so it is a seventh patch
+    that only the user can take.
   - e) The second kind of section 3.2 of the review is named as a limit (K39), as the order allows.
   - f) Seams that no edge knows of (2027-01-01). Seeds that nobody had used, and the last mesh of the review's `search`,
     showed that both engines and the text were not clear where triangles meet without common corners. Three sentences

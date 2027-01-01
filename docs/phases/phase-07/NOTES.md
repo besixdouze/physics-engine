@@ -1,20 +1,19 @@
 # Phase 7 notes (written by Claude Code; rewritten every run)
 
-- Run type: **plan** (2026-12-30). Your order: "Phase 7, PLAN run: static triangle meshes and compounds", D-064.
-- Model and effort (as far as you know them): Claude Opus 5.6 (`claude-opus-5-6`), effort as you set it. Seven
-  sub-agents for small things: six (Claude Sonnet) each copied one finished patch file into the project with the Write
-  tool, and I compared every copy byte for byte; one read a page of GitHub's documentation. The conversation was carried
-  on from summaries of itself more than once.
-- HEAD at the start: ae37cf8, tag `phase-06-approved`. Lock code: **74591cdeb2cd** (112 files, 107 tests).
+- Run type: **plan, fix run** (2026-12-31 and 2027-01-01). Your order: "Phase 7, PLAN FIX run (findings of the test
+  review)", D-067.
+- Model and effort (as far as you know them): Claude Opus 5.6 (`claude-opus-5-6`), effort as you set it. No sub-agents. The
+  conversation was carried on from summaries of itself more than once. The power failed once; nothing was damaged.
+- HEAD at the start: 2b894e8. Lock code: **74591cdeb2cd** (112 files, 107 tests), the one you named.
 
 ## Result in three lines
 
-1. **The plan and the tests are ready for the review.** 29 tests in 10 files, as six patches; none is applied. A throwaway
-   engine passes all of them, 59 of 62 wrong ones fail, and the three that pass are explained.
-2. **The edge rule of `MATH.md` was wrong and is replaced (proposal).** The new one gave no wrong normal and lost no
-   contact at 66,264 places where the rules of Jolt, Parry and the old text did.
-3. **Two things you should know before you decide:** contacts on fine terrain are slow (16.7 ms for 1,000 bodies), and a
-   level built of separate floor pieces can still catch a body at the seam between them.
+1. **The plan is ready for your lock.** Both blockers (F1, F4) and every other finding of the test review are repaired, or are
+   limits as you decided. Two right engines by two authors pass all 138 tests, and the new ones with 20 unused seeds each.
+2. **97 of 104 wrong engines are refused,** 1, 3, 37, 26 and 32 among them. Seven pass; a player would notice one of them, and
+   that one is on the Phase 8 list by your decision. One demand of your order could not be met: fault 29 has no scene.
+3. **One thing that nobody had seen:** where a floor and a wall have no corners in common, as in most levels, both right
+   engines could push a thin board out of the floor through the wall. Text, engines and tests are repaired.
 
 ## Gate criteria and evidence
 
@@ -32,128 +31,147 @@ This is a plan, so no item of Phase 7 is met yet. PLAN.md section 10 names what 
 | E4 new state | AT-07-09 | NOT MET |
 | E5 hashes on every platform | `P07-ci-hashes.patch`, for after step 9 of the build run | NOT MET |
 | E6 no allocation | `p07_alloc.rs` | NOT MET |
-| E7 benchmarks | Rapier, Box3D and the trial: PLAN.md section 6; the engine's own in step 11 | NOT RUN for the engine |
-| E8 limits written, README true | STATUS.md K33 to K36; README.md is unchanged, because what exists is | done for a plan |
+| E7 benchmarks | step 11 of the build run | NOT RUN. The repaired engines were not timed either |
+| E8 limits written, README true | STATUS.md K31, K37 to K39; README.md is unchanged, because what exists is | done for a plan |
 | E9 to E11 | later | NOT RUN |
 
 ### The order, item by item
 
-| Item | Where | Commit |
+| Item | What came of it | Where |
 |---|---|---|
-| D-064 recorded; K32 in `MATH.md` 6.4 and 6.10 | DECISIONS.md, MATH.md | 802c732 |
-| Signatures | `mesh.rs`, `on_mesh.rs`, `world.rs`, `snapshot.rs`, `MATH.md` 7 (proposal) | 8735b25 |
-| Points 1 to 13 | PLAN.md 4.1 to 4.12, 4.14 and 6 | 87cdeef |
-| D-065, eight points for you | DECISIONS.md | 4b45a8a, and the last commit |
-| The tests | `P07-1-wide.patch` to `P07-6-compound.patch`, `P07-ci-hashes.patch` | 824576e, 4e92f76 |
-| The proof | PLAN.md section 15 | the last commit |
-| Scenes | PLAN.md section 7: SHIFT+F1 to SHIFT+F5 | 87cdeef |
+| D-067 recorded first | Q1 to Q7, and a) to h), what the run did that the order does not name | commit 1051999; DECISIONS.md |
+| 1. F1 and F4 | repaired as the review tried them | `P07-2-judge.patch` |
+| 2. F9 | `gaps` asks a triangle only where 7.2 surely permits the way. The half degree is in rule 4 only | `is_permitted` in the same patch |
+| 3. F2 | the two rules of 7.3 are written, both engines repaired, `search` and `needle` refuse nothing. New scene: the end of a valley. The stick over the border and the one under the rim: K38 and K39 | `MATH.md` 7.2, 7.3; `P07-4-contacts.patch` |
+| 3. the scene for the net | **does not exist, and it can be shown why:** with rule 7 clear, rules 3 to 5 leave the net nothing to do. The tests ask that its count stays 0 | `MATH.md` 7.3, rule 7; AT-07-06 |
+| 4. F11 | counted and printed. **No limit for the count:** over 40 seeds the right engines held 14 and 13 shapes, and the same two with the fault 15 and 14 | AT-07-01, rule 5; K37 |
+| 5. F5 | the numbers stand in rules 4 to 6; the extra degree only between different normals; wrong engine 37 fails; the turned normal fails rule 4 | `P07-2-judge.patch`, `P07-6-compound.patch` |
+| 6. F6, F7, F17 | definitions, texts, `own_report`, and the three tests you named | PLAN.md 4.2; `mesh.rs`, `world.rs` (texts and one signature); `P07-4-contacts.patch` |
+| 7. F12, F13, F15, F16 | done | the patches; STATUS.md, list for the build run |
+| 8. F10 | no "[PROPOSED]" of D-065 is left | `MATH.md` 7, the patches |
+| 9. the 23 unclear places | each answered | the list is PLAN.md 15.6 |
+| 10. PLAN.md | limits, 4.2, steps, counts, Phase 8 list | PLAN.md; STATUS.md |
+| The proof | below | PLAN.md 15.4 |
 
 ### The checks
 
-All RUN on 2026-12-30, on this PC.
-- **The gate check**, `python tools/gate/gate.py check --phase 7 --type plan`, on commit b614116, Unity closed:
-  **`VERDICT: RED`, lock code 74591cdeb2cd.** Its one red line: "The plan run added no acceptance tests named p07_*." That is
-  the first deviation below. One warning: 63 code markers to read, the `unimplemented!()` of the signatures among them.
-  Format, Clippy, the unit tests, the 107 acceptance tests in debug and release and the Unity tests passed. The first
-  start of this check was stopped by Claude Code because the PC ran out of memory (other programs; the check uses 20 MB).
-  It ran again from the beginning.
-- **The project with the signatures:** 410 unit tests pass in debug and in release, 0 fail; the 107 acceptance tests: the
-  gate check above.
-- **The six patches of the project in a clean clone:** they apply together, in order; Clippy without a warning, the
-  format is right. Of the 29 new tests 22 fail: 21 stop at "not implemented", one finds the fault of PLAN.md 4.13. 7
-  pass (PLAN.md section 11 names them).
-- **The throwaway engine:** 200 of 200 runs in release and 200 of 200 with all debug checks (ten programs, seeds 721 to
-  740), and all 136 acceptance tests, old and new, in release and in plain debug (seed 741).
-- **The wrong engines:** 62, of which 59 fail (PLAN.md 15.2 and 15.3).
-- **`P07-ci-hashes.patch`:** its comparison on nine cases of files. The workflow itself: NOT RUN, it needs GitHub.
+All RUN on 2027-01-01, on this PC, with the patches as they are in the project.
+
+- **The patches** apply in order in a fresh clone; the tree is the one that was tested (the same git tree, f54d6c2).
+  1 CHANGED, 19 NEW; 131 files, 138 tests. Format and Clippy are clean. On today's empty bodies 24 of the 31 new tests fail:
+  23 at "not implemented", one at the known fault of 4.13. 7 pass (PLAN.md section 11 names them).
+- **Both repaired engines, all 138 tests, release:** 138 of 138 and 138 of 138 (planner's, reviewer's).
+- **The same in debug:** 138 of 138 and 138 of 138.
+- **The 31 new tests with the seeds 3021 to 3040,** which no run had used, release: 20 of 20 and 20 of 20.
+- **The review's searches:** six meshes of 20,000 places and 81,219 needles on each engine: nothing refused.
+- **Wrong engines:** planner's 61 of 64 refused, reviewer's 36 of 40. Which pass and why: PLAN.md 15.4.
+- **The new tests take in debug** 7 minutes with the planner's engine and 14 with the reviewer's (release: 39 and 72 s). Other
+  programs were busy on the PC, so these are rather too long than too short.
+- **The gate check:** GATE
 - **CI of the last push:** the closing message of this run.
 
 ## Review findings handled (fix runs only)
 
-None: a plan run.
+| Finding | State |
+|---|---|
+| F1, F4 | repaired |
+| F2 | repaired; one rare rest is a limit (K39) |
+| F3 | known limit K38, on the Phase 8 list (your decision) |
+| F5, F6, F7, F9, F10, F12, F13, F15, F16, F17 | repaired |
+| F8 | accepted and written into rule 5; on the Phase 8 list (your decision) |
+| F11 | known limit K37, counted and printed (your decision) |
+| F14 | three seeds in CI, 504 as a fourth of one test, 20 seeds before each commit from step 7 on (your decision) |
+
+**What the run found itself,** mostly with seeds that nobody had used: a dozen kinds of faults, in both engines, in the judge
+and in the text. PLAN.md 15.4 lists them by seed. Each is a trap for the build run.
 
 ## Deviations from the spec or plan
 
-1. **The project's gate check stays RED for one reason:** "The plan run added no acceptance tests named p07_*." You
-   wanted the tests as patches, and you apply nothing before the review. So the tests are not in the tree.
-2. **A small fault of Phase 6 was found and is not repaired in the project** (PLAN.md 4.13; D-065, point 8). The first
-   patch has a stricter rule for it, which today's engine fails with 35 of 420,000 pairs. If you do not want that, say
-   so before you lock: one number goes back.
-3. **The proof ran twice.** The first time one of 200 runs failed, for the fault of point 2. I had told you in between
-   that all 200 had passed. That was wrong: I had read the lines of nine programs and not of the tenth.
-4. **What I chose where D-064 left it open** is the list of smaller choices at the end of D-065.
-5. More than you ordered: 62 wrong engines and not 30; AT-07-08 and AT-07-09 as tests of their own; E5 and E6.
+1. **The gate check stays RED for one reason,** as you expected: no `p07_*` test is in the tree.
+2. **Fault 29 does not fail.** You asked for a scene; there is none (above).
+3. **Two rules of the judge are new without your order.** "A quarter of its depth" in rule 5 is replaced, because the new scene
+   showed that a right engine can have 88% left; and a way out may not carry the centre of mass behind the surface, because
+   nothing else sees the faults 26 and 32. PLAN.md 15.5; questions 1 and 2.
+4. **AT-07-06 has more than you ordered:** three kinds of wall and a board that stands before them.
+5. **Two rare faults of the planner's engine are not repaired** (seeds 2809 and 2831, flat floors). The reviewer's engine passes
+   both, so the tests are right there.
+6. **Some of my proof runs were stopped** because the PC was short of memory (other programs). Each was run again from where it
+   stopped; none of the numbers here comes from a run that was cut off.
 
 ## BLOCKED
 
-None. The guard refused fourteen commands. **All were my slips; none ran, and no locked file changed.** Each was dropped
-or done again once in the allowed way.
+None. The guard refused six commands. **All were my slips, none named or touched a locked file of the project, and nothing was
+written.** Each was done again once in the allowed way.
 
 | | What I sent | Then |
 |---|---|---|
-| 1, 2, 8 | read-only commands on ACCEPTANCE.md, BRIEF.md and ROADMAP.md | the Read tool |
-| 3 | an `awk` pattern that was read as a path | Grep |
-| 4 | a script for the clone that named a protected file name | the Edit tool |
-| 5 | a copy in the evidence folder that named a folder with a protected file | plain names |
-| 6 | read-only commands on two locked files of the Phase 6 tests | the Read tool |
-| 7 | an edit in the clone with a pattern that has a star | the Edit tool |
-| 9 | a patch in the scratch clone for a part of the test folder only | whole patch files |
-| 10 | a patch in the scratch clone with its name in a variable | the name written out |
-| 11 | a `git pull` in a scratch clone | the Edit tool, in the clone |
-| 12 | Rust text with a star inside a shell command, for a scratch test | the Edit tool, in the clone |
-| 13, 14 | two commands that count results in the evidence folder, with a star or a variable in a file name | Grep and Read |
+| 1 | a loop over all folders after a `cd` | the folders written out |
+| 2 | a loop that named ACCEPTANCE.md in a read-only `git diff` of scratch clones | the Read tool |
+| 3, 4 | `git apply` in a scratch clone with the name of the patch, or of the clone, in a variable | the names written out; the Edit tool |
+| 5 | `git apply` after a second `cd` | two commands |
+| 6 | a script and a loop with a file name in a variable in one command | separate commands |
 
-Slips that the guard did not refuse: read-only commands that named old test files, `acceptance/Cargo.toml` in a clone,
-ROADMAP.md and BRIEF.md; one copy of a file inside the evidence folder; `cargo fmt -p phys_acceptance` in a clone (it
-changed only the new files; in the project I never ran it).
-
-In the project every file was written with Edit and Write. In the evidence folder I also used scripts.
+Slips that the guard did not refuse: one test part was added to a scratch copy through a heredoc; a `.rej` file in a scratch
+clone that I had made was removed. In the project every file was written with Edit and Write.
 
 ## Known limits
 
-K33 (seams between separate shapes), K34 (one side only; thin plates), K35 (speed on terrain), K36 (the distance that is
-too small) in STATUS.md. PLAN.md section 16 says what this run did not do.
+New: **K37** (a deep body can be held from two sides), **K38** (a plank over an open border is let go at once), **K39** (a box
+within a millimetre of the open end of a gutter can get a contact that is up to 1 cm too deep). Changed: **K31** (false touches
+of up to 30 nanometres, question 5).
 
 ## Benchmarks
 
-PLAN.md section 6: 200 and 1,000 mixed bodies on a flat mesh, a terrain, a room and a turned mesh, with triangles of 5 cm,
-50 cm and 5 m; the trial, Rapier 0.36.1 and Box3D v0.1.0, three rounds each, on this PC (Ryzen 5 5600X, Windows 11). Raw
-lines: `D:\dev\phase-07-evidence\plan\out\times.csv`. **Fairness:** Box3D's functions for a shape and a mesh are not
-public, so only its whole stage could be timed. The engine itself: NOT RUN, it has no meshes yet.
+None in this run. The repaired rules cost more at open borders, where the tree is asked for what else is there; how much:
+NOT RUN. Step 11 of the build run measures.
 
 ## Scenes to open
 
-None yet. Step 10 of the build run makes S13 to S17; PLAN.md section 7 says what is right and what is wrong in each.
+None yet. Step 10 of the build run makes S13 to S17.
 
 ## What I am least sure about
 
-1. **Whether the terrain can be made fast enough.** I expect 10 to 12 ms from one change, and have not tried it.
-2. **The judge and the trial have one author.** A mistake in my reading of the edge rule would be in both. The oracle
-   shares no code with the engine, but no second right engine by another author was written.
-3. **The rare cases.** Three faults of the trial were seen by only a few of about a hundred seeds. There can be more.
-4. **Whether contacts that are right one by one are enough for smooth sliding.** AT-07-02 in Phase 8 is the first test
-   of that.
+1. **How many rare faults are still there.** New seeds found something in every round until the last. In the last rounds
+   the reviewer's engine passed 150 of 150 seeds of the seams and the planner's 168 of 170. The build run writes all this again.
+2. **Solid pieces that stand on a floor inside one mesh.** The new rule looks at other triangles only at open borders. At the
+   lower edge of a closed crate that stands on a floor of the same mesh it does not, and no test has such a level.
+3. **The judge, both repairs and the text were changed by one hand in one run.** A mistake in my reading would be in all of
+   them. The review is the only look from outside, and it saw the first version.
+4. **Whether contacts that are right one by one are enough for a stack that stands still.** Only Phase 8 can show it.
 
 ## Questions for the user
 
-They are the eight points of D-065, each with a recommendation. The three that matter most:
-1. **The edge rule and the new text of AT-07-01** (points 1 and 2)? I recommend yes to both.
-2. **The limits of speed, with 20 ms on a terrain of 50 cm triangles** (point 6)? I recommend yes, with 10 ms as the goal of
-   the build run. The other way is to keep contacts from tick to tick now, which adds state to every snapshot.
-3. **The repair of the small fault of Phase 6 in step 1, and the stricter test** (point 8)? I recommend yes.
+1. **The new rule in the place of "a quarter of its depth"** (rule 5 of AT-07-01)? A: keep it, as in the patches. B: the quarter
+   comes back, and the end of a valley gets a limit of its own. *I recommend A:* it is stricter everywhere else.
+2. **The check that a way out does not carry the centre of mass behind the surface** (rule 4)? *I recommend yes.* Without it the
+   faults 26 and 32 pass, and a player would see a board go through a wall.
+3. **Fault 29 without a scene, the count held at 0?** *I recommend yes.* The other way is a test inside the crate that breaks a
+   rule on purpose; the build run may add it.
+4. **The seventh patch** (`P07-7-rounding.patch`: a right engine is refused at 8 new seeds, for rounding or for more than 100
+   rounds)? It makes three numbers wider, which you had excluded. *I recommend yes.* Without it about one commit in four of the
+   build run meets such a seed.
+5. **AT-06-08 refuses the approved engine at about 1 new seed in 100,** because two shapes 0.1 to 30 nanometres apart are said to
+   touch. A: the build run tries to repair it in step 1, beside K36. B: the limit in the test gets wider. *I recommend A,* and B
+   only if A shows that it cannot be done.
+6. **A second look by another model before the lock?** PLAN.md 0.2 says where. It costs one short run. *I recommend it for the
+   judge and for `MATH.md` 7.2 and 7.3 only,* because of point 3 above. If you want to go on, the proof is strong enough to lock.
 
 ## Plain-language explanation
 
-**The main idea.** A floor in a game is a net of triangles. To the engine each triangle is a thin plate of its own. A
-crate that slides over the floor touches the edges between the plates, and an engine that looks at one plate alone says
-"push it sideways, off the edge". That is the bump that players feel. The cure is one question at every contact: does the
-whole floor around this point lie behind the direction I want to push in? At a seam of a flat floor only "straight up"
-passes. At the rim of a stair more directions pass, and there they are right.
+**The main idea.** Before we build the part that lets things stand on a level, we write the exam for it. This run repaired the
+exam. An exam is good if a right engine passes and a wrong one fails. So we let two right engines take it, written by two
+different authors, and 104 engines that are broken on purpose. The right ones pass. 97 of the broken ones are caught, and for
+the seven others we know why, and that only one of them would be seen in a game.
+
+**What was hard.** The corners. In the middle of a floor everything is simple. Where a floor meets a wall, a thin board that has
+sunk in a little has several ways out, and the shortest can be the wrong one: back through the wall. In many levels the floor and
+the wall only touch and do not share their corners, so the engine does not know that they belong together. Now the rule says: look at
+everything that lies at this spot, not only at the triangles that are joined to it.
 
 **Three questions to check yourself:**
-1. Why can the rule not help when the floor is made of two separate meshes? (Because each contact knows only its own
-   mesh. The other piece is not "the floor around this point" for it.)
-2. Why is a triangle that is turned over dangerous, and who tells you? (It holds nothing: things fall through there. The
-   report of the mesh counts such edges and names the triangle.)
-3. Why does a saved game hold the ID and the hash of a mesh and not the mesh? (A level is large and every player has it
-   already. The hash shows whether it is the same one.)
+1. Why do we need engines that are broken on purpose? (An exam that everybody passes says nothing. Each broken engine shows
+   whether one kind of mistake is caught.)
+2. Why did new random numbers find mistakes in engines that had passed everything? (Each number makes other levels and poses. Some
+   mistakes need a rare one, such as a board that is two thousandths of a millimetre over an edge.)
+3. Why is the shortest way out not always the right one? (It can lead through a wall, and behind the wall nothing holds the
+   thing any more.)

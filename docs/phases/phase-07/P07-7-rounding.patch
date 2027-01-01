@@ -12,10 +12,12 @@ WHAT IT CHANGES
                                      2006 and 2188
   acceptance/tests/support/p07_judge.rs, docs/spec/ACCEPTANCE.md
                                      AT-07-01, rule 5: a deep shape may be asked and moved 200 times, not 100. A hull that is
-                                     11.6 cm deep in stairs of 5 cm triangles comes out in a zigzag, by about 2% of what is
-                                     left each time; each contact is right. Seen with seed 2133, on both engines
+                                     11.6 or 50 cm deep in stairs of 5 cm triangles comes out in a zigzag, by about 2% of
+                                     what is left each time; each contact is right. Seen with seeds 2133 and 3146, on both
+                                     engines
 
-WITHOUT IT right engines fail with these 7 of some 450 new seeds, and with none of the fixed ones. With it the seven pass.
+WITHOUT IT right engines fail with these 8 new seeds (five of some 440 of the compounds, three of some 1,100 of the seams),
+and with none of the fixed ones. With it the eight pass.
 
 HOW TO APPLY: after the six, before the lock. The counts stay: 131 files, 138 tests.
 

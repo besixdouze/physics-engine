@@ -827,8 +827,9 @@ shape that is deep in a sheet or a ridge smaller than itself can have least ways
 permitted at its own border: its contacts then push against each other and hold it where it is (K37). Where a hollow edge
 ends at an open border, a box that is a millimetre or less in the one side, and touches the line within a millimetre of that
 end, can get a contact that is up to a centimetre deep: its short way out rises into the other side, 7.2 does not permit it,
-and the next one answers, the face or the way over the rim, where it is deepest (K39). A shape that is deeper in a ridge than its triangles are large
-can need several ticks to come out. Two meshes, or a mesh and a box, side by side do not know each other's edges (7.6), and
+and the next one answers, the face or the way over the rim, where it is deepest (K39). A shape that is deeper in a ridge than
+its triangles are large can need several ticks to come out (seen: 110 and 126 answers for two hulls that were 12 and
+50 cm deep in stairs of 5 cm triangles). Two meshes, or a mesh and a box, side by side do not know each other's edges (7.6), and
 two meshes have no contact with each other at all.
 
 **7.4 The bound** is AT-07-02's: height within 1 mm and speed within 1% of the same motion on one flat box. It is
