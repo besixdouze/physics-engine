@@ -5339,8 +5339,19 @@ is about the lab, not the engine.**
   - A "closed piece" is a set of triangles that hang together over neighbours (`MATH.md` 7.1, 4) and has no open edge.
     It is inside out if its own volume is below zero by more than rounding can do: a leaf of two sheets back to back is
     closed too and has no volume. The count is of pieces, and `first` is the lowest triangle of any of them.
+- **What the run did that the order does not name, or that came out in another way than the order expected** (open until
+  the user says yes; the options are in `docs/phases/phase-07/PLAN.md` 15.5 and the questions in NOTES.md):
+  - a) Rule 5 of AT-07-01 no longer allows "a quarter of its depth". The new scene of point 3 showed that a right engine
+    can have 88% left. Now one contact alone must lead out of the triangle that the shape is still in.
+  - b) Rule 4 of AT-07-01 refuses a way out that carries the centre of mass behind the surface (`MATH.md` 7.3, rule 3).
+    Without it nothing sees the planner's fault 26, not even with seed 504, since the closed vertex is repaired.
+  - c) No scene for the net (fault 29) exists. With rule 7 clear it can be proved that rules 3 to 5 leave nothing for it.
+    The test asks for the count 0 instead, and an engine without a net passes.
+  - d) Two tests refuse a right engine at 3 of 40 new seeds, for rounding. The repair would make a number wider, which the
+    order excludes, so it is a seventh patch that only the user can take.
+  - e) The second kind of section 3.2 of the review is named as a limit (K39), as the order allows.
 - What would make us change it: the review of the new texts and tests, if the user wants one; for 2, 4 and 5, Phase 8.
-- Approved by user: **yes (2026-12-31), by the order itself.**
+- Approved by user: **yes (2026-12-31), by the order itself,** for points 1 to 7; a) to d) wait for an answer.
 
 ---
 

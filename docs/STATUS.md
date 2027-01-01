@@ -1316,6 +1316,9 @@ settled, each is measured and reported, and is neither a pass nor a failure.
 | K34 | **Known limit (decided 2026-12-30, D-066; D-065, points 1 and 4). A mesh holds a shape only while the middle of the shape is in front of the surface.** A plate 1 cm thick that falls faster than 0.3 m/s goes through a mesh floor at 60 ticks a second; a crate of 50 cm above 15 m/s. A box as a floor holds more. A flat sheet that is turned over as a whole holds nothing, and the report cannot know it | PLAN.md 4.5 | **Phase 10** (sweeps); the winding from Unity in **Phase 11** |
 | K35 | **The limits are decided (2026-12-30, D-066, point 4; D-065, point 6): 20 ms is the limit for a terrain of 50 cm triangles, 10 ms the goal, and over 12 ms the build run lists your options. Contacts on a terrain are slow.** 1,000 bodies on hills of 50 cm triangles take 16.7 ms in the throwaway engine, twice the brief's budget for the whole tick; Rapier takes 6.6 ms and Box3D 2.7 with nothing kept, and 1.1 and 0.2 as games use them. 200 bodies take 3.2 ms. Flat floors and rooms: 2.5 ms | PLAN.md section 6 | **The Phase 7 build run** (goal 10 ms), then **Phase 8** weighs the whole tick |
 | K36 | **To be repaired (decided 2026-12-30, D-066, point 5; D-065, point 8; AT-06-08 stays at 1e-11). `distance`, and the gap of a contact, can be too small** by up to 0.37 micrometres (seen; a plate of 0.3 mm beside a box of 22 m). More than 1e-9 of the size in 19 of 8,400,000 hard pairs, never too large. It is in the approved engine of Phase 6; found by a seed of this plan run | PLAN.md 4.13; `MATH.md` 6.10 | **The Phase 7 build run, step 1** |
+| K37 | **Known limit of Phase 7 (decided 2026-12-31, D-067, point 2; finding F11 of the test review). A body that is deep in a sheet or a ridge smaller than itself can be held there from two sides:** each of its contacts is right at its own border, and together they push against each other. It needs a body that was put there or thrown there; none sinks in from above. Over 40 seeds two right engines held 14 and 13 of some 300,000 shapes of AT-07-01 and AT-07-06 (4 each at a small sheet, 8 and 7 on stairs, 2 each on a floor and a ramp), and 1 of 480,000 at the end of a valley. Both tests count and print them. No limit for the count could be set: the same engines with the one fault that belongs here held 15 and 14 | `MATH.md` 7.3, "What it does not do"; AT-07-01, rule 5; PLAN.md 15.5 | **The Phase 8 plan** shows with numbers what the solver does with such a body |
+| K38 | **Known limit (decided 2026-12-31, D-067, point 4; finding F3). A plank that tips over the open border of a floor sheet loses all contact in one tick,** as soon as its centre is below the plane of the sheet: 7.1 asks for the centre, and that plane has no end. The edge of a closed table (a block, not a sheet) is another case: there the side faces can hold it (INFERENCE from 7.1, not tried with a tipping plank) | `MATH.md` 7.1 and 7.3; PLAN.md 4.2; `P07-test-REVIEW.md`, section 3 | **The Phase 8 plan,** beside the seams between separate shapes (K33) |
+| K39 | **Known limit (named by the fix run of the plan, as your order allowed, D-067, point 3; the second kind of section 3.2 of the test review). Within a millimetre of the open end of a hollow edge a thin box can get a contact that is up to 1 cm deep where it is a fraction of a millimetre in:** the short way out rises into the other side of the valley, so the edge rule does not permit it. 1 place of 406,134 in the review's search, 1 of 480,000 in the new test. AT-07-06 permits at most 1 in 1,000 places there and counts them | `MATH.md` 7.3, "What it does not do"; AT-07-06 (c) | **Phase 8,** if a scene shows it: a small plate at the end of a gutter would jump once |
 
 ## Reminders by phase
 
@@ -1525,6 +1528,10 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   **Your decisions of 2026-12-30 (D-066):** the repair of K36 goes into step 1, and AT-06-08 stays at 1e-11; for the
   block of 1,000 bodies on a terrain of 50 cm triangles the limit is 20 ms and **the goal is 10 ms; if the build run
   measures more than 12 ms there, it lists your options and asks** (K35).
+  **Your decisions of 2026-12-31 (D-067):** from step 7 on it runs the new tests with **20 seeds in release before each
+  commit** and names the seeds in NOTES.md. CI stays at the three fixed ones. It also names in NOTES.md the machines on
+  which the case of 2^24 + 1 triangles ran, and those where the test printed NOT RUN (AT-07-05; PLAN.md 4.12): a test
+  that prints this line still counts as passed.
 - **In Phase 8: AT-07-02 is run and judged there, as it is written** (your order of 2026-12-30, D-064, point 4). It
   needs contacts with friction. G7.2 is MET as a whole only then.
 - **For the Phase 8 plan run, from the Phase 7 plan** (`docs/phases/phase-07/PLAN.md`, the section in brackets):
@@ -1539,6 +1546,14 @@ decisions behind them on 2026-12-05. What the approval run added is unreviewed.
   4. **The room for the triangles of one pair becomes a capacity,** and a tick that needs more is refused with
      `CapacityExceeded` (4.6).
   5. **The whole tick against the 8 ms of the brief,** on a terrain of 50 cm triangles too (section 6; K35).
+  6. **A plank over the open border of a floor sheet** (your order of 2026-12-31, D-067, point 4; K38): beside the seams
+     of item 1, because both ask what a body meets beside the end of a surface. A scene, and a rule or numbers why not.
+  7. **A body that is held from both sides of a small sheet** (D-067, point 2; K37): what the solver does with it, with
+     numbers: how deep it stays, how fast it moves, whether it ever comes out. The places can be made again from AT-07-06,
+     which prints how many there are.
+  8. **"A plank at rest in a gutter keeps its two contacts in every tick"** (D-067, point 5), as an acceptance test. For a
+     deep shape AT-07-01 accepts one contact at a time, so an engine that forgets one of the two passes Phase 7: the
+     review's wrong engine 33 does, and its plank would rock.
 - **For the Phase 8 plan run (your order of 2026-12-24, item 8; from the test review of Phase 6, sections
   5.1 and 5.4).** The roadmap is locked and has no line for it, so it lives here and in D-058, point 11:
   1. **A contact point whose ID is not found takes the impulse of the nearest old point of that
