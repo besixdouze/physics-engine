@@ -5304,6 +5304,44 @@ is about the lab, not the engine.**
   the Phase 8 plan.
 - Approved by user: **yes (2026-12-30), by the order itself.**
 
+### D-067: the seven questions of the Phase 7 test review are decided; the plan is repaired before the lock (2026-12-31)
+- Phase: 7 (plan fix run, before the lock). The user's order of 2026-12-31, recorded before anything was repaired.
+- Decision (the user's; what the run adds is marked "Run's reading"). Q and F are the numbers of
+  `docs/phases/phase-07/P07-test-REVIEW.md`:
+  1. **Q1:** F1 (contacts that push against each other are not judged) and F4 (a contact point off the mesh gets no
+     rule for its normal) are repaired before the lock, with the small findings.
+  2. **Q2 (F11), a deep shape that is held from both rims of a small sheet:** a known limit of Phase 7. The Phase 8 plan
+     shows with numbers what the solver does with such a body.
+  3. **Q3 (F2), the end of a valley:** repaired now, in the text, in both engines and in the tests. If the engines do not
+     pass the new scene within this run, option B of the review is taken, and the run says so plainly.
+  4. **Q4 (F3), a plank over an open border:** a known limit, and on the Phase 8 list beside the seams between separate
+     shapes.
+  5. **Q5 (F8), a deep shape may be given one contact at a time:** accepted for the lock and written into rule 5 of
+     AT-07-01. "A plank at rest in a gutter keeps its two contacts in every tick" goes into the Phase 8 list.
+  6. **Q6 (F14), seeds:** CI stays at three. Seed 504 is a fourth fixed seed of
+     `at_07_06_a_needed_contact_is_there`. From step 7 on the build run uses 20 seeds in release before each commit and
+     names them in NOTES.md.
+  7. **Q7 (F6, F7), the report of a mesh:** `inside_out` is told for each closed piece, as a count with its first
+     triangle. `loose_edges` is repaired too: an edge does not count as loose because of a triangle that has both of its
+     ends.
+- Options considered: those of the review, questions Q1 to Q7. In Q7 the user goes further than the review, which
+  would have left `loose_edges` as it was.
+- Why: the user's order. The review's reason for repairing now is that the lock is the one time when the tests can take
+  a scene without an unlock.
+- Evidence: `P07-test-REVIEW.md`, sections 2.3 to 2.5, 3.1, 3.2, 4 and 6. What the repairs do is measured in this run:
+  `docs/phases/phase-07/NOTES.md` and PLAN.md section 15.
+- What follows: the six patches change, so the lock code that PLAN.md 0.3 named before (9c4f88d4c3a3) is void. New rows in
+  the known limits of `docs/STATUS.md`, new lines in its lists for the Phase 7 build run and for the Phase 8 plan.
+  `MeshReport::inside_out` becomes a `Finding`, a change of a signature that no engine code uses yet.
+- Run's reading, for the user to correct:
+  - "[PROPOSED]" goes from section 7 of `docs/spec/MATH.md` too, and not only from the texts of the tests: D-066 kept it
+    there until the review had spoken, and the review found no reason against any of the eight points.
+  - A "closed piece" is a set of triangles that hang together over neighbours (`MATH.md` 7.1, 4) and has no open edge.
+    It is inside out if its own volume is below zero by more than rounding can do: a leaf of two sheets back to back is
+    closed too and has no volume. The count is of pieces, and `first` is the lowest triangle of any of them.
+- What would make us change it: the review of the new texts and tests, if the user wants one; for 2, 4 and 5, Phase 8.
+- Approved by user: **yes (2026-12-31), by the order itself.**
+
 ---
 
 ## Questions to post to developers of co-op games
