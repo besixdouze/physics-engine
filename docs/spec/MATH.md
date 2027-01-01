@@ -771,7 +771,9 @@ triangle's face contact has only the points that are over the triangle, and what
 4. *Points.*
    - *Of a face:* as 6.5, over the triangle. A point below the face counts if the shape meets the triangle, or if the line
      from the point to the centre of mass goes through that plane at a place that is reached over flat edges. So a
-     triangle that the shape does not meet can have a point: a corner that came there through this plane.
+     triangle that the shape does not meet can have a point: a corner that came there through this plane. A T-junction, or
+     two borders that nearly meet, are no edge and are passed all the same, as in 7.2: it is enough that a triangle with the
+     same normal, to 1 degree, is within 0.1 mm of that place.
    - *The deepest place.* The place of the triangle below which the shape reaches deepest along the normal is always one of
      the points, if none of the others is as deep. 6.5 alone can miss it: a ball beside the triangle has no point under
      its middle there, the round end of a capsule bulges over the border beside its axis, and of a long box at a slant

@@ -101,7 +101,8 @@ pub enum PairError {
     /// One of the shapes is a hull, and the table has no asset in its slot.
     NoAsset,
     /// Only from [`mesh_contacts`]: the shape touches more triangles than its [`MeshRoom`] holds.
-    /// Nothing was written. A room for `needed` triangles is enough for the same question.
+    /// Nothing was written. A room for `needed` triangles is enough for the same question, and one
+    /// for fewer is not, however much room there was when this was said.
     NoRoom { needed: u32 },
 }
 

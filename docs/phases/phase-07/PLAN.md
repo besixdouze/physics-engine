@@ -38,6 +38,8 @@ The review did this for the first version. What it did not see is the fix run's 
    - a contact may ask for up to 3 times the way out that the test knows, and 5 mm are always free. The known way is the
      way the shape came in, and that leans by up to 45 degrees. A deep shape is not asked this;
    - a hair of 0.1 mm at an edge or a border belongs to both sides;
+   - *new:* a contact is only asked for where 7.2 surely permits its normal, also at a corner or another border within
+     0.1 mm (`is_permitted`). One that an engine gives there is still judged by rule 4;
    - contacts of a deep shape that push against each other are counted and not refused (K37);
    - nothing is drawn that comes from behind a triangle or exactly along its plane. AT-07-07 has those.
 2. **The definitions of a bad mesh** (4.2). The test counts by them, so a mistake in them is a mistake in both.
@@ -103,7 +105,7 @@ One commit each. After each step the workspace builds, all earlier tests pass, a
 | 4 | The asset table and the world: `register_mesh`, `mesh_report`, `create_mesh`, their refusals; image, state hash, rollback (4.8, 4.10) | `p07_assets`; `p07_state`, second test; `at_07_07_what_no_mesh_can_be_is_refused`; `at_07_07_the_report_says_what_is_wrong_with_a_mesh`; the hashes of every earlier phase unchanged |
 | 5 | Rays and overlaps (4.9) | `p07_queries` |
 | 6 | `mesh_contacts` for one triangle: apart, inside, points, one-sidedness; `MeshRoom` (4.5, 4.6) | own unit tests against `contact` with a thin hull |
-| 7 | The edge rule, then what is left out, then the merging and the names, then the net (4.3, 4.6, 4.7) | `p07_mesh`, `p07_seams`, the rest of `p07_bad_mesh`. **From here on the new tests run with 20 seeds in release before each commit, and NOTES.md names them** (D-067). One own unit test: a way out that carries the centre through another triangle at the end of a valley. **The net has no scene that reaches it** (`MATH.md` 7.3, rule 7; 15.3): what is held is that its count is 0, by AT-07-06 |
+| 7 | The edge rule, then what is left out, then the merging and the names, then the net (4.3, 4.6, 4.7) | `p07_mesh`, `p07_seams`, the rest of `p07_bad_mesh`. **From here on the new tests run with 20 seeds in release before each commit, and NOTES.md names them** (D-067). Two own unit tests: a way out that carries the centre through another triangle at the end of a valley; a needle that goes through a T-junction at a slant. **The net has no scene that reaches it** (`MATH.md` 7.3, rule 7; 15.3): what is held is that its count is 0, by AT-07-06 |
 | 8 | `World::debug_contacts` with meshes and children (4.8) | `p07_compound`; `p07_state`, first test |
 | 9 | All tests of steps 2 to 8 in debug and release; the hash files are written | `p07_determinism`, `p07_alloc`. **Then the run tells you that `P07-ci-hashes.patch` can go in** |
 | 10 | The scenes S13 to S17 and how they are opened (section 7) | own tests in the viewer; its output shown |
@@ -347,8 +349,11 @@ stay sharp. Whether the solver can afford it is measured in Phase 8, which decid
 
 **At the limit nothing is dropped:** the room for the triangles of one pair is taken once (`MeshRoom`). If a shape touches
 more, the call writes nothing and says `NoRoom { needed }`. `needed` is a number for `MeshRoom::new`: with a room for it
-the same question has its answer. Whether it counts all triangles that the tree finds or only those that give something is
-the build run's choice; no test asks more than that the second call succeeds. `debug_contacts` then takes more and asks again.
+the same question has its answer, **and with a room for one less it has not**: it is the least number, however much room
+there was when it was asked for. Whether it counts all triangles that the tree finds or only those that give something is
+the build run's choice. `at_07_07_a_full_room_is_reported_and_nothing_is_left_out` asks for both halves. (A trap, met in the
+repaired trial, 15.4: a rule that looks at the list of contacts decides wrongly when the room cut that list short, and then
+asks for one too many.) `debug_contacts` then takes more and asks again.
 Phase 8's step will refuse the tick with `CapacityExceeded`, as for pairs, and the capacity becomes one of
 `Capacities` there.
 
@@ -478,6 +483,7 @@ The measurements and the limits are in section 6.
 | A shape deep in a sheet smaller than itself | its contacts can push against each other and hold it | counted in AT-07-01 and AT-07-06; K37 |
 | A crate inside out in a level with an open floor | `inside_out` names it, by its lowest triangle | AT-07-07 |
 | Two halves of a floor with squares of different size | the open edges at the seam count as one plane | AT-07-06 (a) |
+| A needle that goes through such a seam at a slant: it is under the one half and comes out through the other | its deep end is a point of the half that it is under, although no edge joins the two (7.3, rule 4) | AT-07-06 (a), at few seeds only (871): **step 7 has a unit test for it** |
 | A centre of mass exactly on the ground | in front | AT-07-07 |
 | A shape in a corner of a room, in three planes at once | three contacts; moved out of all, it is clear | AT-07-01 |
 | A shape deeper in a ridge than its triangles are large | comes out in several rounds (seen: 46 on stairs) | AT-07-01, at most 100 rounds |
@@ -647,7 +653,8 @@ None. No crate is added to the engine or to the tests.
 3. **Contacts that are right one by one can still make a stack shake.** Nothing in this phase shows that. AT-07-02 in
    Phase 8 is the first real test of the edge rule, with friction and speed.
 4. **Levels made of pieces** (4.4). It is the first thing a small team will meet.
-5. **One author** for the trial, the oracle and the text (0.2, point 3).
+5. **One author** for the trial, the oracle and the text. The reviewer's engine is a second one, but the repairs of the fix run
+   went into both by one hand, and the judge was changed by the same hand (0.2, point 3). Nobody else has looked at them yet.
 6. **Step 1 changes the search of Phase 6.** Where it runs again a distance changes. In the trial, with meshes and with
    the repair, all 1,414 lines of the hash files of Phases 3 to 6 are those of the project (RUN). The build run compares
    again and says so.
@@ -675,10 +682,13 @@ None. No crate is added to the engine or to the tests.
 
 ## 15. The proof
 
-Everything is in `D:\dev\phase-07-evidence\plan\`: `engine\` is the right trial, `wrong\` the one with faults to switch on,
-`out\` has the raw output.
+**15.1 to 15.3 are the proof of the first version** (the plan run, 2026-12-30, 29 new tests). They stay as they were written,
+because the numbers of the faults are defined there. **The proof of the patches as they are now is 15.4.**
 
-### 15.1 The right engine
+Of the first version everything is in `D:\dev\phase-07-evidence\plan\`: `engine\` is the right trial, `wrong\` the one with
+faults to switch on, `out\` has the raw output. Of the fix run: `D:\dev\phase-07-evidence\fix-1\`, the same way.
+
+### 15.1 The right engine (first version)
 
 All ten test programs with the three fixed seeds and one more each, 20 more seeds, 721 to 740 (RUN, `out/final/`; the
 tests as they are in the patches, and the trial with the repair of 4.13):
@@ -714,7 +724,7 @@ Eight faults were in the tests, not in the engine, and are repaired: among them 
 contradicts itself, a tolerance for rays without the angle at which they hit, a rule for rays at the rim of a mesh, and
 a hull so thin that its middle began under the floor.
 
-### 15.2 The wrong engines
+### 15.2 The wrong engines (first version)
 
 62 faults, each alone, each with the tests that can see it, on the three fixed seeds (RUN, `out/faults/`,
 `out/faults2/`; with no fault everything passes; `p06_wide` still with the milder 1e-8 of 4.13). **59 fail.** The number
@@ -773,7 +783,7 @@ after a test is how many of its tests fail.
 Faults 23, 32 and 33 passed at first. The tests were made sharper for them: on a floor of one plane the `child` may not
 change, no point may be named by a seam, and no two contacts of a pair may have the same `child`.
 
-### 15.3 What passes, and why
+### 15.3 What passes, and why (first version; 26 fails now, and the unit test for 29 cannot be written: 15.4)
 
 - **26: a way out that carries the centre through another triangle.** It passes on the three fixed seeds. Of twelve more
   seeds one catches it (504, AT-07-06). It needs a shape at the very end of a valley. So the gate alone would let it
@@ -786,12 +796,13 @@ change, no point may be named by a seam, and no two contacts of a pair may have 
 
 ### 15.5 What the fix run changed (2026-12-31, D-067), with every number
 
-**In the rules of `MATH.md` 7, four repairs,** in the text first and then in copies of both engines:
+**In the rules of `MATH.md` 7, five repairs,** in the text and in copies of both engines:
 
 | Where | Before | Now | What showed it |
 |---|---|---|---|
 | 7.2, a vertex with triangles all around it | the directions of the surface alone | and `n` points to the side that is seen | a closed end of a valley gave a normal out of its back |
 | 7.3, rule 4 | the points of 6.5 | and always the deepest place of the triangle | F2: a ball or the end of a capsule beside the triangle had no point, or too shallow a one; a long box too |
+| 7.3, rule 4, which points below the face count | "reached over flat edges" | and over a T-junction or two borders that nearly meet, as 7.2 has them | the reviewer's engine lost the deepest point of a needle at a T-junction (seed 871; also before the fix run), the planner's did not |
 | 7.3, rule 5 | "clear of its triangle", undefined | the triangle would have no point below it any more, asked a micrometre farther | the two engines had read it in two ways |
 | 7.3, rule 7, the net | "every normal" | the triangle's own, and the count is 0 | the judge refused the others, rightly |
 
@@ -802,7 +813,7 @@ new test of the end of a valley, on the three fixed seeds.
 
 | Rule or test | Before | Now | |
 |---|---|---|---|
-| Rule 2, the distance that must be told | asked where the way is permitted to 0.5 degrees | to the 1e-4 of 7.2 (F9) | **W**, by your order: fewer triangles must answer. Both right engines were refused at four places for it |
+| Rule 2, the distance that must be told | asked where the way is permitted to 0.5 degrees | to the 1e-4 of 7.2, at the nearest point **and at every corner within 0.1 mm of it, and against every triangle within 0.1 mm** (F9) | **W**, by your order: fewer triangles must answer. Both right engines were refused at four places for the 0.5 degrees. The 0.1 mm is the one of 7.2; without it the judge asked for a contact that 7.2 refuses, at 2 of 40 new seeds (15.4) |
 | Rule 4, no triangle within 0.01 mm of the point | any normal passed | none passes (F4) | S |
 | Rule 4, a normal out of the back of the surface | passed inside a flat triangle and at a closed vertex | refused (F5) | S |
 | Rule 4, the extra degree | for every contact | only where the points lie on triangles with different normals, and only by the angle between them (F5) | S |
@@ -867,7 +878,11 @@ Without it the build run meets such a seed about once in 13 and may report it wi
 - No scene was tried. The workflow of CI was not run with the new tests.
 - No mesh exported from Unity or Blender was read. The tests make meshes that have what such files have: vertices split
   at every hard edge, triangles without area, holes.
-- No second right engine by another author.
+- The plan run had no second right engine by another author; the review wrote one. The fix run changed copies of both and
+  wrote no third.
+- No scene for the net, fault 29: none exists (15.4).
+- Nothing with the solver: what a body does that is held from two sides (K37), at the rim of a valley (K39) or in a gutter
+  (rule 5) can only be seen in Phase 8.
 - Jolt was not timed.
 - Another way to build the tree was not measured (4.1).
 - Whether 1 degree is right for the solver can only be known in Phase 8.
